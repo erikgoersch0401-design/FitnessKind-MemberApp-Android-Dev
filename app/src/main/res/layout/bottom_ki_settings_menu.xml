@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Crownbot Einstellungen"
+        android:textColor="?attr/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:paddingBottom="24dp" />
+
+    <!-- Kategorie: Chat -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Chat"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingStart="12dp"
+        android:paddingBottom="8dp" />
+
+    <TextView
+        android:id="@+id/kiOptionNewChat"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Neuer Chat"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/kiOptionHistory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Chat Verlauf"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/kiOptionDeleteChat"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Chat löschen"
+        android:textColor="?attr/selected_red"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color"
+        android:layout_marginVertical="16dp" />
+
+    <!-- Kategorie: KI Modell -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="KI Modell"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingStart="12dp"
+        android:paddingBottom="8dp" />
+
+    <TextView
+        android:id="@+id/kiOptionChangeModel"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="KI-Modell ändern"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <Button
+        android:id="@+id/btnCloseKiSettings"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Schließen"
+        android:textAllCaps="false" />
+
+</LinearLayout>

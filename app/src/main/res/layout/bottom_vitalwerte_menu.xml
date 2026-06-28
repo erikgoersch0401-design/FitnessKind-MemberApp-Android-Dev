@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:padding="24dp">
+
+    <!-- Header -->
+    <TextView
+        android:id="@+id/tvVitalHeaderTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Deine Vitalwerte"
+        android:textColor="?attr/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <ImageButton
+        android:id="@+id/btnVitalInfo"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:src="@android:drawable/ic_dialog_info"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/text_primary" />
+
+    <!-- Scrollable Content for Circles -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/vScrollContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:layout_marginBottom="16dp"
+        app:layout_constraintTop_toBottomOf="@id/tvVitalHeaderTitle"
+        app:layout_constraintBottom_toTopOf="@id/btnCloseVitalwerte">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Reihe 1: Herzschlag & Gewicht -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:weightSum="2">
+
+                <LinearLayout
+                    android:id="@+id/btnVitalHeart"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressHeart"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#FF5252" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValHeart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvTargetHeart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: -- BPM" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Herzschlag" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnVitalWeight"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressWeight"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#4CAF50" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValWeight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvWeightModeTag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="| Halten" android:textColor="?attr/text_secondary" android:textSize="8sp" />
+                            <TextView android:id="@+id/tvTargetWeight" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: -- kg" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Gewicht" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Reihe 2: Kalorien & Schlaf -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal"
+                android:weightSum="2">
+
+                <LinearLayout
+                    android:id="@+id/btnVitalCalories"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressCalories"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#FFAB40" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValCalories" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvTargetCalories" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: -- kcal" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Kalorien" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnVitalSleep"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressSleep"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#7C4DFF" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValSleep" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvTargetSleep" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: -- h" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Schlaf" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Reihe 3: Schritte & Trinken -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:orientation="horizontal"
+                android:weightSum="2">
+
+                <LinearLayout
+                    android:id="@+id/btnVitalSteps"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressSteps"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#00BCD4" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValSteps" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvTargetSteps" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: --" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Schritte" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/btnVitalDrink"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="vertical">
+                    <FrameLayout android:layout_width="120dp" android:layout_height="120dp">
+                        <com.google.android.material.progressindicator.CircularProgressIndicator
+                            android:id="@+id/progressDrink"
+                            android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:progress="0" app:indicatorColor="#2196F3" app:indicatorSize="120dp" app:trackThickness="10dp" />
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:orientation="vertical">
+                            <TextView android:id="@+id/tvValDrink" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/tvTargetDrink" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ziel: -- L" android:textColor="?attr/text_secondary" android:textSize="10sp" />
+                        </LinearLayout>
+                    </FrameLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Trinken" android:textColor="?attr/text_primary" android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Bottom Close Button -->
+    <Button
+        android:id="@+id/btnCloseVitalwerte"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Schließen"
+        android:textAllCaps="false"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/vScrollContainer" />
+
+</androidx.constraintlayout.widget.ConstraintLayout>

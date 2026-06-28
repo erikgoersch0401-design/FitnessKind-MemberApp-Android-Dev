@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/tvSteckbriefTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Mein Steckbrief"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:paddingBottom="24dp" />
+
+        <!-- 1. Steckbrief Text -->
+        <TextView
+            android:id="@+id/tvSteckbriefContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_dashboard_card"
+            android:padding="16dp"
+            android:text="Noch kein Steckbrief verfasst..."
+            android:textColor="?attr/text_primary"
+            android:textSize="16sp" />
+
+        <!-- 2. Meine Studios -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Meine Studios"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/llStudiosList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginTop="8dp">
+
+            <!-- Placeholder für Studio-Liste -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_status_input"
+                android:padding="12dp"
+                android:layout_marginBottom="8dp"
+                android:text="FitnessKind Hauptstudio (Zentrum)"
+                android:textColor="?attr/text_primary" />
+
+
+        </LinearLayout>
+
+        <!-- 3. Social Media Liste -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="Social Media"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:id="@+id/llSocialMediaList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginTop="8dp">
+
+            <LinearLayout
+                android:id="@+id/containerInstagramSteckbrief"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="12dp"
+                android:background="@drawable/bg_status_input"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:visibility="gone">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_instagram" />
+                <TextView
+                    android:id="@+id/tvInstagramHandle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="@username"
+                    android:textColor="?attr/text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/containerTikTokSteckbrief"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="12dp"
+                android:background="@drawable/bg_status_input"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:visibility="gone">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_tiktok" />
+                <TextView
+                    android:id="@+id/tvTikTokHandle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="@username"
+                    android:textColor="?attr/text_primary" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/containerXSteckbrief"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="12dp"
+                android:background="@drawable/bg_status_input"
+                android:gravity="center_vertical"
+                android:visibility="gone">
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_x_logo" />
+                <TextView
+                    android:id="@+id/tvXHandle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:text="@username"
+                    android:textColor="?attr/text_primary" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvNoSocialMedia"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Keine Accounts hinterlegt"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:gravity="center"
+                android:padding="12dp" />
+
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnCloseSteckbrief"
+            style="@style/AppButton.Standard"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_marginTop="32dp"
+            android:text="Schließen"
+            android:textAllCaps="false" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

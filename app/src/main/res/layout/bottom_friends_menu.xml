@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Deine Freunde"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:paddingBottom="24dp" />
+
+        <!-- Kategorie: Freundschaftsanfragen -->
+        <TextView
+            android:id="@+id/tvRequestsTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Freundschaftsanfragen (0)"
+            android:textColor="?attr/text_secondary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvFriendRequests"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:paddingBottom="16dp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/divider_color"
+            android:layout_marginVertical="16dp" />
+
+        <!-- Kategorie: Freunde -->
+        <TextView
+            android:id="@+id/tvFriendsTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Freunde (0)"
+            android:textColor="?attr/text_secondary"
+            android:textSize="14sp"
+            android:textStyle="bold"
+            android:paddingBottom="8dp" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvFriendsList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="40dp"
+            android:paddingBottom="24dp" />
+
+        <Button
+            android:id="@+id/btnCloseFriends"
+            style="@style/AppButton.Standard"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:text="Schließen"
+            android:textAllCaps="false" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

@@ -1,0 +1,86 @@
+<resources>
+    <string name="app_name">FitnessKindV6</string>
+    <string name="exercise_name_placeholder">Übungsname</string>
+    <string name="exercise_stats_placeholder">Sätze x Wiederholungen</string>
+    <string name="info_description">Übungsinformationen anzeigen</string>
+    <string name="drag_handle_description">Übung verschieben</string>
+    <string name="calibration_title">Zeitmessung</string>
+    <string name="calibration_message">Es wird ermittelt wie lange durchschnittlich bei dir ein Satz dauert. Bitte klicke auf \"Übung starten\" um die Zeitmessung zu beginnen und am Ende auf \"Übung geschafft\".</string>
+    <string name="calibration_second_test">Um sicherzugehen, dass die Satzdauer genau passt, führe bitte noch einen Testverlauf durch.</string>
+    <string name="calibration_result_title">Ergebnis</string>
+    <string name="calibration_result_message">Ermittelter Durchschnitt: %1$d Sekunden pro Satz. Ist dieser Wert korrekt?</string>
+    <string name="test_1_start">1. Test: Übung starten</string>
+    <string name="test_1_done">1. Test: Übung geschafft</string>
+    <string name="test_2_start">2. Test: Übung starten</string>
+    <string name="test_2_done">2. Test: Übung geschafft</string>
+    <string name="measuring">Messe...</string>
+    <string name="training_start_now">Training jetzt starten</string>
+    <string name="warmup_label">Warm-up</string>
+    <string name="cooldown_label">Cool-down</string>
+    <string name="set_label">Satz %1$d</string>
+    <string name="next_step">Nächster Schritt</string>
+    <string name="start_next_exercise">Nächste Übung starten</string>
+    <string name="start_next_set">Nächsten Satz starten</string>
+    <string name="training_start">Training starten</string>
+    <string name="plan_edit">Plan bearbeiten</string>
+    <string name="view_details">Details ansehen</string>
+    <string name="training_finished">Training abgeschlossen!</string>
+    <string name="set_finished">Satz %1$d abgeschlossen!</string>
+    <string name="exercise_finished">%1$s abgeschlossen!</string>
+    <string name="done_title">Geschafft!</string>
+    <string name="training_saved">Training gespeichert!</string>
+
+    <!-- Settings & Info -->
+    <string name="settings_title_info">Hilfe &amp; Informationen</string>
+    <string name="settings_title_system">System &amp; Daten</string>
+
+    <string name="info_agb_title">Allgemeine Geschäftsbedingungen</string>
+    <string name="info_agb_content">1 Geltungsbereich\n\nDie folgenden Bestimmungen gelten für die Verträge der FitnessKing GmbH (FitnessKing) mit den Personen, die aufgrund abgeschlossener Mitgliedsverträge in den FitnessKing Clubs (Fitnessstudios) trainieren (Mitglieder).\n\n2 Rechte und Pflichten des Mitglieds\n\n2.1 Das Mitglied muss den Anweisungen des Studiopersonals, den im Studio ausgehängten Trainingsverhaltensregeln und der im Studio ausgehängten Hausordnung Folge leisten. Jeder Verstoß wird mit Hausverbot und Vertragsstrafe in Höhe von 444,- € geahndet.\n\n2.2 Änderungen der persönlichen Daten insbesondere der Bankverbindungen und Wohnanschrift sind vom Mitglied unverzüglich schriftlich mitzuteilen und können nur bis 30 Tage vor Monatsende berücksichtigt werden. Versäumt das Mitglied dies, so muss das Mitglied sämtliche Kosten, die dadurch entstehen, mindestens jedoch in Höhe von 44,- € tragen.\n\n2.3 Ein Anspruch auf Anwesenheit von Personal bzw. einer Aufsicht, eines Trainers oder entsprechenden Betreuers seitens des Mitglieds besteht nicht. Ein Anspruch auf bestimmte Öffnungszeiten besteht nicht.\n\n2.4 Das Mitglied verpflichtet sich, umsichtig und vorsichtig zu trainieren und nach besten Möglichkeiten zu verhindern, dass ihm und anderen Personen Schaden zugefügt wird.\n\n2.5 Die personalisierte Mitgliedskarte ist bei jedem Studiobesuch mitzubringen, zum eigenständigen Check-in im Eingangstür- und an jedem Drehkreuzbereich zu verwenden und auch während des Trainings dem Personal auf Verlangen vorzuzeigen. Zutritt ohne (gültige und funktionierende) Mitgliedskarte ist nicht möglich. Verlust/Beschädigung/Defekt der Mitgliedskarte sind dem Studiopersonal umgehend zu melden. Die Bearbeitungsgebühr für eine Neuausstellung beträgt 22,00 €.\n\n2.6 Die Mitgliedskarte berechtigt nur zum persönlichen Gebrauch, ist nicht auf Dritte übertragbar. Überlässt das Mitglied seine Mitgliedskarte dennoch einem Dritten, ist das Mitglied zur Zahlung einer Vertragsstrafe in Höhe von 444,- € verpflichtet.\n\n3 Zahlungsweise\n\n3.1 Die Mitgliedsbeiträge sind monatlich, jeweils zum Monatsersten per Bankeinzug im Voraus zur Zahlung fällig.\n\n4 Haftungsausschluss\n\n4.1 Das Mitglied nutzt die Trainingseinrichtungen des Fitnessstudios auf eigene Gefahr.\n\n4.2 FitnessKing schließt jegliche Haftung für Schäden des Kunden aus, sofern nicht Vorsatz oder grobe Fahrlässigkeit vorliegt.\n\n5 Vertragsdauer, Kündigung\n\n5.1 Die Laufzeit des Vertrages beginnt mit dem Vertragsbeginn. Der Vertrag verlängert sich auf unbestimmte Zeit und kann mit einer Frist von 1 Monat gekündigt werden.\n\n9 Widerrufsrecht (nur für Online-Verträge)\n\nDas Mitglied hat das Recht, seine Vertragserklärung innerhalb von 14 Tagen ohne Angaben von Gründen zu widerrufen.\n\n12 Datenschutz\n\nDie FitnessKing GmbH ist verpflichtet, sämtliche für die Erfüllung des Vertrages erforderlichen personenbezogenen Daten des Mitglieds elektronisch zu speichern und entsprechend zu verarbeiten.</string>
+
+    <string name="info_privacy_title">Datenschutz</string>
+    <string name="info_privacy_content">Datenschutzerklärung\n\nWir freuen uns sehr über Ihr Interesse an unserem Unternehmen. Datenschutz hat einen besonders hohen Stellenwert für die Geschäftsleitung der FitnessKing GmbH. Eine Nutzung der Internetseiten der FitnessKing GmbH ist grundsätzlich ohne jede Angabe personenbezogener Daten möglich.\n\nDie Verarbeitung personenbezogener Daten erfolgt stets im Einklang mit der Datenschutz-Grundverordnung (DS-GVO). Mittels dieser Datenschutzerklärung möchte unser Unternehmen die Öffentlichkeit über Art, Umfang und Zweck der von uns erhobenen, genutzten und verarbeiteten personenbezogenen Daten informieren.\n\n1. Begriffsbestimmungen\na) personenbezogene Daten: Alle Informationen, die sich auf eine identifizierte oder identifizierbare natürliche Person beziehen.\nb) betroffene Person: Jede identifizierte oder identifizierbare natürliche Person, deren personenbezogene Daten verarbeitet werden.\nc) Verarbeitung: Jeder mit oder ohne Hilfe automatisierter Verfahren ausgeführte Vorgang im Zusammenhang mit personenbezogenen Daten.\n\n2. Name und Anschrift des für die Verarbeitung Verantwortlichen\nFitnessKing GmbH, Carl-Zeiss-Straße 10, 56070 Koblenz, Deutschland. E-Mail: service@fitnessking.de\n\n3. HOSTING\nDiese Website wird bei einem externen Dienstleister gehostet (Webflow). Die Verwendung erfolgt auf Grundlage von Art. 6 Abs. 1 lit. f DSGVO.\n\n4. Cookies\nDie Internetseiten verwenden Cookies. Diese können jederzeit über den Browser deaktiviert oder gelöscht werden.\n\n5. Erfassung von allgemeinen Daten\nMit jedem Aufruf werden allgemeine Daten und Informationen erfasst und in Logfiles gespeichert (Browsertyp, Betriebssystem, IP-Adresse etc.).\n\n6. Kontaktmöglichkeit\nSofern Sie per E-Mail oder Kontaktformular Kontakt aufnehmen, werden die übermittelten Daten zur Bearbeitung gespeichert.\n\n7. Rechte der betroffenen Person\nSie haben das Recht auf Bestätigung, Auskunft, Berichtigung, Löschung (Vergessenwerden), Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch.\n\n8. Datenschutz bei Bewerbungen\nPersonenbezogene Daten von Bewerbern werden zum Zwecke der Abwicklung des Bewerbungsverfahrens verarbeitet.\n\n9. Social Media\nEs werden Komponenten von Facebook, Instagram und YouTube eingesetzt. Details entnehmen Sie den jeweiligen Datenschutzbestimmungen dieser Anbieter.</string>
+
+    <string name="info_house_rules_title">Hausordnung</string>
+    <string name="info_house_rules_content">1. Saubere Sportschuhe sind Pflicht.\n2. Die Geräte sind nach Benutzung zu desinfizieren.\n3. Ein Handtuch als Unterlage ist obligatorisch.\n4. Gewichte sind nach Gebrauch zurückzuräumen.</string>
+
+    <string name="info_imprint_title">Impressum</string>
+    <string name="info_imprint_content">FitnessKing GmbH\nAm Berg 3, 56070 Koblenz\nE-Mail: service@fitnessking.de\n\nHerausgeber: FitnessKing GmbH\nGeschäftsführer: Christoph Hermann\nHandelsregister: AG Koblenz HRB 6791; St-Nr: 22/651/2396/4\nVerantwortlich im Sinne des Presserechts:\nFitnessKing GmbH, Am Berg 3, 56070 Koblenz</string>
+
+    <string name="info_contact_title">Kontakt</string>
+    <string name="info_contact_email">E-Mail: service@fitnessking.de</string>
+    <string name="info_contact_web">Web: www.fitnessking.de</string>
+    <string name="info_contact_view_map">Auf Karte ansehen</string>
+    <string name="info_contact_reviews">Bewertungen</string>
+    <string name="info_contact_phone">Anrufen: %1$s</string>
+    <string name="exit_confirmation_title">FitnessKind verlassen</string>
+    <string name="exit_confirmation_message">Du bist dabei FitnessKind zu verlassen. Du wirst weitergeleitet zu %1$s. Möchtest du fortfahren?</string>
+    <string name="exit_confirmation_yes">Ja</string>
+    <string name="exit_confirmation_no">Nein</string>
+    <string name="topic_email">E-Mail</string>
+    <string name="topic_web">Webseite</string>
+    <string name="topic_map">Karte</string>
+    <string name="topic_reviews">Bewertungen</string>
+    <string name="topic_call">Anruf</string>
+
+    <!-- Join Flow -->
+    <string name="join_optional">Optional</string>
+    <string name="join_phone_landline">Telefonnummer Festnetz</string>
+    <string name="join_profile_name_auto">Profilname wird automatisch aus Ihrem Namen generiert.</string>
+    <string name="join_pw_crit_length">[ ] 4 bis 24 Zeichen</string>
+    <string name="join_pw_crit_cats">[ ] Mind. 2 Kategorien (Groß, Klein, Zahl, Sonderzeichen)</string>
+    <string name="join_pw_crit_match">[ ] Passwort stimmt überein</string>
+    <string name="join_minor_consent_title">Vertragszustimmung durch Erziehungberechtigen</string>
+    <string name="join_open_here">hier öffnen</string>
+
+    <string name="system_location_title">Standorterkennung</string>
+    <string name="system_location_desc">Erlaubt der App, deinen Standort zu nutzen.</string>
+    <string name="system_internet_title">Internetverbindung</string>
+    <string name="system_internet_checking">Prüfe Verbindung...</string>
+    <string name="system_current_location">Aktueller Standort</string>
+    <string name="system_location_detecting">Standort wird ermittelt...</string>
+    <string name="system_location_disabled">Standort deaktiviert</string>
+    <string name="system_studio_detected">Studio erkannt: %1$s</string>
+    <string name="system_checkin_prompt">Jetzt einchecken?</string>
+    <string name="system_quick_checkin">Jetzt Einchecken</string>
+    <string name="menu_description">Hauptmenü öffnen</string>
+</resources>

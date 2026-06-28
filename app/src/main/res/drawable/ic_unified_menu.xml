@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Squircle/Rounded Square Background -->
+    <path
+        android:fillColor="?attr/colorSurfaceVariant"
+        android:pathData="M6,2h12c2.21,0 4,1.79 4,4v12c0,2.21 -1.79,4 -4,4H6c-2.21,0 -4,-1.79 -4,-4V6c0,-2.21 1.79,-4 4,-4z" />
+    <!-- Three Horizontal Lines -->
+    <path
+        android:fillColor="?attr/colorOnSurface"
+        android:pathData="M6,7h12v2H6zM6,11h12v2H6zM6,15h12v2H6z" />
+</vector>

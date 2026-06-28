@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_bottom_sheet"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="24dp"
+        android:orientation="vertical">
+
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
+                android:text="Plan bearbeiten"
+                android:textColor="?attr/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnCloseSheet"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_alignParentEnd="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:tint="?attr/text_secondary" />
+        </RelativeLayout>
+
+        <!-- Abo-Sektion -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvAboStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Abonniert"
+                android:textColor="?attr/text_primary"
+                android:textStyle="bold" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/swSubscribe"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content" />
+        </LinearLayout>
+
+        <!-- Muskel-Sektion -->
+        <Button
+            android:id="@+id/btnEditTargetMuscles"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Ziel-Muskulatur bearbeiten" />
+
+        <LinearLayout
+            android:id="@+id/layoutMuscleEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/cgEditSelectedMuscles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" />
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+                    <Button android:id="@+id/btnEditCatUpper" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Oberkörper" android:layout_margin="2dp"/>
+                    <Button android:id="@+id/btnEditCatLower" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Unterkörper" android:layout_margin="2dp"/>
+                    <Button android:id="@+id/btnEditCatArms" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Arme" android:layout_margin="2dp"/>
+                    <Button android:id="@+id/btnEditCatLegs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Beine" android:layout_margin="2dp"/>
+                    <Button android:id="@+id/btnEditCatAbs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bauch" android:layout_margin="2dp"/>
+                </LinearLayout>
+            </HorizontalScrollView>
+        </LinearLayout>
+
+        <!-- WARM-UP -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="WARM-UP (MINUTEN)" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
+            <ImageButton android:id="@+id/btnWarmMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+            <TextView android:id="@+id/tvWarmValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="18sp" android:textStyle="bold"/>
+            <ImageButton android:id="@+id/btnWarmPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+        </LinearLayout>
+
+        <!-- COOL-DOWN -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="COOL-DOWN (MINUTEN)" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
+            <ImageButton android:id="@+id/btnCoolMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+            <TextView android:id="@+id/tvCoolValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="18sp" android:textStyle="bold"/>
+            <ImageButton android:id="@+id/btnCoolPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+        </LinearLayout>
+
+        <!-- SATZPAUSEN -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="SATZPAUSEN (SEKUNDEN)" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
+            <ImageButton android:id="@+id/btnRestMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+            <TextView android:id="@+id/tvRestValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="45" android:textSize="18sp" android:textStyle="bold"/>
+            <ImageButton android:id="@+id/btnRestPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+        </LinearLayout>
+
+        <!-- Slider Sektion -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="ÜBUNGEN ANPASSEN" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvExerciseSlider"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+
+        <!-- Aktionen -->
+        <Button
+            android:id="@+id/btnReset"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Auf Standard zurücksetzen"
+            android:textColor="#F44336" />
+
+        <Button
+            android:id="@+id/btnSaveEdits"
+            style="@style/AppButton.Standard"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:text="Speichern" />
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

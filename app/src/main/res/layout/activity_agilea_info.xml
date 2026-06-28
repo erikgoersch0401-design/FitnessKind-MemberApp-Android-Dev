@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/app_bg"
+    android:fitsSystemWindows="true">
+
+    <!-- Hotbar -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/topHotbar"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:background="?attr/hotbar_bg">
+
+        <ImageButton
+            android:id="@+id/btnBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_revert"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_primary" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Self Service"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <View
+        android:id="@+id/redDivider"
+        android:layout_width="match_parent"
+        android:layout_height="2dp"
+        android:background="?attr/selected_red" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:id="@+id/accordionContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <!-- Kategorie: Was ist Agilea? -->
+            <LinearLayout
+                android:id="@+id/headerWasIstAgilea"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="@drawable/ripple_effect"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Was ist Agilea?"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/ivArrowWasIst"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/text_secondary" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/contentWasIstAgilea"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="16dp"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:visibility="gone"
+                android:text="Agilea ist unser offizieller Partner für den Self-Service deiner Mitgliedschaft. Mit nur einem Klick auf das Icon wirst du sicher zu unserem Partnerportal weitergeleitet." />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/divider_color" />
+
+            <!-- Kategorie: Registrierung/Anmeldung -->
+            <LinearLayout
+                android:id="@+id/headerRegistrierung"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="@drawable/ripple_effect"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Registrierung/Anmeldung:"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/ivArrowRegistrierung"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/text_secondary" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/contentRegistrierung"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="16dp"
+                android:paddingHorizontal="4dp"
+                android:textColor="?attr/text_secondary"
+                android:textSize="15sp"
+                android:lineSpacingExtra="4dp"
+                android:visibility="gone"
+                android:text="Du hast bereits Zugangsdaten?\n\nNutze die E-Mail-Adresse, die du bei deiner Anmeldung im Studio angegeben hast. Falls du bereits ein Passwort erstellt hast, kannst du dich direkt einloggen.\n\n\nDu bist neu hier oder hast dein Passwort vergessen?\n\nKlicke auf den Button „Passwort vergessen? / Noch nicht registriert?“:\n\n1. Gib deine hinterlegte E-Mail-Adresse ein.\n2. Du erhältst eine E-Mail zur Account-Aktivierung.\n3. Lege dein neues Passwort fest und bestätige es.\n4. Melde dich anschließend mit deinen Daten an.\n\n\nProbleme bei der Anmeldung?\n\nE-Mail: service@fitnessking.de\nVor Ort: Sprich uns einfach im Studio an." />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/divider_color" />
+
+            <!-- Kategorie: Die Kategorien -->
+            <LinearLayout
+                android:id="@+id/headerKategorien"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="@drawable/ripple_effect"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Die Kategorien:"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <ImageView
+                    android:id="@+id/ivArrowKategorien"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/text_secondary" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/contentKategorien"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingBottom="16dp"
+                android:paddingHorizontal="4dp"
+                android:textColor="?attr/text_secondary"
+                android:textSize="15sp"
+                android:lineSpacingExtra="4dp"
+                android:visibility="gone"
+                android:text="Sobald du eingeloggt bist, stehen dir drei Kategorien zur Verfügung, um deine Mitgliedschaft selbst zu verwalten:\n\n• Meine Mitgliedschaft:\nVerwalte deinen Vertrag und deine Optionen.\n\n• Meine Daten:\nAktualisiere deine persönlichen Informationen.\n\n• Mein Studio:\nHier findest du Informationen zu deinem Studio – also genau dem Standort, an dem du dich damals angemeldet hast. Zudem wird dir hier dein persönlicher QR-Code angezeigt. Dieser dient als digitale Zugangsoption und funktioniert im Prinzip wie deine KingCard." />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/divider_color" />
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>

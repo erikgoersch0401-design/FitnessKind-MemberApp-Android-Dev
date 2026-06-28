@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:text="Erscheinungsbild"
+            android:textColor="?attr/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btn_close_appearance"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_alignParentEnd="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:tint="?attr/text_secondary" />
+    </RelativeLayout>
+
+    <RadioGroup
+        android:id="@+id/rg_theme"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/rb_light"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Hell (Licht-Modus)"
+            android:textColor="?attr/text_primary"
+            android:buttonTint="?attr/selected_red"
+            android:padding="16dp" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <RadioButton
+            android:id="@+id/rb_dark"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Dunkel (Schatten-Modus)"
+            android:textColor="?attr/text_primary"
+            android:buttonTint="?attr/selected_red"
+            android:padding="16dp" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <RadioButton
+            android:id="@+id/rb_system"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Systemstandard"
+            android:textColor="?attr/text_primary"
+            android:buttonTint="?attr/selected_red"
+            android:padding="16dp" />
+
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/btn_save_theme"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Speichern"
+        android:textAllCaps="false" />
+
+
+
+</LinearLayout>

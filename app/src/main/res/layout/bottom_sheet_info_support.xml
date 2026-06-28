@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg_bottom_sheet"
+    android:padding="24dp">
+
+    <!-- Header -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="24dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:text="@string/settings_title_info"
+            android:textColor="?attr/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btn_close_info"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_alignParentEnd="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:tint="?attr/text_secondary" />
+    </RelativeLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- AGB -->
+            <LinearLayout
+                android:id="@+id/headerAgb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/info_agb_title" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivArrowAgb" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_plus" app:tint="?attr/text_secondary" />
+            </LinearLayout>
+            <TextView android:id="@+id/contentAgb" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="16dp" android:textColor="?attr/text_secondary" android:textSize="14sp" android:visibility="gone" android:text="@string/info_agb_content" android:textIsSelectable="true" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" android:alpha="0.1" />
+
+            <!-- Datenschutz -->
+            <LinearLayout
+                android:id="@+id/headerPrivacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/info_privacy_title" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivArrowPrivacy" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_plus" app:tint="?attr/text_secondary" />
+            </LinearLayout>
+            <TextView android:id="@+id/contentPrivacy" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="16dp" android:textColor="?attr/text_secondary" android:textSize="14sp" android:visibility="gone" android:text="@string/info_privacy_content" android:textIsSelectable="true" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" android:alpha="0.1" />
+
+            <!-- Hausordnung -->
+            <LinearLayout
+                android:id="@+id/headerHouseRules"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/info_house_rules_title" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivArrowHouseRules" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_plus" app:tint="?attr/text_secondary" />
+            </LinearLayout>
+            <TextView android:id="@+id/contentHouseRules" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="16dp" android:textColor="?attr/text_secondary" android:textSize="14sp" android:visibility="gone" android:text="@string/info_house_rules_content" android:textIsSelectable="true" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" android:alpha="0.1" />
+
+            <!-- Impressum -->
+            <LinearLayout
+                android:id="@+id/headerImprint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/info_imprint_title" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivArrowImprint" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_plus" app:tint="?attr/text_secondary" />
+            </LinearLayout>
+            <TextView android:id="@+id/contentImprint" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingBottom="16dp" android:textColor="?attr/text_secondary" android:textSize="14sp" android:visibility="gone" android:text="@string/info_imprint_content" android:textIsSelectable="true" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" android:alpha="0.1" />
+
+            <!-- Kontakt -->
+            <LinearLayout
+                android:id="@+id/headerContact"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingVertical="12dp"
+                android:background="?attr/selectableItemBackground"
+                android:clickable="true">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/info_contact_title" android:textColor="?attr/text_primary" android:textSize="16sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivArrowContact" android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_plus" app:tint="?attr/text_secondary" />
+            </LinearLayout>
+            <LinearLayout
+                android:id="@+id/contentContact"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="16dp"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/tvContactEmail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="14sp"
+                    android:text="@string/info_contact_email"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground" />
+                <TextView
+                    android:id="@+id/tvContactWeb"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="14sp"
+                    android:text="@string/info_contact_web"
+                    android:layout_marginBottom="12dp"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?attr/selectableItemBackground" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+                    <LinearLayout
+                        android:id="@+id/containerStudioCards"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingVertical="8dp" />
+                </HorizontalScrollView>
+            </LinearLayout>
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" android:alpha="0.1" />
+
+        </LinearLayout>
+    </ScrollView>
+
+</LinearLayout>

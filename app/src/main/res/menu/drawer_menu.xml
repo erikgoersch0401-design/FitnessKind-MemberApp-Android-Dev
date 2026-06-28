@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <group android:id="@+id/group_profile">
+        <item
+            android:id="@+id/nav_stay_logged_in"
+            android:title="Eingeloggt bleiben"
+            app:actionLayout="@layout/layout_switch" />
+
+        <item
+            android:id="@+id/nav_switch_profile"
+            android:icon="@android:drawable/ic_menu_add"
+            android:title="Profil wechseln / hinzufügen" />
+    </group>
+
+    <item android:title="Allgemein">
+        <menu>
+            <item
+                android:id="@+id/nav_settings"
+                android:icon="@android:drawable/ic_menu_preferences"
+                android:title="Einstellungen" />
+            <item
+                android:id="@+id/nav_logout"
+                android:icon="@android:drawable/ic_lock_power_off"
+                android:title="Ausloggen" />
+        </menu>
+    </item>
+</menu>

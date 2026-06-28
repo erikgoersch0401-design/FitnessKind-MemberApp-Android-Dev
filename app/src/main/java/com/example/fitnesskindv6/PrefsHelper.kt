@@ -1,0 +1,54 @@
+package com.example.fitnesskindv6
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
+import java.io.File
+
+object PrefsHelper {
+    private const val PREFS_NAME = "secret_shared_prefs"
+
+    fun getEncryptedPrefs(context: Context): SharedPreferences {
+        return try {
+            createEncryptedPrefs(context)
+        } catch (e: Exception) {
+            Log.e("PrefsHelper", "Failed to create EncryptedSharedPreferences, clearing and retrying", e)
+            clearEncryptedPrefs(context)
+            createEncryptedPrefs(context)
+        }
+    }
+
+    private fun createEncryptedPrefs(context: Context): SharedPreferences {
+        val masterKey = MasterKey.Builder(context)
+            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+            .build()
+
+        return EncryptedSharedPreferences.create(
+            context,
+            PREFS_NAME,
+            masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+        )
+    }
+
+    private fun clearEncryptedPrefs(context: Context) {
+        try {
+            // Clear the shared preferences file
+            val parentPath = context.filesDir.parent
+            if (parentPath != null) {
+                val sharedPrefsFile = File(parentPath, "shared_prefs/$PREFS_NAME.xml")
+                if (sharedPrefsFile.exists()) {
+                    sharedPrefsFile.delete()
+                }
+            }
+            
+            // Also try to clear from the context if possible, though delete file is more reliable for AEAD errors
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        } catch (e: Exception) {
+            Log.e("PrefsHelper", "Error clearing corrupted SharedPreferences", e)
+        }
+    }
+}

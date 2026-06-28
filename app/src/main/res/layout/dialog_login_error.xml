@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="#1A1A1A">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Nutzername und/oder Passwort falsch. Bitte überprüfe deine Eingaben. Falls Du deine Zugangsdaten vergessen hast, kannst du sie jetzt ändern."
+        android:textColor="#FFFFFF"
+        android:textSize="16sp" />
+
+    <Button
+        android:id="@+id/btnChangeUsername"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Nutzername ändern"
+        android:textColor="#FFFFFF"
+        android:gravity="start|center_vertical" />
+
+    <Button
+        android:id="@+id/btnResetPassword"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Passwort ändern"
+        android:textColor="#FFFFFF"
+        android:gravity="start|center_vertical" />
+
+    <Button
+        android:id="@+id/btnDialogOk"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginTop="16dp"
+        android:text="OK"
+        android:backgroundTint="#FFFFFF"
+        android:textColor="#000000" />
+
+</LinearLayout>

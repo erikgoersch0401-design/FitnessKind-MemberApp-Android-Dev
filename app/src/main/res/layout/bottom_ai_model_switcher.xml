@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="KI-Modell wählen (Gemini 2.0)"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:paddingBottom="24dp" />
+
+    <RadioGroup
+        android:id="@+id/rgAiModels"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <RadioButton
+            android:id="@+id/rbModelFlash"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Gemini 2.0 Flash - Ultraschnell"
+            android:textColor="#FFFFFF"
+            android:buttonTint="#FFFFFF"
+            android:padding="12dp" />
+
+        <RadioButton
+            android:id="@+id/rbModelPro"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Gemini 2.0 Pro (Exp) - Maximale Power"
+            android:textColor="#FFFFFF"
+            android:buttonTint="#FFFFFF"
+            android:padding="12dp" />
+
+    </RadioGroup>
+
+    <Button
+        android:id="@+id/btnSaveAiModel"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Speichern &amp; Aktivieren"
+        android:backgroundTint="#FFFFFF"
+        android:textColor="#000000" />
+
+</LinearLayout>

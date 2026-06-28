@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="?attr/surface_bg"
+    android:padding="16dp">
+
+    <!-- Rote Linie oben -->
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/rounded_bg_red"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Header mit Titel -->
+    <TextView
+        android:id="@+id/tvTitleSelection"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Übung hinzufügen"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:textColor="?attr/text_primary"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Die Suchleiste (Identisch zu Schritt 3 der Erstellung) -->
+    <EditText
+        android:id="@+id/etSearchExerciseInSheet"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:hint="Suche Übung oder Muskel..."
+        android:background="@drawable/search_edittext_bg"
+        android:paddingHorizontal="16dp"
+        android:drawableStart="@android:drawable/ic_menu_search"
+        android:drawablePadding="12dp"
+        android:layout_marginBottom="16dp"
+        android:singleLine="true"
+        android:textColor="?attr/text_primary" />
+
+    <!-- Die Liste der Übungen -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvExerciseSelectionInSheet"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="20dp" />
+
+    <LinearLayout
+        android:id="@+id/llPermanentOption"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Wöchentlich wiederholen"
+            android:textColor="?attr/text_primary"
+            android:textSize="16sp" />
+
+        <com.google.android.material.switchmaterial.SwitchMaterial
+            android:id="@+id/switchPermanent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true" />
+    </LinearLayout>
+
+    <!-- Button zum Abbrechen -->
+    <Button
+        android:id="@+id/btnDoneSelection"
+        style="@style/Widget.Material3.Button.TextButton"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Abbrechen"
+        android:textColor="?attr/selected_red" />
+
+</LinearLayout>

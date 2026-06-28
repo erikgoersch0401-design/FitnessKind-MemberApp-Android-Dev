@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Base Theme -->
+    <style name="Theme.FitnessKindV6" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- System bars -->
+        <item name="android:statusBarColor">?attr/hotbar_bg</item>
+        <item name="android:navigationBarColor">?attr/hotbar_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+
+        <!-- Standard Material 3 Colors -->
+        <item name="android:windowBackground">?attr/app_bg</item>
+        <item name="colorSurface">?attr/surface_bg</item>
+        <item name="colorOnSurface">?attr/text_primary</item>
+
+        <!-- Custom Attributes Default (Light Mode Regel: Primär Hell) -->
+        <item name="app_bg">@color/white</item>
+        <item name="surface_bg">#F5F5F5</item>
+        <item name="hotbar_bg">@color/white</item>
+        <item name="card_bg">@color/white</item>
+        <item name="text_primary">@color/black</item>
+        <item name="text_secondary">#888888</item>
+        <item name="divider_color">#E0E0E0</item>
+        <item name="icon_tint">@color/black</item>
+        <item name="accent_color">@color/active_green</item>
+
+        <!-- Regel: Textfelder in sanftem Grau statt Schwarz/Weiß -->
+        <item name="edit_text_bg">#F2F2F2</item>
+        <item name="edit_text_color">#333333</item>
+
+        <!-- Design System Status Colors -->
+        <item name="active_green">@color/active_green</item>
+        <item name="inactive_red">@color/inactive_red</item>
+        <item name="selected_red">@color/selected_red</item>
+
+        <!-- Component Styles -->
+        <item name="materialButtonStyle">@style/AppButton.Standard</item>
+        <item name="materialSwitchStyle">@style/AppSwitch</item>
+        <item name="bottomSheetDialogTheme">@style/CustomBottomSheetDialogTheme</item>
+        <item name="editTextStyle">@style/AppEditText</item>
+    </style>
+
+    <!-- Regel: Textfelder Grau, abgerundet, gute Lesbarkeit -->
+    <style name="AppEditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_input_field</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:textColor">?attr/edit_text_color</item>
+        <item name="android:textColorHint">#888888</item>
+    </style>
+
+    <!-- Buttons Style -->
+    <style name="AppButton.Standard" parent="Widget.Material3.Button">
+        <item name="android:backgroundTint">@color/button_grey</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:layout_height">60dp</item>
+        <item name="cornerRadius">30dp</item>
+    </style>
+
+    <style name="AppButton.Secondary" parent="AppButton.Standard">
+        <item name="android:backgroundTint">?attr/surface_bg</item>
+        <item name="android:textColor">?attr/text_primary</item>
+    </style>
+
+    <!-- Spezieller Style für den Trainings-Button -->
+    <style name="AppButton.StartTraining" parent="AppButton.Standard">
+        <item name="android:backgroundTint">?attr/active_green</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.05</item>
+    </style>
+
+    <!-- Bottom Sheet Regel: Rote Linie oben & abgerundete Ecken -->
+    <style name="CustomBottomSheetDialogTheme" parent="Theme.Material3.DayNight.BottomSheetDialog">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="bottomSheetStyle">@style/CustomBottomSheetStyle</item>
+    </style>
+
+    <style name="CustomBottomSheetStyle" parent="Widget.Material3.BottomSheet.Modal">
+        <!-- Verweist auf das Drawable mit der roten Linie und den runden Ecken -->
+        <item name="android:background">@drawable/bg_bottom_sheet_red_line</item>
+        <item name="shapeAppearanceOverlay">@style/CustomBottomSheetShapeAppearance</item>
+    </style>
+
+    <style name="CustomBottomSheetShapeAppearance" parent="">
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+    </style>
+
+    <!-- Hilfs-Styles für Bilder -->
+    <style name="CircleImage">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">50%</item>
+    </style>
+
+    <style name="AppSwitch" parent="Widget.Material3.CompoundButton.Switch">
+        <item name="android:thumbTint">@android:color/white</item>
+        <item name="trackTint">@color/switch_track_selector</item>
+    </style>
+    <style name="CustomAlertDialog" parent="Theme.Material3.DayNight.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_bottom_sheet</item>
+        <item name="colorSurface">?attr/surface_bg</item>
+        <item name="colorOnSurface">?attr/text_primary</item>
+    </style>
+</resources>

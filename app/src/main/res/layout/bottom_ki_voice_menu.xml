@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="#1A1A1A"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Stimme wählen"
+        android:textColor="#FFFFFF"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:paddingBottom="24dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Aktuelle Auswahl"
+        android:textColor="#888888"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingBottom="8dp" />
+
+    <TextView
+        android:id="@+id/tvCurrentVoice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#333333"
+        android:padding="12dp"
+        android:text="Stimme 1 (Standard)"
+        android:textColor="#00BCD4"
+        android:textSize="16sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#333333"
+        android:layout_marginVertical="16dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Verfügbare Stimmen"
+        android:textColor="#888888"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingBottom="8dp" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="200dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView android:id="@+id/voice1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Platzhalter Stimme 1" android:textColor="#FFFFFF" android:padding="12dp" android:background="?attr/selectableItemBackground" />
+            <TextView android:id="@+id/voice2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Platzhalter Stimme 2" android:textColor="#FFFFFF" android:padding="12dp" android:background="?attr/selectableItemBackground" />
+            <TextView android:id="@+id/voice3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Platzhalter Stimme 3" android:textColor="#FFFFFF" android:padding="12dp" android:background="?attr/selectableItemBackground" />
+            <TextView android:id="@+id/voice4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Platzhalter Stimme 4" android:textColor="#FFFFFF" android:padding="12dp" android:background="?attr/selectableItemBackground" />
+            <TextView android:id="@+id/voice5" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Platzhalter Stimme 5" android:textColor="#FFFFFF" android:padding="12dp" android:background="?attr/selectableItemBackground" />
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <Button
+        android:id="@+id/btnCloseVoiceMenu"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="16dp"
+        android:text="Fertig"
+        android:backgroundTint="#FFFFFF"
+        android:textColor="#000000" />
+
+</LinearLayout>

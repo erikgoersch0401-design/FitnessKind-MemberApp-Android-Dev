@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp"
+        android:animateLayoutChanges="true">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Hilfe &amp; Informationen"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:paddingBottom="24dp" />
+
+        <!-- Über uns -->
+        <TextView
+            android:id="@+id/headerAbout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Über uns"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawableEnd="@android:drawable/arrow_down_float" />
+
+        <TextView
+            android:id="@+id/contentAbout"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="FitnessKind ist deine App für einen gesunden Lebensstil. Wir helfen dir, deine Ziele zu erreichen und fit zu bleiben."
+            android:textColor="?attr/text_secondary"
+            android:padding="12dp"
+            android:visibility="gone" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <!-- Über die App -->
+        <TextView
+            android:id="@+id/headerAboutApp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Über die App"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawableEnd="@android:drawable/arrow_down_float" />
+
+        <LinearLayout
+            android:id="@+id/contentAboutApp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Diese App bietet personalisierte Trainingspläne, Vitalwert-Tracking und KI-gestützte Beratung, um dich optimal bei deinem Fitnesstraining zu unterstützen."
+                android:textColor="?attr/text_secondary" />
+
+            <Button
+                android:id="@+id/btnShareApp"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:text="App teilen" />
+        </LinearLayout>
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <!-- Datenschutz -->
+        <TextView
+            android:id="@+id/headerPrivacy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Datenschutz"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawableEnd="@android:drawable/arrow_down_float" />
+
+        <TextView
+            android:id="@+id/contentPrivacy"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Deine Daten sind bei uns sicher. Wir verwenden modernste Verschlüsselung und geben nichts an Dritte weiter."
+            android:textColor="?attr/text_secondary"
+            android:padding="12dp"
+            android:visibility="gone" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <!-- Impressum -->
+        <TextView
+            android:id="@+id/headerImpressum"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Impressum"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawableEnd="@android:drawable/arrow_down_float" />
+
+        <TextView
+            android:id="@+id/contentImpressum"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="FitnessKind V6 GmbH\nMusterstraße 123\n12345 Musterstadt\nVertreten durch: Erik Muster"
+            android:textColor="?attr/text_secondary"
+            android:padding="12dp"
+            android:visibility="gone" />
+
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+        <!-- Kontakt -->
+        <TextView
+            android:id="@+id/headerContact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Kontakt"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground"
+            android:drawableEnd="@android:drawable/arrow_down_float" />
+
+        <LinearLayout
+            android:id="@+id/contentContact"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/btnEmail"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="E-Mail schreiben" />
+
+            <Button
+                android:id="@+id/btnPhone"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="8dp"
+                android:text="Anrufen" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnCloseHelp"
+            style="@style/AppButton.Standard"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_marginTop="32dp"
+            android:text="Schließen"
+            android:textAllCaps="false" />
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

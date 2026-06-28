@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:id="@+id/tvOptionMenuTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Nutzeroptionen"
+        android:textColor="?attr/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:paddingBottom="24dp" />
+
+    <!-- Kategorie: Verwalten -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Verwalten"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:paddingBottom="8dp" />
+
+    <TextView
+        android:id="@+id/optionBlock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Blockieren"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/optionMute"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Stummschalten"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/optionReport"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Melden"
+        android:textColor="?attr/selected_red"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/optionEdit"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Nutzer bearbeiten (Admin)"
+        android:textColor="?attr/selected_red"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:visibility="gone"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/optionRemoveFriend"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Freund entfernen"
+        android:textColor="?attr/selected_red"
+        android:textSize="18sp"
+        android:padding="16dp"
+        android:background="?attr/selectableItemBackground" />
+
+    <Button
+        android:id="@+id/btnCloseOtherOptions"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Schließen"
+        android:textAllCaps="false" />
+
+</LinearLayout>

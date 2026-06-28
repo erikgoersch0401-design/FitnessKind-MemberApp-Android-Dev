@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The red border/line at the top -->
+    <item>
+        <shape>
+            <solid android:color="@color/selected_red" />
+            <corners
+                android:topLeftRadius="28dp"
+                android:topRightRadius="28dp" />
+        </shape>
+    </item>
+
+    <!-- The main background shifted down by the line width -->
+    <item android:top="8dp">
+        <shape>
+            <solid android:color="?attr/surface_bg" />
+            <corners
+                android:topLeftRadius="20dp"
+                android:topRightRadius="20dp" />
+        </shape>
+    </item>
+</layer-list>

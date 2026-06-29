@@ -22,8 +22,9 @@ class NewsDetailActivity : AppCompatActivity() {
             finish()
         }
 
-        // Banner je nach Titel anpassen
+        // Banner je nach Titel oder URL anpassen
         val ivBanner = findViewById<ImageView>(R.id.ivNewsBanner)
-        NewsBannerManager.setBanner(title, ivBanner)
+        val imageUrl = intent.getStringExtra("imageUrl")
+        NewsBannerManager.setBanner(title, imageUrl, ivBanner)
     }
 }

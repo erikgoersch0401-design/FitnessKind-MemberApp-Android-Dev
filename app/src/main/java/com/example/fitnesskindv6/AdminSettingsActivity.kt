@@ -5,12 +5,22 @@ import android.os.Bundle
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
+import com.example.fitnesskindv6.ai.CrownbotClient
+import kotlinx.coroutines.launch
 
 class AdminSettingsActivity : AppCompatActivity() {
+
+    private val crownBot by lazy {
+        val apiKey = getString(R.string.gemini_api_key)
+        val db = AppDatabase.getDatabase(this)
+        CrownbotClient(apiKey, db)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
@@ -22,7 +32,7 @@ class AdminSettingsActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<android.view.View>(R.id.adminSettingsHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0) // Padding bottom removed to avoid double padding if activity uses it
             windowInsets
         }
 
@@ -55,7 +65,9 @@ class AdminSettingsActivity : AppCompatActivity() {
                 addCategoryButton(llCategories, "Übungen verwalten") { openPlaceholder("Übungen verwalten") }
             }
             "SUB_COMMUNITY" -> {
-                addCategoryButton(llCategories, "News verwalten") { openPlaceholder("News verwalten") }
+                addCategoryButton(llCategories, "News verwalten") { 
+                    startActivity(Intent(this, AdminNewsActivity::class.java))
+                }
                 addCategoryButton(llCategories, "Gewinnspiele einsehen") { 
                     startActivity(Intent(this, AdminContestActivity::class.java))
                 }
@@ -63,6 +75,29 @@ class AdminSettingsActivity : AppCompatActivity() {
             "SUB_CROWNBOT" -> {
                 addCategoryButton(llCategories, "KI-Prompts") { openPlaceholder("KI-Prompts") }
                 addCategoryButton(llCategories, "Wissensdatenbank") { openPlaceholder("Wissensdatenbank") }
+                addCategoryButton(llCategories, "Cloud-Anbindung") { openSettings("Cloud-Anbindung", "SUB_CLOUD") }
+            }
+            "SUB_CLOUD" -> {
+                addCategoryButton(llCategories, "Standardwerte hochladen (Firestore)") {
+                    lifecycleScope.launch {
+                        try {
+                            crownBot.pushDefaultsToCloud()
+                            Toast.makeText(this@AdminSettingsActivity, "Standardwerte erfolgreich hochgeladen!", Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this@AdminSettingsActivity, "Fehler: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                addCategoryButton(llCategories, "Konfiguration jetzt synchronisieren") {
+                    lifecycleScope.launch {
+                        try {
+                            crownBot.refreshCloudConfig()
+                            Toast.makeText(this@AdminSettingsActivity, "Cloud-Konfiguration aktualisiert!", Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this@AdminSettingsActivity, "Fehler: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
             "SUB_HOME" -> {
                 addCategoryButton(llCategories, "Studios verwalten") {

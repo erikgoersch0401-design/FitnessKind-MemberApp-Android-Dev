@@ -5,6 +5,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -34,7 +35,7 @@ class AdminStudioActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<View>(R.id.adminStudioHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets
         }
 
@@ -135,8 +136,8 @@ class AdminStudioActivity : AppCompatActivity() {
         inner class ViewHolder(v: View) : RecyclerView.ViewHolder(v) {
             val tvName = v.findViewById<TextView>(R.id.tvStudioName)
             val tvAddress = v.findViewById<TextView>(R.id.tvStudioAddress)
-            val btnEdit = v.findViewById<View>(R.id.btnEdit)
-            val btnDelete = v.findViewById<View>(R.id.btnDelete)
+            val btnEdit = v.findViewById<ImageButton>(R.id.btnEdit)
+            val btnDelete = v.findViewById<ImageButton>(R.id.btnDelete)
         }
     }
 }

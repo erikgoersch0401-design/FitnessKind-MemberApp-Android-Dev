@@ -9,8 +9,10 @@
     app:cardElevation="4dp">
 
     <RelativeLayout
+        android:id="@+id/bannerRoot"
         android:layout_width="match_parent"
         android:layout_height="120dp"
+        android:background="@drawable/bg_membership_unselected"
         android:padding="16dp">
 
         <TextView

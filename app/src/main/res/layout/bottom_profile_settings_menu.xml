@@ -102,6 +102,16 @@
             android:background="?attr/selectableItemBackground" />
 
         <TextView
+            android:id="@+id/profOptionMembership"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Meine Mitgliedschaft"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:padding="12dp"
+            android:background="?attr/selectableItemBackground" />
+
+        <TextView
             android:id="@+id/profOptionLogout"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

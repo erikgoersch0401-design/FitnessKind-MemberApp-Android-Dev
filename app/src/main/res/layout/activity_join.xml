@@ -202,23 +202,34 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Step 4: Adresse -->
-        <LinearLayout
+        <!-- Step 5: Adresse -->
+        <ScrollView
             android:id="@+id/layoutStep4"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
             android:visibility="gone">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Adresse" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etCity" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="Stadt" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
-            <EditText android:id="@+id/etZipCode" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Postleitzahl" android:inputType="number" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
-            <EditText android:id="@+id/etStreet" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Straße" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
-            <EditText android:id="@+id/etHouseNumber" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Hausnummer" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
-            <TextView android:id="@+id/tvAddressStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="12sp" android:visibility="gone" />
-        </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Adresse" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                <EditText android:id="@+id/etCity" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="Stadt" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="addressLocality" />
+                <EditText android:id="@+id/etZipCode" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Postleitzahl" android:inputType="number" android:maxLength="5" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="postalCode" />
+                <EditText android:id="@+id/etStreet" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Straße" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="postalAddressStreet" />
+                <EditText android:id="@+id/etHouseNumber" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Hausnummer" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
+                <TextView android:id="@+id/tvAddressStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="12sp" android:visibility="gone" />
+                <FrameLayout
+                    android:id="@+id/mapContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="200dp"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_status_input"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </ScrollView>
 
-        <!-- Step 5: Kontakt -->
+        <!-- Step 6: Kontakt -->
         <LinearLayout
             android:id="@+id/layoutStep5"
             android:layout_width="match_parent"
@@ -227,15 +238,15 @@
             android:padding="24dp"
             android:visibility="gone">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Kontakt" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etEmail" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="E-Mail" android:inputType="textEmailAddress" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
+            <EditText android:id="@+id/etEmail" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="E-Mail" android:inputType="textEmailAddress" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="emailAddress" />
             <TextView android:id="@+id/tvEmailError" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ungültige E-Mail" android:textColor="#FF0000" android:textSize="12sp" android:visibility="gone" />
-            <EditText android:id="@+id/etPhoneMobile" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Telefonnummer Mobil" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
+            <EditText android:id="@+id/etPhoneMobile" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="Telefonnummer Mobil" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="phoneNumber" />
 
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/join_optional" android:textColor="?attr/text_secondary" android:textSize="12sp" />
             <EditText android:id="@+id/etPhoneLandline" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="4dp" android:background="@drawable/bg_status_input" android:hint="@string/join_phone_landline" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
         </LinearLayout>
 
-        <!-- Step 6: Bankverbindung -->
+        <!-- Step 7: Bankverbindung -->
         <LinearLayout
             android:id="@+id/layoutStep6"
             android:layout_width="match_parent"
@@ -244,7 +255,7 @@
             android:padding="24dp"
             android:visibility="gone">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bankverbindung" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etAccountHolder" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="Kontoinhaber" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
+            <EditText android:id="@+id/etAccountHolder" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="Kontoinhaber" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:autofillHints="personName" />
             <EditText android:id="@+id/etIban" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="IBAN" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
             <TextView android:id="@+id/tvIbanStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:visibility="gone" />
             <EditText android:id="@+id/etBic" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="BIC" android:enabled="false" android:alpha="0.5" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" />
@@ -300,7 +311,7 @@
             </LinearLayout>
         </ScrollView>
 
-        <!-- Step 9: Zusammenfassung -->
+        <!-- Step 10: Zusammenfassung -->
         <ScrollView
             android:id="@+id/layoutStep9"
             android:layout_width="match_parent"
@@ -310,7 +321,17 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fast fertig!" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
                 <ImageView android:id="@+id/ivSummaryPic" android:layout_width="100dp" android:layout_height="100dp" android:layout_marginTop="24dp" />
-                <TextView android:id="@+id/tvSummaryDetails" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:textColor="?attr/text_primary" android:gravity="start" android:textSize="14sp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutSummarySections"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="24dp">
+                    <!-- Sections will be filled in updateSummary() -->
+                </LinearLayout>
+
+                <TextView android:id="@+id/tvSummaryDetails" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:textColor="?attr/text_primary" android:gravity="start" android:textSize="14sp" android:visibility="gone" />
 
                 <Button
                     android:id="@+id/btnDocuments"

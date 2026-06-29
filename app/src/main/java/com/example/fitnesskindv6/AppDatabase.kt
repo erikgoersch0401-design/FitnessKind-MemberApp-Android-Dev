@@ -20,9 +20,10 @@ import androidx.room.RoomDatabase
         ContestEntry::class,
         ChallengeEntity::class,
         CourseEntity::class,
-        MembershipEntity::class
+        MembershipEntity::class,
+        NewsEntity::class
     ],
-    version = 53, // Version erhöht für MembershipEntity (isActive hinzugefügt)
+    version = 54, // Version erhöht für NewsEntity
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -40,6 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun challengeDao(): ChallengeDao
     abstract fun courseDao(): CourseDao
     abstract fun membershipDao(): MembershipDao
+    abstract fun newsDao(): NewsDao
 
     companion object {
         @Volatile

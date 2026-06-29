@@ -103,7 +103,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
         val menuCommunication = view.findViewById<LinearLayout>(R.id.menu_communication)
         val menuSystemData = view.findViewById<LinearLayout>(R.id.menu_system_data)
         val menuInfoSupport = view.findViewById<LinearLayout>(R.id.menu_info_support)
-        val menuContract = view.findViewById<LinearLayout>(R.id.menu_contract)
         
         // Neue Referral Elemente
         val menuReferral = view.findViewById<LinearLayout>(R.id.menu_referral)
@@ -116,7 +115,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
             val db = AppDatabase.getDatabase(requireContext())
             val currentUser = db.userDao().getCurrentUser()
             val isGuest = currentUser == null
-            val isMember = currentUser?.isMember == true
 
             activity?.runOnUiThread {
                 // Zeige Referral (Ich wurde geworben) IMMER
@@ -131,10 +129,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
                     // Standard-Verhalten für eingeloggte User
                     menuCommunication?.visibility = View.VISIBLE
                     menuSystemData?.visibility = View.VISIBLE
-                    
-                    if (isMember) {
-                        menuContract?.visibility = View.VISIBLE
-                    }
                 }
             }
         }
@@ -143,10 +137,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
         menuCommunication?.setOnClickListener { showCommunicationDialog() }
         menuSystemData?.setOnClickListener { showSystemDataDialog() }
         menuInfoSupport?.setOnClickListener { showInfoSupportDialog() }
-        
-        menuContract?.setOnClickListener {
-            viewContractPdf()
-        }
         
         menuContest?.setOnClickListener {
             startActivity(Intent(requireContext(), ContestActivity::class.java))
@@ -514,31 +504,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
 
     private fun showInfoSupportDialog() {
         // ... (existing implementation)
-    }
-
-    private fun viewContractPdf() {
-        lifecycleScope.launch {
-            val db = AppDatabase.getDatabase(requireContext())
-            val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                com.google.firebase.Firebase.firestore.collection("users").document(user.username).get().addOnSuccessListener { doc ->
-                    val profile = doc.toObject(UserProfile::class.java)
-                    if (profile != null) {
-                        val file = ContractGenerator.generateMembershipContract(requireContext(), profile)
-                        if (file != null && file.exists()) {
-                            val uri = androidx.core.content.FileProvider.getUriForFile(requireContext(), "${requireContext().packageName}.fileprovider", file)
-                            val intent = Intent(Intent.ACTION_VIEW).apply {
-                                setDataAndType(uri, "application/pdf")
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            }
-                            startActivity(intent)
-                        } else {
-                            Toast.makeText(context, "Vertrag konnte nicht geladen werden.", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-        }
     }
 
     private fun setupContactCategory(view: View) {

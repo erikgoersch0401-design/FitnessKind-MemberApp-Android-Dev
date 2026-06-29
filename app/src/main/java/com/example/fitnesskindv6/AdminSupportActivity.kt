@@ -5,22 +5,30 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class AdminSupportActivity : AppCompatActivity() {
 
     private lateinit var rvChats: RecyclerView
+    private lateinit var btnTabMembers: Button
+    private lateinit var btnTabInteressenten: Button
+    private lateinit var pbLoading: ProgressBar
+    
     private val db by lazy { AppDatabase.getDatabase(this) }
     private lateinit var adapter: SupportChatAdapter
+    private var isInteressentenTab = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
@@ -32,16 +40,19 @@ class AdminSupportActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<View>(R.id.adminSupportHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets
         }
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
 
         rvChats = findViewById(R.id.rvSupportChats)
+        btnTabMembers = findViewById(R.id.btnTabMembers)
+        btnTabInteressenten = findViewById(R.id.btnTabInteressenten)
+        pbLoading = findViewById(R.id.pbLoading)
+
         rvChats.layoutManager = LinearLayoutManager(this)
         adapter = SupportChatAdapter { session ->
-            // Navigate to DirectChatActivity for this user/session
             val intent = Intent(this, DirectChatActivity::class.java).apply {
                 putExtra("USER_ID", session.session.userId)
             }
@@ -49,10 +60,48 @@ class AdminSupportActivity : AppCompatActivity() {
         }
         rvChats.adapter = adapter
 
+        btnTabMembers.setOnClickListener { switchTab(false) }
+        btnTabInteressenten.setOnClickListener { switchTab(true) }
+
+        switchTab(false)
+    }
+
+    private fun switchTab(isInteressenten: Boolean) {
+        isInteressentenTab = isInteressenten
+        
+        btnTabMembers.isSelected = !isInteressenten
+        btnTabInteressenten.isSelected = isInteressenten
+
+        if (isInteressenten) {
+            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+        } else {
+            btnTabMembers.setTextColor(ContextCompat.getColor(this, android.R.color.white))
+            btnTabMembers.paint.isFakeBoldText = true
+            btnTabInteressenten.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
+            btnTabInteressenten.paint.isFakeBoldText = false
+            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+        }
+        
+        loadChats()
+    }
+
+    private fun loadChats() {
+        pbLoading.visibility = View.VISIBLE
         lifecycleScope.launch {
-            db.chatDao().getAllChatSessions().collectLatest { sessions ->
-                adapter.submitList(sessions)
+            // Fetch all sessions and then filter by user type
+            val allSessions = db.chatDao().getAllChatSessions().first()
+            val filtered = allSessions.filter { session ->
+                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
+                if (isInteressentenTab) {
+                    user?.isMember == false
+                } else {
+                    user?.isMember == true
+                }
             }
+            adapter.submitList(filtered)
+            pbLoading.visibility = View.GONE
         }
     }
 
@@ -74,10 +123,12 @@ class AdminSupportActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val session = list[position]
-            // We need the user name for display. 
-            // Usually, ChatSessionEntity would have partnerName or we fetch from UserDao.
-            // For now, using session.session.id as placeholder or looking at last message.
-            holder.tvChatPartner.text = "Chat #${session.session.id} (User ID: ${session.session.userId})"
+            
+            lifecycleScope.launch {
+                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
+                holder.tvChatPartner.text = user?.displayName ?: "Unbekannter Nutzer"
+            }
+
             holder.tvLastMessage.text = session.messages.lastOrNull()?.text ?: "Keine Nachrichten"
             holder.itemView.setOnClickListener { onClick(session) }
         }

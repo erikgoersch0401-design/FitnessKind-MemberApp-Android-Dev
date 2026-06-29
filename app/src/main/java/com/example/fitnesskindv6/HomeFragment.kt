@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 class HomeFragment : Fragment() {
 
     private lateinit var ivProfilePic: ImageView
+    private lateinit var btnManageNews: Button
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
 
     private var activeCheckIn: CheckInEntity? = null
@@ -54,7 +55,13 @@ class HomeFragment : Fragment() {
     private var rotatorJob: kotlinx.coroutines.Job? = null
     private var dashboardGestureDetector: android.view.GestureDetector? = null
 
-    data class DashboardItem(val title: String, val content: String, val bgColor: String, val studioName: String? = null)
+    data class DashboardItem(
+        val title: String,
+        val content: String,
+        val bgColor: String,
+        val studioName: String? = null,
+        val imageUrl: String? = null
+    )
 
     private fun observeStudios() {
         lifecycleScope.launch {
@@ -62,6 +69,34 @@ class HomeFragment : Fragment() {
                 updateDashboardWithStudios(allStudios)
                 updateDiscoveryDashboard()
             }
+        }
+        
+        lifecycleScope.launch {
+            db.newsDao().getAllNewsFlow().collect { allNews ->
+                updateDashboardWithNews(allNews)
+            }
+        }
+    }
+
+    private fun updateDashboardWithNews(allNews: List<NewsEntity>) {
+        val now = System.currentTimeMillis()
+        val activeNews = allNews.filter { it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now) }
+        
+        // Remove old news items (keep only the 5 default ones)
+        val defaultCount = 5
+        while (dashboardItems.size > defaultCount) {
+            dashboardItems.removeAt(defaultCount)
+        }
+        
+        activeNews.forEach { news ->
+            dashboardItems.add(DashboardItem(news.title, news.content, "#1A1A1A", imageUrl = news.imageUrl))
+        }
+        
+        // Trigger rotator update if active
+        val view = view ?: return
+        if (isAdded) {
+            val totalItems = dashboardItems.size + studioWeatherItems.size
+            if (currentDashboardIndex >= totalItems) currentDashboardIndex = 0
         }
     }
 
@@ -223,6 +258,7 @@ class HomeFragment : Fragment() {
         val view = inflater.inflate(R.layout.fragment_home, container, false)
 
         ivProfilePic = view.findViewById(R.id.ivProfilePicHome)
+        btnManageNews = view.findViewById(R.id.btnManageNews)
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
 
@@ -231,6 +267,12 @@ class HomeFragment : Fragment() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
+                if (user.isAdmin) {
+                    btnManageNews.visibility = View.VISIBLE
+                    btnManageNews.setOnClickListener {
+                        startActivity(Intent(requireContext(), AdminNewsActivity::class.java))
+                    }
+                }
                 if (user.isMember) {
                     com.google.firebase.firestore.FirebaseFirestore.getInstance()
                         .collection("users")
@@ -382,6 +424,7 @@ class HomeFragment : Fragment() {
                 val intent = Intent(requireContext(), NewsDetailActivity::class.java).apply {
                     putExtra("title", item.title)
                     putExtra("content", item.content)
+                    putExtra("imageUrl", item.imageUrl)
                 }
                 startActivity(intent)
             } catch (e: Exception) {}
@@ -496,7 +539,11 @@ class HomeFragment : Fragment() {
         val ivBanner = view?.findViewById<ImageView>(R.id.ivDashboardBanner)
         val vOverlay = view?.findViewById<View>(R.id.vDashboardOverlay)
 
-        if (item.title.contains("Entdecke", ignoreCase = true) && item.studioName != null) {
+        if (item.imageUrl != null) {
+            ivBanner?.let { NewsBannerManager.setBanner(item.title, item.imageUrl, it) }
+            ivBanner?.visibility = View.VISIBLE
+            vOverlay?.visibility = View.VISIBLE
+        } else if (item.title.contains("Entdecke", ignoreCase = true) && item.studioName != null) {
             val cityName = item.studioName.lowercase().replace(" ", "").replace("-", "")
             val bannerRes = resources.getIdentifier("studio_thema_$cityName", "drawable", requireContext().packageName)
             if (bannerRes != 0) {

@@ -24,10 +24,29 @@ import com.google.firebase.Firebase
 import com.google.firebase.storage.storage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.io.File
 import java.util.*
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.OnMapReadyCallback
+import com.google.android.gms.maps.SupportMapFragment
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.MarkerOptions
+import android.location.Geocoder
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import com.google.android.gms.location.LocationServices
+import java.io.File
 
-class JoinActivity : AppCompatActivity() {
+class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
+
+    private var googleMap: GoogleMap? = null
+    private val locationPermissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        if (permissions.getOrDefault(Manifest.permission.ACCESS_FINE_LOCATION, false) ||
+            permissions.getOrDefault(Manifest.permission.ACCESS_COARSE_LOCATION, false)) {
+            fetchCurrentLocation()
+        }
+    }
 
     private var currentStep = 1
     private val totalSteps = 10
@@ -76,6 +95,7 @@ class JoinActivity : AppCompatActivity() {
     private lateinit var etStreet: EditText
     private lateinit var etHouseNumber: EditText
     private lateinit var tvAddressStatus: TextView
+    private lateinit var mapContainer: FrameLayout
 
     // Step 6: Kontakt
     private lateinit var etEmail: EditText
@@ -107,6 +127,7 @@ class JoinActivity : AppCompatActivity() {
 
     // Step 10: Zusammenfassung
     private lateinit var ivSummaryPic: ImageView
+    private lateinit var layoutSummarySections: LinearLayout
     private lateinit var tvSummaryDetails: TextView
     private lateinit var btnDocuments: Button
     private lateinit var layoutMinorConsent: View
@@ -135,17 +156,101 @@ class JoinActivity : AppCompatActivity() {
         setupListeners()
         updateStepVisibility()
         loadDynamicMemberships()
+        initMap()
+    }
+
+    private fun initMap() {
+        val mapFragment = supportFragmentManager.findFragmentByTag("MAP_TAG") as? SupportMapFragment
+            ?: SupportMapFragment.newInstance().also {
+                supportFragmentManager.beginTransaction().add(R.id.mapContainer, it, "MAP_TAG").commit()
+            }
+        mapFragment.getMapAsync(this)
+    }
+
+    override fun onMapReady(map: GoogleMap) {
+        googleMap = map
+        googleMap?.uiSettings?.isScrollGesturesEnabled = false
+        googleMap?.uiSettings?.isZoomGesturesEnabled = false
+    }
+
+    private fun fetchCurrentLocation() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val fusedClient = LocationServices.getFusedLocationProviderClient(this)
+        fusedClient.lastLocation.addOnSuccessListener { location ->
+            if (location != null) {
+                val geocoder = Geocoder(this, Locale.getDefault())
+                try {
+                    val addresses = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                    if (!addresses.isNullOrEmpty()) {
+                        val addr = addresses[0]
+                        etCity.setText(addr.locality)
+                        etZipCode.setText(addr.postalCode)
+                        etStreet.setText(addr.thoroughfare)
+                        etHouseNumber.setText(addr.subThoroughfare)
+                        updateMapMarker(LatLng(location.latitude, location.longitude))
+                    }
+                } catch (e: Exception) {}
+            }
+        }
+    }
+
+    private fun updateMapMarker(latLng: LatLng) {
+        googleMap?.clear()
+        googleMap?.addMarker(MarkerOptions().position(latLng).title("Dein Standort"))
+        googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15f))
+        mapContainer.visibility = View.VISIBLE
     }
 
     private fun loadDynamicMemberships() {
+        // Erst lokale Daten als schnellen Fallback zeigen
         lifecycleScope.launch {
             roomDb.membershipDao().getAllMemberships().collectLatest { list ->
-                allMemberships = list
-                runOnUiThread {
+                if (allMemberships.isEmpty()) {
+                    allMemberships = list
                     renderMembershipBanners(list)
                 }
             }
         }
+
+        // Dann ZWINGEND die aktuellen Daten aus der Cloud (Firestore) holen
+        firestore.collection("memberships")
+            .whereEqualTo("isActive", true)
+            .get()
+            .addOnSuccessListener { result ->
+                val cloudList = mutableListOf<MembershipEntity>()
+                for (doc in result) {
+                    try {
+                        val name = doc.getString("membershipTier") ?: ""
+                        val price = doc.getDouble("membershipPrice") ?: 0.0
+                        val duration = doc.getLong("contractDurationMonths")?.toInt() ?: 0
+                        val starter = doc.getDouble("starterPackagePrice") ?: 0.0
+                        val discMonths = doc.getLong("discountedMonthsCount")?.toInt() ?: 0
+                        val discPrice = doc.getDouble("discountedPrice") ?: 0.0
+                        val isStart = doc.getBoolean("isDiscountAtStart") ?: true
+                        val promo = doc.getString("promotionName")
+                        val cloudServices = doc.getString("Service") ?: doc.getString("services") ?: "• Inklusive Training\n• Cloud-Synchronisiert"
+                        
+                        cloudList.add(MembershipEntity(
+                            name = name,
+                            price = price,
+                            minDuration = duration,
+                            starterPackagePrice = starter,
+                            discountedMonthsCount = discMonths,
+                            discountedPrice = discPrice,
+                            isDiscountAtStart = isStart,
+                            promotionName = promo,
+                            services = cloudServices,
+                            validFrom = "01.01.2024"
+                        ))
+                    } catch (e: Exception) {
+                        e.printStackTrace()
+                    }
+                }
+                if (cloudList.isNotEmpty()) {
+                    allMemberships = cloudList
+                    renderMembershipBanners(cloudList)
+                }
+            }
     }
 
     private fun renderMembershipBanners(list: List<MembershipEntity>) {
@@ -156,8 +261,33 @@ class JoinActivity : AppCompatActivity() {
             val tvDuration = card.findViewById<TextView>(R.id.tvBannerDuration)
             val tvPromotion = card.findViewById<TextView>(R.id.tvBannerPromotion)
             
+            val root = card.findViewById<RelativeLayout>(R.id.bannerRoot)
+            
             tvName.text = membership.name
             tvDuration.text = "Laufzeit: ${membership.minDuration} Monate • ${String.format(Locale.GERMANY, "%.2f€", membership.price)}/Mt."
+            
+            // Show Services summary if available
+            val tvServicesPreview = TextView(this).apply {
+                text = membership.services.split("\n").take(2).joinToString("\n")
+                setTextColor(Color.LTGRAY)
+                textSize = 10f
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                layoutParams = RelativeLayout.LayoutParams(
+                    RelativeLayout.LayoutParams.WRAP_CONTENT,
+                    RelativeLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    addRule(RelativeLayout.BELOW, R.id.tvBannerName)
+                    topMargin = 4.toPx()
+                }
+            }
+            root.addView(tvServicesPreview)
+            
+            if (selectedMembership == membership.name) {
+                root.setBackgroundResource(R.drawable.bg_membership_selected)
+            } else {
+                root.setBackgroundResource(R.drawable.bg_membership_unselected)
+            }
             
             if (!membership.promotionName.isNullOrEmpty()) {
                 tvPromotion.text = membership.promotionName
@@ -216,6 +346,7 @@ class JoinActivity : AppCompatActivity() {
         etStreet = findViewById(R.id.etStreet)
         etHouseNumber = findViewById(R.id.etHouseNumber)
         tvAddressStatus = findViewById(R.id.tvAddressStatus)
+        mapContainer = findViewById(R.id.mapContainer)
 
         // Step 6: Kontakt
         etEmail = findViewById(R.id.etEmail)
@@ -234,6 +365,8 @@ class JoinActivity : AppCompatActivity() {
 
         // Step 9: Sicherheit
         etUsername = findViewById(R.id.etUsername)
+        etUsername.isEnabled = false // Username cannot be changed manually
+        etUsername.alpha = 0.7f
         tvUsernameStatus = findViewById(R.id.tvUsernameStatus)
         etDisplayName = findViewById(R.id.etDisplayName)
         etPassword = findViewById(R.id.etPassword)
@@ -246,6 +379,7 @@ class JoinActivity : AppCompatActivity() {
 
         // Step 10: Zusammenfassung
         ivSummaryPic = findViewById(R.id.ivSummaryPic)
+        layoutSummarySections = findViewById(R.id.layoutSummarySections)
         tvSummaryDetails = findViewById(R.id.tvSummaryDetails)
         btnDocuments = findViewById(R.id.btnDocuments)
         layoutMinorConsent = findViewById(R.id.layoutMinorConsent)
@@ -314,7 +448,15 @@ class JoinActivity : AppCompatActivity() {
         etGuardianLastName.addTextChangedListener(genericWatcher)
 
         // Step 4
-        rgGender.setOnCheckedChangeListener { _, _ -> validateStep() }
+        rgGender.setOnCheckedChangeListener { _, checkedId ->
+            selectedGender = when(checkedId) {
+                R.id.rbMale -> "Männlich"
+                R.id.rbFemale -> "Weiblich"
+                R.id.rbDiverse -> "Divers"
+                else -> "keine Angabe"
+            }
+            validateStep()
+        }
         rgGuardianGender.setOnCheckedChangeListener { _, _ -> validateStep() }
 
         // Step 5: Adresse
@@ -323,18 +465,66 @@ class JoinActivity : AppCompatActivity() {
         }
         etCity.filters = arrayOf(cityFilter)
 
-        val addressWatcher = object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { 
+        val cityWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                if (s != null && s.isNotEmpty() && s[0].isLowerCase()) {
+                    val capitalized = s.toString().replaceFirstChar { it.uppercase() }
+                    etCity.removeTextChangedListener(this)
+                    etCity.setText(capitalized)
+                    etCity.setSelection(capitalized.length)
+                    etCity.addTextChangedListener(this)
+                }
                 checkAddressValidity()
-                validateStep() 
+                validateStep()
             }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         }
-        etCity.addTextChangedListener(addressWatcher)
-        etZipCode.addTextChangedListener(addressWatcher)
-        etStreet.addTextChangedListener(addressWatcher)
-        etHouseNumber.addTextChangedListener(addressWatcher)
+        val streetWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                if (s != null && s.isNotEmpty() && s[0].isLowerCase()) {
+                    val capitalized = s.toString().replaceFirstChar { it.uppercase() }
+                    etStreet.removeTextChangedListener(this)
+                    etStreet.setText(capitalized)
+                    etStreet.setSelection(capitalized.length)
+                    etStreet.addTextChangedListener(this)
+                }
+                checkAddressValidity()
+                validateStep()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        }
+        etCity.addTextChangedListener(cityWatcher)
+        etStreet.addTextChangedListener(streetWatcher)
+        etZipCode.addTextChangedListener(genericWatcher)
+        etHouseNumber.addTextChangedListener(genericWatcher)
+
+        // Address Field Progression
+        etZipCode.isEnabled = false
+        etStreet.isEnabled = false
+        etHouseNumber.isEnabled = false
+
+        val addressFieldWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                etZipCode.isEnabled = etCity.text.isNotEmpty()
+                etStreet.isEnabled = etZipCode.text.length == 5
+                etHouseNumber.isEnabled = etStreet.text.isNotEmpty()
+                
+                etZipCode.alpha = if (etZipCode.isEnabled) 1.0f else 0.5f
+                etStreet.alpha = if (etStreet.isEnabled) 1.0f else 0.5f
+                etHouseNumber.alpha = if (etHouseNumber.isEnabled) 1.0f else 0.5f
+                
+                checkAddressValidity()
+                validateStep()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        }
+        etCity.addTextChangedListener(addressFieldWatcher)
+        etZipCode.addTextChangedListener(addressFieldWatcher)
+        etStreet.addTextChangedListener(addressFieldWatcher)
+        etHouseNumber.addTextChangedListener(addressFieldWatcher)
 
         // Step 6
         etEmail.addTextChangedListener(object : TextWatcher {
@@ -347,9 +537,24 @@ class JoinActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
+        etEmail.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                getSystemService(android.view.autofill.AutofillManager::class.java)?.requestAutofill(v)
+            }
+        }
         etPhoneMobile.addTextChangedListener(genericWatcher)
+        etPhoneMobile.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                getSystemService(android.view.autofill.AutofillManager::class.java)?.requestAutofill(v)
+            }
+        }
 
         // Step 7
+        etAccountHolder.setOnFocusChangeListener { v, hasFocus ->
+            if (hasFocus && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                getSystemService(android.view.autofill.AutofillManager::class.java)?.requestAutofill(v)
+            }
+        }
         etIban.addTextChangedListener(object : TextWatcher {
             override fun afterTextChanged(s: Editable?) {
                 val input = s.toString()
@@ -442,6 +647,7 @@ class JoinActivity : AppCompatActivity() {
         tvTitle.text = membership.name
         
         val content = StringBuilder()
+        content.append("Service:\n")
         content.append(membership.services).append("\n\n")
         
         if (membership.starterPackagePrice > 0) {
@@ -463,8 +669,9 @@ class JoinActivity : AppCompatActivity() {
         btnSelect.setOnClickListener {
             selectedMembership = membership.name
             selectedMembershipPrice = membership.price
+            renderMembershipBanners(allMemberships) // Refresh selection UI
             dialog.dismiss()
-            handleNext()
+            validateStep()
         }
 
         dialog.setContentView(view)
@@ -559,40 +766,77 @@ class JoinActivity : AppCompatActivity() {
         val street = etStreet.text.toString().trim()
         val nr = etHouseNumber.text.toString().trim()
 
+        if (city.isEmpty()) {
+            tvAddressStatus.visibility = View.GONE
+            return
+        }
+
         tvAddressStatus.visibility = View.VISIBLE
         
-        val hasNumber = nr.any { it.isDigit() }
-        
+        // Basic local check for immediate feedback
+        if (zip.isNotEmpty() && zip.length < 5) {
+            tvAddressStatus.text = "PLZ unvollständig"
+            tvAddressStatus.setTextColor(Color.YELLOW)
+            return
+        }
+
         if (zip.length == 5 && city.isNotEmpty() && street.isNotEmpty() && nr.isNotEmpty()) {
-            if (!hasNumber) {
-                tvAddressStatus.text = "Hausnummer fehlt"
-                tvAddressStatus.setTextColor(Color.RED)
-                return
-            }
-            
             tvAddressStatus.text = "Adresse wird geprüft..."
             tvAddressStatus.setTextColor(Color.GRAY)
             
-            lifecycleScope.launch {
-                kotlinx.coroutines.delay(800)
-                val isCityValid = city.length > 2 
-                val isZipMatching = zip.startsWith("5") || zip.startsWith("6") 
-                val isStreetValid = street.length > 3
-                
-                if (isCityValid && isZipMatching && isStreetValid) {
-                    tvAddressStatus.text = "✓ Adresse existiert"
-                    tvAddressStatus.setTextColor(Color.GREEN)
-                } else if (!isZipMatching) {
-                    tvAddressStatus.text = "PLZ passt nicht zur Stadt"
-                    tvAddressStatus.setTextColor(Color.RED)
-                } else {
-                    tvAddressStatus.text = "Straße in Stadt nicht gefunden"
-                    tvAddressStatus.setTextColor(Color.RED)
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    val geocoder = Geocoder(this@JoinActivity, Locale.getDefault())
+                    val fullAddress = "$street $nr, $zip $city"
+                    val results = geocoder.getFromLocationName(fullAddress, 1)
+                    
+                    runOnUiThread {
+                        if (!results.isNullOrEmpty()) {
+                            val addr = results[0]
+                            val foundCity = addr.locality ?: addr.subAdminArea ?: ""
+                            val foundZip = addr.postalCode ?: ""
+                            val foundStreet = addr.thoroughfare ?: ""
+                            val foundNr = addr.subThoroughfare ?: ""
+                            
+                            // Check hierarchy
+                            val cityMatch = foundCity.equals(city, ignoreCase = true) || city.contains(foundCity, ignoreCase = true) || foundCity.contains(city, ignoreCase = true)
+                            val zipMatch = foundZip == zip
+                            val streetMatch = foundStreet.isNotEmpty() && (foundStreet.contains(street, ignoreCase = true) || street.contains(foundStreet, ignoreCase = true))
+                            val nrMatch = foundNr.isNotEmpty() && (foundNr.contains(nr, ignoreCase = true) || nr.contains(foundNr, ignoreCase = true))
+
+                            if (!cityMatch) {
+                                tvAddressStatus.text = "Stadt '$city' nicht gefunden"
+                                tvAddressStatus.setTextColor(Color.RED)
+                            } else if (!zipMatch && foundZip.isNotEmpty()) {
+                                tvAddressStatus.text = "Postleitzahl gehört nicht zu Stadt"
+                                tvAddressStatus.setTextColor(Color.RED)
+                            } else if (!streetMatch && foundStreet.isNotEmpty()) {
+                                tvAddressStatus.text = "Straße in Stadt, nicht gefunden"
+                                tvAddressStatus.setTextColor(Color.RED)
+                            } else if (!nrMatch && foundNr.isNotEmpty()) {
+                                tvAddressStatus.text = "Hausnummer in Straße, nicht gefunden"
+                                tvAddressStatus.setTextColor(Color.YELLOW)
+                            } else {
+                                tvAddressStatus.text = "✓ Adresse verifiziert"
+                                tvAddressStatus.setTextColor(Color.GREEN)
+                                updateMapMarker(LatLng(addr.latitude, addr.longitude))
+                            }
+                        } else {
+                            tvAddressStatus.text = "Adresse konnte nicht gefunden werden"
+                            tvAddressStatus.setTextColor(Color.RED)
+                        }
+                        validateStep()
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread {
+                        tvAddressStatus.text = "Netzwerkfehler bei Prüfung"
+                        tvAddressStatus.setTextColor(Color.GRAY)
+                        validateStep()
+                    }
                 }
-                validateStep()
             }
         } else {
-            tvAddressStatus.text = "Bitte alle Felder ausfüllen"
+            tvAddressStatus.text = "Bitte vervollständige die Adresse"
             tvAddressStatus.setTextColor(Color.GRAY)
         }
     }
@@ -636,10 +880,32 @@ class JoinActivity : AppCompatActivity() {
     private fun handleNext() {
         if (currentStep < totalSteps) {
             currentStep++
+            if (currentStep == 5) {
+                locationPermissionRequest.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+
             if (currentStep == 9) {
-                // Generate profile name automatically from Name (as suggestion)
-                val prof = (etFirstName.text.toString().trim() + " " + etLastName.text.toString().trim())
-                etDisplayName.setText(prof)
+                // Username sets from Contract Owner (First + Last Name)
+                val base = "${etFirstName.text.toString().trim()}${etLastName.text.toString().trim()}".filter { it.isLetter() }
+                
+                // Ensure unique and follows criteria (3-12 chars, 2 categories)
+                var generated = base
+                if (generated.length > 12) generated = generated.substring(0, 12)
+                if (generated.length < 3) generated += "123"
+                
+                // Force at least one uppercase if all lowercase
+                if (generated.all { it.isLowerCase() }) {
+                    generated = generated.replaceFirstChar { it.uppercase() }
+                }
+                // Force at least one digit if none present
+                if (generated.none { it.isDigit() }) {
+                    if (generated.length < 12) generated += "1" 
+                    else generated = generated.substring(0, 11) + "1"
+                }
+
+                etUsername.setText(generated)
+                etDisplayName.setText("")
+                validateIdentity() // Trigger availability check
             }
             if (currentStep == 10) updateSummary()
             updateStepVisibility()
@@ -667,16 +933,60 @@ class JoinActivity : AppCompatActivity() {
     private fun updateSummary() {
         if (selectedImageUri != null) ivSummaryPic.setImageURI(selectedImageUri) else ivSummaryPic.setImageResource(R.drawable.ic_person)
         
-        val summary = StringBuilder()
-        summary.append("Mitgliedschaft: $selectedMembership\n")
-        summary.append("Name: ${etFirstName.text} ${etLastName.text}\n")
-        summary.append("E-Mail: ${etEmail.text}\n")
-        summary.append("Anschrift: ${etStreet.text} ${etHouseNumber.text}, ${etZipCode.text} ${etCity.text}\n")
-        if (isMinor) summary.append("Erziehungsberechtigter: ${etGuardianFirstName.text} ${etGuardianLastName.text}\n")
-        
-        tvSummaryDetails.text = summary.toString()
+        layoutSummarySections.removeAllViews()
+        val selectedEntity = allMemberships.find { it.name == selectedMembership }
+
+        // Section: Membership (Step 1)
+        addSummarySection("Mitgliedschaft", "${selectedMembership ?: "Keine"}\n${selectedEntity?.minDuration} Monate • ${String.format(Locale.GERMANY, "%.2f€", selectedEntity?.price ?: 0.0)}/Mt.", 1)
+
+        // Section: Personal Data (Steps 2, 3, 4)
+        val personal = "${etFirstName.text} ${etLastName.text}\nGeboren: $selDay.${selMonth!! + 1}.$selYear\nGeschlecht: $selectedGender"
+        addSummarySection("Persönliche Daten", personal, 2)
+
+        // Section: Address (Step 5)
+        val address = "${etStreet.text} ${etHouseNumber.text}\n${etZipCode.text} ${etCity.text}"
+        addSummarySection("Anschrift", address, 5)
+
+        // Section: Contact (Step 6)
+        val contact = "E-Mail: ${etEmail.text}\nMobil: ${etPhoneMobile.text}"
+        addSummarySection("Kontakt", contact, 6)
+
+        // Section: Payment (Step 7)
+        val bank = "Inhaber: ${etAccountHolder.text}\nIBAN: ${etIban.text}"
+        addSummarySection("Bankverbindung", bank, 7)
+
+        // Section: Security (Step 9)
+        addSummarySection("Account", "Nutzername: ${etUsername.text}", 9)
         
         layoutMinorConsent.visibility = if (isMinor) View.VISIBLE else View.GONE
+    }
+
+    private fun addSummarySection(title: String, content: String, targetStep: Int) {
+        val view = layoutInflater.inflate(android.R.layout.simple_list_item_2, layoutSummarySections, false)
+        val text1 = view.findViewById<TextView>(android.R.id.text1)
+        val text2 = view.findViewById<TextView>(android.R.id.text2)
+        
+        text1.text = title
+        text1.setTextColor(resources.getColor(R.color.active_green, theme))
+        text1.textSize = 16f
+        
+        text2.text = content
+        text2.setTextColor(Color.WHITE)
+        text2.textSize = 14f
+        
+        view.setPadding(0, 16, 0, 16)
+        view.setOnClickListener {
+            currentStep = targetStep
+            updateStepVisibility()
+        }
+        layoutSummarySections.addView(view)
+        
+        // Add divider
+        val divider = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1)
+            setBackgroundColor(Color.DKGRAY)
+        }
+        layoutSummarySections.addView(divider)
     }
 
     private fun showYearPicker() {
@@ -778,6 +1088,8 @@ class JoinActivity : AppCompatActivity() {
         val chosenUsername = etUsername.text.toString().trim()
         val chosenProfileName = etDisplayName.text.toString().trim()
         
+        val selectedEntity = allMemberships.find { it.name == selectedMembership }
+        
         val profile = UserProfile(
             username = chosenUsername, 
             profileName = chosenProfileName,
@@ -814,10 +1126,12 @@ class JoinActivity : AppCompatActivity() {
             isMember = true,
             membershipTier = selectedMembership ?: "",
             membershipPrice = selectedMembershipPrice,
-            starterPackagePrice = allMemberships.find { it.name == selectedMembership }?.starterPackagePrice ?: 0.0,
-            discountedMonthsCount = allMemberships.find { it.name == selectedMembership }?.discountedMonthsCount ?: 0,
-            discountedPrice = allMemberships.find { it.name == selectedMembership }?.discountedPrice ?: 0.0,
-            isDiscountAtStart = allMemberships.find { it.name == selectedMembership }?.isDiscountAtStart ?: true,
+            starterPackagePrice = selectedEntity?.starterPackagePrice ?: 0.0,
+            discountedMonthsCount = selectedEntity?.discountedMonthsCount ?: 0,
+            discountedPrice = selectedEntity?.discountedPrice ?: 0.0,
+            isDiscountAtStart = selectedEntity?.isDiscountAtStart ?: true,
+            membershipServices = selectedEntity?.services ?: "",
+            contractDurationMonths = selectedEntity?.minDuration,
             contractAcceptedAt = System.currentTimeMillis()
         )
 
@@ -849,7 +1163,7 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun uploadImageAndFinish(profile: UserProfile) {
-        val ref = storage.reference.child("profile_pics/${profile.username}.jpg")
+        val ref = storage.reference.child("users/${profile.username}/profile_pic.jpg")
         selectedImageUri?.let { uri ->
             ref.putFile(uri).addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->

@@ -73,6 +73,28 @@ object ContractGenerator {
         paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
         canvas.drawText("Gewählter Tarif: ${profile.membershipTier}", margin, y, paint)
         y += lineSpacing
+
+        if (profile.membershipServices.isNotEmpty()) {
+            canvas.drawText("Inklusive Leistungen:", margin, y, paint)
+            y += lineSpacing
+            paint.textSize = 10f
+            profile.membershipServices.split("\n").forEach { service ->
+                if (service.trim().isNotEmpty()) {
+                    canvas.drawText(service.trim(), margin + 10f, y, paint)
+                    y += 15f
+                }
+            }
+            paint.textSize = 12f
+            y += 5f
+        }
+
+        val duration = profile.contractDurationMonths
+        if (duration != null) {
+            canvas.drawText("Mindestvertragslaufzeit: $duration Monate", margin, y, paint)
+        } else {
+            canvas.drawText("Mindestvertragslaufzeit: Keine (monatlich kündbar)", margin, y, paint)
+        }
+        y += lineSpacing
         
         if (profile.starterPackagePrice > 0) {
             val sPrice = String.format(Locale.GERMANY, "%.2f€", profile.starterPackagePrice)

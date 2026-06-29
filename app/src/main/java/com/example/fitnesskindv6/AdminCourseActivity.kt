@@ -34,7 +34,7 @@ class AdminCourseActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<View>(R.id.adminCourseHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets
         }
 

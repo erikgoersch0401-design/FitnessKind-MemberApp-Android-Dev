@@ -6,14 +6,6 @@
         <entry key="Firebase Crashlytics">
           <value>
             <InsightsFilterSettings>
-              <option name="connection">
-                <ConnectionSetting>
-                  <option name="appId" value="com.example.fitnesskindv6" />
-                  <option name="mobileSdkAppId" value="1:528142173067:android:9d893b0224b2f71805658e" />
-                  <option name="projectId" value="fitnessapp-c2e81" />
-                  <option name="projectNumber" value="528142173067" />
-                </ConnectionSetting>
-              </option>
               <option name="signal" value="SIGNAL_UNSPECIFIED" />
               <option name="timeIntervalDays" value="THIRTY_DAYS" />
               <option name="visibilityType" value="ALL" />

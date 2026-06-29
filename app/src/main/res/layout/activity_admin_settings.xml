@@ -6,39 +6,44 @@
     android:orientation="vertical"
     android:background="?attr/android:windowBackground">
 
-    <RelativeLayout
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/adminSettingsHeader"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:background="?attr/colorPrimaryVariant"
-        android:paddingHorizontal="16dp">
+        android:layout_height="60dp"
+        android:background="?attr/hotbar_bg"
+        xmlns:app="http://schemas.android.com/apk/res-auto">
 
         <ImageButton
             android:id="@+id/btnBack"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_centerVertical="true"
+            android:layout_marginStart="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_arrow_back"
-            android:contentDescription="Zurück"
-            xmlns:app="http://schemas.android.com/apk/res-auto"
-            app:tint="?attr/colorOnSurface" />
+            android:src="@android:drawable/ic_menu_revert"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_primary" />
 
         <TextView
             android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_centerInParent="true"
             android:text="Admin Setting"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-    </RelativeLayout>
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <View
+        android:id="@+id/redDivider"
         android:layout_width="match_parent"
         android:layout_height="2dp"
-        android:background="#FF0000" />
+        android:background="?attr/selected_red" />
 
     <ScrollView
         android:layout_width="match_parent"

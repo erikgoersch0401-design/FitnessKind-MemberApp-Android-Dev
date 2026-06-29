@@ -208,6 +208,10 @@ class ProfileActivity : AppCompatActivity() {
                 ImageBottomSheet().show(supportFragmentManager, "ImageBottomSheet")
                 dialog.dismiss()
             }
+            view.findViewById<TextView>(R.id.profOptionMembership).setOnClickListener {
+                startActivity(Intent(this@ProfileActivity, OwnMembershipDetailsActivity::class.java))
+                dialog.dismiss()
+            }
             view.findViewById<TextView>(R.id.profOptionDelete).setOnClickListener {
                 showDeleteProfileConfirmation()
                 dialog.dismiss()

@@ -13,6 +13,10 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
 
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+
 class AdminContestActivity : AppCompatActivity() {
 
     private lateinit var rvEntries: RecyclerView
@@ -20,8 +24,18 @@ class AdminContestActivity : AppCompatActivity() {
     private val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault())
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_admin_contest)
+
+        val root = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            findViewById<View>(R.id.adminContestHeader)?.setPadding(0, systemBars.top, 0, 0)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
+            windowInsets
+        }
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
 

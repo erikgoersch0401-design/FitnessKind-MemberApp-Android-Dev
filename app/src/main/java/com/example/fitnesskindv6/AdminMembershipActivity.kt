@@ -22,8 +22,8 @@ import kotlinx.coroutines.launch
 class AdminMembershipActivity : AppCompatActivity() {
 
     private lateinit var rvMemberships: RecyclerView
-    private lateinit var tvTabActive: TextView
-    private lateinit var tvTabInactive: TextView
+    private lateinit var btnTabActive: android.widget.Button
+    private lateinit var btnTabInactive: android.widget.Button
     private var showActive = true
 
     private val db by lazy { AppDatabase.getDatabase(this) }
@@ -40,22 +40,22 @@ class AdminMembershipActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<View>(R.id.adminMembershipHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets
         }
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
         rvMemberships = findViewById(R.id.rvMemberships)
-        tvTabActive = findViewById(R.id.tvTabActive)
-        tvTabInactive = findViewById(R.id.tvTabInactive)
+        btnTabActive = findViewById(R.id.btnTabActive)
+        btnTabInactive = findViewById(R.id.btnTabInactive)
         rvMemberships.layoutManager = LinearLayoutManager(this)
 
-        tvTabActive.setOnClickListener {
+        btnTabActive.setOnClickListener {
             showActive = true
             updateTabs()
             observeMemberships()
         }
-        tvTabInactive.setOnClickListener {
+        btnTabInactive.setOnClickListener {
             showActive = false
             updateTabs()
             observeMemberships()
@@ -75,11 +75,11 @@ class AdminMembershipActivity : AppCompatActivity() {
     }
 
     private fun updateTabs() {
-        val activeColor = android.graphics.Color.RED
-        val inactiveColor = ThemeHelper.getColorFromAttr(this, com.google.android.material.R.attr.colorOnSurface)
+        btnTabActive.isSelected = showActive
+        btnTabInactive.isSelected = !showActive
 
-        tvTabActive.setTextColor(if (showActive) activeColor else inactiveColor)
-        tvTabInactive.setTextColor(if (!showActive) activeColor else inactiveColor)
+        btnTabActive.setTextColor(if (showActive) android.graphics.Color.WHITE else ThemeHelper.getColorFromAttr(this, com.google.android.material.R.attr.colorOnSurface))
+        btnTabInactive.setTextColor(if (!showActive) android.graphics.Color.WHITE else ThemeHelper.getColorFromAttr(this, com.google.android.material.R.attr.colorOnSurface))
     }
 
     private fun observeMemberships() {

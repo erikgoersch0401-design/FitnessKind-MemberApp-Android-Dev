@@ -15,8 +15,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class EditMembershipActivity : AppCompatActivity() {
 
@@ -55,9 +61,9 @@ class EditMembershipActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
-            
+
             findViewById<View>(R.id.editMembershipHeader).setPadding(0, systemBars.top, 0, 0)
-            
+
             view.setPadding(
                 systemBars.left,
                 0,
@@ -114,6 +120,17 @@ class EditMembershipActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val updated = membership.copy(isActive = !membership.isActive)
             db.membershipDao().updateMembership(updated)
+
+            // Firebase-Update für die Aktivierung (Optional, falls global synchronisiert)
+            try {
+                FirebaseFirestore.getInstance()
+                    .collection("memberships")
+                    .document(membership.name)
+                    .update("isActive", updated.isActive).await()
+            } catch (e: Exception) {
+                // Background-Fehler abfangen
+            }
+
             finish()
         }
     }
@@ -126,6 +143,15 @@ class EditMembershipActivity : AppCompatActivity() {
             .setPositiveButton("Löschen") { _, _ ->
                 lifecycleScope.launch {
                     db.membershipDao().deleteMembershipsByName(membership.name)
+
+                    // Aus Firebase löschen
+                    try {
+                        FirebaseFirestore.getInstance()
+                            .collection("memberships")
+                            .document(membership.name)
+                            .delete().await()
+                    } catch (e: Exception) { }
+
                     finish()
                 }
             }
@@ -197,7 +223,7 @@ class EditMembershipActivity : AppCompatActivity() {
         val dateWatcher = object : TextWatcher {
             private var current = ""
             private val ddmmyyyy = "DDMMYYYY"
-            private val cal = java.util.Calendar.getInstance()
+            private val cal = Calendar.getInstance()
 
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
 
@@ -223,10 +249,10 @@ class EditMembershipActivity : AppCompatActivity() {
                         var year = Integer.parseInt(clean.substring(4, 8))
 
                         if (mon > 12) mon = 12
-                        cal.set(java.util.Calendar.MONTH, mon - 1)
+                        cal.set(Calendar.MONTH, mon - 1)
                         year = if (year < 1900) 1900 else if (year > 2100) 2100 else year
-                        cal.set(java.util.Calendar.YEAR, year)
-                        day = if (day > cal.getActualMaximum(java.util.Calendar.DATE)) cal.getActualMaximum(java.util.Calendar.DATE) else day
+                        cal.set(Calendar.YEAR, year)
+                        day = if (day > cal.getActualMaximum(Calendar.DATE)) cal.getActualMaximum(Calendar.DATE) else day
                         clean = String.format("%02d%02d%02d", day, mon, year)
                     }
 
@@ -270,7 +296,7 @@ class EditMembershipActivity : AppCompatActivity() {
 
     private fun isValidDate(dateStr: String): Boolean {
         if (dateStr.length != 10) return false
-        val sdf = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.GERMANY)
+        val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN)
         sdf.isLenient = false
         return try {
             sdf.parse(dateStr)
@@ -281,7 +307,7 @@ class EditMembershipActivity : AppCompatActivity() {
     }
 
     private fun saveMembership(asAction: Boolean) {
-        val name = etName.text.toString()
+        val name = etName.text.toString().trim()
         val price = etPrice.text.toString().toDoubleOrNull() ?: 0.0
         val starterPrice = etStarterPrice.text.toString().toDoubleOrNull() ?: 0.0
         val duration = etDuration.text.toString().toIntOrNull() ?: 0
@@ -289,7 +315,7 @@ class EditMembershipActivity : AppCompatActivity() {
         val discPrice = etDiscountPrice.text.toString().toDoubleOrNull() ?: 0.0
         val services = etServices.text.toString()
         val validFrom = etValidFrom.text.toString()
-        val validUntil = etValidUntil.text.toString().replace("D", "").replace("M", "").replace("Y", "").replace(".", "").let { 
+        val validUntil = etValidUntil.text.toString().replace("D", "").replace("M", "").replace("Y", "").replace(".", "").let {
             if (it.isEmpty()) null else etValidUntil.text.toString()
         }
         val actionName = etActionName.text.toString().ifEmpty { null }
@@ -298,14 +324,14 @@ class EditMembershipActivity : AppCompatActivity() {
             Toast.makeText(this, "Bitte alle Pflichtfelder korrekt ausfüllen (Datum: TT.MM.JJJJ)", Toast.LENGTH_SHORT).show()
             return
         }
-        
+
         if (validUntil != null && !isValidDate(validUntil)) {
             Toast.makeText(this, "Ungültiges 'Gültig bis' Datum", Toast.LENGTH_SHORT).show()
             return
         }
 
         if (asAction && (validUntil == null || actionName == null)) {
-            Toast.makeText(this, "Für eine Aktion sind 'Gültig bis' und 'Aktionname' zwingend erforderlich", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Für eine Aktion sind 'Gültig bis' and 'Aktionname' zwingend erforderlich", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -334,11 +360,43 @@ class EditMembershipActivity : AppCompatActivity() {
                 isActive = existingMembership?.isActive ?: true
             )
 
+            // 1. Lokal in SQLite sichern
             if (membershipId == -1 || asAction) {
                 db.membershipDao().insertMembership(newMembership)
             } else {
                 db.membershipDao().updateMembership(newMembership)
             }
+
+            // 2. NEU: Hochladen zu Firebase Firestore in eine zentrale 'memberships'-Collection
+            // Hier wird das kritische Feld 'contractDurationMonths' als echte Number übergeben!
+            val firebaseData = mapOf(
+                "membershipTier" to name,
+                "membershipPrice" to price,
+                "starterPackagePrice" to starterPrice,
+                "contractDurationMonths" to duration,
+                "discountedMonthsCount" to if (duration > 1) discMonths else 0,
+                "discountedPrice" to if (duration > 1) discPrice else 0.0,
+                "isDiscountAtStart" to rbDiscountStart.isChecked,
+                "Service" to services, // Changed field name to "Service"
+                "validFrom" to validFrom,
+                "validUntil" to validUntil,
+                "promotionName" to actionName,
+                "isActive" to (existingMembership?.isActive ?: true)
+            )
+
+            try {
+                // Nutzt den Vertragsnamen als eindeutige Dokumenten-ID
+                FirebaseFirestore.getInstance()
+                    .collection("memberships")
+                    .document(name)
+                    .set(firebaseData)
+                    .await()
+
+                Toast.makeText(this@EditMembershipActivity, "Erfolgreich lokal und in Firebase gespeichert!", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this@EditMembershipActivity, "Lokal gespeichert, aber Firebase-Fehler: ${e.message}", Toast.LENGTH_LONG).show()
+            }
+
             finish()
         }
     }

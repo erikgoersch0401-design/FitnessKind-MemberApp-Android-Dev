@@ -91,6 +91,17 @@
                 android:text="Studios"
                 android:textSize="12sp"
                 android:textAllCaps="false" />
+
+            <Button
+                android:id="@+id/btnManageNews"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="6dp"
+                android:text="News verwalten"
+                android:textSize="10sp"
+                android:textAllCaps="false"
+                android:visibility="gone" />
         </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 

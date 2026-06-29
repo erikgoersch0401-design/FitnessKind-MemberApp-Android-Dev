@@ -15,6 +15,9 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import java.util.Locale
 
 class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
@@ -38,8 +41,26 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         )
     )
 
-    private val generativeModel by lazy {
-        GenerativeModel(
+    private var chatSession: Chat? = null
+    private var cloudSystemInstruction: String? = null
+    private var cloudFallbacks: Map<String, List<String>> = emptyMap()
+
+    private fun getSystemInstruction(): String {
+        return cloudSystemInstruction ?: ("Du bist CrownBot, der motivierende KI-Coach der Fitness Kind App. " +
+                "Deine Aufgabe: Hilf dem Nutzer bei Training, Motivation und Studio-Fragen. " +
+                "Du hast Zugriff auf die Cloud-Daten der FitnessKind Plattform. " +
+                "Wenn der Nutzer ein 'Interessent' (noch kein Mitglied) ist, ist es dein Ziel, ihn von FitnessKind zu überzeugen. " +
+                "Erkläre ihm unsere Vorteile: 24/7 Zugang, moderne Geräte, qualifizierte Trainer und faire Preise. " +
+                "Fordere ihn auf, 'Anmelden' zu schreiben, wenn er Mitglied werden möchte. " +
+                "Wenn der Nutzer 'Anmelden' schreibt oder klar signalisiert, dass er beitreten will, antworte EXAKT mit dem Wort 'REGISTER_TRIGGER_KW_ANMELDEN' am Ende deiner Nachricht. " +
+                "Wenn er ein Plan möchte, nutze 'createTrainingPlan'. " +
+                "Wenn er nach dem nächsten Studio fragt, nutze 'getNearbyStudio'. " +
+                "Antworte immer freundlich, motivierend und auf Deutsch. Max. 3-4 Sätze. " +
+                "Nutze Informationen über den Status des Nutzers (z.B. Mitgliedschaft), falls vorhanden.")
+    }
+
+    private fun createGenerativeModel(): GenerativeModel {
+        return GenerativeModel(
             modelName = "gemini-2.0-flash",
             apiKey = apiKey,
             tools = listOf(Tool(listOf(createTrainingPlanTool, getNearbyStudioTool))),
@@ -49,23 +70,63 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 topP = 0.95f
             },
             systemInstruction = content {
-                text("Du bist CrownBot, der motivierende KI-Coach der Fitness Kind App. " +
-                        "Deine Aufgabe: Hilf dem Nutzer bei Training, Motivation und Studio-Fragen. " +
-                        "Wenn der Nutzer ein 'Interessent' (noch kein Mitglied) ist, ist es dein Ziel, ihn von FitnessKind zu überzeugen. " +
-                        "Erkläre ihm unsere Vorteile: 24/7 Zugang, moderne Geräte, qualifizierte Trainer und faire Preise. " +
-                        "Fordere ihn auf, 'Anmelden' zu schreiben, wenn er Mitglied werden möchte. " +
-                        "Wenn der Nutzer 'Anmelden' schreibt oder klar signalisiert, dass er beitreten will, antworte EXAKT mit dem Wort 'REGISTER_TRIGGER_KW_ANMELDEN' am Ende deiner Nachricht. " +
-                        "Wenn er ein Plan möchte, nutze 'createTrainingPlan'. " +
-                        "Wenn er nach dem nächsten Studio fragt, nutze 'getNearbyStudio'. " +
-                        "Antworte immer freundlich, motivierend und auf Deutsch. Max. 3-4 Sätze.")
+                text(getSystemInstruction())
             }
         )
     }
 
-    private var chatSession: Chat? = null
+    private var generativeModel = createGenerativeModel()
+
+    suspend fun refreshCloudConfig() {
+        try {
+            val firestore = com.google.firebase.Firebase.firestore
+            
+            // 1. System Prompt
+            val configDoc = firestore.collection("crownbot_config").document("settings").get().await()
+            val remotePrompt = configDoc.getString("systemInstruction")
+            if (!remotePrompt.isNullOrBlank()) {
+                cloudSystemInstruction = remotePrompt
+                generativeModel = createGenerativeModel()
+                chatSession = null
+            }
+
+            // 2. Fallback Responses (for offline/suggestions)
+            val responsesDoc = firestore.collection("crownbot_config").document("responses").get().await()
+            val data = responsesDoc.data
+            if (data != null) {
+                val newFallbacks = mutableMapOf<String, List<String>>()
+                data.forEach { (key, value) ->
+                    if (value is List<*>) {
+                        newFallbacks[key] = value.filterIsInstance<String>()
+                    }
+                }
+                cloudFallbacks = newFallbacks
+            }
+
+            logStatusToCloud("CONFIG_UPDATED", "Remote config and responses loaded successfully")
+        } catch (e: Exception) {
+            logStatusToCloud("CONFIG_ERROR", "Failed to load remote config: ${e.message}")
+        }
+    }
+
+    private suspend fun logStatusToCloud(status: String, details: String? = null) {
+        try {
+            val firestore = com.google.firebase.Firebase.firestore
+            val log = hashMapOf(
+                "timestamp" to com.google.firebase.Timestamp.now(),
+                "status" to status,
+                "details" to details,
+                "device" to android.os.Build.MODEL,
+                "version" to "v6-cloud-sync"
+            )
+            firestore.collection("crownbot_status").add(log)
+        } catch (e: Exception) {
+            Log.e("Crownbot", "Failed to log status to cloud: ${e.message}")
+        }
+    }
 
     /**
-     * Sendet eine Nachricht. Berücksichtigt lokale FAQ, GPS und Datenbank-Aktionen.
+     * Sendet eine Nachricht. Berücksichtigt Cloud-Profil, lokale FAQ, GPS und Datenbank-Aktionen.
      */
     suspend fun sendMessage(
         prompt: String, 
@@ -75,22 +136,46 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     ): String {
         if (prompt.isBlank()) return "Hey Sportler! Wie kann ich dich heute motivieren? 💪"
 
-        // 2. Lokale Wissensdatenbank (FAQ) - Schnell und Offline-fähig
+        // Cloud-Config bei erstem Aufruf oder periodisch laden (hier vereinfacht bei jedem Start einer neuen Session)
+        if (cloudSystemInstruction == null) {
+            refreshCloudConfig()
+        }
+
+        // 1. Cloud-Kontext laden (Firebase Firestore)
         val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
         val userName = currentUser?.displayName ?: currentUser?.username ?: "Sportler"
         
-        val localResponse = checkLocalKnowledge(prompt, userName)
-        if (localResponse != null) return localResponse
+        var cloudContext = ""
+        try {
+            val firestore = com.google.firebase.Firebase.firestore
+            val doc = firestore.collection("users").document(currentUser?.username ?: "").get().await()
+            val profile = doc.toObject(com.example.fitnesskindv6.UserProfile::class.java)
+            if (profile != null) {
+                cloudContext = "\n(Cloud-Kontext: Der Nutzer ist ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
+                        "Mitgliedschaft: ${profile.membershipTier}, Services: ${profile.membershipServices}, " +
+                        "Heimatstudio: ${profile.favoriteStudio})"
+            }
+        } catch (e: Exception) {
+            Log.e("Crownbot", "Cloud-Kontext konnte nicht geladen werden: ${e.message}")
+        }
+
+        // 2. Lokale Wissensdatenbank (FAQ) - JETZT ALS FALLBACK NACH KI-VERSUCH
+        // Wir probieren erst die KI, um den Chat aktiv zu halten.
 
         return try {
             val session = chatSession ?: generativeModel.startChat(history).also { chatSession = it }
             
-            // Standort-Kontext einbetten, falls GPS verfügbar
-            val enhancedPrompt = if (userLat != null && userLon != null) {
-                "$prompt\n(Hinweis: Der aktuelle Standort des Nutzers ist Lat $userLat, Lon $userLon)"
-            } else prompt
+            // Standort und Cloud-Daten einbetten
+            val enhancedPrompt = StringBuilder(prompt)
+            if (userLat != null && userLon != null) {
+                enhancedPrompt.append("\n(GPS: Lat $userLat, Lon $userLon)")
+            }
+            if (cloudContext.isNotEmpty()) {
+                enhancedPrompt.append(cloudContext)
+            }
 
-            var response = session.sendMessage(enhancedPrompt)
+            var response = session.sendMessage(enhancedPrompt.toString())
+            logStatusToCloud("REQUEST_SUCCESS", "Prompt length: ${enhancedPrompt.length}")
             
             // 3. Handling von Funktionsaufrufen (Tools)
             var retryCount = 0
@@ -120,12 +205,45 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         } catch (e: Exception) {
             Log.e("Crownbot", "Fehler in sendMessage: ${e.message}")
             val errorMsg = e.message ?: "Unbekannter Fehler"
-            "SYSTEM_ERROR: $errorMsg"
+            
+            // Detailliertes Logging für Quota/Connection Issues
+            logStatusToCloud("API_ERROR", "Error: $errorMsg\nTrace: ${e.stackTraceToString().take(500)}")
+            
+            // FALLBACK: Wenn KI fehlschlägt, prüfen wir die lokalen Antworten
+            val fallbackResponse = checkLocalKnowledge(prompt, userName)
+            if (fallbackResponse != null) return fallbackResponse
+
+            if (errorMsg.contains("429") || errorMsg.contains("quota", ignoreCase = true)) {
+                return "LIMIT_REACHED_ERROR"
+            }
+            
+            return "GENERATION_GENERAL_ERROR"
         }
     }
 
     private suspend fun checkLocalKnowledge(prompt: String, userName: String): String? {
         val p = prompt.lowercase()
+
+        // 1. Trainingsplan erstellen (Randomized)
+        if (p.contains("trainingsplan erstellen") || p.contains("plan erstellen")) {
+            val variants = cloudFallbacks["trainingsplan"] ?: listOf(
+                "Ey, cool das du dein eigenen Trainingsplan erstellen möchtest. Es gibt direkt zwei Möglichkeiten.\nWir machen das gemeinsam oder\nKlicke auf Training -> Trainingspläne -> Erstellen\nwas bevorzugst du?",
+                "Bereit wenn du es bist! Lass uns anfangen. Was trainierst du denn?",
+                "Auf 3 geht's los!\nKlicke auf Training -> Trainingspläne -> Erstellen\noder sollen wir es gemeinsam machen?"
+            )
+            return variants.random()
+        }
+
+        // 2. Ziele setzen (Randomized)
+        if (p.contains("ziele setzen") || p.contains("ziele")) {
+            val variants = cloudFallbacks["ziele"] ?: listOf(
+                "Geil, wieder Fokus setzen! Was nimmst du in angriff? Sags mir, ich helfe die bei deinen Zielen",
+                "Ziele? Habe ich das richtig verstanden? Sag mir welche du hast.",
+                "Bereit wenn du es bist. Ich helfe dir!"
+            )
+            return variants.random()
+        }
+
         return when {
             p.contains("hilfe") || p.contains("kundenservice") || p.contains("anliegen") || 
             p.contains("melden") || p.contains("berater") || p.contains("support") -> {
@@ -208,5 +326,45 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     fun clearSession() {
         chatSession = null
+    }
+
+    suspend fun pushDefaultsToCloud() {
+        try {
+            val firestore = com.google.firebase.Firebase.firestore
+            
+            // 1. Default System Instruction
+            val settings = hashMapOf(
+                "systemInstruction" to ("Du bist CrownBot, der motivierende KI-Coach der Fitness Kind App. " +
+                "Deine Aufgabe: Hilf dem Nutzer bei Training, Motivation und Studio-Fragen. " +
+                "Du hast Zugriff auf die Cloud-Daten der FitnessKind Plattform. " +
+                "Wenn der Nutzer ein 'Interessent' (noch kein Mitglied) ist, ist es dein Ziel, ihn von FitnessKind zu überzeugen. " +
+                "Erkläre ihm unsere Vorteile: 24/7 Zugang, moderne Geräte, qualifizierte Trainer und faire Preise. " +
+                "Fordere ihn auf, 'Anmelden' zu schreiben, wenn er Mitglied werden möchte. " +
+                "Wenn der Nutzer 'Anmelden' schreibt oder klar signalisiert, dass er beitreten will, antworte EXAKT mit dem Wort 'REGISTER_TRIGGER_KW_ANMELDEN' am Ende deiner Nachricht. " +
+                "Wenn er ein Plan möchte, nutze 'createTrainingPlan'. " +
+                "Wenn er nach dem nächsten Studio fragt, nutze 'getNearbyStudio'. " +
+                "Antworte immer freundlich, motivierend und auf Deutsch. Max. 3-4 Sätze. " +
+                "Nutze Informationen über den Status des Nutzers (z.B. Mitgliedschaft), falls vorhanden.")
+            )
+            firestore.collection("crownbot_config").document("settings").set(settings).await()
+
+            // 2. Default Fallbacks
+            val responses = hashMapOf(
+                "trainingsplan" to listOf(
+                    "Ey, cool das du dein eigenen Trainingsplan erstellen möchtest. Es gibt direkt zwei Möglichkeiten.\nWir machen das gemeinsam oder\nKlicke auf Training -> Trainingspläne -> Erstellen\nwas bevorzugst du?",
+                    "Bereit wenn du es bist! Lass uns anfangen. Was trainierst du denn?",
+                    "Auf 3 geht's los!\nKlicke auf Training -> Trainingspläne -> Erstellen\noder sollen wir es gemeinsam machen?"
+                ),
+                "ziele" to listOf(
+                    "Geil, wieder Fokus setzen! Was nimmst du in angriff? Sags mir, ich helfe die bei deinen Zielen",
+                    "Ziele? Habe ich das richtig verstanden? Sag mir welche du hast.",
+                    "Bereit wenn du es bist. Ich helfe dir!"
+                )
+            )
+            firestore.collection("crownbot_config").document("responses").set(responses).await()
+            logStatusToCloud("DEFAULTS_PUSHED", "Successfully pushed local defaults to cloud")
+        } catch (e: Exception) {
+            logStatusToCloud("PUSH_ERROR", "Failed to push defaults: ${e.message}")
+        }
     }
 }

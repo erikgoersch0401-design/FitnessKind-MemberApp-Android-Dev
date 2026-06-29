@@ -488,7 +488,8 @@ class RegisterActivity : AppCompatActivity() {
                 profilePicUrl = "default",
                 createdAt = System.currentTimeMillis(),
                 isDiscoverable = true,
-                gender = selectedGender
+                gender = selectedGender,
+                contractDurationMonths = null
             )
             saveToFirestore(profile)
         }
@@ -510,7 +511,8 @@ class RegisterActivity : AppCompatActivity() {
                             profilePicUrl = downloadUri.toString(),
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
-                            gender = selectedGender
+                            gender = selectedGender,
+                            contractDurationMonths = null
                         )
                         saveToFirestore(profile)
                     }.addOnFailureListener { e ->
@@ -525,7 +527,8 @@ class RegisterActivity : AppCompatActivity() {
                             profilePicUrl = "default",
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
-                            gender = selectedGender
+                            gender = selectedGender,
+                            contractDurationMonths = null
                         )
                         saveToFirestore(profile)
                     }
@@ -543,7 +546,8 @@ class RegisterActivity : AppCompatActivity() {
                         profilePicUrl = "default",
                         createdAt = System.currentTimeMillis(),
                         isDiscoverable = true,
-                        gender = selectedGender
+                        gender = selectedGender,
+                        contractDurationMonths = null
                     )
                     saveToFirestore(profile)
                 }

@@ -6,16 +6,20 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -23,8 +27,12 @@ class AdminUserManagementActivity : AppCompatActivity() {
 
     private lateinit var rvUsers: RecyclerView
     private lateinit var etSearch: EditText
+    private lateinit var btnTabMembers: Button
+    private lateinit var btnTabInteressenten: Button
+    
     private val db by lazy { AppDatabase.getDatabase(this) }
     private lateinit var adapter: AdminUserAdapter
+    private var isInteressentenTab = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
@@ -36,7 +44,7 @@ class AdminUserManagementActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
             val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             findViewById<View>(R.id.adminUserManagementHeader).setPadding(0, systemBars.top, 0, 0)
-            view.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets
         }
 
@@ -44,14 +52,18 @@ class AdminUserManagementActivity : AppCompatActivity() {
 
         etSearch = findViewById(R.id.etSearchUser)
         rvUsers = findViewById(R.id.rvUsers)
+        btnTabMembers = findViewById(R.id.btnTabMembers)
+        btnTabInteressenten = findViewById(R.id.btnTabInteressenten)
+
         rvUsers.layoutManager = LinearLayoutManager(this)
         
-        adapter = AdminUserAdapter { user, isVerified ->
-            lifecycleScope.launch {
-                db.userDao().updateUser(user.copy(isVerified = isVerified))
-            }
+        adapter = AdminUserAdapter { user ->
+            showEditDialog(user)
         }
         rvUsers.adapter = adapter
+
+        btnTabMembers.setOnClickListener { switchTab(false) }
+        btnTabInteressenten.setOnClickListener { switchTab(true) }
 
         lifecycleScope.launch {
             db.userDao().getAllUsers().collectLatest { users ->
@@ -66,9 +78,68 @@ class AdminUserManagementActivity : AppCompatActivity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+
+        switchTab(false)
     }
 
-    inner class AdminUserAdapter(private val onVerifyToggle: (User, Boolean) -> Unit) :
+    private fun switchTab(isInteressenten: Boolean) {
+        isInteressentenTab = isInteressenten
+        
+        btnTabMembers.isSelected = !isInteressenten
+        btnTabInteressenten.isSelected = isInteressenten
+
+        if (isInteressenten) {
+            btnTabInteressenten.setTextColor(ContextCompat.getColor(this, android.R.color.white))
+            btnTabInteressenten.paint.isFakeBoldText = true
+            btnTabMembers.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
+            btnTabMembers.paint.isFakeBoldText = false
+            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+        } else {
+            btnTabMembers.setTextColor(ContextCompat.getColor(this, android.R.color.white))
+            btnTabMembers.paint.isFakeBoldText = true
+            btnTabInteressenten.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
+            btnTabInteressenten.paint.isFakeBoldText = false
+            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+        }
+        
+        adapter.filter(etSearch.text.toString())
+    }
+
+    private fun showEditDialog(user: User) {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_user_edit, null)
+        
+        val etLabel = view.findViewById<EditText>(R.id.etUserLabel)
+        val cbVerified = view.findViewById<CheckBox>(R.id.cbVerified)
+        val cbMember = view.findViewById<CheckBox>(R.id.cbMember)
+        val cbAdmin = view.findViewById<CheckBox>(R.id.cbAdmin)
+        val btnSave = view.findViewById<Button>(R.id.btnSave)
+
+        etLabel.setText(user.userLabel)
+        cbVerified.isChecked = user.isVerified
+        cbMember.isChecked = user.isMember
+        cbAdmin.isChecked = user.isAdmin
+
+        btnSave.setOnClickListener {
+            val updatedUser = user.copy(
+                userLabel = etLabel.text.toString(),
+                isVerified = cbVerified.isChecked,
+                isMember = cbMember.isChecked,
+                isAdmin = cbAdmin.isChecked
+            )
+            lifecycleScope.launch {
+                db.userDao().updateUser(updatedUser)
+                dialog.dismiss()
+            }
+        }
+
+        dialog.setContentView(view)
+        dialog.show()
+    }
+
+    inner class AdminUserAdapter(private val onItemClick: (User) -> Unit) :
         RecyclerView.Adapter<AdminUserAdapter.ViewHolder>() {
 
         private var fullList = emptyList<User>()
@@ -76,15 +147,18 @@ class AdminUserManagementActivity : AppCompatActivity() {
 
         fun submitList(newList: List<User>) {
             fullList = newList
-            filteredList = newList
-            notifyDataSetChanged()
+            filter(etSearch.text.toString())
         }
 
         fun filter(query: String) {
+            val typeFiltered = fullList.filter { 
+                if (isInteressentenTab) !it.isMember else it.isMember 
+            }
+            
             filteredList = if (query.isEmpty()) {
-                fullList
+                typeFiltered
             } else {
-                fullList.filter { it.username.contains(query, true) || it.displayName.contains(query, true) }
+                typeFiltered.filter { it.username.contains(query, true) || it.displayName.contains(query, true) }
             }
             notifyDataSetChanged()
         }
@@ -96,14 +170,12 @@ class AdminUserManagementActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val user = filteredList[position]
-            holder.tvName.text = "${user.displayName} (@${user.username})"
-            holder.tvStatus.text = "Role: ${user.userLabel} | Member: ${user.isMember}"
+            holder.tvName.text = user.displayName
+            holder.tvStatus.text = "@${user.username} • ${user.userLabel.ifEmpty { "Keine Rolle" }}"
             
-            holder.cbVerified.setOnCheckedChangeListener(null)
-            holder.cbVerified.isChecked = user.isVerified
-            holder.cbVerified.setOnCheckedChangeListener { _, isChecked ->
-                onVerifyToggle(user, isChecked)
-            }
+            holder.ivVerified.visibility = if (user.isVerified) View.VISIBLE else View.GONE
+            
+            holder.itemView.setOnClickListener { onItemClick(user) }
         }
 
         override fun getItemCount() = filteredList.size
@@ -111,7 +183,7 @@ class AdminUserManagementActivity : AppCompatActivity() {
         inner class ViewHolder(v: View) : RecyclerView.ViewHolder(v) {
             val tvName = v.findViewById<TextView>(R.id.tvUserName)
             val tvStatus = v.findViewById<TextView>(R.id.tvUserStatus)
-            val cbVerified = v.findViewById<CheckBox>(R.id.cbVerified)
+            val ivVerified = v.findViewById<ImageView>(R.id.ivVerified)
         }
     }
 }

@@ -27,11 +27,11 @@ data class UserProfile(
     val favoriteStudio: String = "",
     val currentStudio: String = "",
     val isVerified: Boolean = false,
-    val userLabel: String = "", 
-    val statusList: List<String> = emptyList(), 
-    val rolesList: List<String> = emptyList(), 
+    val userLabel: String = "",
+    val statusList: List<String> = emptyList(),
+    val rolesList: List<String> = emptyList(),
     val gender: String = "keine Angabe",
-    
+
     // Membership data
     val city: String = "",
     val zipCode: String = "",
@@ -50,5 +50,9 @@ data class UserProfile(
     val discountedMonthsCount: Int = 0,
     val discountedPrice: Double = 0.0,
     val isDiscountAtStart: Boolean = true,
-    val contractAcceptedAt: Long = 0L
+    val contractAcceptedAt: Long = 0L,
+    val membershipServices: String = "",
+
+    // NEU: Mindestlaufzeit in Monaten (wird über etDuration im Admin-Panel gesetzt)
+    val contractDurationMonths: Int? = null
 )

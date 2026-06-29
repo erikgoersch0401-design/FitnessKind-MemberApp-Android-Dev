@@ -14,6 +14,10 @@ import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+
 class AdminTrainingPlansActivity : AppCompatActivity() {
 
     private lateinit var rvPlans: RecyclerView
@@ -21,8 +25,18 @@ class AdminTrainingPlansActivity : AppCompatActivity() {
     private lateinit var adapter: AdminPlanAdapter
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_admin_training_plans)
+
+        val root = findViewById<View>(android.R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            findViewById<View>(R.id.adminTrainingPlansHeader)?.setPadding(0, systemBars.top, 0, 0)
+            view.setPadding(systemBars.left, 0, systemBars.right, 0)
+            windowInsets
+        }
 
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
 

@@ -31,20 +31,12 @@ class CommunityFragment : Fragment() {
         val btnSubmitSearch = view.findViewById<ImageButton>(R.id.btnSubmitSearch)
         val btnFriends = view.findViewById<Button>(R.id.btnFriends)
         val btnMessages = view.findViewById<Button>(R.id.btnMessages)
-        val btnAddUserAdmin = view.findViewById<ImageButton>(R.id.btnAddUserAdmin)
 
         lifecycleScope.launch {
             val dbLocal = AppDatabase.getDatabase(requireContext())
             val currentUser = dbLocal.userDao().getCurrentUser()
             
             if (currentUser != null) {
-                if (currentUser.userLabel == "Admin") {
-                    btnAddUserAdmin.visibility = View.VISIBLE
-                    btnAddUserAdmin.setOnClickListener {
-                        startActivity(Intent(requireContext(), RegisterActivity::class.java))
-                    }
-                }
-                
                 if (!currentUser.isMember) {
                     etSearchUser.isEnabled = false
                     etSearchUser.hint = "Suche (Nur für Mitglieder)"

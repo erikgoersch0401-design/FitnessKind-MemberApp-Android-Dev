@@ -27,6 +27,8 @@ import com.example.fitnesskindv6.ai.CrownbotClient
 import com.example.fitnesskindv6.ai.NotificationHelper
 import com.google.android.gms.location.LocationServices
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -132,6 +134,8 @@ class KiCoachFragment : Fragment() {
         
         val apiKey = getString(R.string.gemini_api_key)
         crownBot = CrownbotClient(apiKey, db)
+        lifecycleScope.launch { crownBot.refreshCloudConfig() }
+        lifecycleScope.launch { crownBot.refreshCloudConfig() }
 
         inputArea = view.findViewById(R.id.inputArea)
         selectionArea = view.findViewById(R.id.selectionArea)
@@ -434,6 +438,7 @@ class KiCoachFragment : Fragment() {
             val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
             currentUser = user
 
+            // 1. Lokales Speichern (Room)
             if (activeSessionId == -1L) {
                 val title = if (msg.text.length > 20) msg.text.take(20) + "..." else msg.text
                 activeSessionId = db.chatDao().insertSession(ChatSessionEntity(userId = user.id, title = title))
@@ -446,6 +451,24 @@ class KiCoachFragment : Fragment() {
                 imageUris = msg.imageUris.joinToString("|") { it.toString() },
                 options = msg.options.joinToString("|")
             ))
+
+            // 2. Cloud Sync (Firestore) - Damit die KI "echt" und verbunden wirkt
+            val firestore = Firebase.firestore
+            val cloudMsg = hashMapOf(
+                "text" to msg.text,
+                "isUser" to msg.isUser,
+                "sender" to if (msg.isUser) user.username else "CrownBot",
+                "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                "sessionId" to activeSessionId.toString()
+            )
+
+            firestore.collection("ai_chats")
+                .document(user.username)
+                .collection("history")
+                .add(cloudMsg)
+                .addOnFailureListener { e ->
+                    Log.e("CrownbotCloud", "Fehler beim Cloud-Sync: ${e.message}")
+                }
         }
     }
 
@@ -472,27 +495,23 @@ class KiCoachFragment : Fragment() {
                     userLon = location?.longitude
                 )
                 
-                val aiMsg = if (responseText.startsWith("SYSTEM_ERROR:", ignoreCase = true)) {
-                    val actualError = responseText.removePrefix("SYSTEM_ERROR:").trim()
-                    
-                    val displayError = when {
-                        actualError.contains("429") || actualError.contains("quota", ignoreCase = true) -> {
-                            NotificationHelper.showLimitReachedNotification(requireContext())
-                            "🔴 Limit erreicht: Das tägliche Kontingent von Google Gemini ist erschöpft. Bitte versuche es morgen wieder."
-                        }
-                        actualError.contains("Safety", ignoreCase = true) ->
-                            "🛡️ Sicherheitsfilter: Diese Anfrage wurde blockiert."
-                        actualError.contains("Unable to resolve host") || actualError.contains("timeout") ->
-                            "🌐 Internetverbindung prüfen: Ich kann die Google-Server gerade nicht erreichen."
-                        else -> "☁️ Ein technischer Fehler ist aufgetreten: $actualError"
+                val aiMsg = when (responseText) {
+                    "LIMIT_REACHED_ERROR" -> {
+                        NotificationHelper.showLimitReachedNotification(requireContext())
+                        ChatMessage("Weißt du, das Limit ist erschöpft aktuell. Tut mir leid. Komm morgen wieder, dann geht's weiter. Aber, gute Nachricht für dich! Es gibt paar Antworten die in meinen Code fest geschrieben sind. Frag mich einfach etwas, vielleicht hast du glück.", false)
                     }
-                    ChatMessage(displayError, false)
-                } else if (responseText.contains("REGISTER_TRIGGER_KW_ANMELDEN")) {
-                    val cleanText = responseText.replace("REGISTER_TRIGGER_KW_ANMELDEN", "").trim()
-                    startActivity(Intent(requireContext(), JoinActivity::class.java))
-                    ChatMessage(cleanText, false)
-                } else {
-                    ChatMessage(responseText, false)
+                    "GENERATION_GENERAL_ERROR" -> {
+                        ChatMessage("ähhh, das sollte nicht passieren, aber ich verstehe deine Anfrage nicht. Bitte wiederhol dich.", false)
+                    }
+                    else -> {
+                        if (responseText.contains("REGISTER_TRIGGER_KW_ANMELDEN")) {
+                            val cleanText = responseText.replace("REGISTER_TRIGGER_KW_ANMELDEN", "").trim()
+                            startActivity(Intent(requireContext(), JoinActivity::class.java))
+                            ChatMessage(cleanText, false)
+                        } else {
+                            ChatMessage(responseText, false)
+                        }
+                    }
                 }
 
                 messages.add(aiMsg)

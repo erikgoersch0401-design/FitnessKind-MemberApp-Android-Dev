@@ -9,17 +9,21 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:paddingTop="20dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp">
 
         <TextView
             android:id="@+id/tvAdminEditTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Admin: Nutzer bearbeiten"
-            android:textColor="#FFFFFF"
+            android:text="Nutzername und Profilname"
+            android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
-            android:paddingBottom="24dp" />
+            android:paddingBottom="24dp"
+            android:gravity="center" />
 
         <!-- Nutzername -->
         <TextView
@@ -34,12 +38,12 @@
             android:id="@+id/etUsername"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_status_input"
+            android:background="?attr/edit_text_bg"
             android:hint="Nutzername"
             android:inputType="text"
             android:padding="12dp"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#555555" />
+            android:textColor="?attr/edit_text_color"
+            android:textColorHint="?attr/text_secondary" />
 
         <TextView
             android:id="@+id/tvUsernameHint"
@@ -64,131 +68,152 @@
             android:id="@+id/etDisplayName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_status_input"
+            android:background="?attr/edit_text_bg"
             android:hint="Anzeigename"
             android:inputType="textPersonName"
             android:padding="12dp"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#555555" />
+            android:textColor="?attr/edit_text_color"
+            android:textColorHint="?attr/text_secondary" />
 
         <TextView
             android:id="@+id/tvDisplayNameHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Regel: Mind. 3 Zeichen."
+            android:text="Regel: Mind. 3 Zeichen. Änderung alle 60 Tage möglich."
             android:textColor="#555555"
             android:textSize="12sp"
             android:paddingTop="4dp"
             android:paddingBottom="16dp" />
 
         <!-- Admin Roles & Status -->
-        <TextView
+        <LinearLayout
+            android:id="@+id/layoutAdminOnlyFields"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Status (Admin only)"
-            android:textColor="#888888"
-            android:textSize="14sp"
-            android:paddingBottom="8dp" />
+            android:orientation="vertical"
+            android:visibility="gone">
 
-        <Button
-            android:id="@+id/btnSelectStatus"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Status wählen"
-            android:textColor="#FFFFFF"
-            app:strokeColor="#555555" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Status (Admin only)"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:paddingBottom="8dp" />
 
-        <TextView
-            android:id="@+id/tvSelectedStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Kein Status"
-            android:textColor="#555555"
-            android:textSize="12sp"
-            android:paddingTop="4dp"
-            android:paddingBottom="16dp" />
+            <Button
+                android:id="@+id/btnSelectStatus"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Status wählen"
+                android:textColor="?attr/text_primary"
+                app:strokeColor="?attr/divider_color" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Rollen (Admin only)"
-            android:textColor="#888888"
-            android:textSize="14sp"
-            android:paddingBottom="8dp" />
+            <TextView
+                android:id="@+id/tvSelectedStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Kein Status"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp"
+                android:paddingTop="4dp"
+                android:paddingBottom="16dp" />
 
-        <Button
-            android:id="@+id/btnSelectRoles"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Rollen wählen"
-            android:textColor="#FFFFFF"
-            app:strokeColor="#555555" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Rollen (Admin only)"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:paddingBottom="8dp" />
 
-        <TextView
-            android:id="@+id/tvSelectedRoles"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Keine Rollen"
-            android:textColor="#555555"
-            android:textSize="12sp"
-            android:paddingTop="4dp"
-            android:paddingBottom="16dp" />
+            <Button
+                android:id="@+id/btnSelectRoles"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Rollen wählen"
+                android:textColor="?attr/text_primary"
+                app:strokeColor="?attr/divider_color" />
 
-        <!-- Geschlecht (Admin only) -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Geschlecht (Admin only)"
-            android:textColor="#888888"
-            android:textSize="14sp"
-            android:paddingBottom="8dp" />
+            <TextView
+                android:id="@+id/tvSelectedRoles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Keine Rollen"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp"
+                android:paddingTop="4dp"
+                android:paddingBottom="16dp" />
 
-        <Button
-            android:id="@+id/btnSelectGender"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Geschlecht wählen"
-            android:textColor="#FFFFFF"
-            app:strokeColor="#555555" />
+            <!-- Geschlecht (Admin only) -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Geschlecht (Admin only)"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:paddingBottom="8dp" />
 
-        <TextView
-            android:id="@+id/tvSelectedGender"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="keine Angabe"
-            android:textColor="#555555"
-            android:textSize="12sp"
-            android:paddingTop="4dp"
-            android:paddingBottom="16dp" />
+            <Button
+                android:id="@+id/btnSelectGender"
+                style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Geschlecht wählen"
+                android:textColor="?attr/text_primary"
+                app:strokeColor="?attr/divider_color" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchVerified"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Blauer Haken (Verifiziert)"
-            android:textColor="#FFFFFF" />
+            <TextView
+                android:id="@+id/tvSelectedGender"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="keine Angabe"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp"
+                android:paddingTop="4dp"
+                android:paddingBottom="16dp" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchAdminView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Als dieser Nutzer ansehen"
-            android:textColor="#FFD700"
-            android:paddingBottom="24dp"
-            android:visibility="gone" />
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchVerified"
+                style="@style/AppSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Blauer Haken (Verifiziert)"
+                android:textColor="?attr/text_primary" />
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchAdminView"
+                style="@style/AppSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Als dieser Nutzer ansehen"
+                android:textColor="#FFD700"
+                android:paddingBottom="24dp"
+                android:visibility="gone" />
+
+        </LinearLayout>
 
         <Button
             android:id="@+id/btnSaveNames"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
+            android:layout_marginTop="16dp"
             android:text="Speichern"
-            android:backgroundTint="#FFFFFF"
-            android:textColor="#000000"
+            android:textAllCaps="false" />
+
+        <!-- Bottom Close Button -->
+        <Button
+            android:id="@+id/btn_close_name_change"
+            style="@style/AppButton.Standard"
+            android:layout_width="match_parent"
+            android:layout_height="60dp"
+            android:layout_marginTop="16dp"
+            android:text="Schließen"
             android:textAllCaps="false" />
 
     </LinearLayout>

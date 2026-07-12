@@ -15,53 +15,53 @@
             android:id="@+id/tvQrTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Dein Check-In QR-Code"
+            android:text="Check-In"
             android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
             android:gravity="center"
             android:paddingTop="8dp"
-            android:paddingBottom="24dp" />
+            android:paddingBottom="8dp" />
 
-        <!-- Quadratischer Kasten für QR Code / WebView -->
-        <com.google.android.material.card.MaterialCardView
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:cardCornerRadius="16dp"
+            android:text="Nutze diesen QR-Code am Drehkreuz. Es funktioniert wie deine Mitgliedschaftskarte."
+            android:textColor="?attr/text_secondary"
+            android:textSize="14sp"
+            android:gravity="center"
+            android:layout_marginBottom="24dp" />
+
+        <!-- Quadratischer Kasten für QR Code -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="260dp"
+            android:layout_height="260dp"
+            android:layout_gravity="center"
+            app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
-            app:strokeWidth="1dp"
-            app:strokeColor="?attr/divider_color"
-            app:cardBackgroundColor="?attr/surface_bg"
+            app:strokeWidth="4dp"
+            app:strokeColor="?attr/selected_red"
+            app:cardBackgroundColor="#FFFFFF"
             android:layout_marginBottom="24dp">
 
-            <androidx.constraintlayout.widget.ConstraintLayout
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_height="match_parent"
+                android:padding="16dp">
 
-                <FrameLayout
-                    android:id="@+id/qrContainer"
-                    android:layout_width="0dp"
-                    android:layout_height="0dp"
-                    app:layout_constraintDimensionRatio="1:1"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintEnd_toEndOf="parent">
+                <ImageView
+                    android:id="@+id/ivQrCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="fitCenter" />
 
-                    <WebView
-                        android:id="@+id/webViewQr"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:visibility="visible" />
-
-                    <ProgressBar
-                        android:id="@+id/pbLoading"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_gravity="center"
-                        android:visibility="gone" />
-                </FrameLayout>
-            </androidx.constraintlayout.widget.ConstraintLayout>
+                <ProgressBar
+                    android:id="@+id/pbLoading"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
+            </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <TextView

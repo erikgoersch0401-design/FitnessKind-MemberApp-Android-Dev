@@ -164,6 +164,8 @@ class LoginFormActivity : AppCompatActivity() {
                 apply()
             }
 
+            FcmHelper.updateToken(user.username)
+
             if (intent.getBooleanExtra("FROM_VOUCHER", false)) {
                 finish()
             } else {

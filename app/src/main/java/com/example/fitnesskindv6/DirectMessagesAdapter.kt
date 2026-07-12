@@ -40,7 +40,7 @@ class DirectMessagesAdapter(
     override fun onBindViewHolder(holder: VH, position: Int) {
         val chat = chatList[position]
         
-        val isVerified = chat.targetUsername.equals("FitnessKind", ignoreCase = true)
+        val isVerified = chat.targetUsername.equals("FitnessKing", ignoreCase = true)
         UserUIHelper.applyFitnessKindIdentity(UserProfile(username = chat.targetUsername, profileName = chat.targetProfileName, isVerified = isVerified), holder.tvName, holder.ivVerified)
 
         holder.tvLastMsg.text = chat.lastMessage

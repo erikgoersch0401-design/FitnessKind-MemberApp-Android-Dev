@@ -51,10 +51,22 @@ class MessagesBottomSheet : BottomSheetDialogFragment() {
         btnTabChats = view.findViewById(R.id.btnTabChats)
         btnTabGroups = view.findViewById(R.id.btnTabGroups)
         fabNewChat = view.findViewById(R.id.fabNewChat)
+        val btnClose = view.findViewById<Button>(R.id.btnMessagesClose)
+
+        btnClose.setOnClickListener { dismiss() }
 
         adapter = DirectMessagesAdapter(chatSummaries) { summary ->
-            val target = UserProfile(username = summary.targetUsername, profileName = summary.targetProfileName, profilePicUrl = summary.targetProfilePic)
-            DirectChatBottomSheet(target).show(parentFragmentManager, "DirectChat")
+            // Fetch full UserProfile for DirectChatBottomSheet
+            db.collection("users").document(summary.targetUsername).get()
+                .addOnSuccessListener { doc ->
+                    val profile = doc.toObject(UserProfile::class.java)
+                        ?: UserProfile(
+                            username = summary.targetUsername,
+                            profileName = summary.targetProfileName,
+                            profilePicUrl = summary.targetProfilePic
+                        )
+                    DirectChatBottomSheet(profile).show(parentFragmentManager, "DirectChat")
+                }
         }
         rvMessages.layoutManager = LinearLayoutManager(context)
         rvMessages.adapter = adapter
@@ -63,8 +75,7 @@ class MessagesBottomSheet : BottomSheetDialogFragment() {
         btnTabGroups.setOnClickListener { switchTab(true) }
         
         fabNewChat.setOnClickListener {
-            // Öffnet eine Suche oder startet direkt einen neuen Chat
-            Toast.makeText(context, "Funktion für neuen Chat folgt!", Toast.LENGTH_SHORT).show()
+            NewChatBottomSheet().show(parentFragmentManager, "NewChat")
         }
 
         loadChats()

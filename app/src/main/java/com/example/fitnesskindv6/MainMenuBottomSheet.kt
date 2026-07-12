@@ -5,8 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.google.android.material.bottomsheet.BottomSheetBehavior
@@ -41,8 +41,8 @@ class MainMenuBottomSheet : BottomSheetDialogFragment() {
         val menuSystemData = view.findViewById<LinearLayout>(R.id.menu_system_data)
         val menuInfoSupport = view.findViewById<LinearLayout>(R.id.menu_info_support)
 
-        // FEHLERBEHEBUNG: Muss ein ImageButton sein (passt zur XML)
-        val btnClose = view.findViewById<ImageButton>(R.id.btn_close_main_menu)
+        // FEHLERBEHEBUNG: Neuer Standard-Close Button
+        val btnClose = view.findViewById<Button>(R.id.btn_close_main_menu_standard)
 
         menuAppearance.setOnClickListener {
             Toast.makeText(context, "Erscheinungsbild...", Toast.LENGTH_SHORT).show()

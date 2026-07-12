@@ -28,7 +28,9 @@ import java.util.*
 class SettingsBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
+    private lateinit var mapPermissionLauncher: ActivityResultLauncher<Array<String>>
     private var currentGpsSwitch: SwitchCompat? = null
+    private var currentMapSwitch: SwitchCompat? = null
     private var currentTvLocation: TextView? = null
     private var currentBtnRefresh: ImageButton? = null
 
@@ -76,6 +78,26 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
                 Toast.makeText(context, "Standort-Berechtigung abgelehnt", Toast.LENGTH_SHORT).show()
             }
         }
+
+        mapPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+            val fineGranted = results[android.Manifest.permission.ACCESS_FINE_LOCATION] ?: false
+            if (fineGranted) {
+                currentMapSwitch?.isChecked = true
+                val sharedPrefs = requireContext().getSharedPreferences("security_prefs", android.content.Context.MODE_PRIVATE)
+                sharedPrefs.edit().putBoolean("security_show_on_map", true).apply()
+                
+                val act = activity
+                if (act is ProfileActivity) {
+                    act.callUpdateMapVisibility(true)
+                } else {
+                    updateMapVisibilityDirectly(true)
+                }
+                Toast.makeText(context, "Map-Sichtbarkeit aktiviert", Toast.LENGTH_SHORT).show()
+            } else {
+                currentMapSwitch?.isChecked = false
+                Toast.makeText(context, "Standort-Berechtigung erforderlich", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onStart() {
@@ -96,63 +118,30 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        val view = inflater.inflate(R.layout.bottom_sheet_main_menu, container, false)
+        val view = inflater.inflate(R.layout.bottom_sheet_settings, container, false)
 
-        val btnClose = view.findViewById<ImageButton>(R.id.btn_close_main_menu)
+        val btnClose = view.findViewById<Button>(R.id.btn_close_settings_standard)
         val menuAppearance = view.findViewById<LinearLayout>(R.id.menu_appearance)
         val menuCommunication = view.findViewById<LinearLayout>(R.id.menu_communication)
         val menuSystemData = view.findViewById<LinearLayout>(R.id.menu_system_data)
         val menuInfoSupport = view.findViewById<LinearLayout>(R.id.menu_info_support)
-        
-        // Neue Referral Elemente
-        val menuReferral = view.findViewById<LinearLayout>(R.id.menu_referral)
-        val dividerReferral = view.findViewById<View>(R.id.divider_referral)
-        val menuContest = view.findViewById<View>(R.id.menu_contest)
-        val menuVoucher = view.findViewById<View>(R.id.menu_voucher)
-
-        // Check ob wir im Login-Screen sind (kein User eingeloggt)
-        lifecycleScope.launch {
-            val db = AppDatabase.getDatabase(requireContext())
-            val currentUser = db.userDao().getCurrentUser()
-            val isGuest = currentUser == null
-
-            activity?.runOnUiThread {
-                // Zeige Referral (Ich wurde geworben) IMMER
-                menuReferral?.visibility = View.VISIBLE
-                dividerReferral?.visibility = View.VISIBLE
-
-                if (isGuest) {
-                    // Verstecke was Gäste nicht sehen sollen
-                    menuCommunication?.visibility = View.GONE
-                    menuSystemData?.visibility = View.GONE
-                } else {
-                    // Standard-Verhalten für eingeloggte User
-                    menuCommunication?.visibility = View.VISIBLE
-                    menuSystemData?.visibility = View.VISIBLE
-                }
-            }
-        }
 
         menuAppearance?.setOnClickListener { showAppearanceDialog() }
-        menuCommunication?.setOnClickListener { showCommunicationDialog() }
+        menuCommunication?.setOnClickListener { 
+            val act = activity
+            if (act is ProfileActivity) {
+                act.showCommunicationSettingsDialog()
+            } else {
+                showCommunicationDialog()
+            }
+        }
         menuSystemData?.setOnClickListener { showSystemDataDialog() }
         menuInfoSupport?.setOnClickListener { showInfoSupportDialog() }
-        
-        menuContest?.setOnClickListener {
-            startActivity(Intent(requireContext(), ContestActivity::class.java))
-            dismiss()
-        }
-        
-        menuVoucher?.setOnClickListener {
-            startActivity(Intent(requireContext(), VoucherActivity::class.java))
-            dismiss()
-        }
 
         btnClose?.setOnClickListener { dismiss() }
 
         return view
     }
-
     private fun showAppearanceDialog() {
         val dialog = BottomSheetDialog(requireContext())
         val view = layoutInflater.inflate(R.layout.bottom_sheet_appearance, null)
@@ -210,26 +199,14 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
 
         // Crownbot Switches
         val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
-        val sPushNotifications = view.findViewById<SwitchCompat>(R.id.switch_push_notifications)
 
         val btnClose = view.findViewById<ImageButton>(R.id.btn_close_communication)
-
-        // Initialen Status laden
-        val isPushGranted = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.checkSelfPermission(
-                requireContext(),
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else {
-            true // Vor Android 13 immer true für App-Interne Logik
-        }
 
         sFriendRequests?.isChecked = sharedPrefs.getBoolean("notify_friend_requests", true)
         sMessages?.isChecked = sharedPrefs.getBoolean("notify_messages", true)
         sTrainingReminder?.isChecked = sharedPrefs.getBoolean("notify_training_reminder", true)
         sTrainingInvites?.isChecked = sharedPrefs.getBoolean("notify_training_invites", true)
         sLimitReached?.isChecked = sharedPrefs.getBoolean("notify_limit_reached", true)
-        sPushNotifications?.isChecked = isPushGranted && sharedPrefs.getBoolean("push_notifications_enabled", true)
 
         // Listener setzen
         val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
@@ -239,30 +216,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
                 R.id.switch_training_reminder -> "notify_training_reminder"
                 R.id.switch_training_invites -> "notify_training_invites"
                 R.id.switch_limit_reached -> "notify_limit_reached"
-                R.id.switch_push_notifications -> {
-                    if (isChecked) {
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                            if (androidx.core.content.ContextCompat.checkSelfPermission(
-                                    requireContext(),
-                                    android.Manifest.permission.POST_NOTIFICATIONS
-                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                            ) {
-                                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1002)
-                            }
-                        }
-                    } else {
-                        // Berechtigung dem System gegenüber "entziehen" (API 33+)
-                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                            try {
-                                requireContext().revokeSelfPermissionsOnKill(listOf(android.Manifest.permission.POST_NOTIFICATIONS))
-                                Toast.makeText(context, "Mitteilungen werden nach Neustart deaktiviert", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Log.e("Settings", "Revoke failed", e)
-                            }
-                        }
-                    }
-                    "push_notifications_enabled"
-                }
                 else -> ""
             }
             if (key.isNotEmpty()) {
@@ -275,7 +228,6 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
         sTrainingReminder?.setOnCheckedChangeListener(listener)
         sTrainingInvites?.setOnCheckedChangeListener(listener)
         sLimitReached?.setOnCheckedChangeListener(listener)
-        sPushNotifications?.setOnCheckedChangeListener(listener)
 
         btnClose?.setOnClickListener { dialog.dismiss() }
 
@@ -499,6 +451,95 @@ class SettingsBottomSheet : BottomSheetDialogFragment() {
             }
         } catch (e: SecurityException) {
             tv?.text = "Zugriff verweigert"
+        }
+    }
+
+    private fun showMapSettingsDialog() {
+        val dialog = BottomSheetDialog(requireContext())
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_map_settings, null)
+
+        val sharedPrefs = requireContext().getSharedPreferences("security_prefs", android.content.Context.MODE_PRIVATE)
+        val sShowOnMap = view.findViewById<SwitchCompat>(R.id.switch_show_on_map)
+        val btnClose = view.findViewById<Button>(R.id.btn_close_map_settings_standard)
+        val layoutEditBitMe = view.findViewById<View>(R.id.layout_edit_bitme)
+
+        currentMapSwitch = sShowOnMap
+        sShowOnMap?.isChecked = sharedPrefs.getBoolean("security_show_on_map", false)
+
+        sShowOnMap?.setOnCheckedChangeListener { switch, isChecked ->
+            if (isChecked) {
+                if (hasFineLoc()) {
+                    sharedPrefs.edit().putBoolean("security_show_on_map", true).apply()
+                    val act = activity
+                    if (act is ProfileActivity) {
+                        act.callUpdateMapVisibility(true)
+                    } else {
+                        updateMapVisibilityDirectly(true)
+                    }
+                } else {
+                    // Berechtigung anfordern
+                    switch.isChecked = false
+                    mapPermissionLauncher.launch(arrayOf(
+                        android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION
+                    ))
+                }
+            } else {
+                sharedPrefs.edit().putBoolean("security_show_on_map", false).apply()
+                val act = activity
+                if (act is ProfileActivity) {
+                    act.callUpdateMapVisibility(false)
+                } else {
+                    updateMapVisibilityDirectly(false)
+                }
+            }
+        }
+
+        layoutEditBitMe?.setOnClickListener {
+            startActivity(Intent(requireContext(), BitMeActivity::class.java))
+            dialog.dismiss()
+            dismiss()
+        }
+
+        btnClose?.setOnClickListener { dialog.dismiss() }
+
+        dialog.setContentView(view)
+        dialog.show()
+    }
+
+    private fun updateMapVisibilityDirectly(show: Boolean) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val db = AppDatabase.getDatabase(requireContext())
+            val user = db.userDao().getCurrentUser() ?: return@launch
+            val username = user.username
+            
+            if (show) {
+                if (hasFineLoc()) {
+                    val fusedLocationClient = LocationServices.getFusedLocationProviderClient(requireActivity())
+                    try {
+                        fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                            val updates = mutableMapOf<String, Any>("showOnMap" to true)
+                            if (location != null) {
+                                updates["latitude"] = location.latitude
+                                updates["longitude"] = location.longitude
+                                updates["lastLocationUpdate"] = com.google.firebase.Timestamp.now()
+                            }
+                            Firebase.firestore.collection("users").document(username)
+                                .update(updates)
+                                .addOnFailureListener { e -> Log.e("Settings", "Failed to update location", e) }
+                        }
+                    } catch (e: SecurityException) {
+                        Firebase.firestore.collection("users").document(username)
+                            .update("showOnMap", true)
+                    }
+                } else {
+                    Firebase.firestore.collection("users").document(username)
+                        .update("showOnMap", true)
+                }
+            } else {
+                Firebase.firestore.collection("users").document(username)
+                    .update("showOnMap", false)
+            }
         }
     }
 

@@ -21,12 +21,12 @@ class FitnessKindApp : Application() {
 
         applicationScope.launch {
             // 1. Admin Account sicherstellen
-            val admin = db.userDao().getUserByUsername("FitnessKind")
+            val admin = db.userDao().getUserByUsername("FitnessKing")
             if (admin == null) {
                 db.userDao().insertUser(User(
-                    username = "FitnessKind",
-                    displayName = "FitnessKind Admin",
-                    bio = "Offizieller FitnessKind Account",
+                    username = "FitnessKing",
+                    displayName = "FitnessKing",
+                    bio = "Offizieller FitnessKing Account",
                     isVerified = true
                 ))
             }

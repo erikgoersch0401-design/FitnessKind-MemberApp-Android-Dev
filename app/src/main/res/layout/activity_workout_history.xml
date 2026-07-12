@@ -51,28 +51,33 @@
         android:layout_height="wrap_content"
         android:background="?attr/hotbar_bg"
         android:orientation="horizontal"
+        android:padding="12dp"
         app:layout_constraintTop_toBottomOf="@id/topHotbar">
 
         <Button
             android:id="@+id/btnTabCheckIn"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
             android:layout_weight="1"
-            android:background="?android:attr/selectableItemBackground"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tab_bubble_grey"
             android:text="Check-In"
             android:textAllCaps="false"
-            android:textColor="?attr/text_primary" />
+            android:textColor="?attr/text_secondary"
+            app:backgroundTint="@null" />
 
         <Button
             android:id="@+id/btnTabTraining"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
+            android:layout_height="40dp"
             android:layout_weight="1"
-            android:background="?android:attr/selectableItemBackground"
-            android:text="Trainingsverlauf"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_tab_bubble_grey"
+            android:text="Training"
             android:textAllCaps="false"
-            android:textColor="?attr/text_primary"
-            android:textStyle="bold" />
+            android:textColor="@android:color/white"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
 
     </LinearLayout>
 

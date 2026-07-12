@@ -11,9 +11,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity() {
+
+    private val firestore = Firebase.firestore
 
     private fun setupAdminInitial() {
         lifecycleScope.launch {
@@ -21,22 +25,27 @@ class MainActivity : AppCompatActivity() {
             // Lösche alte Support-Einträge falls vorhanden (Beispielhaft)
             db.chatDao().deleteMessagesContaining("AlterSupportName") 
             
-            val adminUser = User(
-                username = "FitnessKing Admin",
-                displayName = "FitnessKing Admin",
-                isMember = true,
-                isAdmin = true,
-                userLabel = "Admin",
-                isVerified = true
-            )
-            // Prüfen ob Admin schon existiert, sonst anlegen/updaten
-            db.userDao().insertUser(adminUser)
+            val existingAdmin = db.userDao().getUserByUsername("FitnessKing Admin")
+            if (existingAdmin == null) {
+                val adminUser = User(
+                    username = "FitnessKing Admin",
+                    displayName = "FitnessKing Admin",
+                    isMember = true,
+                    isAdmin = true,
+                    userLabel = "Admin",
+                    isVerified = true
+                )
+                db.userDao().insertUser(adminUser)
+            }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setupAdminInitial()
         super.onCreate(savedInstanceState)
+
+        val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
+        // logic for redirection can go here if needed later
 
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
         supportActionBar?.hide()
@@ -65,6 +74,10 @@ class MainActivity : AppCompatActivity() {
             // Status auf Online setzen
             currentUser?.let {
                 db.userDao().updateOnlineStatus(it.id, true)
+                firestore.collection("users").document(it.username)
+                    .update("isOnline", true, "lastActive", System.currentTimeMillis())
+                
+                FcmHelper.updateToken(it.username)
             }
 
             // 3. Soll der Login bestehen bleiben?

@@ -15,7 +15,7 @@ object UserUIHelper {
     fun applyFitnessKindIdentity(user: User, tvName: TextView, ivVerified: ImageView?, tvLabel: TextView? = null, cgLabels: ChipGroup? = null) {
         val staffLabels = listOf("Trainer", "Studioleitung", "Admin", "Privat", "Probleme/Objekt", "Aussen", "Arbeit", "Walk-In", "Probetraining")
         val hasSpecialLabel = user.userLabel in staffLabels
-        val isVerified = user.username.equals("FitnessKind", ignoreCase = true) || user.isVerified || hasSpecialLabel
+        val isVerified = user.username.equals("FitnessKing", ignoreCase = true) || user.isVerified || hasSpecialLabel
         applyIdentity(user.displayName, isVerified, tvName, ivVerified)
         
         // Multi-Label Support
@@ -40,7 +40,7 @@ object UserUIHelper {
     fun applyFitnessKindIdentity(profile: UserProfile, tvName: TextView, ivVerified: ImageView?, tvLabel: TextView? = null, cgLabels: ChipGroup? = null) {
         val staffLabels = listOf("Trainer", "Studioleitung", "Admin", "Privat", "Probleme/Objekt", "Aussen", "Arbeit", "Walk-In", "Probetraining")
         val hasSpecialLabel = profile.userLabel in staffLabels || profile.statusList.any { it in staffLabels }
-        val isVerified = profile.username.equals("FitnessKind", ignoreCase = true) || profile.isVerified || hasSpecialLabel
+        val isVerified = profile.username.equals("FitnessKing", ignoreCase = true) || profile.isVerified || hasSpecialLabel
         
         applyIdentity(profile.profileName, isVerified, tvName, ivVerified)
         
@@ -121,13 +121,14 @@ object UserUIHelper {
     }
 
     private fun applyIdentity(displayName: String, isVerified: Boolean, tvName: TextView, ivVerified: ImageView?) {
-        val isFitnessKingAdmin = displayName.equals("FitnessKing Admin", ignoreCase = true)
-        tvName.text = if (isFitnessKingAdmin) "FitnessKing Admin" else displayName
+        val isFitnessKing = displayName.contains("FitnessKing", ignoreCase = true)
+        tvName.text = displayName
         
-        if (isVerified || isFitnessKingAdmin) {
+        if (isVerified || isFitnessKing) {
             tvName.setTextColor(Color.parseColor("#FFD700")) // Gold color for admin/verified
             ivVerified?.visibility = View.VISIBLE
-            ivVerified?.setImageResource(R.drawable.ic_verified_blue) // Blaues Icon für Haken
+            ivVerified?.setImageResource(R.drawable.ic_verified) 
+            ivVerified?.setColorFilter(null) // Ensure original vector colors are used
         } else {
             tvName.setTextColor(Color.WHITE)
             ivVerified?.visibility = View.GONE

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Left Eyebrow (Angled) -->
+    <path android:fillColor="#000000" android:pathData="M80,85 Q90,80 100,88" android:strokeColor="#000000" android:strokeWidth="2" />
+    <!-- Right Eyebrow (Angled) -->
+    <path android:fillColor="#000000" android:pathData="M110,88 Q120,80 130,85" android:strokeColor="#000000" android:strokeWidth="2" />
+</vector>

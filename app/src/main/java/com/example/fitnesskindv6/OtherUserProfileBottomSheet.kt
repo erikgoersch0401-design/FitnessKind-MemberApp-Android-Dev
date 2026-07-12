@@ -62,7 +62,7 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
         savedInstanceState: Bundle?
     ): View? {
         // Admin Regel Check
-        val isAdmin = userProfile.username.equals("FitnessKind", ignoreCase = true)
+        val isAdmin = userProfile.username.equals("FitnessKing", ignoreCase = true)
         val finalProfile = if (isAdmin) {
             userProfile.copy(
                 isVerified = true,
@@ -127,19 +127,14 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
         }
 
         btnChat.setOnClickListener {
-            // Starte die neue Chat Activity statt eines Slide-In Menüs
-            val intent = Intent(requireContext(), DirectChatActivity::class.java).apply {
-                putExtra("targetUsername", userProfile.username)
-                putExtra("targetProfileName", userProfile.profileName)
-            }
-            startActivity(intent)
+            DirectChatBottomSheet(userProfile).show(parentFragmentManager, "DirectChatBottomSheet")
         }
 
         return view
     }
 
     private fun checkFriendshipStatus(targetProfile: UserProfile = userProfile) {
-        if (targetProfile.username.equals("FitnessKind", ignoreCase = true)) {
+        if (targetProfile.username.equals("FitnessKing", ignoreCase = true)) {
             updateFriendIcon("added")
             return
         }
@@ -174,8 +169,8 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
     }
 
     private fun sendFriendRequest() {
-        if (userProfile.username.equals("FitnessKind", ignoreCase = true)) {
-            Toast.makeText(context, "Du bist bereits mit @FitnessKind befreundet!", Toast.LENGTH_SHORT).show()
+        if (userProfile.username.equals("FitnessKing", ignoreCase = true)) {
+            Toast.makeText(context, "Du bist bereits mit @FitnessKing befreundet!", Toast.LENGTH_SHORT).show()
             return
         }
         lifecycleScope.launch {
@@ -225,7 +220,7 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
             }
         }
 
-        if (targetProfile.username.equals("FitnessKind", ignoreCase = true)) {
+        if (targetProfile.username.equals("FitnessKing", ignoreCase = true)) {
             optionBlock.isEnabled = false
             optionBlock.alpha = 0.5f
             optionMute.isEnabled = false
@@ -265,8 +260,8 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
     }
 
     private fun removeFriend(targetProfile: UserProfile = userProfile) {
-        if (targetProfile.username.equals("FitnessKind", ignoreCase = true)) {
-            Toast.makeText(context, "FitnessKind kann nicht entfernt werden.", Toast.LENGTH_SHORT).show()
+        if (targetProfile.username.equals("FitnessKing", ignoreCase = true)) {
+            Toast.makeText(context, "FitnessKing kann nicht entfernt werden.", Toast.LENGTH_SHORT).show()
             return
         }
         
@@ -667,5 +662,11 @@ class OtherUserProfileBottomSheet(private val userProfile: UserProfile) : Bottom
     override fun onDestroyView() {
         super.onDestroyView()
         rotatorJob?.cancel()
+    }
+
+    companion object {
+        fun newInstance(userProfile: UserProfile): OtherUserProfileBottomSheet {
+            return OtherUserProfileBottomSheet(userProfile)
+        }
     }
 }

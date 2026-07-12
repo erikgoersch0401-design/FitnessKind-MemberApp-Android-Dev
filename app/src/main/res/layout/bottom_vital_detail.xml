@@ -3,20 +3,24 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet">
+    android:background="@drawable/bg_bottom_sheet_red_line">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:paddingTop="20dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp">
 
         <TextView
             android:id="@+id/tvDetailTitle"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
             android:text="Kategorie"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
             android:paddingBottom="24dp" />
@@ -34,7 +38,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Modus wählen"
-                android:textColor="#888888"
+                android:textColor="?attr/text_secondary"
                 android:textSize="14sp"
                 android:textStyle="bold"
                 android:paddingBottom="8dp" />
@@ -44,9 +48,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal">
-                <RadioButton android:id="@+id/rbLose" android:text="Abnehmen" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:layout_weight="1"/>
-                <RadioButton android:id="@+id/rbGain" android:text="Aufbau" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:layout_weight="1"/>
-                <RadioButton android:id="@+id/rbHold" android:text="Halten" android:textColor="#FFFFFF" android:buttonTint="#FFFFFF" android:layout_weight="1"/>
+                <RadioButton android:id="@+id/rbLose" android:text="Abnehmen" android:textColor="?attr/text_primary" android:buttonTint="?attr/text_primary" android:layout_weight="1"/>
+                <RadioButton android:id="@+id/rbGain" android:text="Aufbau" android:textColor="?attr/text_primary" android:buttonTint="?attr/text_primary" android:layout_weight="1"/>
+                <RadioButton android:id="@+id/rbHold" android:text="Halten" android:textColor="?attr/text_primary" android:buttonTint="?attr/text_primary" android:layout_weight="1"/>
             </RadioGroup>
         </LinearLayout>
 
@@ -54,7 +58,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Tagesziel festlegen"
-            android:textColor="#888888"
+            android:textColor="?attr/text_secondary"
             android:textSize="14sp"
             android:textStyle="bold"
             android:paddingBottom="8dp" />
@@ -65,7 +69,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:text="--"
-            android:textColor="#00BCD4"
+            android:textColor="?attr/selected_red"
             android:textSize="24sp"
             android:textStyle="bold"
             android:paddingVertical="16dp" />
@@ -79,12 +83,12 @@
 
         <Button
             android:id="@+id/btnSaveTarget"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:layout_marginTop="32dp"
             android:text="Ziel Speichern"
-            android:backgroundTint="#FFFFFF"
-            android:textColor="#000000" />
+            android:textAllCaps="false" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

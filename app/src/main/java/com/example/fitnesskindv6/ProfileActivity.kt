@@ -64,6 +64,7 @@ class ProfileActivity : AppCompatActivity() {
         setDefaultTopBarIcon()
         setupNavigation()
         setupTopHotbar()
+        syncCheckInHistory()
 
         // Handle navigation routing from intent
         handleNavigationIntent(intent)
@@ -163,6 +164,7 @@ class ProfileActivity : AppCompatActivity() {
         MenuFactory.createStandardMenu(this, R.layout.bottom_profile_settings_menu) { view, dialog ->
             val switchStayIn = view.findViewById<SwitchCompat>(R.id.switchStayLoggedIn)
             val tvUsernameDisplay = view.findViewById<TextView>(R.id.tvCurrentProfileName)
+            val tvDisplayName = view.findViewById<TextView>(R.id.tvCurrentDisplayName)
 
             switchStayIn?.setOnCheckedChangeListener(null)
 
@@ -170,6 +172,7 @@ class ProfileActivity : AppCompatActivity() {
                 val currentUser = db.userDao().getCurrentUser()
                 if (currentUser != null) {
                     tvUsernameDisplay?.text = "@${currentUser.username}"
+                    tvDisplayName?.text = currentUser.displayName
                     switchStayIn?.isChecked = currentUser.isStayLoggedIn
 
                     switchStayIn?.setOnCheckedChangeListener { _, isChecked ->
@@ -194,6 +197,14 @@ class ProfileActivity : AppCompatActivity() {
 
             view.findViewById<TextView>(R.id.profOptionAuth).setOnClickListener {
                 AuthSettingsBottomSheet().show(supportFragmentManager, "AuthSettingsBottomSheet")
+                dialog.dismiss()
+            }
+            view.findViewById<TextView>(R.id.profOptionBitMe).setOnClickListener {
+                startActivity(Intent(this@ProfileActivity, BitMeActivity::class.java))
+                dialog.dismiss()
+            }
+            view.findViewById<TextView>(R.id.profOptionSecuritySettings).setOnClickListener {
+                showSecuritySettingsDialog()
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionName).setOnClickListener {
@@ -371,5 +382,174 @@ class ProfileActivity : AppCompatActivity() {
                 }
             }
             .setNegativeButton("Noch nicht", null).show()
+    }
+
+    private fun showSecuritySettingsDialog() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_security_settings) { view, dialog ->
+            val sharedPrefs = getSharedPreferences("security_prefs", Context.MODE_PRIVATE)
+
+            val sFriendRequests = view.findViewById<SwitchCompat>(R.id.switch_friend_requests)
+            val sMessages = view.findViewById<SwitchCompat>(R.id.switch_messages)
+            val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
+            val sTrainingInvites = view.findViewById<SwitchCompat>(R.id.switch_training_invites)
+            val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
+            val sShowOnMap = view.findViewById<SwitchCompat>(R.id.switch_show_on_map)
+
+            sFriendRequests?.isChecked = sharedPrefs.getBoolean("security_friend_requests", true)
+            sMessages?.isChecked = sharedPrefs.getBoolean("security_messages", true)
+            sTrainingReminder?.isChecked = sharedPrefs.getBoolean("security_training_reminder", true)
+            sTrainingInvites?.isChecked = sharedPrefs.getBoolean("security_training_invites", true)
+            sLimitReached?.isChecked = sharedPrefs.getBoolean("security_limit_reached", true)
+            sShowOnMap?.isChecked = sharedPrefs.getBoolean("security_show_on_map", false)
+
+            val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
+                val key = when(buttonView.id) {
+                    R.id.switch_friend_requests -> "security_friend_requests"
+                    R.id.switch_messages -> "security_messages"
+                    R.id.switch_training_reminder -> "security_training_reminder"
+                    R.id.switch_training_invites -> "security_training_invites"
+                    R.id.switch_limit_reached -> "security_limit_reached"
+                    R.id.switch_show_on_map -> "security_show_on_map"
+                    else -> ""
+                }
+                if (key.isNotEmpty()) {
+                    sharedPrefs.edit().putBoolean(key, isChecked).apply()
+                    
+                    if (key == "security_show_on_map") {
+                        updateMapVisibility(isChecked)
+                    }
+                }
+            }
+
+            sFriendRequests?.setOnCheckedChangeListener(listener)
+            sMessages?.setOnCheckedChangeListener(listener)
+            sTrainingReminder?.setOnCheckedChangeListener(listener)
+            sTrainingInvites?.setOnCheckedChangeListener(listener)
+            sLimitReached?.setOnCheckedChangeListener(listener)
+            sShowOnMap?.setOnCheckedChangeListener(listener)
+
+            view.findViewById<View>(R.id.btn_close_security).setOnClickListener {
+                dialog.dismiss()
+            }
+        }.show()
+    }
+
+    internal fun showCommunicationSettingsDialog() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_communication) { view, dialog ->
+            val sharedPrefs = getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
+
+            val sFriendRequests = view.findViewById<SwitchCompat>(R.id.switch_friend_requests)
+            val sMessages = view.findViewById<SwitchCompat>(R.id.switch_messages)
+            val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
+            val sTrainingInvites = view.findViewById<SwitchCompat>(R.id.switch_training_invites)
+            val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
+
+            sFriendRequests?.isChecked = sharedPrefs.getBoolean("notify_friend_requests", true)
+            sMessages?.isChecked = sharedPrefs.getBoolean("notify_messages", true)
+            sTrainingReminder?.isChecked = sharedPrefs.getBoolean("notify_training_reminder", true)
+            sTrainingInvites?.isChecked = sharedPrefs.getBoolean("notify_training_invites", true)
+            sLimitReached?.isChecked = sharedPrefs.getBoolean("notify_limit_reached", true)
+
+            val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
+                val key = when(buttonView.id) {
+                    R.id.switch_friend_requests -> "notify_friend_requests"
+                    R.id.switch_messages -> "notify_messages"
+                    R.id.switch_training_reminder -> "notify_training_reminder"
+                    R.id.switch_training_invites -> "notify_training_invites"
+                    R.id.switch_limit_reached -> "notify_limit_reached"
+                    else -> ""
+                }
+                if (key.isNotEmpty()) {
+                    sharedPrefs.edit().putBoolean(key, isChecked).apply()
+                }
+            }
+
+            sFriendRequests?.setOnCheckedChangeListener(listener)
+            sMessages?.setOnCheckedChangeListener(listener)
+            sTrainingReminder?.setOnCheckedChangeListener(listener)
+            sTrainingInvites?.setOnCheckedChangeListener(listener)
+            sLimitReached?.setOnCheckedChangeListener(listener)
+
+            view.findViewById<ImageButton>(R.id.btn_close_communication).setOnClickListener {
+                dialog.dismiss()
+            }
+        }.show()
+    }
+
+    fun callUpdateMapVisibility(show: Boolean) {
+        updateMapVisibility(show)
+    }
+
+    private fun updateMapVisibility(show: Boolean) {
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser() ?: return@launch
+            val username = user.username
+
+            val updates = mutableMapOf<String, Any>("showOnMap" to show)
+
+            if (show) {
+                if (androidx.core.content.ContextCompat.checkSelfPermission(this@ProfileActivity, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@ProfileActivity)
+                    fusedLocationClient.lastLocation.addOnSuccessListener { location ->
+                        if (location != null) {
+                            updates["latitude"] = location.latitude
+                            updates["longitude"] = location.longitude
+                        }
+                        saveUpdatesToFirestore(username, updates)
+                    }
+                } else {
+                    saveUpdatesToFirestore(username, updates)
+                }
+            } else {
+                saveUpdatesToFirestore(username, updates)
+            }
+        }
+    }
+
+    private fun saveUpdatesToFirestore(username: String, updates: Map<String, Any>) {
+        com.google.firebase.Firebase.firestore.collection("users").document(username)
+            .update(updates)
+            .addOnFailureListener {
+                Toast.makeText(this, "Fehler beim Aktualisieren der Map-Einstellungen", Toast.LENGTH_SHORT).show()
+            }
+    }
+
+    private fun syncCheckInHistory() {
+        val sharedPref = getSharedPreferences("user_data", MODE_PRIVATE)
+        val username = sharedPref.getString("username", null) ?: return
+
+        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(username)
+            .collection("check_ins")
+            .addSnapshotListener { snapshots, e ->
+                if (e != null || snapshots == null) return@addSnapshotListener
+                
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val localDao = db.checkInDao()
+                    val localCheckIns = localDao.getAllCheckIns()
+                    
+                    for (doc in snapshots.documents) {
+                        val studio = doc.getString("studioName") ?: "Unbekanntes Studio"
+                        val timeIn = doc.getLong("timestampIn") ?: continue
+                        val timeOut = doc.getLong("timestampOut")
+                        
+                        // Simple duplicate check based on timestampIn
+                        if (localCheckIns.none { it.timestampIn == timeIn }) {
+                            localDao.insertCheckIn(CheckInEntity(
+                                studioName = studio,
+                                timestampIn = timeIn,
+                                timestampOut = timeOut
+                            ))
+                        } else if (timeOut != null) {
+                            // Update timeout if it was previously null
+                            val existing = localCheckIns.find { it.timestampIn == timeIn && it.timestampOut == null }
+                            if (existing != null) {
+                                localDao.updateCheckIn(existing.copy(timestampOut = timeOut))
+                            }
+                        }
+                    }
+                }
+            }
     }
 }

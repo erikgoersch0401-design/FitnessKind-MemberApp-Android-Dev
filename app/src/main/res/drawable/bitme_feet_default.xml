@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Linker Schuh (Sneaker Style) -->
+    <!-- Sohle -->
+    <path
+        android:fillColor="#EEEEEE"
+        android:pathData="M55,395 Q55,400 65,400 H95 V392 H60 Q55,392 55,395 Z" />
+    <!-- Schuhkörper -->
+    <path
+        android:fillColor="#212121"
+        android:pathData="M55,390 Q55,385 65,385 H95 V392 H58 Q55,392 55,390 Z" />
+    <!-- Schnürsenkel Detail -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:alpha="0.3"
+        android:pathData="M65,388 H85 M65,391 H85" />
+
+    <!-- Rechter Schuh -->
+    <!-- Sohle -->
+    <path
+        android:fillColor="#EEEEEE"
+        android:pathData="M145,395 Q145,400 135,400 H105 V392 H140 Q145,392 145,395 Z" />
+    <!-- Schuhkörper -->
+    <path
+        android:fillColor="#212121"
+        android:pathData="M145,390 Q145,385 135,385 H105 V392 H142 Q145,392 145,390 Z" />
+    <!-- Schnürsenkel Detail -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:alpha="0.3"
+        android:pathData="M115,388 H135 M115,391 H135" />
+</vector>

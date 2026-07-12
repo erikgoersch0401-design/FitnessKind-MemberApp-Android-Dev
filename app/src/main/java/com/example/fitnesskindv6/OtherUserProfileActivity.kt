@@ -108,11 +108,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         }
 
         btnChat.setOnClickListener {
-            val intent = Intent(this, DirectChatActivity::class.java).apply {
-                putExtra("targetUsername", userProfile.username)
-                putExtra("targetProfileName", userProfile.profileName)
-            }
-            startActivity(intent)
+            DirectChatBottomSheet(userProfile).show(supportFragmentManager, "DirectChatBottomSheet")
         }
     }
 

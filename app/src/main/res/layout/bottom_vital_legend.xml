@@ -3,20 +3,24 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_bottom_sheet">
+    android:background="@drawable/bg_bottom_sheet_red_line">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp"
+        android:paddingTop="20dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingBottom="24dp"
         android:animateLayoutChanges="true">
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
             android:text="Legende &amp; Datenquelle"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
             android:paddingBottom="24dp" />
@@ -32,32 +36,30 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="📜 Legende"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <Button
             android:id="@+id/btnToggleLegend"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:text="Legende öffnen"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#333333"
             android:gravity="center_vertical|start"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
-            app:cornerRadius="28dp"
             app:icon="@android:drawable/ic_media_play"
             app:iconGravity="end"
-            app:iconTint="#FFFFFF" />
+            app:iconTint="?attr/text_primary" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Klicke, um Erklärungen zu deinen Vitalwerten zu sehen."
-            android:textColor="#888888"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp"
             android:gravity="center"
             android:paddingTop="8dp"
@@ -82,7 +84,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Zeigt deinen Ruhepuls. Ein niedrigerer Wert deutet oft auf eine bessere Fitness hin."
-                android:textColor="#CCCCCC"
+                android:textColor="?attr/text_secondary"
                 android:paddingBottom="12dp" />
 
             <TextView
@@ -95,7 +97,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="Abnehmen: Der Kreis leert sich Richtung Ziel. Aufbau: Der Kreis füllt sich."
-                android:textColor="#CCCCCC"
+                android:textColor="?attr/text_secondary"
                 android:paddingBottom="12dp" />
 
             <!-- Weitere Kategorien können hier ergänzt werden -->
@@ -104,7 +106,7 @@
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#333333"
+            android:background="?attr/divider_color"
             android:layout_marginBottom="24dp" />
 
         <!-- Sektion 2: Datenquelle & Geräte -->
@@ -118,7 +120,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="📡 Datenquelle &amp; Geräte"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="18sp"
                 android:textStyle="bold" />
         </LinearLayout>
@@ -151,7 +153,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="📱 Hardware / Geräte"
-                    android:textColor="#888888"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
 
                 <!-- Gerät Item (Beispiel Galaxy Watch 7) -->
@@ -165,7 +167,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:src="@android:drawable/ic_lock_idle_alarm"
-                        app:tint="#FFFFFF" />
+                        app:tint="?attr/text_primary" />
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -176,14 +178,14 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Galaxy Watch 7"
-                            android:textColor="#FFFFFF"
+                            android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Verbunden über:\nSamsung Health\nSynchronisiert:\nGerade eben"
-                            android:textColor="#888888"
+                            android:textColor="?attr/text_secondary"
                             android:textSize="9sp" />
                     </LinearLayout>
                     <View
@@ -197,7 +199,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:text="📡 Apps &amp; Sync-Quellen"
-                    android:textColor="#888888"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
 
                 <!-- App Item -->
@@ -222,14 +224,14 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Samsung Health"
-                            android:textColor="#FFFFFF"
+                            android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Aktiv &amp; Berechtigt"
-                            android:textColor="#888888"
+                            android:textColor="?attr/text_secondary"
                             android:textSize="9sp" />
                     </LinearLayout>
                     <View
@@ -261,7 +263,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:text="📱 Hardware / Geräte"
-                    android:textColor="#888888"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
 
                 <!-- Getrenntes Gerät -->
@@ -275,7 +277,7 @@
                         android:layout_width="24dp"
                         android:layout_height="24dp"
                         android:src="@android:drawable/ic_menu_call"
-                        app:tint="#888888" />
+                        app:tint="?attr/text_secondary" />
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
@@ -286,14 +288,14 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Pixel 8 Pro\n(Intern)"
-                            android:textColor="#FFFFFF"
+                            android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Verbindung\ngetrennt\nvor 2 Tagen"
-                            android:textColor="#888888"
+                            android:textColor="?attr/text_secondary"
                             android:textSize="9sp" />
                     </LinearLayout>
                     <View
@@ -308,25 +310,22 @@
         <!-- Bottom Fixierter Button -->
         <Button
             android:id="@+id/btnAddNewDeviceInLegend"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:layout_marginTop="32dp"
             android:layout_marginBottom="16dp"
             android:text="Neues Gerät hinzufügen /\nSynchronisieren"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#333333"
-            app:cornerRadius="30dp" />
+            android:textAllCaps="false" />
 
         <!-- Schließen Button zur Fehlerbehebung -->
         <Button
             android:id="@+id/btnCloseLegend"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:text="Schließen"
-            android:backgroundTint="#FFFFFF"
-            android:textColor="#000000"
-            app:cornerRadius="30dp" />
+            android:textAllCaps="false" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

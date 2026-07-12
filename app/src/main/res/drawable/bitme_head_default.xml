@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Hauptform Kopf -->
+    <path
+        android:fillColor="#FFD3B6"
+        android:pathData="M100,40 C135,40 145,65 145,95 C145,130 130,145 100,145 C70,145 55,130 55,95 C55,65 65,40 100,40 Z" />
+    <!-- Ohren -->
+    <path
+        android:fillColor="#FFD3B6"
+        android:pathData="M55,90 Q48,90 48,100 Q48,110 55,110 M145,90 Q152,90 152,100 Q152,110 145,110" />
+</vector>

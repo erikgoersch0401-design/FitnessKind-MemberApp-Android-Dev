@@ -603,6 +603,8 @@ class RegisterActivity : AppCompatActivity() {
                 apply()
             }
 
+            FcmHelper.updateToken(profile.username)
+
             Toast.makeText(this@RegisterActivity, "Registrierung abgeschlossen!", Toast.LENGTH_SHORT).show()
             startActivity(Intent(this@RegisterActivity, ProfileActivity::class.java))
             finishAffinity()

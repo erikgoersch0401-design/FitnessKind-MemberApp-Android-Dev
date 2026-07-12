@@ -83,10 +83,10 @@ class FriendsBottomSheet : BottomSheetDialogFragment() {
                             if (it.fromUser == myUsername) it.toUser else if (it.toUser == myUsername) it.fromUser else null
                         }.toMutableList()
 
-                        // FitnessKind Admin immer als Freund anzeigen (außer man ist es selbst)
-                        if (!myUsername.equals("FitnessKind", ignoreCase = true) &&
-                            !myFriendsUsernames.any { it.equals("FitnessKind", ignoreCase = true) }) {
-                            myFriendsUsernames.add(0, "FitnessKind")
+                        // FitnessKing immer als Freund anzeigen (außer man ist es selbst)
+                        if (!myUsername.equals("FitnessKing", ignoreCase = true) &&
+                            !myFriendsUsernames.any { it.equals("FitnessKing", ignoreCase = true) }) {
+                            myFriendsUsernames.add(0, "FitnessKing")
                         }
 
                         tvFriendsTitle.text = "Freunde (${myFriendsUsernames.size})"
@@ -105,17 +105,17 @@ class FriendsBottomSheet : BottomSheetDialogFragment() {
     private fun fetchFriendProfiles(usernames: List<String>) {
         val finalProfiles = mutableListOf<UserProfile>()
         
-        // FitnessKind Admin manuell hinzufügen, falls in der Liste
-        if (usernames.any { it.equals("FitnessKind", ignoreCase = true) }) {
+        // FitnessKing manuell hinzufügen, falls in der Liste
+        if (usernames.any { it.equals("FitnessKing", ignoreCase = true) }) {
             finalProfiles.add(UserProfile(
-                username = "FitnessKind",
-                profileName = "FitnessKind Admin",
-                bio = "Offizieller FitnessKind Account",
+                username = "FitnessKing",
+                profileName = "FitnessKing",
+                bio = "Offizieller FitnessKing Account",
                 isVerified = true
             ))
         }
 
-        val otherUsernames = usernames.filter { !it.equals("FitnessKind", ignoreCase = true) }
+        val otherUsernames = usernames.filter { !it.equals("FitnessKing", ignoreCase = true) }
         
         if (otherUsernames.isEmpty()) {
             rvFriendsList.adapter = FriendsAdapter(finalProfiles)

@@ -1,170 +1,252 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet">
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="20dp"
+    android:fitsSystemWindows="true">
+
+    <!-- STATISCHER HEADER -->
+    <TextView
+        android:id="@+id/tvProfileSettingsTitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:text="Profil Einstellungen"
+        android:textColor="?attr/text_primary"
+        android:textSize="22sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/tvCurrentProfileName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="@username"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:layout_marginBottom="2dp" />
+
+    <TextView
+        android:id="@+id/tvCurrentDisplayName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:text="Anzeigename"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="12dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="24dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="12dp">
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="Profil Einstellungen"
+            android:layout_weight="1"
+            android:text="Angemeldet bleiben"
             android:textColor="?attr/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:gravity="center"
-            android:paddingBottom="24dp" />
+            android:textSize="16sp" />
 
-        <TextView
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchStayLoggedIn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:thumb="@drawable/custom_switch_thumb_red_green"
+            android:track="@drawable/custom_switch_track_gray"
+            app:thumbTint="@null"
+            app:trackTint="@null" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color"
+        android:layout_marginVertical="8dp" />
+
+    <!-- SCROLLBARER BEREICH (Höhe begrenzt, damit Footer sichtbar bleibt) -->
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="eingeloggt bleiben"
-            android:textColor="?attr/text_secondary"
-            android:textSize="14sp"
-            android:paddingBottom="8dp" />
+            android:orientation="vertical">
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingBottom="16dp">
+            <!-- Kategorie: Profil -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Profil"
+                android:textColor="#808080"
+                android:textSize="14sp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp" />
 
             <TextView
-                android:id="@+id/tvCurrentProfileName"
-                android:layout_width="wrap_content"
+                android:id="@+id/profOptionPicture"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Profilname"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Profilbild bearbeiten"
                 android:textColor="?attr/text_primary"
-                android:textSize="20sp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
+                android:textSize="16sp" />
 
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchStayLoggedIn"
-                style="@style/AppSwitch"
-                android:layout_width="wrap_content"
+            <TextView
+                android:id="@+id/profOptionName"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Name ändern"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="?attr/divider_color"
-            android:layout_marginBottom="16dp" />
+            <TextView
+                android:id="@+id/profOptionSteckbrief"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Steckbrief bearbeiten"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <!-- Kategorie: Profil -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Profil"
-            android:textColor="?attr/text_secondary"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp" />
+            <!-- Kategorie: Map -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Map"
+                android:textColor="#808080"
+                android:textSize="14sp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp" />
 
-        <TextView
-            android:id="@+id/profOptionName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Nutzername und Profilname"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <TextView
+                android:id="@+id/profOptionBitMe"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="BitME Avatar erstellen"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/profOptionSteckbrief"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Steckbrief"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <!-- Kategorie: Mitgliedschaft -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Mitgliedschaft"
+                android:textColor="#808080"
+                android:textSize="14sp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp" />
 
-        <TextView
-            android:id="@+id/profOptionPicture"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Profilbild"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <TextView
+                android:id="@+id/profOptionMembership"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Mitgliedschaft verwalten"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/profOptionMembership"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Meine Mitgliedschaft"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <!-- Kategorie: Login & Konto -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Sicherheit"
+                android:textColor="#808080"
+                android:textSize="14sp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp" />
 
-        <TextView
-            android:id="@+id/profOptionLogout"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Ausloggen"
-            android:textColor="?attr/selected_red"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <TextView
+                android:id="@+id/profOptionAuth"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Login &amp; Konto"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <TextView
-            android:id="@+id/profOptionDelete"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Profil löschen"
-            android:textColor="?attr/selected_red"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <TextView
+                android:id="@+id/profOptionSecuritySettings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Sicherheitseinstellungen"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="?attr/divider_color"
-            android:layout_marginVertical="16dp" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/divider_color"
+                android:layout_marginVertical="8dp" />
 
-        <!-- Kategorie: Sicherheit -->
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Sicherheit"
-            android:textColor="?attr/text_secondary"
-            android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp" />
+            <!-- Kategorie: Konto verwalten -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text=""
+                android:textColor="#808080"
+                android:textSize="14sp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="4dp" />
 
-        <TextView
-            android:id="@+id/profOptionAuth"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Zugangsdaten"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:padding="12dp"
-            android:background="?attr/selectableItemBackground" />
+            <TextView
+                android:id="@+id/profOptionLogout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Abmelden"
+                android:textColor="?attr/selected_red"
+                android:textSize="16sp"
+                android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/btnCloseProfSettings"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="24dp"
-            android:text="Schließen"
-            android:textAllCaps="false" />
+            <TextView
+                android:id="@+id/profOptionDelete"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?attr/selectableItemBackground"
+                android:padding="14dp"
+                android:text="Konto löschen"
+                android:textColor="?attr/selected_red"
+                android:textSize="14sp" />
 
-    </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- STATISCHER FOOTER -->
+    <Button
+        android:id="@+id/btnCloseProfSettings"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_marginTop="16dp"
+        android:text="Schließen"
+        android:layout_marginBottom="8dp" />
+
+</LinearLayout>

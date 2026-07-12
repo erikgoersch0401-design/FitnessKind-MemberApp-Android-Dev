@@ -29,7 +29,9 @@ import com.google.android.gms.maps.SupportMapFragment
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlin.math.*
 
 class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
@@ -153,9 +155,21 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                 val favorite = db.studioDao().getFavoriteStudio()
                 val studio = favorite ?: studios[0]
                 
-                val newCheckIn = CheckInEntity(studioName = studio.name, timestampIn = System.currentTimeMillis())
+                val now = System.currentTimeMillis()
+                val newCheckIn = CheckInEntity(studioName = studio.name, timestampIn = now)
                 db.checkInDao().insert(newCheckIn)
                 activeCheckIn = db.checkInDao().getActiveCheckIn()
+
+                // Update lastCheckIn in Firestore
+                try {
+                    val currentUser = db.userDao().getCurrentUser()
+                    if (currentUser != null) {
+                        FirebaseFirestore.getInstance()
+                            .collection("users")
+                            .document(currentUser.username)
+                            .update("lastCheckIn", now)
+                    }
+                } catch (e: Exception) { }
             } else {
                 activeCheckIn?.let {
                     val updated = it.copy(timestampOut = System.currentTimeMillis())
@@ -301,6 +315,18 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                     lifecycleScope.launch {
                         db.studioDao().clearAllFavorites()
                         db.studioDao().setFavorite(studio.id)
+                        
+                        // Update favoriteStudio in Firestore
+                        try {
+                            val currentUser = db.userDao().getCurrentUser()
+                            if (currentUser != null) {
+                                FirebaseFirestore.getInstance()
+                                    .collection("users")
+                                    .document(currentUser.username)
+                                    .update("favoriteStudio", studio.name)
+                            }
+                        } catch (e: Exception) { }
+
                         loadStudios()
                     }
                 }

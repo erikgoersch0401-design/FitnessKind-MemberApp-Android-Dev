@@ -55,6 +55,9 @@ class WorkoutHistoryActivity : AppCompatActivity() {
         btnTabCheckIn.setOnClickListener { switchTab(true) }
         btnTabTraining.setOnClickListener { switchTab(false) }
 
+        // Initial state
+        switchTab(false)
+
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
         val rv = findViewById<RecyclerView>(R.id.rvWorkoutHistory)
@@ -98,25 +101,45 @@ class WorkoutHistoryActivity : AppCompatActivity() {
     }
 
     private fun switchTab(isCheckIn: Boolean) {
+        btnTabCheckIn.isSelected = isCheckIn
+        btnTabTraining.isSelected = !isCheckIn
+
+        // Update colors and styles to match messages screen
+        val context = this
+        val typedValue = android.util.TypedValue()
+        val theme = context.theme
+        theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurface, typedValue, true)
+        val textPrimary = typedValue.data
+        theme.resolveAttribute(R.attr.text_secondary, typedValue, true)
+        val textSecondary = typedValue.data
+
+        btnTabCheckIn.setTextColor(if (isCheckIn) android.graphics.Color.WHITE else textSecondary)
+        btnTabTraining.setTextColor(if (!isCheckIn) android.graphics.Color.WHITE else textSecondary)
+
         btnTabCheckIn.setTypeface(null, if (isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         btnTabTraining.setTypeface(null, if (!isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
 
         llCheckInContainer.visibility = if (isCheckIn) View.VISIBLE else View.GONE
-        cardSummary.visibility = if (!isCheckIn) View.GONE else View.VISIBLE
-        cardWeekly.visibility = if (!isCheckIn) View.GONE else View.VISIBLE
-        cardAllTimeHistory.visibility = if (!isCheckIn) View.GONE else View.VISIBLE
+        
+        // Training components visibility
+        val trainingVisibility = if (!isCheckIn) View.VISIBLE else View.GONE
+        cardSummary.visibility = trainingVisibility
+        cardWeekly.visibility = trainingVisibility
+        cardAllTimeHistory.visibility = trainingVisibility
         
         if (!isCheckIn) {
             // Re-check empty state when switching back to training
             lifecycleScope.launch {
                 val logs = db.workoutLogDao().getAllLogs()
-                runOnUiThread {
-                    if (logs.isEmpty()) {
+                if (logs.isEmpty()) {
+                    runOnUiThread {
                         findViewById<View>(R.id.tvEmptyHistory).visibility = View.VISIBLE
                         cardSummary.visibility = View.GONE
                         cardWeekly.visibility = View.GONE
                         cardAllTimeHistory.visibility = View.GONE
-                    } else {
+                    }
+                } else {
+                    runOnUiThread {
                         findViewById<View>(R.id.tvEmptyHistory).visibility = View.GONE
                     }
                 }

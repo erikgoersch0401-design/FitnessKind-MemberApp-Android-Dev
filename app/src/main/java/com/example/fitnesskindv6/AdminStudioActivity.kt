@@ -16,8 +16,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class AdminStudioActivity : AppCompatActivity() {
 
@@ -85,6 +87,41 @@ class AdminStudioActivity : AppCompatActivity() {
                         val newStudio = studio?.copy(name = name, address = address, phone = phone)
                             ?: StudioEntity(name = name, address = address, phone = phone)
                         db.studioDao().insertStudio(newStudio)
+                        
+                        // Sync to Firestore for Admin Web Tool
+                        try {
+                            val now = System.currentTimeMillis()
+                            val studioData = mutableMapOf<String, Any>(
+                                "name" to name,
+                                "address" to address,
+                                "phone" to phone,
+                                "latitude" to newStudio.latitude,
+                                "longitude" to newStudio.longitude,
+                                "totalMembers" to 0,
+                                "totalCancellations" to 0,
+                                "monthlyRevenue" to 0.0,
+                                "halfYearlyRevenue" to 0.0,
+                                "yearlyRevenue" to 0.0,
+                                "checkIns24h" to 0,
+                                "checkInsWeek" to 0,
+                                "checkInsMonth" to 0,
+                                "checkIns6Months" to 0,
+                                "checkIns12Months" to 0,
+                                "memberList" to emptyList<String>(),
+                                "lastUpdate" to now
+                            )
+                            
+                            // If updating, we might want to preserve stats, 
+                            // but for now we initialize/update the basic info.
+                            FirebaseFirestore.getInstance()
+                                .collection("studios")
+                                .document(name)
+                                .set(studioData, com.google.firebase.firestore.SetOptions.merge())
+                                .await()
+                        } catch (e: Exception) {
+                            // Silent failure for sync
+                        }
+
                         Toast.makeText(this@AdminStudioActivity, "Studio gespeichert", Toast.LENGTH_SHORT).show()
                     }
                 }

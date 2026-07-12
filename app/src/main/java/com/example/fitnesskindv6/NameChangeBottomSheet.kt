@@ -45,6 +45,7 @@ class NameChangeBottomSheet : BottomSheetDialogFragment() {
         val etUsername = view.findViewById<EditText>(R.id.etUsername)
         val etDisplayName = view.findViewById<EditText>(R.id.etDisplayName)
         val btnSave = view.findViewById<Button>(R.id.btnSaveNames)
+        val btnClose = view.findViewById<Button>(R.id.btn_close_name_change)
         val tvUsernameHint = view.findViewById<TextView>(R.id.tvUsernameHint)
         val tvDisplayNameHint = view.findViewById<TextView>(R.id.tvDisplayNameHint)
         val btnSelectStatus = view.findViewById<Button>(R.id.btnSelectStatus)
@@ -54,10 +55,17 @@ class NameChangeBottomSheet : BottomSheetDialogFragment() {
         val tvSelectedGender = view.findViewById<TextView>(R.id.tvSelectedGender)
         val btnSelectGender = view.findViewById<Button>(R.id.btnSelectGender)
         val switchVerified = view.findViewById<SwitchCompat>(R.id.switchVerified)
+        val layoutAdminOnly = view.findViewById<View>(R.id.layoutAdminOnlyFields)
 
         lifecycleScope.launch {
             val currentUserLocal = db.userDao().getCurrentUser() ?: return@launch
             isAdmin = currentUserLocal.userLabel == "Admin"
+            
+            if (isAdmin) {
+                layoutAdminOnly.visibility = View.VISIBLE
+            } else {
+                layoutAdminOnly.visibility = View.GONE
+            }
 
             // Load full profile from Firestore to get statusList and rolesList
             try {
@@ -80,7 +88,6 @@ class NameChangeBottomSheet : BottomSheetDialogFragment() {
                 val currentUsername = currentUser.username
                 val currentDisplayName = currentUser.profileName
                 
-                val lastUsernameChange = currentUserLocal.lastUsernameChange
                 val lastDisplayNameChange = currentUserLocal.lastDisplayNameChange
                 val currentTime = System.currentTimeMillis()
 
@@ -88,24 +95,22 @@ class NameChangeBottomSheet : BottomSheetDialogFragment() {
 
                 // Admin Override for visibility and enabled state
                 if (!isAdmin) {
-                    // 1. 90 Tage Sperre für Nutzername (pro Profil)
-                    val usernameCooldown = 90L * 24 * 60 * 60 * 1000
-                    if (currentTime - lastUsernameChange < usernameCooldown && lastUsernameChange != 0L) {
-                        etUsername.isEnabled = false
-                        etUsername.alpha = 0.5f
-                        val nextChangeDate = Date(lastUsernameChange + usernameCooldown)
-                        tvUsernameHint.text = "Du kannst deinen Namen erst am ${dateFormat.format(nextChangeDate)} wieder ändern."
-                        tvUsernameHint.setTextColor(Color.RED)
-                    }
+                    // 1. Nutzername permanent deaktiviert (Login-ID)
+                    etUsername.isEnabled = false
+                    etUsername.alpha = 0.5f
+                    tvUsernameHint.text = "Dein Nutzername kann nicht mehr geändert werden."
+                    tvUsernameHint.setTextColor(Color.GRAY)
 
-                    // 2. 48 Stunden Sperre für Profilname (pro Profil)
-                    val displayNameCooldown = 48L * 60 * 60 * 1000
+                    // 2. 60 Tage Sperre für Profilname (pro Profil)
+                    val displayNameCooldown = 60L * 24 * 60 * 60 * 1000
                     if (currentTime - lastDisplayNameChange < displayNameCooldown && lastDisplayNameChange != 0L) {
                         etDisplayName.isEnabled = false
                         etDisplayName.alpha = 0.5f
                         val nextChangeDate = Date(lastDisplayNameChange + displayNameCooldown)
                         tvDisplayNameHint.text = "Du kannst deinen Profilnamen erst am ${dateFormat.format(nextChangeDate)} wieder ändern."
                         tvDisplayNameHint.setTextColor(Color.RED)
+                    } else {
+                        tvDisplayNameHint.text = "Regel: Mind. 3 Zeichen. Änderung alle 60 Tage möglich."
                     }
                     
                     btnSelectStatus.isEnabled = false
@@ -227,6 +232,10 @@ class NameChangeBottomSheet : BottomSheetDialogFragment() {
             } catch (e: Exception) {
                 Toast.makeText(context, "Fehler beim Laden: ${e.message}", Toast.LENGTH_SHORT).show()
             }
+        }
+
+        btnClose.setOnClickListener {
+            dismiss()
         }
 
         return view

@@ -4,17 +4,12 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@drawable/bg_bottom_sheet"
-    android:minHeight="600dp">
-
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center"
-        android:layout_marginTop="12dp"
-        android:background="#44FFFFFF" />
+    android:background="@drawable/bg_bottom_sheet_red_line"
+    android:minHeight="600dp"
+    android:paddingTop="20dp">
 
     <TextView
+        android:id="@+id/tvAgileaHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Agilea Login"
@@ -39,4 +34,14 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center" />
     </FrameLayout>
+
+    <!-- Bottom Close Button -->
+    <Button
+        android:id="@+id/btn_close_agilea"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:layout_margin="16dp"
+        android:text="Abbrechen"
+        android:textAllCaps="false" />
 </LinearLayout>

@@ -33,6 +33,33 @@
     <!-- Settings & Info -->
     <string name="settings_title_info">Hilfe &amp; Informationen</string>
     <string name="settings_title_system">System &amp; Daten</string>
+    <string name="settings_title_generic">Einstellungen</string>
+    <string name="settings_title_notifications">Benachrichtigungen:</string>
+
+    <!-- Notifications Settings -->
+    <string name="notification_friend_requests_title">Freundschaftsanfragen</string>
+    <string name="notification_friend_requests_desc">Steuert Benachrichtigungen für neue Freundschaftsanfragen.</string>
+    <string name="notification_messages_title">Direktnachrichten</string>
+    <string name="notification_messages_desc">Steuert Benachrichtigungen für eingehende Direktnachrichten.</string>
+    <string name="notification_training_reminder_title">Erinnerung</string>
+    <string name="notification_training_reminder_desc">Steuert Benachrichtigungen für deine Trainingserinnerung.</string>
+    <string name="notification_training_invites_title">Einladung</string>
+    <string name="notification_training_invites_desc">Steuert Benachrichtigungen für eine Trainingseinladung.</string>
+    <string name="notification_crownbot_title">Status-Meldung</string>
+    <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die Crownbot Status-Meldung.</string>
+
+    <!-- Security Settings -->
+    <string name="settings_title_security">Sicherheit Einstellungen:</string>
+    <string name="security_login_alerts_title">Login-Warnungen</string>
+    <string name="security_login_alerts_desc">Steuert ob Login-Warnungen gesendet werden dürfen.</string>
+    <string name="security_two_factor_title">Zwei-Faktor-Authentifizierung</string>
+    <string name="security_two_factor_desc">Steuert ob Bestätigungscodes gesendet werden dürfen.</string>
+    <string name="security_device_history_title">Geräteverlauf</string>
+    <string name="security_device_history_desc">Steuert ob Protokolle über Geräte-Logins gesendet werden dürfen.</string>
+    <string name="security_training_data_title">Trainings-Daten</string>
+    <string name="security_training_data_desc">Steuert ob Trainings-Daten gesendet werden dürfen.</string>
+    <string name="security_ai_safety_title">Sicherheits-Meldung</string>
+    <string name="security_ai_safety_desc">Steuert ob Crownbot Sicherheits-Meldungen gesendet werden dürfen.</string>
 
     <string name="info_agb_title">Allgemeine Geschäftsbedingungen</string>
     <string name="info_agb_content">1 Geltungsbereich\n\nDie folgenden Bestimmungen gelten für die Verträge der FitnessKing GmbH (FitnessKing) mit den Personen, die aufgrund abgeschlossener Mitgliedsverträge in den FitnessKing Clubs (Fitnessstudios) trainieren (Mitglieder).\n\n2 Rechte und Pflichten des Mitglieds\n\n2.1 Das Mitglied muss den Anweisungen des Studiopersonals, den im Studio ausgehängten Trainingsverhaltensregeln und der im Studio ausgehängten Hausordnung Folge leisten. Jeder Verstoß wird mit Hausverbot und Vertragsstrafe in Höhe von 444,- € geahndet.\n\n2.2 Änderungen der persönlichen Daten insbesondere der Bankverbindungen und Wohnanschrift sind vom Mitglied unverzüglich schriftlich mitzuteilen und können nur bis 30 Tage vor Monatsende berücksichtigt werden. Versäumt das Mitglied dies, so muss das Mitglied sämtliche Kosten, die dadurch entstehen, mindestens jedoch in Höhe von 44,- € tragen.\n\n2.3 Ein Anspruch auf Anwesenheit von Personal bzw. einer Aufsicht, eines Trainers oder entsprechenden Betreuers seitens des Mitglieds besteht nicht. Ein Anspruch auf bestimmte Öffnungszeiten besteht nicht.\n\n2.4 Das Mitglied verpflichtet sich, umsichtig und vorsichtig zu trainieren und nach besten Möglichkeiten zu verhindern, dass ihm und anderen Personen Schaden zugefügt wird.\n\n2.5 Die personalisierte Mitgliedskarte ist bei jedem Studiobesuch mitzubringen, zum eigenständigen Check-in im Eingangstür- und an jedem Drehkreuzbereich zu verwenden und auch während des Trainings dem Personal auf Verlangen vorzuzeigen. Zutritt ohne (gültige und funktionierende) Mitgliedskarte ist nicht möglich. Verlust/Beschädigung/Defekt der Mitgliedskarte sind dem Studiopersonal umgehend zu melden. Die Bearbeitungsgebühr für eine Neuausstellung beträgt 22,00 €.\n\n2.6 Die Mitgliedskarte berechtigt nur zum persönlichen Gebrauch, ist nicht auf Dritte übertragbar. Überlässt das Mitglied seine Mitgliedskarte dennoch einem Dritten, ist das Mitglied zur Zahlung einer Vertragsstrafe in Höhe von 444,- € verpflichtet.\n\n3 Zahlungsweise\n\n3.1 Die Mitgliedsbeiträge sind monatlich, jeweils zum Monatsersten per Bankeinzug im Voraus zur Zahlung fällig.\n\n4 Haftungsausschluss\n\n4.1 Das Mitglied nutzt die Trainingseinrichtungen des Fitnessstudios auf eigene Gefahr.\n\n4.2 FitnessKing schließt jegliche Haftung für Schäden des Kunden aus, sofern nicht Vorsatz oder grobe Fahrlässigkeit vorliegt.\n\n5 Vertragsdauer, Kündigung\n\n5.1 Die Laufzeit des Vertrages beginnt mit dem Vertragsbeginn. Der Vertrag verlängert sich auf unbestimmte Zeit und kann mit einer Frist von 1 Monat gekündigt werden.\n\n9 Widerrufsrecht (nur für Online-Verträge)\n\nDas Mitglied hat das Recht, seine Vertragserklärung innerhalb von 14 Tagen ohne Angaben von Gründen zu widerrufen.\n\n12 Datenschutz\n\nDie FitnessKing GmbH ist verpflichtet, sämtliche für die Erfüllung des Vertrages erforderlichen personenbezogenen Daten des Mitglieds elektronisch zu speichern und entsprechend zu verarbeiten.</string>
@@ -82,5 +109,32 @@
     <string name="system_studio_detected">Studio erkannt: %1$s</string>
     <string name="system_checkin_prompt">Jetzt einchecken?</string>
     <string name="system_quick_checkin">Jetzt Einchecken</string>
+    <string name="qr_security_code">Sicherheits-Code: %1$s...</string>
+    <string name="qr_update_interval">Aktualisiert alle 2.6s</string>
     <string name="menu_description">Hauptmenü öffnen</string>
+
+    <!-- BitMe Strings -->
+    <string name="category_map">Map</string>
+    <string name="option_bitme">Mein BitMe</string>
+    <string name="bitme_preview_desc">BitMe Vorschau</string>
+    <string name="bitme_frisur">Frisur</string>
+    <string name="bitme_kopf">Kopf</string>
+    <string name="bitme_augen">Augen</string>
+    <string name="bitme_nase">Nase</string>
+    <string name="bitme_mund">Mund</string>
+    <string name="bitme_augenbraun">Augenbraun</string>
+    <string name="bitme_hautmerkmale">Hautmerkmale</string>
+    <string name="bitme_haarfarbe">Haarfarbe</string>
+    <string name="bitme_hautfarbe">Hautfarbe</string>
+    <string name="bitme_koerper">Körper</string>
+    <string name="bitme_arme">Arme</string>
+    <string name="bitme_beine">Beine</string>
+    <string name="bitme_schuhe">Schuhe</string>
+    <string name="bitme_hose">Hose</string>
+    <string name="bitme_tshirt">T-Shirt</string>
+    <string name="bitme_pullover">Pullover</string>
+    <string name="bitme_hemd">Hemd</string>
+    <string name="bitme_gesichtbehaarung">Gesichtbehaarung</string>
+    <string name="bitme_waiting_hint">Dein Charakter wartet...</string>
+    <string name="bitme_edit_title">Mein BitMe bearbeiten</string>
 </resources>

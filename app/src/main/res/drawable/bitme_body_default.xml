@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Hals (Hautfarbe mit Schatten) -->
+    <path
+        android:fillColor="#EAB38F"
+        android:pathData="M85,130 H115 V155 H85 Z" />
+    <path
+        android:fillColor="#FFD3B6"
+        android:pathData="M88,130 H112 V150 H88 Z" />
+
+    <!-- Dünnerer Torso (T-Shirt) -->
+    <path
+        android:fillColor="#F5F5F5"
+        android:pathData="M80,150 C70,150 60,160 60,180 V280 H140 V180 C140,160 130,150 120,150 Z" />
+
+    <!-- T-Shirt Schattierung (Seite) -->
+    <path
+        android:fillColor="#000000"
+        android:alpha="0.05"
+        android:pathData="M130,155 C135,165 140,180 140,280 H130 V160 Z" />
+
+    <!-- Kragen Detail -->
+    <path
+        android:strokeColor="#E0E0E0"
+        android:strokeWidth="1"
+        android:pathData="M80,150 Q100,160 120,150" />
+</vector>

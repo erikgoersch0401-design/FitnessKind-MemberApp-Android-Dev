@@ -3,9 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet"
+    android:background="@drawable/bg_bottom_sheet_red_line"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:paddingTop="20dp"
+    android:paddingStart="24dp"
+    android:paddingEnd="24dp"
+    android:paddingBottom="24dp">
 
     <RelativeLayout
         android:layout_width="match_parent"
@@ -21,14 +24,6 @@
             android:textSize="20sp"
             android:textStyle="bold" />
 
-        <ImageButton
-            android:id="@+id/btn_close_settings"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_alignParentEnd="true"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:tint="?attr/text_secondary" />
     </RelativeLayout>
 
     <!-- 1. Erscheinungsbild -->
@@ -50,7 +45,7 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
 
-    <!-- 2. Kommunikation -->
+    <!-- 2. Benachrichtigungen -->
     <LinearLayout
         android:id="@+id/menu_communication"
         android:layout_width="match_parent"
@@ -62,7 +57,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Kommunikation"
+            android:text="@string/settings_title_notifications"
             android:textColor="?attr/text_primary"
             android:textSize="18sp" />
     </LinearLayout>
@@ -96,7 +91,8 @@
         android:orientation="horizontal"
         android:padding="16dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
+        android:gravity="center_vertical"
+        android:layout_marginBottom="24dp">
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -104,6 +100,14 @@
             android:textColor="?attr/text_primary"
             android:textSize="18sp" />
     </LinearLayout>
+
+    <!-- Bottom Close Button -->
+    <Button
+        android:id="@+id/btn_close_settings_standard"
+        style="@style/AppButton.Standard"
+        android:layout_width="match_parent"
+        android:layout_height="60dp"
+        android:text="Schließen" />
 
 
 

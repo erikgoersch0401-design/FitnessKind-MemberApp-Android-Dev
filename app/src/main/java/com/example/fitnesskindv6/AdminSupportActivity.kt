@@ -53,10 +53,13 @@ class AdminSupportActivity : AppCompatActivity() {
 
         rvChats.layoutManager = LinearLayoutManager(this)
         adapter = SupportChatAdapter { session ->
-            val intent = Intent(this, DirectChatActivity::class.java).apply {
-                putExtra("USER_ID", session.session.userId)
+            lifecycleScope.launch {
+                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
+                user?.let {
+                    val profile = UserProfile(username = it.username, profileName = it.displayName)
+                    DirectChatBottomSheet(profile).show(supportFragmentManager, "DirectChat")
+                }
             }
-            startActivity(intent)
         }
         rvChats.adapter = adapter
 

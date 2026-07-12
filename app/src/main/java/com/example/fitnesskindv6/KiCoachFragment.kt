@@ -64,6 +64,7 @@ class KiCoachFragment : Fragment() {
 
     private var currentAiModel: String = "gemini-2.0-flash"
     private var selectedMessageForAction: ChatMessage? = null
+    private var hasProactiveGreetingBeenShown = false
 
     private lateinit var crownBot: CrownbotClient
 
@@ -135,7 +136,6 @@ class KiCoachFragment : Fragment() {
         val apiKey = getString(R.string.gemini_api_key)
         crownBot = CrownbotClient(apiKey, db)
         lifecycleScope.launch { crownBot.refreshCloudConfig() }
-        lifecycleScope.launch { crownBot.refreshCloudConfig() }
 
         inputArea = view.findViewById(R.id.inputArea)
         selectionArea = view.findViewById(R.id.selectionArea)
@@ -152,18 +152,26 @@ class KiCoachFragment : Fragment() {
             currentUser = db.userDao().getCurrentUser()
             // NUTZE ANZEIGENAMEN FÜR BEGRÜSSUNG IM CROWNBOT
             val name = currentUser?.displayName ?: "Sportler"
-            view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name!"
+            view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name! Ich bin dein Crownbot."
 
-            if (currentUser?.isMember == false && messages.isEmpty()) {
-                val onboardingMsg = ChatMessage(
-                    "Willkommen bei FitnessKing! 👑 Ich bin CrownBot. " +
-                    "Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden " +
-                    "und alle Features freischalten? Schreib einfach 'Anmelden'!",
-                    false
-                )
-                messages.add(onboardingMsg)
-                chatAdapter.notifyDataSetChanged()
-                onChatStarted()
+            if (messages.isEmpty()) {
+                if (currentUser?.isMember == false) {
+                    val onboardingMsg = ChatMessage(
+                        "Willkommen bei FitnessKing! 👑 Ich bin Crownbot. " +
+                                "Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden " +
+                                "und alle Features freischalten? Schreib einfach 'Anmelden'!",
+                        false
+                    )
+                    messages.add(onboardingMsg)
+                    chatAdapter.notifyDataSetChanged()
+                    onChatStarted()
+                } else {
+                    // Proaktive Begrüßung für Mitglieder basierend auf Gedächtnis
+                    if (!hasProactiveGreetingBeenShown) {
+                        hasProactiveGreetingBeenShown = true
+                        generateAiResponse("GREETING_TRIGGER_START_CONVERSATION")
+                    }
+                }
             }
         }
 
@@ -316,7 +324,13 @@ class KiCoachFragment : Fragment() {
 
         view.findViewById<Button>(R.id.btnSaveAiModel).setOnClickListener {
             val selectedId = rgModels.checkedRadioButtonId
-            currentAiModel = "gemini-2.0-flash"
+            val newModel = if (selectedId == R.id.rbModelFlash) "gemini-2.0-flash" else "gemini-2.0-flash-lite"
+            
+            if (newModel != currentAiModel) {
+                currentAiModel = newModel
+                crownBot.updateModel(currentAiModel)
+            }
+            
             val displayName = if (selectedId == R.id.rbModelFlash) "Gemini 2.0 Flash" else "Gemini 2.0 Flash Lite"
             tvCurrentModelName.text = "Modell: $displayName"
             Toast.makeText(requireContext(), "$displayName aktiviert", Toast.LENGTH_SHORT).show()
@@ -499,6 +513,9 @@ class KiCoachFragment : Fragment() {
                     "LIMIT_REACHED_ERROR" -> {
                         NotificationHelper.showLimitReachedNotification(requireContext())
                         ChatMessage("Weißt du, das Limit ist erschöpft aktuell. Tut mir leid. Komm morgen wieder, dann geht's weiter. Aber, gute Nachricht für dich! Es gibt paar Antworten die in meinen Code fest geschrieben sind. Frag mich einfach etwas, vielleicht hast du glück.", false)
+                    }
+                    "BILLING_DEPLETED_ERROR" -> {
+                        ChatMessage("Hoppla! Es scheint, als ob das Guthaben für meinen KI-Prozessor aufgebraucht ist. 💳 Bitte kontaktiere den Support oder versuche es später erneut. Ich stehe solange für Basis-Fragen bereit!", false)
                     }
                     "GENERATION_GENERAL_ERROR" -> {
                         ChatMessage("ähhh, das sollte nicht passieren, aber ich verstehe deine Anfrage nicht. Bitte wiederhol dich.", false)

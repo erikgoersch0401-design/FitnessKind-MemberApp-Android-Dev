@@ -31,13 +31,15 @@ class CommunityFragment : Fragment() {
         val btnSubmitSearch = view.findViewById<ImageButton>(R.id.btnSubmitSearch)
         val btnFriends = view.findViewById<Button>(R.id.btnFriends)
         val btnMessages = view.findViewById<Button>(R.id.btnMessages)
+        val btnMap = view.findViewById<Button>(R.id.btnMap)
 
         lifecycleScope.launch {
             val dbLocal = AppDatabase.getDatabase(requireContext())
             val currentUser = dbLocal.userDao().getCurrentUser()
             
             if (currentUser != null) {
-                if (!currentUser.isMember) {
+                val isAdmin = currentUser.username == "FitnessKing"
+                if (!currentUser.isMember && !isAdmin) {
                     etSearchUser.isEnabled = false
                     etSearchUser.hint = "Suche (Nur für Mitglieder)"
                     etSearchUser.alpha = 0.5f
@@ -76,7 +78,12 @@ class CommunityFragment : Fragment() {
         }
 
         btnMessages.setOnClickListener {
-            val intent = Intent(requireContext(), DirectMessagesListActivity::class.java)
+            val intent = Intent(requireContext(), MessagesActivity::class.java)
+            startActivity(intent)
+        }
+
+        btnMap.setOnClickListener {
+            val intent = Intent(requireContext(), CommunityMapActivity::class.java)
             startActivity(intent)
         }
 

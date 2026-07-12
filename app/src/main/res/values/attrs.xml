@@ -11,6 +11,14 @@
     <attr name="icon_tint" format="color|reference" />
     <attr name="accent_color" format="color|reference" />
 
+    <!-- BitMe UI Attributes -->
+    <attr name="background_primary" format="color|reference" />
+    <attr name="background_secondary" format="color|reference" />
+    <attr name="bitme_ghost_color" format="color|reference" />
+    <attr name="bitme_preview_start" format="color|reference" />
+    <attr name="bitme_preview_end" format="color|reference" />
+    <attr name="bitme_preview_stroke" format="color|reference" />
+
     <!-- Die Status-Farben (Das sind die, die aktuell den Fehler werfen) -->
     <attr name="active_green" format="color|reference" />
     <attr name="inactive_red" format="color|reference" />

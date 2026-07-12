@@ -25,6 +25,11 @@ class AgileaLoginBottomSheet : BottomSheetDialogFragment() {
         val view = inflater.inflate(R.layout.bottom_sheet_agilea_login, container, false)
         webView = view.findViewById(R.id.webViewLogin)
         pbLoading = view.findViewById(R.id.pbLoadingLogin)
+        
+        view.findViewById<View>(R.id.btn_close_agilea).setOnClickListener {
+            dismiss()
+        }
+
         return view
     }
 

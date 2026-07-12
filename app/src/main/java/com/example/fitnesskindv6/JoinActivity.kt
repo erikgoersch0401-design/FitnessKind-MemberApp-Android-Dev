@@ -115,6 +115,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
 
     // Step 9: Sicherheit
     private lateinit var etUsername: EditText
+    private var technicalUsername: String = ""
     private lateinit var tvUsernameStatus: TextView
     private lateinit var etDisplayName: EditText
     private lateinit var etPassword: EditText
@@ -697,6 +698,17 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         }.addOnFailureListener { onResult(true) }
     }
 
+    private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {
+        val candidate = if (suffix == 1) base else "$base$suffix"
+        isUsernameAvailable(candidate) { available ->
+            if (available) {
+                onResult(candidate)
+            } else {
+                findAvailableUsername(base, suffix + 1, onResult)
+            }
+        }
+    }
+
     private fun validateIdentity() {
         val user = etUsername.text.toString()
         val userFormatValid = validateUsername(user)
@@ -869,7 +881,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             6 -> android.util.Patterns.EMAIL_ADDRESS.matcher(etEmail.text).matches() && etPhoneMobile.text.isNotEmpty()
             7 -> etAccountHolder.text.isNotEmpty() && etIban.text.length >= 15 && (isSepaIban(etIban.text.toString()) || etBic.text.isNotEmpty())
             8 -> isImageSelected
-            9 -> tvUsernameStatus.currentTextColor == Color.GREEN && validateDisplayName(etDisplayName.text.toString()) && isPwValid()
+            9 -> technicalUsername.isNotEmpty() && validateDisplayName(etDisplayName.text.toString()) && isPwValid()
             10 -> cbAcceptTerms.isChecked
             else -> false
         }
@@ -885,27 +897,30 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             }
 
             if (currentStep == 9) {
-                // Username sets from Contract Owner (First + Last Name)
-                val base = "${etFirstName.text.toString().trim()}${etLastName.text.toString().trim()}".filter { it.isLetter() }
-                
-                // Ensure unique and follows criteria (3-12 chars, 2 categories)
-                var generated = base
-                if (generated.length > 12) generated = generated.substring(0, 12)
-                if (generated.length < 3) generated += "123"
-                
-                // Force at least one uppercase if all lowercase
-                if (generated.all { it.isLowerCase() }) {
-                    generated = generated.replaceFirstChar { it.uppercase() }
-                }
-                // Force at least one digit if none present
-                if (generated.none { it.isDigit() }) {
-                    if (generated.length < 12) generated += "1" 
-                    else generated = generated.substring(0, 11) + "1"
-                }
-
-                etUsername.setText(generated)
+                // UI shows clean name (e.g. Max Müller)
+                val firstName = etFirstName.text.toString().trim()
+                val lastName = etLastName.text.toString().trim()
+                etUsername.setText("$firstName $lastName") // Display name with space, no number
                 etDisplayName.setText("")
-                validateIdentity() // Trigger availability check
+                
+                // Technical username for Firestore (no spaces, unique suffix hidden)
+                // We generate a base for technical ID: e.g. MaxMueller
+                val technicalBase = "$firstName$lastName".filter { it.isLetter() }
+                
+                // Resolve technical unique username asynchronously
+                btnNext.isEnabled = false
+                tvUsernameStatus.text = "Username wird generiert..."
+                tvUsernameStatus.setTextColor(Color.GRAY)
+                
+                findAvailableUsername(technicalBase, 1) { uniqueName ->
+                    runOnUiThread {
+                        technicalUsername = uniqueName
+                        // We do NOT show the technicalUsername in etUsername anymore
+                        tvUsernameStatus.text = "✓ Name verfügbar"
+                        tvUsernameStatus.setTextColor(Color.GREEN)
+                        validateStep()
+                    }
+                }
             }
             if (currentStep == 10) updateSummary()
             updateStepVisibility()
@@ -1085,7 +1100,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         btnNext.isEnabled = false
         btnNext.text = "Bitte warten..."
         
-        val chosenUsername = etUsername.text.toString().trim()
+        val chosenUsername = technicalUsername.trim()
         val chosenProfileName = etDisplayName.text.toString().trim()
         
         val selectedEntity = allMemberships.find { it.name == selectedMembership }

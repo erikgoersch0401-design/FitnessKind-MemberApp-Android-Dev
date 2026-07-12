@@ -92,6 +92,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/btnFriends" />
 
+    <!-- Map Button -->
+    <Button
+        android:id="@+id/btnMap"
+        style="@style/AppButton.Standard"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Map"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/btnMessages" />
+
     <!-- Suchergebnis Platzhalter -->
     <TextView
         android:id="@+id/tvSearchResult"
@@ -102,6 +114,6 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnMessages" />
+        app:layout_constraintTop_toBottomOf="@id/btnMap" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

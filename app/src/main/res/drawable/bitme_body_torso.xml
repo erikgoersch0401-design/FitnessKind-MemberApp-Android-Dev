@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+
+    <!-- Hals (sollte die Hautfarbe haben) -->
+    <path
+        android:fillColor="#FFD3B6"
+        android:pathData="M85,130 H115 V155 H85 Z" />
+
+    <!-- Hauptkörper/Kleidung -->
+    <path
+        android:fillColor="#F5F5F5"
+        android:pathData="M60,150 C50,150 35,160 35,180 V280 H165 V180 C165,160 150,150 140,150 Z" />
+</vector>

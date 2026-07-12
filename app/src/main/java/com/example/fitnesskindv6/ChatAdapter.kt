@@ -25,22 +25,24 @@ import android.media.MediaPlayer
 class ChatAdapter(
     private val messages: List<ChatMessage>,
     private val onOptionClick: (String) -> Unit,
-    private val onLongClick: (ChatMessage) -> Unit
+    private val onLongClick: (ChatMessage) -> Unit,
+    var currentUsername: String = ""
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val VIEW_TYPE_USER = 1
     private val VIEW_TYPE_AI = 2
     
+    override fun getItemViewType(position: Int): Int {
+        val msg = messages[position]
+        return if (msg.isUser || msg.sender == currentUsername) VIEW_TYPE_USER else VIEW_TYPE_AI
+    }
+
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val dateFormat = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
 
     private var mediaPlayer: MediaPlayer? = null
     private var currentlyPlayingUrl: String? = null
     private var playingHolder: RecyclerView.ViewHolder? = null
-
-    override fun getItemViewType(position: Int): Int {
-        return if (messages[position].isUser) VIEW_TYPE_USER else VIEW_TYPE_AI
-    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return if (viewType == VIEW_TYPE_USER) {
@@ -183,6 +185,13 @@ class ChatAdapter(
             }
 
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))
+            
+            if (message.sender.isNotEmpty() && message.sender != "AI" && message.sender != "CrownBot") {
+                holder.tvSender?.visibility = View.VISIBLE
+                holder.tvSender?.text = message.sender
+            } else {
+                holder.tvSender?.visibility = View.GONE
+            }
         }
     }
 
@@ -218,6 +227,7 @@ class ChatAdapter(
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
+        val tvSender: TextView? = view.findViewById(R.id.tvChatSender)
     }
 
     private fun setupAudioPlayer(holder: RecyclerView.ViewHolder, audioUrl: String) {

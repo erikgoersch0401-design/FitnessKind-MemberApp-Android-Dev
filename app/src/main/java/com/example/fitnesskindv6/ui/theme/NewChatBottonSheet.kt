@@ -77,14 +77,24 @@ class NewChatBottomSheet : BottomSheetDialogFragment() {
             }
 
             if (selectedUsers.size == 1) {
-                val targetUser = selectedUsers.first()
-                val intent = Intent(requireContext(), DirectChatActivity::class.java).apply {
-                    putExtra("targetUsername", targetUser.username)
-                    putExtra("targetProfileName", targetUser.profileName)
-                    putExtra("isGroup", false)
-                }
-                startActivity(intent)
-                dismiss()
+                val searchUser = selectedUsers.first()
+                // Fetch full UserProfile for DirectChatActivity
+                db.collection("users").document(searchUser.username).get()
+                    .addOnSuccessListener { doc ->
+                        val profile = doc.toObject(UserProfile::class.java)
+                        if (profile != null) {
+                            val intent = Intent(requireContext(), DirectChatActivity::class.java).apply {
+                                putExtra("TARGET_USER", profile)
+                            }
+                            startActivity(intent)
+                            dismiss()
+                        } else {
+                            Toast.makeText(context, "Profil konnte nicht geladen werden.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .addOnFailureListener {
+                        Toast.makeText(context, "Fehler beim Laden des Profils.", Toast.LENGTH_SHORT).show()
+                    }
             } else {
                 createNewGroupChat(selectedUsers)
             }
@@ -136,7 +146,7 @@ class NewChatBottomSheet : BottomSheetDialogFragment() {
 
         try {
             db.collection("groups").add(groupData)
-                .addOnSuccessListener {
+                .addOnSuccessListener { docRef ->
                     lifecycleScope.launch {
                         users.forEach { user ->
                             val notificationData = hashMapOf(
@@ -149,7 +159,11 @@ class NewChatBottomSheet : BottomSheetDialogFragment() {
                             db.collection("notifications").add(notificationData)
                         }
                     }
-                    Toast.makeText(context, "Gruppe erfolgreich erstellt!", Toast.LENGTH_SHORT).show()
+                    val intent = Intent(requireContext(), GroupChatActivity::class.java).apply {
+                        putExtra("GROUP_ID", docRef.id)
+                        putExtra("GROUP_NAME", dynamicGroupName)
+                    }
+                    startActivity(intent)
                     dismiss()
                 }
         } catch (e: Exception) {

@@ -19,6 +19,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import android.util.TypedValue
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -56,24 +57,13 @@ class TrainingFragment : Fragment() {
         db = AppDatabase.getDatabase(requireContext())
 
         // --- Systemleisten Anpassung (Edge-to-Edge) ---
-        val messagesHeader = view.findViewById<View>(R.id.messagesHeader)
-        val bottomNavigation = view.findViewById<View>(R.id.bottomNavigation)
+        // GEFIXT: Wir nutzen tvTrainingTitle für das Status-Bar Padding
+        val trainingTitle = view.findViewById<View>(R.id.tvTrainingTitle)
 
-        // GEFIXT: Wir nutzen direkt das 'view' des Fragments als Root für den Insets-Listener
-        if (messagesHeader != null && bottomNavigation != null) {
-            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
-                val statusBarInsets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-                val navigationBarInsets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-
-                messagesHeader.setPadding(0, statusBarInsets.top, 0, 0)
-                bottomNavigation.setPadding(
-                    bottomNavigation.paddingLeft,
-                    bottomNavigation.paddingTop,
-                    bottomNavigation.paddingRight,
-                    navigationBarInsets.bottom
-                )
-                windowInsets
-            }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
+            val statusBarInsets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            trainingTitle?.setPadding(trainingTitle.paddingLeft, statusBarInsets.top + TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16f, resources.displayMetrics).toInt(), trainingTitle.paddingRight, trainingTitle.paddingBottom)
+            windowInsets
         }
 
         // --- Klick-Listener für das neue 2x2 Grid ---

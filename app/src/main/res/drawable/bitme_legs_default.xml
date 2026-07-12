@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Linkes Bein (Hose) -->
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M65,280 H95 V385 H70 C65,385 65,375 65,370 V280 Z" />
+    <!-- Schattierung linkes Bein -->
+    <path
+        android:fillColor="#000000"
+        android:alpha="0.1"
+        android:pathData="M85,280 H95 V385 H88 V285 Z" />
+
+    <!-- Rechtes Bein (Hose) -->
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M105,280 H135 V370 C135,375 135,385 130,385 H105 V280 Z" />
+    <!-- Schattierung rechtes Bein -->
+    <path
+        android:fillColor="#000000"
+        android:alpha="0.1"
+        android:pathData="M125,280 H135 V375 H128 V285 Z" />
+
+    <!-- Hosenfalten Details -->
+    <path
+        android:strokeColor="#263238"
+        android:strokeWidth="1"
+        android:strokeLineCap="round"
+        android:pathData="M70,310 Q80,315 90,310 M110,340 Q120,345 130,340" />
+</vector>

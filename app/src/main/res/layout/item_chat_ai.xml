@@ -36,6 +36,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tvDateSeparator">
 
+        <TextView
+            android:id="@+id/tvChatSender"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#555555"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="2dp"
+            android:visibility="gone"
+            tools:text="Sender"
+            tools:visibility="visible" />
+
         <FrameLayout
             android:id="@+id/flChatImageContainer"
             android:layout_width="80dp"

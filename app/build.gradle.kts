@@ -106,6 +106,7 @@ dependencies {
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.messaging)
     implementation(libs.firebase.analytics)
     implementation("com.google.firebase:firebase-storage")
     

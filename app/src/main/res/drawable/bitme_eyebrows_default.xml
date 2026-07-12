@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Linken Augenbraue (Ausdrucksstark) -->
+    <path
+        android:fillColor="#4E342E"
+        android:pathData="M70,72 C75,68 85,68 92,72 L92,75 C85,72 75,72 70,75 Z" />
+    <!-- Rechte Augenbraue -->
+    <path
+        android:fillColor="#4E342E"
+        android:pathData="M108,72 C115,68 125,68 130,72 L130,75 C125,72 115,72 108,75 Z" />
+</vector>

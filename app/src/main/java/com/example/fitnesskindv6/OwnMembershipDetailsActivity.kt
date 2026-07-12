@@ -105,7 +105,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
             findViewById<TextView>(R.id.tvBillingHeader).text = if (showAllBookings) "Alle Buchungen" else "Letzte Buchungen"
 
             // Tabelle mit neuem Zustand rendern
-            renderPaymentsTable(profile)
+            this@OwnMembershipDetailsActivity.renderPaymentsTable(profile)
         }
 
         loadProfileImage()
@@ -289,12 +289,15 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.bottom_sheet_contract_menu, null)
         dialog.setContentView(view)
 
-        view.findViewById<Button>(R.id.btnDownloadContract).setOnClickListener {
+        // Titel setzen (wurde in XML auf "Mitgliedschaftsvertrag" geändert)
+        view.findViewById<TextView>(R.id.tvSheetTitle).text = "Mitgliedschaftsvertrag"
+
+        view.findViewById<View>(R.id.btnDownloadContract).setOnClickListener {
             dialog.dismiss()
             viewContractPdf()
         }
 
-        view.findViewById<Button>(R.id.btnTerminateMembership).setOnClickListener {
+        view.findViewById<View>(R.id.btnTerminateMembership).setOnClickListener {
             dialog.dismiss()
             val profile = currentProfile ?: return@setOnClickListener
 
@@ -305,6 +308,10 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
             } else {
                 showTerminationSheet()
             }
+        }
+
+        view.findViewById<View>(R.id.btnCloseContractMenu).setOnClickListener {
+            dialog.dismiss()
         }
 
         dialog.show()
@@ -564,7 +571,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
     }
 
     // Generiert die Tabellenzeilen flexibel zur Laufzeit
-    private fun renderPaymentsTable(profile: UserProfile) {
+    fun renderPaymentsTable(profile: UserProfile) {
         val tableLayout = findViewById<TableLayout>(R.id.tablePayments) ?: return
 
         val childCount = tableLayout.childCount
@@ -705,7 +712,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         tvPayIban.text = profile.iban
         tvPayIban.setOnClickListener { showEditSheet("IBAN", "iban", profile.iban) }
 
-        renderPaymentsTable(profile)
+        this@OwnMembershipDetailsActivity.renderPaymentsTable(profile)
     }
 
     private fun loadProfileImage() {

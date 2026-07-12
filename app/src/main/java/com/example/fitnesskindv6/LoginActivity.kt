@@ -183,13 +183,14 @@ class LoginActivity : AppCompatActivity() {
             db.userDao().setCurrentUser(user)
             PrefsHelper.getEncryptedPrefs(this@LoginActivity).edit().putBoolean("stay_logged_in", true).apply()
 
-            val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            sharedPref.edit().apply {
+            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
                 putString("username", user.username)
                 putString("display_name", user.displayName)
                 putString("profile_image_uri", user.profileImageUri)
                 apply()
             }
+            
+            FcmHelper.updateToken(user.username)
             
             startActivity(Intent(this@LoginActivity, ProfileActivity::class.java))
             finishAffinity()

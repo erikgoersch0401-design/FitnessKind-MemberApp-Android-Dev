@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="400dp"
+    android:viewportWidth="200"
+    android:viewportHeight="400">
+    <!-- Haupt-Haarform -->
+    <path
+        android:fillColor="#4E342E"
+        android:pathData="M60,85 C55,75 55,45 100,35 C145,35 150,65 145,95 C145,95 130,80 100,80 C75,80 60,85 60,85 Z" />
+    <!-- Strähnen / Details -->
+    <path
+        android:fillColor="#3E2723"
+        android:pathData="M90,40 C110,40 135,50 140,70 Q130,60 100,60 Q75,60 65,75 Q70,50 90,40 Z" />
+</vector>

@@ -34,7 +34,7 @@ import androidx.core.content.ContextCompat
 class HomeFragment : Fragment() {
 
     private lateinit var ivProfilePic: ImageView
-    private lateinit var btnManageNews: Button
+    private lateinit var btnCheckIn: View
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
 
     private var activeCheckIn: CheckInEntity? = null
@@ -258,7 +258,7 @@ class HomeFragment : Fragment() {
         val view = inflater.inflate(R.layout.fragment_home, container, false)
 
         ivProfilePic = view.findViewById(R.id.ivProfilePicHome)
-        btnManageNews = view.findViewById(R.id.btnManageNews)
+        btnCheckIn = view.findViewById(R.id.btnCheckIn)
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
 
@@ -267,12 +267,13 @@ class HomeFragment : Fragment() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
-                if (user.isAdmin) {
-                    btnManageNews.visibility = View.VISIBLE
-                    btnManageNews.setOnClickListener {
-                        startActivity(Intent(requireContext(), AdminNewsActivity::class.java))
+                if (user.isAdmin || user.isMember) {
+                    btnCheckIn.visibility = View.VISIBLE
+                    btnCheckIn.setOnClickListener {
+                        QrCheckInBottomSheet().show(parentFragmentManager, "qr_checkin")
                     }
                 }
+
                 if (user.isMember) {
                     com.google.firebase.firestore.FirebaseFirestore.getInstance()
                         .collection("users")

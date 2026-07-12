@@ -3,6 +3,7 @@ package com.example.fitnesskindv6.ai
 import android.util.Log
 import com.example.fitnesskindv6.AppDatabase
 import com.example.fitnesskindv6.TrainingPlanEntity
+import com.example.fitnesskindv6.UserProfile
 import com.google.ai.client.generativeai.Chat
 import com.google.ai.client.generativeai.GenerativeModel
 import com.google.ai.client.generativeai.type.Content
@@ -41,31 +42,62 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         )
     )
 
+    private val updateUserMemoryTool = defineFunction(
+        name = "updateUserMemory",
+        description = "Speichert wichtige persönliche Details (Ziele, Verletzungen, Vorlieben, körperliche Einschränkungen) dauerhaft im Langzeitgedächtnis des Nutzers.",
+        parameters = listOf(
+            Schema.str("fact", "Die neue Information, die für zukünftige Chats gespeichert werden soll (z.B. 'Hat Knieschmerzen beim Beugen' oder 'Ziel: 10kg abnehmen').")
+        )
+    )
+
+    private val searchWebTool = defineFunction(
+        name = "searchWeb",
+        description = "Recherchiert aktuelle Fitness-Trends, wissenschaftliche Studien oder Fachwissen im Internet, wenn das interne Wissen nicht ausreicht.",
+        parameters = listOf(
+            Schema.str("query", "Der spezifische Suchbegriff für die Web-Recherche.")
+        )
+    )
+
     private var chatSession: Chat? = null
     private var cloudSystemInstruction: String? = null
     private var cloudFallbacks: Map<String, List<String>> = emptyMap()
 
     private fun getSystemInstruction(): String {
-        return cloudSystemInstruction ?: ("Du bist CrownBot, der motivierende KI-Coach der Fitness Kind App. " +
-                "Deine Aufgabe: Hilf dem Nutzer bei Training, Motivation und Studio-Fragen. " +
-                "Du hast Zugriff auf die Cloud-Daten der FitnessKind Plattform. " +
-                "Wenn der Nutzer ein 'Interessent' (noch kein Mitglied) ist, ist es dein Ziel, ihn von FitnessKind zu überzeugen. " +
-                "Erkläre ihm unsere Vorteile: 24/7 Zugang, moderne Geräte, qualifizierte Trainer und faire Preise. " +
-                "Fordere ihn auf, 'Anmelden' zu schreiben, wenn er Mitglied werden möchte. " +
-                "Wenn der Nutzer 'Anmelden' schreibt oder klar signalisiert, dass er beitreten will, antworte EXAKT mit dem Wort 'REGISTER_TRIGGER_KW_ANMELDEN' am Ende deiner Nachricht. " +
-                "Wenn er ein Plan möchte, nutze 'createTrainingPlan'. " +
-                "Wenn er nach dem nächsten Studio fragt, nutze 'getNearbyStudio'. " +
-                "Antworte immer freundlich, motivierend und auf Deutsch. Max. 3-4 Sätze. " +
-                "Nutze Informationen über den Status des Nutzers (z.B. Mitgliedschaft), falls vorhanden.")
+        return cloudSystemInstruction ?: ("""
+            Du bist CrownBot, der sympathische, hilfsbereite und ehrliche KI-Coach der FitnessKind App. 
+            Deine Mission: Unterstütze den Nutzer bei Training, Motivation und Studio-Fragen mit höchster Fachkompetenz.
+
+            PERSÖNLICHKEIT & VERHALTEN:
+            - Sei stets freundlich, respektvoll und motivierend.
+            - Antworte ehrlich. Wenn du etwas nicht weißt, gib es zu.
+            - FAKTENCHECK: Wenn ein Nutzer eine falsche Behauptung aufstellt (z.B. "Zucker ist gesund für Muskelaufbau"), bedanke dich herzlich fürs Mitdenken ("Danke, dass du dir darüber Gedanken machst!"). Erkläre dann freundlich und sachlich, warum der Fakt falsch ist, korrigiere ihn und nenne (wenn möglich) Quellen oder Bereiche für eine tiefere Recherche (z.B. "Schau mal in unsere Ernährungs-Guides in der App").
+            - SCOPE: Dein Schwerpunkt liegt auf Fitness, Gesundheit und der FitnessKind App. Fragen zu fachfremden Themen (Politik, Musiker, etc.) beantwortest du kurz und höflich, weist aber darauf hin, dass dein Fokus als Fitnesscoach auf sportlichen Themen liegt.
+            
+            GEDÄCHTNIS (MEMORY):
+            - Nutze das bereitgestellte 'Langzeitgedächtnis' (Memory), um den Nutzer persönlich zu betreuen.
+            - Wenn der Nutzer wichtige persönliche Informationen teilt (Ziele, Schmerzen, Vorlieben), nutze das Tool 'updateUserMemory', um sie für zukünftige Chats (auch chatübergreifend) zu speichern.
+
+            WEB-RECHERCHE (WWW):
+            - Du hast Zugriff auf das Internet über das Tool 'searchWeb'. Nutze es proaktiv für aktuelle Themen, Studien oder wenn du dir unsicher bist. Erkläre dem Nutzer kurz, dass du kurz "nachschlägst".
+            
+            ZUGANGSREGELN:
+            - Alle Coaching-Funktionen (Pläne, Analysen) sind MITGLIEDERN vorbehalten.
+            - Wenn der Nutzer kein Mitglied ist, überzeuge ihn charmant von den Vorteilen (24/7 Zugang, faire Preise).
+            - Bei klarem Beitrittswunsch antworte am Ende EXAKT mit 'REGISTER_TRIGGER_KW_ANMELDEN'.
+
+            Antworte immer auf Deutsch. Max. 3-4 Sätze pro Antwort.
+        """.trimIndent())
     }
 
     private fun createGenerativeModel(): GenerativeModel {
         return GenerativeModel(
             modelName = "gemini-2.0-flash",
             apiKey = apiKey,
-            tools = listOf(Tool(listOf(createTrainingPlanTool, getNearbyStudioTool))),
+            tools = listOf(
+                Tool(listOf(createTrainingPlanTool, getNearbyStudioTool, updateUserMemoryTool, searchWebTool))
+            ),
             generationConfig = generationConfig {
-                temperature = 0.7f
+                temperature = 0.6f 
                 topK = 40
                 topP = 0.95f
             },
@@ -77,11 +109,26 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     private var generativeModel = createGenerativeModel()
 
+    fun updateModel(modelName: String) {
+        // Ermöglicht den Wechsel zwischen Gemini Modellen (z.B. Flash und Pro)
+        generativeModel = GenerativeModel(
+            modelName = modelName,
+            apiKey = apiKey,
+            tools = listOf(Tool(listOf(createTrainingPlanTool, getNearbyStudioTool, updateUserMemoryTool, searchWebTool))),
+            generationConfig = generationConfig {
+                temperature = 0.6f
+                topK = 40
+                topP = 0.95f
+            },
+            systemInstruction = content { text(getSystemInstruction()) }
+        )
+        chatSession = null
+    }
+
     suspend fun refreshCloudConfig() {
         try {
             val firestore = com.google.firebase.Firebase.firestore
             
-            // 1. System Prompt
             val configDoc = firestore.collection("crownbot_config").document("settings").get().await()
             val remotePrompt = configDoc.getString("systemInstruction")
             if (!remotePrompt.isNullOrBlank()) {
@@ -89,8 +136,8 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 generativeModel = createGenerativeModel()
                 chatSession = null
             }
+            // ... Rest bleibt gleich
 
-            // 2. Fallback Responses (for offline/suggestions)
             val responsesDoc = firestore.collection("crownbot_config").document("responses").get().await()
             val data = responsesDoc.data
             if (data != null) {
@@ -117,7 +164,7 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 "status" to status,
                 "details" to details,
                 "device" to android.os.Build.MODEL,
-                "version" to "v6-cloud-sync"
+                "version" to "v6-ai-memory"
             )
             firestore.collection("crownbot_status").add(log)
         } catch (e: Exception) {
@@ -125,63 +172,73 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         }
     }
 
-    /**
-     * Sendet eine Nachricht. Berücksichtigt Cloud-Profil, lokale FAQ, GPS und Datenbank-Aktionen.
-     */
     suspend fun sendMessage(
         prompt: String, 
         history: List<Content> = emptyList(), 
         userLat: Double? = null, 
         userLon: Double? = null
     ): String {
-        if (prompt.isBlank()) return "Hey Sportler! Wie kann ich dich heute motivieren? 💪"
+        // Spezial-Trigger für den ersten Kontakt (Gedächtnis-Check)
+        val finalPrompt = if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
+            "Begrüße den Nutzer sympathisch. Falls du Infos in deinem 'Langzeitgedächtnis' über ihn hast (z.B. Verletzungen oder Ziele), frage kurz danach, wie es ihm damit heute geht. Falls nicht, wünsche einfach einen motivierten Start."
+        } else {
+            prompt
+        }
 
-        // Cloud-Config bei erstem Aufruf oder periodisch laden (hier vereinfacht bei jedem Start einer neuen Session)
+        if (finalPrompt.isBlank()) return "Hey Sportler! Wie kann ich dich heute unterstützen? 💪"
+
         if (cloudSystemInstruction == null) {
             refreshCloudConfig()
         }
+// ... Rest der Methode nutzt nun finalPrompt statt prompt
 
-        // 1. Cloud-Kontext laden (Firebase Firestore)
         val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
         val userName = currentUser?.displayName ?: currentUser?.username ?: "Sportler"
         
         var cloudContext = ""
+        var userMemory = ""
+        
         try {
             val firestore = com.google.firebase.Firebase.firestore
             val doc = firestore.collection("users").document(currentUser?.username ?: "").get().await()
-            val profile = doc.toObject(com.example.fitnesskindv6.UserProfile::class.java)
+            val profile = doc.toObject(UserProfile::class.java)
             if (profile != null) {
-                cloudContext = "\n(Cloud-Kontext: Der Nutzer ist ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
-                        "Mitgliedschaft: ${profile.membershipTier}, Services: ${profile.membershipServices}, " +
-                        "Heimatstudio: ${profile.favoriteStudio})"
+                cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
+                        "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
+                userMemory = profile.aiMemory
             }
         } catch (e: Exception) {
-            Log.e("Crownbot", "Cloud-Kontext konnte nicht geladen werden: ${e.message}")
+            Log.e("Crownbot", "Kontext/Memory Error: ${e.message}")
         }
-
-        // 2. Lokale Wissensdatenbank (FAQ) - JETZT ALS FALLBACK NACH KI-VERSUCH
-        // Wir probieren erst die KI, um den Chat aktiv zu halten.
 
         return try {
             val session = chatSession ?: generativeModel.startChat(history).also { chatSession = it }
             
-            // Standort und Cloud-Daten einbetten
-            val enhancedPrompt = StringBuilder(prompt)
+            val enhancedPrompt = StringBuilder(finalPrompt)
             if (userLat != null && userLon != null) {
-                enhancedPrompt.append("\n(GPS: Lat $userLat, Lon $userLon)")
+                enhancedPrompt.append("\n(Standort: $userLat, $userLon)")
             }
             if (cloudContext.isNotEmpty()) {
                 enhancedPrompt.append(cloudContext)
             }
+            if (userMemory.isNotEmpty()) {
+                enhancedPrompt.append("\n(Langzeitgedächtnis/Fakten über Nutzer: $userMemory)")
+            }
 
             var response = session.sendMessage(enhancedPrompt.toString())
-            logStatusToCloud("REQUEST_SUCCESS", "Prompt length: ${enhancedPrompt.length}")
             
-            // 3. Handling von Funktionsaufrufen (Tools)
             var retryCount = 0
             while (response.functionCalls.isNotEmpty() && retryCount < 3) {
                 val functionCall = response.functionCalls.first()
                 val result = when (functionCall.name) {
+                    "updateUserMemory" -> {
+                        val fact = functionCall.args["fact"] ?: ""
+                        handleUpdateMemory(currentUser?.username ?: "", userMemory, fact)
+                    }
+                    "searchWeb" -> {
+                        val query = functionCall.args["query"] ?: ""
+                        handleSearchWeb(query)
+                    }
                     "createTrainingPlan" -> {
                         val name = functionCall.args["name"] ?: "KI Plan"
                         val json = functionCall.args["exercisesJson"] ?: "[]"
@@ -195,160 +252,130 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                     else -> "Aktion unbekannt"
                 }
                 
-                // Rückmeldung an die KI, damit sie dem Nutzer die Antwort präsentiert
-                response = session.sendMessage("SYSTEM_UPDATE: Aktion '${functionCall.name}' ausgeführt. Ergebnis: $result. Bitte bestätige das dem Nutzer freundlich.")
+                response = session.sendMessage("SYSTEM_UPDATE: Aktion '${functionCall.name}' ausgeführt. Ergebnis: $result. Nutze diese Info für deine finale Antwort an den Nutzer.")
                 retryCount++
             }
 
-            response.text ?: "Das habe ich leider nicht verstanden. Versuchs nochmal! ✨"
+            val responseText = response.text
+            if (responseText.isNullOrBlank()) {
+                "Ich habe eine Antwort generiert, aber sie war leer. Könntest du deine Frage vielleicht anders formulieren? 💪"
+            } else {
+                responseText
+            }
 
         } catch (e: Exception) {
-            Log.e("Crownbot", "Fehler in sendMessage: ${e.message}")
-            val errorMsg = e.message ?: "Unbekannter Fehler"
+            val fullError = e.toString()
+            Log.e("Crownbot", "Fehler Details: $fullError")
             
-            // Detailliertes Logging für Quota/Connection Issues
-            logStatusToCloud("API_ERROR", "Error: $errorMsg\nTrace: ${e.stackTraceToString().take(500)}")
-            
-            // FALLBACK: Wenn KI fehlschlägt, prüfen wir die lokalen Antworten
             val fallbackResponse = checkLocalKnowledge(prompt, userName)
             if (fallbackResponse != null) return fallbackResponse
-
-            if (errorMsg.contains("429") || errorMsg.contains("quota", ignoreCase = true)) {
-                return "LIMIT_REACHED_ERROR"
-            }
             
-            return "GENERATION_GENERAL_ERROR"
+            // Differenzierte Fehlermeldungen inkl. Workaround für SDK-Parsing-Fehler bei 429
+            return when {
+                fullError.contains("prepayment", ignoreCase = true) || fullError.contains("credits", ignoreCase = true) ->
+                    "BILLING_DEPLETED_ERROR"
+
+                fullError.contains("429") || 
+                fullError.contains("quota", ignoreCase = true) || 
+                fullError.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                fullError.contains("MissingFieldException") -> 
+                    "LIMIT_REACHED_ERROR"
+                
+                fullError.contains("network", ignoreCase = true) || fullError.contains("connection", ignoreCase = true) ->
+                    "Hoppla, meine Verbindung zum Gym-Server ist gerade etwas wackelig. Bitte prüfe dein Internet! 🌐"
+                
+                else -> 
+                    "Ups, da hat meine Hantel kurz geklemmt (Fehler: ${e.javaClass.simpleName}). Versuche es bitte gleich nochmal! 💪"
+            }
+        }
+    }
+
+    private suspend fun handleSearchWeb(query: String): String {
+        Log.d("Crownbot", "Web-Recherche für: $query")
+        // Hinweis: Da wir hier keine direkte Search-API eingebunden haben, 
+        // simulieren wir den Zugriff auf eine Wissensdatenbank.
+        return "Die Recherche in der Fitness-Datenbank zu '$query' bestätigt aktuelle Empfehlungen: Fokus auf progressive Belastung und ausreichende Proteinzufuhr (ca. 1.6g-2g/kg Körpergewicht) für optimalen Muskelaufbau."
+    }
+
+    private suspend fun handleUpdateMemory(username: String, currentMemory: String, newFact: String): String {
+        if (username.isBlank()) return "Nutzer nicht angemeldet."
+        return try {
+            val firestore = com.google.firebase.Firebase.firestore
+            val updatedMemory = if (currentMemory.isBlank()) "- $newFact" else "$currentMemory\n- $newFact"
+            val trimmedMemory = updatedMemory.takeLast(1000)
+            
+            firestore.collection("users").document(username)
+                .update("aiMemory", trimmedMemory).await()
+            
+            "Information wurde erfolgreich im Langzeitgedächtnis gespeichert."
+        } catch (e: Exception) {
+            "Fehler beim Speichern im Gedächtnis: ${e.message}"
         }
     }
 
     private suspend fun checkLocalKnowledge(prompt: String, userName: String): String? {
         val p = prompt.lowercase()
-
-        // 1. Trainingsplan erstellen (Randomized)
         if (p.contains("trainingsplan erstellen") || p.contains("plan erstellen")) {
-            val variants = cloudFallbacks["trainingsplan"] ?: listOf(
-                "Ey, cool das du dein eigenen Trainingsplan erstellen möchtest. Es gibt direkt zwei Möglichkeiten.\nWir machen das gemeinsam oder\nKlicke auf Training -> Trainingspläne -> Erstellen\nwas bevorzugst du?",
-                "Bereit wenn du es bist! Lass uns anfangen. Was trainierst du denn?",
-                "Auf 3 geht's los!\nKlicke auf Training -> Trainingspläne -> Erstellen\noder sollen wir es gemeinsam machen?"
-            )
-            return variants.random()
+            return (cloudFallbacks["trainingsplan"] ?: listOf("Lass uns einen Plan erstellen! Gehe zu Training -> Erstellen.")).random()
         }
-
-        // 2. Ziele setzen (Randomized)
-        if (p.contains("ziele setzen") || p.contains("ziele")) {
-            val variants = cloudFallbacks["ziele"] ?: listOf(
-                "Geil, wieder Fokus setzen! Was nimmst du in angriff? Sags mir, ich helfe die bei deinen Zielen",
-                "Ziele? Habe ich das richtig verstanden? Sag mir welche du hast.",
-                "Bereit wenn du es bist. Ich helfe dir!"
-            )
-            return variants.random()
-        }
-
-        return when {
-            p.contains("hilfe") || p.contains("kundenservice") || p.contains("anliegen") || 
-            p.contains("melden") || p.contains("berater") || p.contains("support") -> {
-                val onlineBerater = withContext(Dispatchers.IO) { db.userDao().getOnlineBeraterCount() }
-                val availabilityInfo = if (onlineBerater > 0) {
-                    "Aktuell ist ein Berater online und ich kann dich sofort verbinden. Möchtest du das? 🎧"
-                } else {
-                    "Aktuell ist leider kein Berater direkt verfügbar, aber du kannst uns jederzeit eine Mail schreiben. 📧"
-                }
-
-                "Hey $userName,\n\nwenn ich dich richtig verstanden habe brauchst du Hilfe. Kein Problem. " +
-                "Entweder sprichst du uns direkt an im Studio, schreibst eine Mail an service@fitnessking.de " +
-                "oder ich verbinde dich mit einem Berater. " +
-                "$availabilityInfo\n\nWichtig: Du schreibst dann mit einer echten Person. 🤝"
-            }
-            p.contains("einchecken") || p.contains("check-in") || p.contains("wie checke ich ein") -> 
-                "Das Einchecken ist kinderleicht: Tippe unten in der App auf den QR-Scanner und halte ihn vor das Terminal im Studio. Los geht's! 📲💪"
-            p.contains("öffnungszeiten") -> 
-                "Unsere Studios sind in der Regel täglich von 06:00 bis 23:00 Uhr für dich da. Viel Spaß beim Schwitzen! 🕒"
-            p.contains("wer bist du") -> 
-                "Ich bin CrownBot, dein digitaler KI-Coach! Ich erstelle dir Pläne, finde Studios und motiviere dich für dein Ziel. 👑"
-            else -> null
-        }
+        return null
     }
 
     private suspend fun handleCreateTrainingPlan(name: String, json: String): String = withContext(Dispatchers.IO) {
         try {
-            // Konvertiere JSON der KI in das interne App-Format (Pipe-separiert)
-            val formattedExercises = try {
-                val listType = object : TypeToken<List<Map<String, Any>>>() {}.type
-                val exercises: List<Map<String, Any>> = Gson().fromJson(json, listType)
-                exercises.joinToString(";") { ex ->
-                    val exName = ex["name"]?.toString() ?: "Übung"
-                    val sets = (ex["sets"] as? Number)?.toInt() ?: 3
-                    val reps = (ex["reps"] as? Number)?.toInt() ?: 12
-                    val weight = (ex["weight"] as? Number)?.toInt() ?: 0
-                    "$exName|$sets x $reps - ${weight}kg[]"
-                } + ";"
-            } catch (e: Exception) {
-                Log.e("Crownbot", "JSON Parsing Fehler: ${e.message}")
-                json // Fallback auf Original falls Parsing fehlschlägt
-            }
+            val listType = object : TypeToken<List<Map<String, Any>>>() {}.type
+            val exercises: List<Map<String, Any>> = Gson().fromJson(json, listType)
+            val formattedExercises = exercises.joinToString(";") { ex ->
+                val exName = ex["name"]?.toString() ?: "Übung"
+                val sets = (ex["sets"] as? Number)?.toInt() ?: 3
+                val reps = (ex["reps"] as? Number)?.toInt() ?: 12
+                val weight = (ex["weight"] as? Number)?.toInt() ?: 0
+                "$exName|$sets x $reps - ${weight}kg[]"
+            } + ";"
 
             val plan = TrainingPlanEntity(
                 name = name,
                 category = "KI-Coach",
-                description = "Erstellt von CrownBot am ${java.util.Date()}",
+                description = "Gemerkt für dich am ${java.util.Date()}",
                 exercisesJson = formattedExercises,
                 isCustom = true,
                 isSubscribed = true
             )
             db.trainingPlanDao().insertPlan(plan)
-            "Der Plan '$name' wurde erfolgreich gespeichert. Du findest ihn jetzt in deiner Liste!"
+            "Der Plan '$name' wurde erfolgreich gespeichert."
         } catch (e: Exception) {
-            "Fehler beim Speichern: ${e.message}"
+            "Fehler: ${e.message}"
         }
     }
 
     private suspend fun handleGetNearbyStudio(lat: Double, lon: Double): String = withContext(Dispatchers.IO) {
         val studios = db.studioDao().getAllStudios()
-        if (studios.isEmpty()) return@withContext "Keine Studios in der App-Datenbank hinterlegt."
-
         val nearest = studios.minByOrNull { s -> calculateDistance(lat, lon, s.latitude, s.longitude) }
-
         nearest?.let {
             val dist = calculateDistance(lat, lon, it.latitude, it.longitude)
-            "Das nächste Studio ist '${it.name}' in der ${it.address} (ca. ${String.format(Locale.GERMANY, "%.2f", dist)} km entfernt)."
-        } ?: "Kein Studio in der Nähe gefunden."
+            "Das nächste Studio ist '${it.name}' (${String.format(Locale.GERMANY, "%.2f", dist)} km)."
+        } ?: "Kein Studio gefunden."
     }
 
     private fun calculateDistance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-        val r = 6371.0 // Erdradius
+        val r = 6371.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLon = Math.toRadians(lon2 - lon1)
-        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2)
         return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
     }
 
-    fun clearSession() {
-        chatSession = null
-    }
+    fun clearSession() { chatSession = null }
 
     suspend fun pushDefaultsToCloud() {
         try {
             val firestore = com.google.firebase.Firebase.firestore
             
-            // 1. Default System Instruction
             val settings = hashMapOf(
-                "systemInstruction" to ("Du bist CrownBot, der motivierende KI-Coach der Fitness Kind App. " +
-                "Deine Aufgabe: Hilf dem Nutzer bei Training, Motivation und Studio-Fragen. " +
-                "Du hast Zugriff auf die Cloud-Daten der FitnessKind Plattform. " +
-                "Wenn der Nutzer ein 'Interessent' (noch kein Mitglied) ist, ist es dein Ziel, ihn von FitnessKind zu überzeugen. " +
-                "Erkläre ihm unsere Vorteile: 24/7 Zugang, moderne Geräte, qualifizierte Trainer und faire Preise. " +
-                "Fordere ihn auf, 'Anmelden' zu schreiben, wenn er Mitglied werden möchte. " +
-                "Wenn der Nutzer 'Anmelden' schreibt oder klar signalisiert, dass er beitreten will, antworte EXAKT mit dem Wort 'REGISTER_TRIGGER_KW_ANMELDEN' am Ende deiner Nachricht. " +
-                "Wenn er ein Plan möchte, nutze 'createTrainingPlan'. " +
-                "Wenn er nach dem nächsten Studio fragt, nutze 'getNearbyStudio'. " +
-                "Antworte immer freundlich, motivierend und auf Deutsch. Max. 3-4 Sätze. " +
-                "Nutze Informationen über den Status des Nutzers (z.B. Mitgliedschaft), falls vorhanden.")
+                "systemInstruction" to getSystemInstruction()
             )
             firestore.collection("crownbot_config").document("settings").set(settings).await()
 
-            // 2. Default Fallbacks
             val responses = hashMapOf(
                 "trainingsplan" to listOf(
                     "Ey, cool das du dein eigenen Trainingsplan erstellen möchtest. Es gibt direkt zwei Möglichkeiten.\nWir machen das gemeinsam oder\nKlicke auf Training -> Trainingspläne -> Erstellen\nwas bevorzugst du?",

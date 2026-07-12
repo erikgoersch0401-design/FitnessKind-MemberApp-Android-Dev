@@ -82,6 +82,9 @@ object NotificationHelper {
     }
 
     fun showLimitReachedNotification(context: Context) {
+        val sharedPrefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
+        if (!sharedPrefs.getBoolean("notify_limit_reached", true)) return
+        
         showNotification(
             context,
             "🔋 CrownBot macht Pause!",
@@ -91,6 +94,8 @@ object NotificationHelper {
     }
 
     fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001) {
+        // Hier müsste man eigentlich den Typ übergeben, um die richtigen Prefs zu prüfen
+        // Da wir nur showLimitReachedNotification und showCheckInNotification haben:
         createNotificationChannel(context)
         
         // Save to Database

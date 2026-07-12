@@ -1,5 +1,7 @@
 package com.example.fitnesskindv6
 
+import java.io.Serializable
+
 data class UserProfile(
     val username: String = "",
     val profileName: String = "",
@@ -54,5 +56,24 @@ data class UserProfile(
     val membershipServices: String = "",
 
     // NEU: Mindestlaufzeit in Monaten (wird über etDuration im Admin-Panel gesetzt)
-    val contractDurationMonths: Int? = null
-)
+    val contractDurationMonths: Int? = null,
+
+    // NEW: Additional fields for Admin Web Tool
+    val openPayments: Double = 0.0,
+    val lastCheckIn: Long = 0L,
+
+    // AI Context
+    val aiMemory: String = "",
+
+    // GPS & Map visibility
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val showOnMap: Boolean = false,
+
+    // QR Check-In
+    val checkInQrCode: String = "",
+
+    // BitMe Configuration
+    val bitMeConfig: BitMeConfiguration? = null,
+    val fcmToken: String? = null
+) : Serializable

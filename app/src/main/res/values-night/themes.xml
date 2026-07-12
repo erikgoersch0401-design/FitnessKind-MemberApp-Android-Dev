@@ -28,10 +28,35 @@
         <item name="inactive_red">@color/inactive_red</item>
         <item name="selected_red">@color/selected_red</item>
 
+        <!-- BitMe Theme Colors -->
+        <item name="background_primary">?attr/app_bg</item>
+        <item name="background_secondary">?attr/surface_bg</item>
+        <item name="bitme_ghost_color">#333333</item>
+        <item name="bitme_preview_start">#1A1A1A</item>
+        <item name="bitme_preview_end">#121212</item>
+        <item name="bitme_preview_stroke">#333333</item>
+
         <!-- Component Styles -->
         <item name="materialButtonStyle">@style/AppButton.Standard</item>
         <item name="switchStyle">@style/AppSwitch</item>
         <item name="bottomSheetDialogTheme">@style/CustomBottomSheetDialogTheme</item>
+
+        <!-- Regel: Textfelder in Dark Mode -->
+        <item name="edit_text_bg">#252525</item>
+        <item name="edit_text_color">@color/white</item>
+    </style>
+
+    <style name="CustomBottomSheetDialogTheme" parent="Theme.Material3.DayNight.BottomSheetDialog">
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="bottomSheetStyle">@style/CustomBottomSheetStyle</item>
+
+        <!-- Custom Attributes for BottomSheet in Dark Mode -->
+        <item name="text_primary">@color/white</item>
+        <item name="text_secondary">@color/button_grey</item>
+        <item name="edit_text_bg">#252525</item>
+        <item name="edit_text_color">@color/white</item>
+        <item name="divider_color">#333333</item>
     </style>
 
     <style name="AppButton.Secondary" parent="AppButton.Standard">

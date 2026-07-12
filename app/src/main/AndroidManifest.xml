@@ -92,9 +92,8 @@
         <activity android:name=".TrainingsplaeneActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".NewsDetailActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".OwnMembershipDetailsActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".DirectMessagesListActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".DirectChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ChatImageViewerActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".CommunityMapActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".StudioMapActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ProfileActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".OtherUserProfileActivity" android:exported="false" android:screenOrientation="portrait" />
@@ -116,6 +115,9 @@
         <activity android:name=".AdminSupportActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminUserManagementActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminNewsActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".BitMeActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".MessagesActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".DirectChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -154,6 +156,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".FitnessKindMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <!-- WICHTIG: Ersetze DEIN_GOOGLE_MAPS_API_KEY_HIER durch einen gültigen Maps SDK Key -->
         <meta-data

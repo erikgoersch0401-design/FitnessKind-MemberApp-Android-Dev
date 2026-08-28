@@ -40,6 +40,7 @@
         <item name="active_green">@color/active_green</item>
         <item name="inactive_red">@color/inactive_red</item>
         <item name="selected_red">@color/selected_red</item>
+        <item name="button_grey">@color/button_grey</item>
 
         <!-- Component Styles -->
         <item name="materialButtonStyle">@style/AppButton.Standard</item>

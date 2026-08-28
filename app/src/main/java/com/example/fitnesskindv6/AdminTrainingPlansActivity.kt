@@ -71,6 +71,12 @@ class AdminTrainingPlansActivity : AppCompatActivity() {
             .setPositiveButton("Löschen") { _, _ ->
                 lifecycleScope.launch {
                     db.trainingPlanDao().deletePlan(plan)
+                    
+                    // Sync to Firestore
+                    try {
+                        val allPlans = db.trainingPlanDao().getAllPlans()
+                        FirestoreSyncHelper.syncTrainingPlans(allPlans)
+                    } catch (e: Exception) {}
                 }
             }
             .setNegativeButton("Abbrechen", null)

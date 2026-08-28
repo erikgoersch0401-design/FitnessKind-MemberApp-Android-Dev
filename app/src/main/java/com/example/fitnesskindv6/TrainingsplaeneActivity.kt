@@ -213,6 +213,10 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             updateAboUI(plan.isSubscribed)
             swSub?.setOnCheckedChangeListener { _, isChecked -> updateAboUI(isChecked) }
 
+            // Planname-Logik
+            val etPlanName = view.findViewById<EditText>(R.id.etPlanName)
+            etPlanName?.setText(plan.name)
+
             // Muskel-Logik
             val btnEditMuscles = view.findViewById<Button>(R.id.btnEditTargetMuscles)
             val layoutMuscleEdit = view.findViewById<LinearLayout>(R.id.layoutMuscleEdit)
@@ -245,13 +249,19 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
             // Slider
             val rvSlider = view.findViewById<RecyclerView>(R.id.rvExerciseSlider)
-            rvSlider?.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            rvSlider?.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
             val sliderAdapter = ExerciseSliderAdapter(exerciseList, currentMuscles)
             rvSlider?.adapter = sliderAdapter
+
+            // Plus Button für Übungen
+            view.findViewById<ImageButton>(R.id.btnAddExercise)?.setOnClickListener {
+                sliderAdapter.showSearchSheet()
+            }
 
             view.findViewById<Button>(R.id.btnSaveEdits)?.setOnClickListener {
                 lifecycleScope.launch {
                     val updated = plan.copy(
+                        name = etPlanName?.text?.toString() ?: plan.name,
                         isSubscribed = swSub?.isChecked ?: true,
                         warmupMinutes = warmVal,
                         cooldownMinutes = coolVal,
@@ -303,6 +313,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
             val btnStartPlan = view.findViewById<Button>(R.id.btnStartPlan)
             val btnCancelDetails = view.findViewById<ImageButton>(R.id.btnCancelDetails)
+            val btnGeneratePdf = view.findViewById<ImageButton>(R.id.btnGeneratePdf)
 
             tvDetailName.text = plan.name
             tvCreatorInfo.text = "Von: ${plan.creatorName}"
@@ -355,6 +366,28 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
             btnCancelDetails.setOnClickListener {
                 dialog.dismiss()
+            }
+
+            btnGeneratePdf.setOnClickListener {
+                val file = TrainingPlanPdfGenerator.generatePlanPdf(this@TrainingsplaeneActivity, plan)
+                if (file != null) {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this@TrainingsplaeneActivity,
+                        "${packageName}.fileprovider",
+                        file
+                    )
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(this@TrainingsplaeneActivity, "Keine PDF-App gefunden", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    android.widget.Toast.makeText(this@TrainingsplaeneActivity, "PDF konnte nicht erstellt werden", android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         }.show()
     }
@@ -441,18 +474,13 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
     // FEHLERBEHEBUNG: Die Slider Adapter Logik war unvollständig!
     inner class ExerciseSliderAdapter(val items: MutableList<EditableExercise>, val activeMuscles: List<String>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-        override fun getItemViewType(position: Int) = if (position == 0) 0 else 1
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            return if (viewType == 1) {
-                ExerciseVH(LayoutInflater.from(parent.context).inflate(R.layout.item_exercise_slider, parent, false))
-            } else {
-                AddVH(LayoutInflater.from(parent.context).inflate(R.layout.item_add_exercise_card, parent, false))
-            }
+            return ExerciseVH(LayoutInflater.from(parent.context).inflate(R.layout.item_exercise_slider, parent, false))
         }
 
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, p: Int) {
             if (h is ExerciseVH) {
-                val item = items[p - 1]
+                val item = items[p]
                 h.tvName.text = item.originalName
                 h.tvSets.text = item.sets
                 h.tvReps.text = item.reps
@@ -479,10 +507,10 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 h.btnRMinus.setOnClickListener { if(item.reps.toInt() > 1) { item.reps = (item.reps.toInt() - 1).toString(); notifyItemChanged(p) } }
                 h.btnWPlus.setOnClickListener { item.weight = (item.weight.toDouble() + 2.5).toString(); notifyItemChanged(p) }
                 h.btnWMinus.setOnClickListener { if(item.weight.toDouble() >= 2.5) { item.weight = (item.weight.toDouble() - 2.5).toString(); notifyItemChanged(p) } }
-            } else if (h is AddVH) {
-                h.btnAdd.setOnClickListener { showSearchSheet() }
             }
         }
+
+        override fun getItemCount() = items.size
 
         private fun getColor(attrId: Int): Int {
             val typedValue = android.util.TypedValue()
@@ -558,7 +586,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             }
         }
 
-        private fun showSearchSheet() {
+        fun showSearchSheet() {
             val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this@TrainingsplaeneActivity, R.style.CustomBottomSheetDialogTheme)
             val v = layoutInflater.inflate(R.layout.layout_exercise_selection_full, null)
             val rv = v.findViewById<RecyclerView>(R.id.rvExerciseSelectionInSheet)
@@ -641,7 +669,6 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             sheet.show()
         }
 
-        override fun getItemCount() = items.size + 1
         fun getUpdatedJson() = items.joinToString(";") { 
             val settings = if (it.machineSettings.isNotEmpty()) "[${it.machineSettings}]" else ""
             "${it.originalName}|${it.sets} x ${it.reps} - ${it.weight}kg$settings" 

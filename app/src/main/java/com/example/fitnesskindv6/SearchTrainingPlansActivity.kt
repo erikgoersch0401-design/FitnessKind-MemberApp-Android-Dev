@@ -102,6 +102,7 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
             val btnStartPlan = view.findViewById<Button>(R.id.btnStartPlan)
             val btnCancelDetails = view.findViewById<ImageButton>(R.id.btnCancelDetails)
+            val btnGeneratePdf = view.findViewById<ImageButton>(R.id.btnGeneratePdf)
 
             tvDetailName.text = plan.name
             tvCreatorInfo.text = "Von: ${plan.creatorName}"
@@ -155,6 +156,28 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
             btnCancelDetails.setOnClickListener {
                 dialog.dismiss()
+            }
+
+            btnGeneratePdf.setOnClickListener {
+                val file = TrainingPlanPdfGenerator.generatePlanPdf(this@SearchTrainingPlansActivity, plan)
+                if (file != null) {
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        this@SearchTrainingPlansActivity,
+                        "${packageName}.fileprovider",
+                        file
+                    )
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/pdf")
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    try {
+                        startActivity(intent)
+                    } catch (e: Exception) {
+                        android.widget.Toast.makeText(this@SearchTrainingPlansActivity, "Keine PDF-App gefunden", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    android.widget.Toast.makeText(this@SearchTrainingPlansActivity, "PDF konnte nicht erstellt werden", android.widget.Toast.LENGTH_SHORT).show()
+                }
             }
         }.show()
     }

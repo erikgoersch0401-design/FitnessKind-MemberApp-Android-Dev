@@ -4,27 +4,20 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="?attr/surface_bg"
-    android:padding="16dp">
-
-    <!-- Rote Linie oben -->
-    <View
-        android:layout_width="40dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:background="@drawable/rounded_bg_red"
-        android:layout_marginBottom="16dp" />
+    android:background="@drawable/bg_bottom_sheet"
+    android:padding="24dp">
 
     <!-- Header mit Titel -->
     <TextView
         android:id="@+id/tvTitleSelection"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center"
         android:text="Übung hinzufügen"
         android:textSize="22sp"
         android:textStyle="bold"
         android:textColor="?attr/text_primary"
-        android:layout_marginBottom="16dp" />
+        android:layout_marginBottom="24dp" />
 
     <!-- Die Suchleiste (Identisch zu Schritt 3 der Erstellung) -->
     <EditText
@@ -76,10 +69,9 @@
     <!-- Button zum Abbrechen -->
     <Button
         android:id="@+id/btnDoneSelection"
-        style="@style/Widget.Material3.Button.TextButton"
+        style="@style/AppButton.Standard"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Abbrechen"
-        android:textColor="?attr/selected_red" />
+        android:layout_height="60dp"
+        android:text="Abbrechen" />
 
 </LinearLayout>

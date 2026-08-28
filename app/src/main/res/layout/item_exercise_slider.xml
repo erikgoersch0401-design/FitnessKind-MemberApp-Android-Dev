@@ -26,26 +26,35 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             android:layout_marginBottom="16dp">
 
             <Button
                 android:id="@+id/btnToggleValues"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Werte"
-                android:textColor="?attr/selected_red" />
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginBottom="8dp"
+                android:text="Werte anpassen"
+                android:textSize="14sp"
+                android:textColor="@color/white"
+                android:backgroundTint="?attr/selected_red"
+                app:icon="@drawable/ic_training"
+                app:iconGravity="textStart"
+                app:iconTint="@color/white" />
 
             <Button
                 android:id="@+id/btnToggleSettings"
-                style="@style/Widget.MaterialComponents.Button.TextButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Einstellungen"
-                android:textColor="?attr/text_secondary" />
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Maschineneinstellungen"
+                android:textSize="14sp"
+                android:textColor="@color/white"
+                android:backgroundTint="?attr/button_grey"
+                app:icon="@android:drawable/ic_menu_preferences"
+                app:iconGravity="textStart"
+                app:iconTint="@color/white" />
         </LinearLayout>
 
         <LinearLayout

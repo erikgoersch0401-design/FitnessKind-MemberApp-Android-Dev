@@ -447,7 +447,6 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             val cb = v.findViewById<CheckBox>(R.id.cbExercise)
             val tvName = v.findViewById<TextView>(R.id.tvExerciseName)
             val btnEdit = v.findViewById<ImageButton>(R.id.btnEditStats)
-            val tvStats = v.findViewById<TextView>(R.id.tvExerciseStats)
         }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_exercise_selection, p, false))
 
@@ -458,7 +457,6 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
 
             h.cb.setOnCheckedChangeListener(null)
             h.cb.isChecked = isSelected
-            h.tvStats.text = exerciseStatsMap[item] ?: "3 x 12"
 
             h.btnEdit.visibility = View.GONE
 
@@ -467,38 +465,185 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                     if (!selectedExercises.contains(item)) {
                         selectedExercises.add(item)
                     }
-                    // Sicherstellen, dass Stats existieren, bevor der Stift klickbar ist
                     if (exerciseStatsMap[item] == null) {
                         exerciseStatsMap[item] = "3 x 12 - 0kg"
                     }
                 } else {
                     selectedExercises.remove(item)
                 }
-
                 updateStepVisibility()
-                h.itemView.post { notifyDataSetChanged() }
+            }
+
+            h.btnEdit.visibility = View.VISIBLE
+            h.btnEdit.setOnClickListener {
+                showSingleEditDialog(item)
             }
 
             h.itemView.setOnClickListener {
                 h.cb.isChecked = !h.cb.isChecked
             }
-
-            h.btnEdit.setOnClickListener(null)
         }
         override fun getItemCount() = items.size
+    }
+
+    private fun showSingleEditDialog(item: String) {
+        val dialog = com.google.android.material.bottomsheet.BottomSheetDialog(this, R.style.CustomBottomSheetDialogTheme)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_edit_single_exercise, null)
+
+        val current = exerciseStatsMap[item] ?: "3 x 12 - 0kg"
+        
+        // Parsing logic
+        val settingsRegex = Regex("\\[(.*?)\\]")
+        val match = settingsRegex.find(current)
+        val settingsMap = mutableMapOf<String, String>()
+        
+        var cleanStat = current
+        if (match != null) {
+            match.groupValues[1].split("|").forEach { pairStr ->
+                val pair = pairStr.split(":")
+                if (pair.size == 2) settingsMap[pair[0]] = pair[1]
+            }
+            cleanStat = current.replace(settingsRegex, "").trim()
+        }
+
+        val parts = cleanStat.split(" - ")
+        val repsWeightStr = parts.getOrNull(0) ?: "3 x 12"
+        val weightStr = (parts.getOrNull(1) ?: "0kg").replace("kg", "").trim()
+        val repsParts = repsWeightStr.split(" x ")
+        
+        val editable = EditableExercise(
+            originalName = item,
+            sets = repsParts.getOrNull(0)?.trim() ?: "3",
+            reps = repsParts.getOrNull(1)?.trim() ?: "12",
+            weight = weightStr,
+            time = "0",
+            machineSettings = settingsMap
+        )
+
+        val container = view.findViewById<FrameLayout>(R.id.containerSingleExercise)
+        val sliderItemView = layoutInflater.inflate(R.layout.item_exercise_slider, container, false)
+        
+        // Bind data using the existing Slider logic but for a single item
+        val vh = ExerciseSliderAdapter(mutableListOf()).VH(sliderItemView)
+        
+        // Toggle Logic
+        val layoutValues = sliderItemView.findViewById<View>(R.id.layoutValues)
+        val layoutMachine = sliderItemView.findViewById<View>(R.id.layoutMachineSettings)
+        val btnToggleValues = sliderItemView.findViewById<Button>(R.id.btnToggleValues)
+        val btnToggleSettings = sliderItemView.findViewById<Button>(R.id.btnToggleSettings)
+
+        btnToggleValues.setOnClickListener {
+            layoutValues.visibility = View.VISIBLE
+            layoutMachine.visibility = View.GONE
+            btnToggleValues.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.selected_red))
+            btnToggleSettings.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.button_grey))
+        }
+
+        btnToggleSettings.setOnClickListener {
+            layoutValues.visibility = View.GONE
+            layoutMachine.visibility = View.VISIBLE
+            btnToggleValues.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.button_grey))
+            btnToggleSettings.backgroundTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.selected_red))
+        }
+
+        vh.tvName.text = editable.originalName
+        vh.tvSets.text = editable.sets
+        vh.tvReps.text = editable.reps
+        vh.tvWeight.text = "${editable.weight} kg"
+
+        // Machine Settings
+        val config = machineConfigs[editable.originalName]
+        if (config != null) {
+            vh.layoutMachine.visibility = View.VISIBLE
+            vh.containerSettings.removeAllViews()
+            config.forEach { (settingName, range) ->
+                val settingView = layoutInflater.inflate(R.layout.item_machine_setting_row, vh.containerSettings, false)
+                val tvValue = settingView.findViewById<TextView>(R.id.tvSettingValue)
+                settingView.findViewById<TextView>(R.id.tvSettingLabel).text = settingName
+                
+                if (!editable.machineSettings.containsKey(settingName)) {
+                    editable.machineSettings[settingName] = if (settingName == "Winkel") "0°" else {
+                        (range as? IntRange)?.first?.toString() ?: "1"
+                    }
+                }
+                tvValue.text = editable.machineSettings[settingName]
+
+                settingView.findViewById<View>(R.id.btnSettingPlus).setOnClickListener {
+                    if (settingName == "Winkel") {
+                        val curr = tvValue.text.toString().replace("°", "").toIntOrNull() ?: 0
+                        val max = (range as? IntRange)?.last ?: 70
+                        if (curr < max) {
+                            val next = "${curr + 10}°"
+                            tvValue.text = next
+                            editable.machineSettings[settingName] = next
+                        }
+                    } else {
+                        val curr = tvValue.text.toString().toIntOrNull() ?: 1
+                        val max = (range as? IntRange)?.last ?: 8
+                        if (curr < max) {
+                            val next = (curr + 1).toString()
+                            tvValue.text = next
+                            editable.machineSettings[settingName] = next
+                        }
+                    }
+                }
+                settingView.findViewById<View>(R.id.btnSettingMinus).setOnClickListener {
+                    if (settingName == "Winkel") {
+                        val curr = tvValue.text.toString().replace("°", "").toIntOrNull() ?: 0
+                        val min = (range as? IntRange)?.first ?: 0
+                        if (curr > min) {
+                            val next = "${curr - 10}°"
+                            tvValue.text = next
+                            editable.machineSettings[settingName] = next
+                        }
+                    } else {
+                        val curr = tvValue.text.toString().toIntOrNull() ?: 1
+                        val min = (range as? IntRange)?.first ?: 1
+                        if (curr > min) {
+                            val next = (curr - 1).toString()
+                            tvValue.text = next
+                            editable.machineSettings[settingName] = next
+                        }
+                    }
+                }
+                vh.containerSettings.addView(settingView)
+            }
+        } else {
+            vh.layoutMachine.visibility = View.GONE
+        }
+
+        // Logic for +/- Buttons
+        vh.btnSPlus.setOnClickListener { editable.sets = ((editable.sets.toIntOrNull() ?: 0) + 1).toString(); vh.tvSets.text = editable.sets }
+        vh.btnSMinus.setOnClickListener { val c = editable.sets.toIntOrNull() ?: 1; if(c > 1) { editable.sets = (c-1).toString(); vh.tvSets.text = editable.sets } }
+        vh.btnRPlus.setOnClickListener { editable.reps = ((editable.reps.toIntOrNull() ?: 0) + 1).toString(); vh.tvReps.text = editable.reps }
+        vh.btnRMinus.setOnClickListener { val c = editable.reps.toIntOrNull() ?: 1; if(c > 1) { editable.reps = (c-1).toString(); vh.tvReps.text = editable.reps } }
+        vh.btnWPlus.setOnClickListener { val w = (editable.weight.replace(",", ".").toDoubleOrNull() ?: 0.0) + 2.5; editable.weight = w.toString(); vh.tvWeight.text = "${editable.weight} kg" }
+        vh.btnWMinus.setOnClickListener { val w = editable.weight.replace(",", ".").toDoubleOrNull() ?: 0.0; if(w >= 2.5) { editable.weight = (w - 2.5).toString(); vh.tvWeight.text = "${editable.weight} kg" } }
+
+        container.addView(sliderItemView)
+
+        view.findViewById<Button>(R.id.btnSaveSingleEdit).setOnClickListener {
+            val settingsStr = if (editable.machineSettings.isNotEmpty()) {
+                " [" + editable.machineSettings.map { "${it.key}:${it.value}" }.joinToString("|") + "]"
+            } else ""
+            exerciseStatsMap[item] = "${editable.sets} x ${editable.reps} - ${editable.weight}kg$settingsStr"
+            dialog.dismiss()
+        }
+
+        view.findViewById<Button>(R.id.btnCloseSingleSheet).setOnClickListener { dialog.dismiss() }
+        dialog.setContentView(view)
+        dialog.show()
     }
 
     inner class SummaryAdapter(private val items: List<String>, private val isEditable: Boolean) : RecyclerView.Adapter<SummaryAdapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val tvName = v.findViewById<TextView>(R.id.tvExerciseName)
-            val tvStats = v.findViewById<TextView>(R.id.tvExerciseStats)
             val btnEdit = v.findViewById<ImageButton>(R.id.btnEditStats)
         }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_exercise_summary, p, false))
         override fun onBindViewHolder(h: VH, p: Int) {
             val item = items[p]
             h.tvName.text = item
-            h.tvStats.text = exerciseStatsMap[item] ?: "3 x 12 - 0kg"
             h.btnEdit.visibility = View.GONE
             
             h.btnEdit.setOnClickListener(null)
@@ -523,6 +668,9 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             
             val layoutMachine = v.findViewById<LinearLayout>(R.id.layoutMachineSettings)
             val containerSettings = v.findViewById<LinearLayout>(R.id.containerSettings)
+            val btnToggleValues = v.findViewById<Button>(R.id.btnToggleValues)
+            val btnToggleSettings = v.findViewById<Button>(R.id.btnToggleSettings)
+            val layoutValues = v.findViewById<View>(R.id.layoutValues)
         }
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_exercise_slider, p, false))
         override fun onBindViewHolder(h: VH, p: Int) {
@@ -531,6 +679,20 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             h.tvSets.text = item.sets
             h.tvReps.text = item.reps
             h.tvWeight.text = "${item.weight} kg"
+
+            // Toggle Logic
+            h.btnToggleValues.setOnClickListener {
+                h.layoutValues.visibility = View.VISIBLE
+                h.layoutMachine.visibility = View.GONE
+                h.btnToggleValues.backgroundTintList = android.content.res.ColorStateList.valueOf(h.itemView.context.getColor(R.color.selected_red))
+                h.btnToggleSettings.backgroundTintList = android.content.res.ColorStateList.valueOf(h.itemView.context.getColor(R.color.button_grey))
+            }
+            h.btnToggleSettings.setOnClickListener {
+                h.layoutValues.visibility = View.GONE
+                h.layoutMachine.visibility = View.VISIBLE
+                h.btnToggleValues.backgroundTintList = android.content.res.ColorStateList.valueOf(h.itemView.context.getColor(R.color.button_grey))
+                h.btnToggleSettings.backgroundTintList = android.content.res.ColorStateList.valueOf(h.itemView.context.getColor(R.color.selected_red))
+            }
 
             // Maschineneinstellungen logik
             val config = machineConfigs[item.originalName]

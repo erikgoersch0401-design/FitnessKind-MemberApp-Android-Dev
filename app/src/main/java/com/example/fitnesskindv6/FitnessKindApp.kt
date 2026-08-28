@@ -70,30 +70,27 @@ class FitnessKindApp : Application() {
         val existing = db.muscleDao().getAllMuscles()
         if (existing.isEmpty()) {
             val muscleData = listOf(
-                // Geräte
-                MuscleEntity(name = "Brust (Geräte)", category = "Geräte", exercises = "Brustpresse, Butterfly, Butterfly und Reverse, Dip/Chin- Assist-"),
-                MuscleEntity(name = "Rücken (Geräte)", category = "Geräte", exercises = "Rückenzug (Latzug), Rudern sitzend, Rückenstrecker, Butterfly und Reverse, Dip/Chin- Assist-"),
-                MuscleEntity(name = "Beine (Geräte)", category = "Geräte", exercises = "Beinstrecker, Beinbeuger liegend, Wadenpresse, Abduktionsmaschine, Adduktionsmaschine"),
-                MuscleEntity(name = "Arme (Geräte)", category = "Geräte", exercises = "Bizepsmaschine, Trizepsmaschine, Dip/Chin- Assist-"),
-                MuscleEntity(name = "Schultern (Geräte)", category = "Geräte", exercises = "Schulterpresse, Seitehebenmaschine"),
-                MuscleEntity(name = "Bauch / Rumpf (Geräte)", category = "Geräte", exercises = "Bauchmuskelmaschine, Rotatory Torso, Bauchmuskelmaschine MX-S51"),
+                // Geräte (Matrix G3 Serie Fokus)
+                MuscleEntity(name = "Brust (Matrix G3)", category = "Geräte", exercises = "Chest Press, Pectoral Fly, Incline Press, Dip/Chin Assist"),
+                MuscleEntity(name = "Rücken (Matrix G3)", category = "Geräte", exercises = "Lat Pulldown, Seated Row, Back Extension, Butterfly Reverse, Dip/Chin Assist"),
+                MuscleEntity(name = "Beine (Matrix G3)", category = "Geräte", exercises = "Leg Press, Leg Extension, Seated Leg Curl, Hip Adductor, Hip Abductor, Calf Press"),
+                MuscleEntity(name = "Arme (Matrix G3)", category = "Geräte", exercises = "Biceps Curl, Triceps Extension, Dip/Chin Assist"),
+                MuscleEntity(name = "Schultern (Matrix G3)", category = "Geräte", exercises = "Shoulder Press, Lateral Raise, Butterfly Reverse"),
+                MuscleEntity(name = "Bauch / Rumpf (Matrix G3)", category = "Geräte", exercises = "Abdominal Crunch, Rotary Torso"),
 
                 // Kabelturm
-                MuscleEntity(name = "Kabelturm Übungen", category = "Kabelturm", exercises = "latzug, Trizeps drücken, Rudern, Kabelziehen (Cabel Crossover)"),
+                MuscleEntity(name = "Kabelturm", category = "Kabelturm", exercises = "Latzug am Kabel, Trizepsdrücken Kabel, Rudern Kabel, Cable Cross, Facepulls"),
 
                 // Cardio
-                MuscleEntity(name = "Cardio Geräte", category = "Cardio", exercises = "Crosstrainer, Liegeergometer, Laufband, Fahrradergometer, Spinningrad, Stairmaster (Treppensteigen), Ruderergometer, Performencetrainer"),
+                MuscleEntity(name = "Cardio", category = "Cardio", exercises = "Laufband, Crosstrainer, Liegeergometer, Upright Bike, Stairmaster, Ruderergometer"),
 
-                // Zirkeltraining
-                MuscleEntity(name = "Zirkeltraining", category = "Zirkeltraining", exercises = "Brustpresse im Zirkel, Abduktions und Adduktionsmaschine im Zirkel, Butterfly im Zirkel, Schulterpresse im Zirkel, Kniebeugenständer im Zirkel, Beinpresse im Zirkel, Bauchmuskelmaschine im Zirkel, Beinstrecker im Zirkel, Bizepsmaschine im Zirkel"),
-
-                // Freie Übungen
-                MuscleEntity(name = "Brust (Frei)", category = "Frei", exercises = "Bankdrücken, Schrägbankdrücken, Liegestütze, KH-Drücken"),
-                MuscleEntity(name = "Rücken (Frei)", category = "Frei", exercises = "Klimmzüge, Kreuzheben, Langhantelrudern, Einarmiges Rudern"),
-                MuscleEntity(name = "Beine (Frei)", category = "Frei", exercises = "Kniebeugen, Ausfallschritte, Wadenheben (stehend)"),
-                MuscleEntity(name = "Arme (Frei)", category = "Frei", exercises = "Bizeps-Curls, Hammer-Curls, Konzentrations-Curls, Trizeps-Kickbacks, Dips"),
-                MuscleEntity(name = "Schultern (Frei)", category = "Frei", exercises = "Schulterdrücken (LH), Schulterdrücken (KH), Seitheben (KH), Facepulls"),
-                MuscleEntity(name = "Bauch (Frei)", category = "Frei", exercises = "Crunches, Beinheben, Planks, Russian Twist")
+                // Freihantel / Eigengewicht
+                MuscleEntity(name = "Brust (Frei)", category = "Frei", exercises = "Bankdrücken LH, Schrägbankdrücken KH, Liegestütze, Fliegende KH"),
+                MuscleEntity(name = "Rücken (Frei)", category = "Frei", exercises = "Klimmzüge, Kreuzheben, LH-Rudern, Einarmiges KH-Rudern"),
+                MuscleEntity(name = "Beine (Frei)", category = "Frei", exercises = "Kniebeugen, Ausfallschritte, Wadenheben stehend, Stiff Leg Deadlift"),
+                MuscleEntity(name = "Arme (Frei)", category = "Frei", exercises = "Bizeps-Curls KH, Hammer-Curls, Trizeps-Dips, French Press"),
+                MuscleEntity(name = "Schultern (Frei)", category = "Frei", exercises = "Schulterdrücken KH, Seitheben KH, Frontheben, Facepulls"),
+                MuscleEntity(name = "Bauch (Frei)", category = "Frei", exercises = "Crunches, Beinheben hängend, Planks, Russian Twist")
             )
             db.muscleDao().insertMuscles(muscleData)
         }

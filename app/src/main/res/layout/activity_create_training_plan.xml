@@ -109,22 +109,6 @@
                         android:textColorHint="?attr/text_secondary" />
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
-                <!-- Gewählte Muskeln Chips -->
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chipGroupSelectedMuscles"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp" />
-
-                <TextView
-                    android:id="@+id/tvSelectedMuscles"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Gewählt: Keine"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="12sp" />
-
                 <!-- Horizontale Kategorien-Leiste -->
                 <TextView
                     android:layout_width="wrap_content"
@@ -153,6 +137,22 @@
                     </LinearLayout>
                 </HorizontalScrollView>
 
+                <!-- Gewählte Muskeln Chips -->
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chipGroupSelectedMuscles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp" />
+
+                <TextView
+                    android:id="@+id/tvSelectedMuscles"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Gewählt: Keine"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="12sp" />
+
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
@@ -172,7 +172,7 @@
             <CheckBox android:id="@+id/cbHome" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Home" android:textColor="?attr/text_primary" />
         </LinearLayout>
 
-        <!-- SCHRITT 4: ÜBUNGSAUSWAHL -->
+        <!-- SCHRITT 3: ÜBUNGSAUSWAHL -->
         <LinearLayout
             android:id="@+id/layoutStep4"
             android:layout_width="match_parent"
@@ -284,12 +284,22 @@
                 </androidx.cardview.widget.CardView>
 
                 <!-- Zusammenfassung Liste -->
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rvPlanSummaryExercises"
+                <androidx.cardview.widget.CardView
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="280dp"
                     android:layout_marginTop="16dp"
-                    android:nestedScrollingEnabled="false" />
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="2dp"
+                    app:cardBackgroundColor="?attr/surface_bg">
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvPlanSummaryExercises"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:padding="8dp"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="true"
+                        android:scrollbars="vertical" />
+                </androidx.cardview.widget.CardView>
 
                 <EditText android:id="@+id/etPlanName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:hint="Name des Plans" android:textColor="?attr/text_primary" />
 

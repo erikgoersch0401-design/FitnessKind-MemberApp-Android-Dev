@@ -9,7 +9,7 @@
         android:id="@+id/viewIndicator"
         android:layout_width="4dp"
         android:layout_height="0dp"
-        android:background="?attr/selected_red"
+        android:background="@color/status_yellow"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -35,13 +35,6 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvExerciseStats"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="3 Sätze x 12 Wdh."
-            android:textColor="?attr/text_secondary"
-            android:textSize="14sp" />
     </LinearLayout>
 
     <ImageButton

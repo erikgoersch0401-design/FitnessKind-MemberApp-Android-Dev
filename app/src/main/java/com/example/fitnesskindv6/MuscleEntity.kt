@@ -7,6 +7,7 @@ import androidx.room.PrimaryKey
 data class MuscleEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
-    val category: String, // z.B. "Beine", "Oberkörper"
-    val exercises: String // Kommagetrennte Liste von Übungen, z.B. "Kniebeugen, Ausfallschritte"
+    val category: String, // e.g. "Beine", "Matrix G3"
+    val exercises: String, // Comma-separated list of names
+    val exerciseConfigsJson: String? = null // JSON mapping for machine settings range per exercise
 )

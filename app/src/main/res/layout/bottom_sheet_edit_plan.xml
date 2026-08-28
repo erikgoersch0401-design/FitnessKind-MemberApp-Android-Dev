@@ -58,6 +58,28 @@
                 android:layout_height="wrap_content" />
         </LinearLayout>
 
+        <!-- Planname Sektion -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="PLANNAME"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="?attr/selected_red"/>
+
+        <EditText
+            android:id="@+id/etPlanName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input_bubble"
+            android:hint="Plan-Name"
+            android:inputType="text"
+            android:padding="12dp"
+            android:textColor="?attr/text_primary"
+            android:textSize="16sp" />
+
         <!-- Muskel-Sektion -->
         <Button
             android:id="@+id/btnEditTargetMuscles"
@@ -117,13 +139,37 @@
         </LinearLayout>
 
         <!-- Slider Sektion -->
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="ÜBUNGEN ANPASSEN" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginTop="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="ÜBUNGEN ANPASSEN"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="?attr/selected_red"/>
+
+            <ImageButton
+                android:id="@+id/btnAddExercise"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_plus"
+                app:tint="?attr/selected_red" />
+        </LinearLayout>
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvExerciseSlider"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:orientation="horizontal"
+            android:orientation="vertical"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
 
         <!-- Aktionen -->

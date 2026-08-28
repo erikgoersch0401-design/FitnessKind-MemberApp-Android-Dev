@@ -62,7 +62,9 @@ class AdminSettingsActivity : AppCompatActivity() {
                 addCategoryButton(llCategories, "Trainingspläne verwalten") { 
                     startActivity(Intent(this, AdminTrainingPlansActivity::class.java))
                 }
-                addCategoryButton(llCategories, "Übungen verwalten") { openPlaceholder("Übungen verwalten") }
+                addCategoryButton(llCategories, "Übungen verwalten") {
+                    startActivity(Intent(this, AdminExerciseManagementActivity::class.java))
+                }
             }
             "SUB_COMMUNITY" -> {
                 addCategoryButton(llCategories, "News verwalten") { 
@@ -78,6 +80,40 @@ class AdminSettingsActivity : AppCompatActivity() {
                 addCategoryButton(llCategories, "Cloud-Anbindung") { openSettings("Cloud-Anbindung", "SUB_CLOUD") }
             }
             "SUB_CLOUD" -> {
+                addCategoryButton(llCategories, "Alles mit Firestore synchronisieren") {
+                    lifecycleScope.launch {
+                        try {
+                            val db = AppDatabase.getDatabase(this@AdminSettingsActivity)
+                            
+                            // Sync Muscles
+                            val muscles = db.muscleDao().getAllMuscles()
+                            FirestoreSyncHelper.syncMuscles(muscles)
+                            
+                            // Sync Training Plans
+                            val plans = db.trainingPlanDao().getAllPlans()
+                            FirestoreSyncHelper.syncTrainingPlans(plans)
+                            
+                            // Sync Studios
+                            val studios = db.studioDao().getAllStudios()
+                            studios.forEach { studio ->
+                                val studioData = mutableMapOf<String, Any>(
+                                    "name" to studio.name,
+                                    "address" to studio.address,
+                                    "phone" to studio.phone,
+                                    "lastUpdate" to System.currentTimeMillis()
+                                )
+                                com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                    .collection("studios")
+                                    .document(studio.name)
+                                    .set(studioData, com.google.firebase.firestore.SetOptions.merge())
+                            }
+
+                            Toast.makeText(this@AdminSettingsActivity, "Vollständige Synchronisierung abgeschlossen!", Toast.LENGTH_SHORT).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this@AdminSettingsActivity, "Sync-Fehler: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
                 addCategoryButton(llCategories, "Standardwerte hochladen (Firestore)") {
                     lifecycleScope.launch {
                         try {

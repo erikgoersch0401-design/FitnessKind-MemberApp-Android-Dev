@@ -6,33 +6,61 @@
     android:background="@drawable/bg_bottom_sheet"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
-    <TextView
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Profilbild"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:paddingBottom="24dp" />
+        android:layout_marginBottom="24dp">
 
+        <TextView
+            android:id="@+id/tvProfilePicTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Profilbild"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseImageSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseImageSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Runder Bildcontainer -->
     <androidx.cardview.widget.CardView
         android:layout_width="200dp"
         android:layout_height="200dp"
+        android:backgroundTint="?attr/surface_bg"
         app:cardCornerRadius="100dp"
-        app:cardElevation="0dp"
-        android:backgroundTint="?attr/surface_bg">
+        app:cardElevation="0dp">
 
         <ImageView
             android:id="@+id/ivFullProfilePic"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:importantForAccessibility="no"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_person" />
     </androidx.cardview.widget.CardView>
 
+    <!-- Primärer Aktions-Button -->
     <Button
         android:id="@+id/btnEditProfilePic"
         style="@style/AppButton.Standard"
@@ -40,15 +68,6 @@
         android:layout_height="60dp"
         android:layout_marginTop="32dp"
         android:text="Profilbild bearbeiten"
-        android:textAllCaps="false" />
-
-    <Button
-        android:id="@+id/btnCloseImageSheet"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_marginTop="12dp"
-        android:text="Schließen"
         android:textAllCaps="false" />
 
 </LinearLayout>

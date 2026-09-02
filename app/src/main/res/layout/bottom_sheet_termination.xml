@@ -3,21 +3,59 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet_red_border"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
+    <!-- Drag Handle Indicator -->
     <View
         android:layout_width="40dp"
         android:layout_height="4dp"
-        android:layout_gravity="center"
-        android:layout_marginBottom="24dp"
-        android:background="?attr/divider_color" />
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_bottom_sheet_handle" />
 
-    <ScrollView
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:scrollbars="none">
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:id="@+id/tvTerminationTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Vertragskündigung"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseTerminationSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseTerminationSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Scrollbarer Content-Bereich -->
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -27,114 +65,170 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Vertragskündigung"
-                android:textColor="?attr/text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="16dp"/>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Es ist sehr schade das du nicht mehr ein Teil unserer Community sein möchtest. Du verlierst den Zugang auf alle Vorteile."
+                android:layout_marginBottom="20dp"
+                android:lineSpacingExtra="2dp"
+                android:text="Es ist sehr schade, dass du nicht mehr ein Teil unserer Community sein möchtest. Du verlierst damit den Zugang zu allen Vorteilen."
                 android:textColor="?attr/text_secondary"
-                android:textSize="14sp"
-                android:layout_marginBottom="24dp"/>
+                android:textSize="14sp" />
 
+            <!-- Datumsauswahl Sektion -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Bitte Kündigung Datum wählen"
+                android:layout_marginBottom="8dp"
+                android:text="Kündigungsdatum wählen"
                 android:textColor="?attr/text_primary"
                 android:textSize="16sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="12dp"/>
+                android:textStyle="bold" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginBottom="24dp">
+                android:layout_marginBottom="20dp"
+                android:orientation="horizontal">
+
                 <TextView
                     android:id="@+id/tvTermDay"
                     android:layout_width="0dp"
                     android:layout_height="50dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_bubble_input"
                     android:gravity="center"
                     android:text="Tag"
                     android:textColor="?attr/text_primary"
-                    android:layout_marginEnd="4dp"/>
+                    android:textSize="15sp" />
+
                 <TextView
                     android:id="@+id/tvTermMonth"
                     android:layout_width="0dp"
                     android:layout_height="50dp"
+                    android:layout_marginHorizontal="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_bubble_input"
                     android:gravity="center"
                     android:text="Monat"
                     android:textColor="?attr/text_primary"
-                    android:layout_marginHorizontal="4dp"/>
+                    android:textSize="15sp" />
+
                 <TextView
                     android:id="@+id/tvTermYear"
                     android:layout_width="0dp"
                     android:layout_height="50dp"
+                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_bubble_input"
                     android:gravity="center"
                     android:text="Jahr"
                     android:textColor="?attr/text_primary"
-                    android:layout_marginStart="4dp"/>
+                    android:textSize="15sp" />
             </LinearLayout>
 
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginBottom="16dp"
+                android:background="?attr/divider_color" />
+
+            <!-- Kündigungsgrund Sektion -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Bitte gib einen Kündigung Grund"
+                android:layout_marginBottom="8dp"
+                android:text="Kündigungsgrund angeben"
                 android:textColor="?attr/text_primary"
                 android:textSize="16sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="12dp"/>
+                android:textStyle="bold" />
 
             <RadioGroup
                 android:id="@+id/rgTermReason"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginBottom="12dp">
-                <RadioButton android:id="@+id/rbReason1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Kein Interesse mehr" android:textColor="?attr/text_primary"/>
-                <RadioButton android:id="@+id/rbReason2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Umzug" android:textColor="?attr/text_primary"/>
-                <RadioButton android:id="@+id/rbReason3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Preis zu hoch" android:textColor="?attr/text_primary"/>
-                <RadioButton android:id="@+id/rbReason4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Fehlende Leistungen" android:textColor="?attr/text_primary"/>
-                <RadioButton android:id="@+id/rbReason5" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Entfernung" android:textColor="?attr/text_primary"/>
-                <RadioButton android:id="@+id/rbReason6" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Keine Angabe" android:textColor="?attr/text_primary"/>
+
+                <RadioButton
+                    android:id="@+id/rbReason1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Kein Interesse mehr"
+                    android:textColor="?attr/text_primary" />
+
+                <RadioButton
+                    android:id="@+id/rbReason2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Umzug"
+                    android:textColor="?attr/text_primary" />
+
+                <RadioButton
+                    android:id="@+id/rbReason3"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Preis zu hoch"
+                    android:textColor="?attr/text_primary" />
+
+                <RadioButton
+                    android:id="@+id/rbReason4"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Fehlende Leistungen"
+                    android:textColor="?attr/text_primary" />
+
+                <RadioButton
+                    android:id="@+id/rbReason5"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Entfernung"
+                    android:textColor="?attr/text_primary" />
+
+                <RadioButton
+                    android:id="@+id/rbReason6"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingVertical="6dp"
+                    android:text="Keine Angabe"
+                    android:textColor="?attr/text_primary" />
             </RadioGroup>
 
-            <EditText
-                android:id="@+id/etTermOther"
+            <!-- Sonstiges Freitextfeld -->
+            <com.google.android.material.textfield.TextInputLayout
+                style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:minHeight="50dp"
-                android:background="@drawable/bg_bubble_input"
+                android:layout_marginBottom="24dp"
                 android:hint="Sonstiges (max. 50 Zeichen)"
-                android:padding="12dp"
-                android:maxLength="50"
-                android:textSize="14sp"
-                android:textColor="?attr/text_primary"
-                android:layout_marginBottom="24dp"/>
+                app:boxCornerRadiusBottomEnd="12dp"
+                app:boxCornerRadiusBottomStart="12dp"
+                app:boxCornerRadiusTopEnd="12dp"
+                app:boxCornerRadiusTopStart="12dp"
+                app:counterEnabled="true"
+                app:counterMaxLength="50">
 
+                <EditText
+                    android:id="@+id/etTermOther"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textCapSentences"
+                    android:maxLength="50"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="14sp" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- Bestätigen Button -->
             <Button
                 android:id="@+id/btnConfirmTermination"
-                style="@style/Widget.MaterialComponents.Button"
+                style="@style/AppButton.Standard"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:backgroundTint="?attr/selected_red"
+                android:layout_height="60dp"
                 android:text="Kündigung bestätigen"
-                android:textAllCaps="false"
-                android:textColor="@android:color/white"
-                android:textStyle="bold"
-                app:cornerRadius="25dp" />
+                android:textAllCaps="false" />
 
         </LinearLayout>
-    </ScrollView>
+    </androidx.core.widget.NestedScrollView>
 
 </LinearLayout>

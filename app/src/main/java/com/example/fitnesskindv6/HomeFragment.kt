@@ -10,6 +10,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -18,8 +19,11 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -34,6 +38,7 @@ import androidx.core.content.ContextCompat
 class HomeFragment : Fragment() {
 
     private lateinit var ivProfilePic: ImageView
+    private lateinit var tvGreeting: TextView
     private lateinit var btnCheckIn: View
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
 
@@ -258,11 +263,18 @@ class HomeFragment : Fragment() {
         val view = inflater.inflate(R.layout.fragment_home, container, false)
 
         ivProfilePic = view.findViewById(R.id.ivProfilePicHome)
+        tvGreeting = view.findViewById(R.id.tvGreeting)
         btnCheckIn = view.findViewById(R.id.btnCheckIn)
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
+        val btnNotifications = view.findViewById<View>(R.id.btnNotifications)
+
+        btnNotifications.setOnClickListener {
+            showNotificationsBottomSheet()
+        }
 
         loadProfileImage()
+        updateGreeting()
         
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
@@ -575,6 +587,30 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun updateGreeting() {
+        val sharedPref = requireActivity().getSharedPreferences("user_data", Context.MODE_PRIVATE)
+        val fastName = sharedPref.getString("display_name", "Sportler")
+        tvGreeting.text = "${getGreetingTimeText()}, $fastName"
+
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser()
+            if (user != null) {
+                tvGreeting.text = "${getGreetingTimeText()}, ${user.displayName}"
+                sharedPref.edit().putString("display_name", user.displayName).apply()
+            }
+        }
+    }
+
+    private fun getGreetingTimeText(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when (hour) {
+            in 6..11 -> "Guten Morgen"
+            in 12..16 -> "Guten Mittag"
+            in 17..21 -> "Guten Abend"
+            else -> "Gute Nacht"
+        }
+    }
+
     private fun isUriAccessible(uri: Uri): Boolean {
         return try {
             requireContext().contentResolver.openInputStream(uri)?.use { }
@@ -607,77 +643,76 @@ class HomeFragment : Fragment() {
 
     private fun showSteckbriefDialog() {
         val context = context ?: return
-        val dialog = BottomSheetDialog(context)
-        val view = layoutInflater.inflate(R.layout.bottom_steckbrief_menu, null)
-        val tvSteckbrief = view.findViewById<TextView>(R.id.tvSteckbriefContent)
-        val containerTikTok = view.findViewById<View>(R.id.containerTikTokSteckbrief)
-        val tvTikTokHandle = view.findViewById<TextView>(R.id.tvTikTokHandle)
-        val containerX = view.findViewById<View>(R.id.containerXSteckbrief)
-        val tvXHandle = view.findViewById<TextView>(R.id.tvXHandle)
-        val containerInstagram = view.findViewById<View>(R.id.containerInstagramSteckbrief)
-        val tvInstagramHandle = view.findViewById<TextView>(R.id.tvInstagramHandle)
-        val tvNoSocial = view.findViewById<TextView>(R.id.tvNoSocialMedia)
-        val llStudiosList = view.findViewById<LinearLayout>(R.id.llStudiosList)
+        MenuFactory.createStandardMenu(context, R.layout.bottom_steckbrief_menu) { view, dialog ->
+            val tvSteckbrief = view.findViewById<TextView>(R.id.tvSteckbriefContent)
+            val containerTikTok = view.findViewById<View>(R.id.containerTikTokSteckbrief)
+            val tvTikTokHandle = view.findViewById<TextView>(R.id.tvTikTokHandle)
+            val containerX = view.findViewById<View>(R.id.containerXSteckbrief)
+            val tvXHandle = view.findViewById<TextView>(R.id.tvXHandle)
+            val containerInstagram = view.findViewById<View>(R.id.containerInstagramSteckbrief)
+            val tvInstagramHandle = view.findViewById<TextView>(R.id.tvInstagramHandle)
+            val tvNoSocial = view.findViewById<TextView>(R.id.tvNoSocialMedia)
+            val llStudiosList = view.findViewById<LinearLayout>(R.id.llStudiosList)
 
-        val sharedPref = requireActivity().getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        val steckbriefText = sharedPref.getString("steckbrief", "")
-        if (!steckbriefText.isNullOrEmpty()) tvSteckbrief.text = steckbriefText
+            val sharedPref = requireActivity().getSharedPreferences("user_data", Context.MODE_PRIVATE)
+            val steckbriefText = sharedPref.getString("steckbrief", "")
+            if (!steckbriefText.isNullOrEmpty()) tvSteckbrief.text = steckbriefText
 
-        lifecycleScope.launch {
-            val studios = db.studioDao().getAllStudios()
-            llStudiosList.removeAllViews()
-            if (studios.isEmpty()) {
-                val tvEmpty = TextView(context)
-                tvEmpty.text = "Noch keine Studios gespeichert"
-                tvEmpty.setTextColor(Color.GRAY)
-                tvEmpty.setPadding(0, 8, 0, 16)
-                llStudiosList.addView(tvEmpty)
-            } else {
-                for (studio in studios) {
-                    val tv = TextView(context)
-                    tv.text = studio.name
-                    tv.setTextColor(Color.WHITE)
-                    tv.setBackgroundResource(R.drawable.bg_status_input)
-                    val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                    params.setMargins(0, 0, 0, 8)
-                    tv.layoutParams = params
-                    tv.setPadding(32, 32, 32, 32)
-                    tv.setOnLongClickListener {
-                        lifecycleScope.launch {
-                            db.studioDao().deleteStudio(studio.id)
-                            showSteckbriefDialog()
+            lifecycleScope.launch {
+                val studios = db.studioDao().getAllStudios()
+                llStudiosList.removeAllViews()
+                if (studios.isEmpty()) {
+                    val tvEmpty = TextView(context)
+                    tvEmpty.text = "Noch keine Studios gespeichert"
+                    tvEmpty.setTextColor(Color.GRAY)
+                    tvEmpty.setPadding(0, 8, 0, 16)
+                    llStudiosList.addView(tvEmpty)
+                } else {
+                    for (studio in studios) {
+                        val tv = TextView(context)
+                        tv.text = studio.name
+                        tv.setTextColor(Color.WHITE)
+                        tv.setBackgroundResource(R.drawable.bg_status_input)
+                        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        params.setMargins(0, 0, 0, 8)
+                        tv.layoutParams = params
+                        tv.setPadding(32, 32, 32, 32)
+                        tv.setOnLongClickListener {
+                            lifecycleScope.launch {
+                                db.studioDao().deleteStudio(studio.id)
+                                dialog.dismiss()
+                                showSteckbriefDialog()
+                            }
+                            true
                         }
-                        true
+                        llStudiosList.addView(tv)
                     }
-                    llStudiosList.addView(tv)
                 }
             }
-        }
 
-        lifecycleScope.launch {
-            val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                if (user.tiktok.isNotEmpty()) {
-                    containerTikTok.visibility = View.VISIBLE
-                    tvTikTokHandle.text = "@${user.tiktok}"
-                    containerTikTok.setOnClickListener { showRedirectDialog("TikTok", "https://www.tiktok.com/@${user.tiktok}") }
+            lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser()
+                if (user != null) {
+                    if (user.tiktok.isNotEmpty()) {
+                        containerTikTok.visibility = View.VISIBLE
+                        tvTikTokHandle.text = "@${user.tiktok}"
+                        containerTikTok.setOnClickListener { showRedirectDialog("TikTok", "https://www.tiktok.com/@${user.tiktok}") }
+                    }
+                    if (user.xPlatform.isNotEmpty()) {
+                        containerX.visibility = View.VISIBLE
+                        tvXHandle.text = "@${user.xPlatform}"
+                        containerX.setOnClickListener { showRedirectDialog("X", "https://twitter.com/${user.xPlatform}") }
+                    }
+                    if (user.instagram.isNotEmpty()) {
+                        containerInstagram.visibility = View.VISIBLE
+                        tvInstagramHandle.text = "@${user.instagram}"
+                        containerInstagram.setOnClickListener { showRedirectDialog("Instagram", "https://www.instagram.com/${user.instagram}") }
+                    }
+                    tvNoSocial.isVisible = user.tiktok.isEmpty() && user.xPlatform.isEmpty() && user.instagram.isEmpty()
                 }
-                if (user.xPlatform.isNotEmpty()) {
-                    containerX.visibility = View.VISIBLE
-                    tvXHandle.text = "@${user.xPlatform}"
-                    containerX.setOnClickListener { showRedirectDialog("X", "https://twitter.com/${user.xPlatform}") }
-                }
-                if (user.instagram.isNotEmpty()) {
-                    containerInstagram.visibility = View.VISIBLE
-                    tvInstagramHandle.text = "@${user.instagram}"
-                    containerInstagram.setOnClickListener { showRedirectDialog("Instagram", "https://www.instagram.com/${user.instagram}") }
-                }
-                tvNoSocial.isVisible = user.tiktok.isEmpty() && user.xPlatform.isEmpty() && user.instagram.isEmpty()
             }
-        }
-        view.findViewById<Button>(R.id.btnCloseSteckbrief).setOnClickListener { dialog.dismiss() }
-        dialog.setContentView(view)
-        dialog.show()
+            view.findViewById<ImageButton>(R.id.btnCloseSteckbriefSheet).setOnClickListener { dialog.dismiss() }
+        }.show()
     }
 
     private fun showRedirectDialog(platform: String, url: String) {
@@ -687,6 +722,42 @@ class HomeFragment : Fragment() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) {}
             }
             .setNegativeButton("Abbrechen", null).show()
+    }
+
+    private fun showNotificationsBottomSheet() {
+        MenuFactory.createStandardMenu(requireContext(), R.layout.bottom_sheet_notifications) { view, dialog ->
+            val tvNoNotifications = view.findViewById<TextView>(R.id.tvNoNotifications)
+            val rvNotifications = view.findViewById<RecyclerView>(R.id.rvNotifications)
+
+            val adapter = NotificationAdapter { notification, isProtected ->
+                lifecycleScope.launch {
+                    db.notificationDao().updateProtection(notification.id, isProtected)
+                }
+            }
+            rvNotifications.layoutManager = LinearLayoutManager(requireContext())
+            rvNotifications.adapter = adapter
+
+            lifecycleScope.launch {
+                // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
+                val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
+                db.notificationDao().deleteOldNotifications(threshold)
+
+                db.notificationDao().getAllNotifications().collectLatest { notifications ->
+                    if (notifications.isEmpty()) {
+                        tvNoNotifications.visibility = View.VISIBLE
+                        rvNotifications.visibility = View.GONE
+                    } else {
+                        tvNoNotifications.visibility = View.GONE
+                        rvNotifications.visibility = View.VISIBLE
+                        adapter.submitList(notifications)
+                    }
+                }
+            }
+
+            view.findViewById<ImageButton>(R.id.btnCloseNotifications).setOnClickListener {
+                dialog.dismiss()
+            }
+        }.show()
     }
 
     override fun onDestroyView() {

@@ -56,14 +56,14 @@ object NotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_crown)
+            .setSmallIcon(R.drawable.ic_notifications)
             .setContentTitle("Training bereit?")
             .setContentText("Hallo $username, es wurde erkannt das du dich am $studioName befindest. Bist du bereit zu trainieren?")
             .setStyle(NotificationCompat.BigTextStyle().bigText("Hallo $username,\nes wurde erkannt das du dich am $studioName befindest.\n\nBist du bereit zu trainieren?"))
             .setPriority(NotificationCompat.PRIORITY_HIGH) // Wichtig für Heads-up
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
-            .addAction(R.drawable.ic_notification_crown, "Ja", checkInPendingIntent)
+            .addAction(R.drawable.ic_notifications, "Ja", checkInPendingIntent)
             .addAction(0, "Nein", ignorePendingIntent)
 
         // Save to Database
@@ -93,9 +93,13 @@ object NotificationHelper {
         )
     }
 
-    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001) {
-        // Hier müsste man eigentlich den Typ übergeben, um die richtigen Prefs zu prüfen
-        // Da wir nur showLimitReachedNotification und showCheckInNotification haben:
+    fun showFriendAcceptedNotification(context: Context, friendName: String) {
+        val title = context.getString(R.string.notification_friend_accepted_title)
+        val message = context.getString(R.string.notification_friend_accepted_body, friendName)
+        showNotification(context, title, message, System.currentTimeMillis().toInt())
+    }
+
+    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO") {
         createNotificationChannel(context)
         
         // Save to Database
@@ -104,20 +108,32 @@ object NotificationHelper {
             db.notificationDao().insert(
                 NotificationEntity(
                     title = title,
-                    message = message
+                    message = message,
+                    type = type
                 )
             )
         }
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+        val intent = Intent(context, com.example.fitnesskindv6.MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("NOTIFICATION_TYPE", type)
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context, notificationId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_crown)
+            .setSmallIcon(R.drawable.ic_notifications)
             .setContentTitle(title)
             .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
 
         notificationManager.notify(notificationId, builder.build())
     }

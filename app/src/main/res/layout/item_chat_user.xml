@@ -59,7 +59,7 @@
                 android:layout_gravity="center"
                 android:layout_marginTop="6dp"
                 android:text="1"
-                android:textColor="#FFFFFF"
+                android:textColor="@android:color/white"
                 android:textSize="20sp"
                 android:textStyle="bold"
                 tools:text="12" />
@@ -69,7 +69,7 @@
             android:id="@+id/tvChatMessage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#FFFFFF"
+            android:textColor="@android:color/black"
             android:textSize="16sp" />
 
         <LinearLayout
@@ -86,13 +86,13 @@
                 android:layout_height="36dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@android:drawable/ic_media_play"
-                app:tint="#FFFFFF"/>
+                app:tint="@android:color/white"/>
             <SeekBar
                 android:id="@+id/audioSeekBar"
                 android:layout_width="120dp"
                 android:layout_height="wrap_content"
-                android:thumbTint="#FFFFFF"
-                android:progressTint="#FFFFFF"/>
+                android:thumbTint="@android:color/white"
+                android:progressTint="@android:color/white"/>
         </LinearLayout>
 
         <LinearLayout
@@ -107,7 +107,7 @@
                 android:id="@+id/tvChatTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#E0E0E0"
+                android:textColor="#757575"
                 android:textSize="10sp" />
 
             <ImageView
@@ -116,7 +116,8 @@
                 android:layout_height="16dp"
                 android:layout_marginStart="4dp"
                 android:src="@drawable/ic_tick"
-                android:visibility="gone" />
+                android:visibility="gone"
+                app:tint="@android:color/white"/>
         </LinearLayout>
     </LinearLayout>
 

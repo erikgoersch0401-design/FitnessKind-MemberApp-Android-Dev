@@ -21,13 +21,26 @@ class CheckInReceiver : BroadcastReceiver() {
                 // Check if already checked in
                 val active = db.checkInDao().getActiveCheckIn()
                 if (active == null) {
+                    val timestamp = System.currentTimeMillis()
                     db.checkInDao().insert(
                         CheckInEntity(
                             studioName = studioName,
-                            timestampIn = System.currentTimeMillis()
+                            timestampIn = timestamp
                         )
                     )
                     
+                    // Firestore Update für Freunde (Real-Time Notification Trigger)
+                    val sharedPref = context.getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                    val username = sharedPref.getString("username", null)
+                    if (username != null) {
+                        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                            .collection("users").document(username)
+                            .update(
+                                "lastCheckInStudio", studioName,
+                                "lastCheckInTime", timestamp
+                            )
+                    }
+
                     // Dismiss the prompt and show success
                     notificationManager.cancel(NotificationHelper.CHECKIN_NOTIFICATION_ID)
                     

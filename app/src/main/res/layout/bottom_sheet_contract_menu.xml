@@ -8,70 +8,81 @@
     android:orientation="vertical"
     android:padding="20dp">
 
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="24dp">
 
-        <!-- Menüname -->
         <TextView
             android:id="@+id/tvSheetTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
             android:text="Mitgliedschaftsvertrag"
             android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseContractMenuSheet"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseContractMenuSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Aktions-Icons: Vertrag herunterladen & Kündigen -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp">
 
         <!-- Icon Download -->
-        <ImageView
+        <ImageButton
             android:id="@+id/btnDownloadContract"
             android:layout_width="60dp"
             android:layout_height="60dp"
-            android:layout_marginTop="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
+            android:contentDescription="Vertrag herunterladen"
             android:padding="12dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/download_contract"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@+id/btnTerminateMembership"
             app:layout_constraintHorizontal_chainStyle="packed"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/tvSheetTitle"
+            app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_primary"
             tools:srcCompat="@tools:sample/avatars" />
 
         <!-- Icon Kündigen -->
-        <ImageView
+        <ImageButton
             android:id="@+id/btnTerminateMembership"
             android:layout_width="60dp"
             android:layout_height="60dp"
-            android:layout_marginTop="32dp"
             android:layout_marginStart="32dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:clickable="true"
-            android:focusable="true"
+            android:contentDescription="Mitgliedschaft kündigen"
             android:padding="12dp"
+            android:scaleType="fitCenter"
             android:src="@drawable/outline_contract_delete_24"
-            app:layout_constraintTop_toBottomOf="@id/tvSheetTitle"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toEndOf="@id/btnDownloadContract"
-            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/selected_red" />
-
-        <!-- Schließen Button -->
-        <Button
-            android:id="@+id/btnCloseContractMenu"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="40dp"
-            android:text="Schließen"
-            app:layout_constraintTop_toBottomOf="@id/btnDownloadContract"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintBottom_toBottomOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

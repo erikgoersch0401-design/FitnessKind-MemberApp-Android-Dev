@@ -70,6 +70,11 @@ data class UserProfile(
     val longitude: Double? = null,
     val showOnMap: Boolean = false,
 
+    // Status settings
+    val isOnline: Boolean = false,
+    val showStatus: Boolean = true,
+    val isTyping: String? = null, // Holds the username of who they are typing to or null
+
     // QR Check-In
     val checkInQrCode: String = "",
 

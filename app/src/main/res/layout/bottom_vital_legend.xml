@@ -3,54 +3,78 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_bottom_sheet_red_line">
+    android:background="@drawable/bg_bottom_sheet">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:animateLayoutChanges="true"
         android:orientation="vertical"
-        android:paddingTop="20dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="24dp"
-        android:animateLayoutChanges="true">
+        android:padding="20dp">
 
+        <!-- Drag Handle Indicator -->
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_bottom_sheet_handle" />
+
+        <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/tvLegendTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginEnd="40dp"
+                android:gravity="center"
+                android:text="Legende &amp; Datenquelle"
+                android:textColor="?attr/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@+id/btnCloseLegend"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnCloseLegend"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Schließen"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/text_secondary" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- Sektion 1: Legende -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:text="Legende &amp; Datenquelle"
+            android:layout_marginBottom="8dp"
+            android:text="📜 Legende"
             android:textColor="?attr/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="24dp" />
-
-        <!-- Sektion 1: Legende -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingBottom="12dp">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📜 Legende"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <Button
             android:id="@+id/btnToggleLegend"
             style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="56dp"
-            android:text="Legende öffnen"
-            android:textAllCaps="false"
             android:gravity="center_vertical|start"
             android:paddingStart="20dp"
             android:paddingEnd="20dp"
+            android:text="Legende öffnen"
+            android:textAllCaps="false"
             app:icon="@android:drawable/ic_media_play"
             app:iconGravity="end"
             app:iconTint="?attr/text_primary" />
@@ -58,12 +82,12 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingTop="6dp"
+            android:paddingBottom="12dp"
             android:text="Klicke, um Erklärungen zu deinen Vitalwerten zu sehen."
             android:textColor="?attr/text_secondary"
-            android:textSize="12sp"
-            android:gravity="center"
-            android:paddingTop="8dp"
-            android:paddingBottom="16dp" />
+            android:textSize="12sp" />
 
         <!-- Einklappbarer Content -->
         <LinearLayout
@@ -71,8 +95,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="gone"
-            android:paddingBottom="16dp">
+            android:paddingBottom="16dp"
+            android:visibility="gone">
 
             <TextView
                 android:layout_width="match_parent"
@@ -80,12 +104,14 @@
                 android:text="💓 Herzschlag (BPM)"
                 android:textColor="#FF5252"
                 android:textStyle="bold" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingBottom="12dp"
                 android:text="Zeigt deinen Ruhepuls. Ein niedrigerer Wert deutet oft auf eine bessere Fitness hin."
                 android:textColor="?attr/text_secondary"
-                android:paddingBottom="12dp" />
+                android:textSize="14sp" />
 
             <TextView
                 android:layout_width="match_parent"
@@ -93,39 +119,33 @@
                 android:text="⚖️ Gewicht"
                 android:textColor="#4CAF50"
                 android:textStyle="bold" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:paddingBottom="12dp"
                 android:text="Abnehmen: Der Kreis leert sich Richtung Ziel. Aufbau: Der Kreis füllt sich."
                 android:textColor="?attr/text_secondary"
-                android:paddingBottom="12dp" />
-
-            <!-- Weitere Kategorien können hier ergänzt werden -->
+                android:textSize="14sp" />
         </LinearLayout>
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="?attr/divider_color"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginVertical="16dp"
+            android:background="?attr/divider_color" />
 
         <!-- Sektion 2: Datenquelle & Geräte -->
-        <LinearLayout
-            android:layout_width="match_parent"
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingBottom="16dp">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="📡 Datenquelle &amp; Geräte"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:layout_marginBottom="16dp"
+            android:text="📡 Datenquelle &amp; Geräte"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
-        <!-- Zweispaltige Liste -->
+        <!-- Zweispaltige Übersicht -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -143,9 +163,9 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="✓ Verbunden / Aktive"
+                    android:text="✓ Verbunden / Aktiv"
                     android:textColor="#4CAF50"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -154,26 +174,30 @@
                     android:layout_marginTop="8dp"
                     android:text="📱 Hardware / Geräte"
                     android:textColor="?attr/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
-                <!-- Gerät Item (Beispiel Galaxy Watch 7) -->
+                <!-- Gerät Item -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
                     <ImageView
                         android:layout_width="24dp"
                         android:layout_height="24dp"
+                        android:importantForAccessibility="no"
                         android:src="@android:drawable/ic_lock_idle_alarm"
                         app:tint="?attr/text_primary" />
+
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:orientation="vertical">
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -181,13 +205,15 @@
                             android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Verbunden über:\nSamsung Health\nSynchronisiert:\nGerade eben"
                             android:textColor="?attr/text_secondary"
-                            android:textSize="9sp" />
+                            android:textSize="10sp" />
                     </LinearLayout>
+
                     <View
                         android:layout_width="8dp"
                         android:layout_height="8dp"
@@ -200,7 +226,7 @@
                     android:layout_marginTop="16dp"
                     android:text="📡 Apps &amp; Sync-Quellen"
                     android:textColor="?attr/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
                 <!-- App Item -->
                 <LinearLayout
@@ -209,17 +235,21 @@
                     android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
                     <ImageView
                         android:layout_width="24dp"
                         android:layout_height="24dp"
+                        android:importantForAccessibility="no"
                         android:src="@android:drawable/ic_menu_agenda"
                         app:tint="#4CAF50" />
+
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:orientation="vertical">
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -227,13 +257,15 @@
                             android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Aktiv &amp; Berechtigt"
                             android:textColor="?attr/text_secondary"
-                            android:textSize="9sp" />
+                            android:textSize="10sp" />
                     </LinearLayout>
+
                     <View
                         android:layout_width="8dp"
                         android:layout_height="8dp"
@@ -255,7 +287,7 @@
                     android:layout_height="wrap_content"
                     android:text="✕ Verbindung getrennt"
                     android:textColor="#FF5252"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -264,26 +296,30 @@
                     android:layout_marginTop="8dp"
                     android:text="📱 Hardware / Geräte"
                     android:textColor="?attr/text_secondary"
-                    android:textSize="10sp" />
+                    android:textSize="11sp" />
 
-                <!-- Getrenntes Gerät -->
+                <!-- Getrenntes Gerät Item -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
+
                     <ImageView
                         android:layout_width="24dp"
                         android:layout_height="24dp"
+                        android:importantForAccessibility="no"
                         android:src="@android:drawable/ic_menu_call"
                         app:tint="?attr/text_secondary" />
+
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:layout_marginStart="8dp"
+                        android:layout_weight="1"
                         android:orientation="vertical">
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
@@ -291,13 +327,15 @@
                             android:textColor="?attr/text_primary"
                             android:textSize="12sp"
                             android:textStyle="bold" />
+
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="Verbindung\ngetrennt\nvor 2 Tagen"
                             android:textColor="?attr/text_secondary"
-                            android:textSize="9sp" />
+                            android:textSize="10sp" />
                     </LinearLayout>
+
                     <View
                         android:layout_width="8dp"
                         android:layout_height="8dp"
@@ -307,24 +345,14 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Bottom Fixierter Button -->
+        <!-- Neues Gerät Button -->
         <Button
             android:id="@+id/btnAddNewDeviceInLegend"
             style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginTop="32dp"
-            android:layout_marginBottom="16dp"
+            android:layout_marginTop="24dp"
             android:text="Neues Gerät hinzufügen /\nSynchronisieren"
-            android:textAllCaps="false" />
-
-        <!-- Schließen Button zur Fehlerbehebung -->
-        <Button
-            android:id="@+id/btnCloseLegend"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:text="Schließen"
             android:textAllCaps="false" />
 
     </LinearLayout>

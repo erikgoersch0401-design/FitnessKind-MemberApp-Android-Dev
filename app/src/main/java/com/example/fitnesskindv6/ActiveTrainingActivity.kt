@@ -209,6 +209,14 @@ class ActiveTrainingActivity : AppCompatActivity() {
         view.findViewById<TextView>(R.id.tvBottomSheetName).text = exercise.name
         view.findViewById<TextView>(R.id.tvBottomSheetDescription).text = exercise.description
 
+        val tvSettings = view.findViewById<TextView>(R.id.tvMachineSettings)
+        if (!exercise.machineSettings.isNullOrBlank()) {
+            tvSettings.visibility = View.VISIBLE
+            tvSettings.text = "Einstellungen: ${exercise.machineSettings}"
+        } else {
+            tvSettings.visibility = View.GONE
+        }
+
         val composeView = view.findViewById<ComposeView>(R.id.composeView)
         exercise.modelPath?.let { path ->
             composeView.setContent {
@@ -268,9 +276,27 @@ class ActiveTrainingActivity : AppCompatActivity() {
             val planExercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }.map {
                 val parts = it.split("|")
                 val name = parts[0]
-                val stats = parts.getOrElse(1) { "" }
-                val sets = try { stats.filter { it.isDigit() }.first().toString().toInt() } catch (e: Exception) { 1 }
-                ActiveExerciseAdapter.ActiveExercise(name, stats, ActiveExerciseAdapter.Type.EXERCISE, totalSets = sets, modelPath = "models/human_body.glb")
+                val statsWithSettings = parts.getOrElse(1) { "" }
+
+                // Maschineneinstellungen extrahieren: "3 x 12 - 60kg [Sitz:3|Polster:2]"
+                val settingsRegex = Regex("\\[(.*?)\\]")
+                val match = settingsRegex.find(statsWithSettings)
+                val machineSettings = match?.groupValues?.get(1)?.replace("|", " | ")
+                val cleanStats = statsWithSettings.replace(settingsRegex, "").trim()
+
+                val sets = try {
+                    val setsRepsPart = cleanStats.split(" - ").getOrNull(0) ?: ""
+                    setsRepsPart.split(" x ").getOrNull(0)?.trim()?.toInt() ?: 1
+                } catch (e: Exception) { 1 }
+
+                ActiveExerciseAdapter.ActiveExercise(
+                    name = name,
+                    stats = cleanStats,
+                    type = ActiveExerciseAdapter.Type.EXERCISE,
+                    totalSets = sets,
+                    modelPath = "models/human_body.glb",
+                    machineSettings = machineSettings
+                )
             }
             rawExercises.addAll(planExercises)
 
@@ -573,7 +599,10 @@ class ActiveTrainingActivity : AppCompatActivity() {
         val endTime = System.currentTimeMillis()
         val durationMinutes = ((endTime - totalStartTime) / 60000).toInt()
 
-        val exercisesJson = allExercises.filter { it.isCompleted }.joinToString(";") { "${it.name}|${it.stats}" }
+        val exercisesJson = allExercises.filter { it.isCompleted }.joinToString(";") { 
+            val settingsPart = if (!it.machineSettings.isNullOrBlank()) " [${it.machineSettings!!.replace(" | ", "|")}]" else ""
+            "${it.name}|${it.stats}$settingsPart" 
+        }
 
         var totalVolume = 0.0
         allExercises.filter { it.isCompleted && it.type == ActiveExerciseAdapter.Type.EXERCISE }.forEach { ex ->

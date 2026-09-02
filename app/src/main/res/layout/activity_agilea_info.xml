@@ -38,13 +38,13 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/toolbar_divider_height"
+            android:background="?attr/selected_red"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
-    <View
-        android:id="@+id/redDivider"
-        android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:background="?attr/selected_red" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <ScrollView
         android:layout_width="match_parent"

@@ -51,7 +51,7 @@ class GpsWelcomeService : Service() {
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("FitnessKind GPS")
             .setContentText("Suche nach Studios in der Nähe...")
-            .setSmallIcon(R.drawable.ic_notification_crown)
+            .setSmallIcon(R.drawable.ic_notifications)
             .build()
 
         startForeground(NOTIFICATION_ID, notification)

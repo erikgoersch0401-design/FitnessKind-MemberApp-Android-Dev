@@ -45,6 +45,20 @@
     <string name="notification_training_reminder_desc">Steuert Benachrichtigungen für deine Trainingserinnerung.</string>
     <string name="notification_training_invites_title">Einladung</string>
     <string name="notification_training_invites_desc">Steuert Benachrichtigungen für eine Trainingseinladung.</string>
+
+    <!-- New Friend / Notification Templates -->
+    <string name="notification_friend_accepted_title">Neue Freundschaft</string>
+    <string name="notification_friend_accepted_body">Du bist nun mit @%1$s befreundet.</string>
+    <string name="notification_friend_request_title">Freundschaftsanfrage</string>
+    <string name="notification_friend_request_body">Du hast eine Anfrage von @%1$s erhalten.</string>
+    <string name="notification_message_title">Neue Nachricht</string>
+    <string name="notification_message_body">Du hast eine neue Nachricht von @%1$s.</string>
+    <string name="notification_message_non_friend_body">Du hast eine neue Nachricht von @%1$s. Ihr seid nicht befreundet!</string>
+    <string name="notification_admin_message_title">Wichtige Mitteilung</string>
+    <string name="notification_admin_message_body">Du hast eine wichtige Mitteilung vom Admin erhalten!</string>
+    <string name="notification_friend_checkin_title">Studio Check-In</string>
+    <string name="notification_friend_checkin_body">@%1$s hat soeben in %2$s das Studio betreten.</string>
+
     <string name="notification_crownbot_title">Status-Meldung</string>
     <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die Crownbot Status-Meldung.</string>
 
@@ -137,4 +151,33 @@
     <string name="bitme_gesichtbehaarung">Gesichtbehaarung</string>
     <string name="bitme_waiting_hint">Dein Charakter wartet...</string>
     <string name="bitme_edit_title">Mein BitMe bearbeiten</string>
+
+    <!-- Admin Exercise Management -->
+    <string name="admin_exercise_name_label">Gerätename</string>
+    <string name="admin_exercise_category_label">Kategorie</string>
+    <string name="admin_exercise_config_active">Konfiguration aktiv</string>
+    <string name="admin_edit_exercise_description">Übung bearbeiten</string>
+    <string name="admin_exercise_management_title">Übungen verwalten</string>
+    <string name="admin_exercise_category_select_label">Gerätekategorien auswählen</string>
+    <string name="admin_cat_chest_back">Brust und Rücken</string>
+    <string name="admin_cat_shoulder_arms">Schultern und Arme</string>
+    <string name="admin_cat_legs_glutes">Beine und Gesäß</string>
+    <string name="admin_cat_dual_stations">Dual Stationen</string>
+    <string name="admin_config_min_hint">Min</string>
+    <string name="admin_config_max_hint">Max</string>
+    <string name="admin_edit_exercise_title">Übung bearbeiten</string>
+    <string name="admin_exercise_name_hint">z.B. Brustpresse G3</string>
+    <string name="admin_exercise_category_hint">z.B. Brust / Matrix G3</string>
+    <string name="admin_exercise_config_section_title">Geräte-Einstellungen aktivieren</string>
+    <string name="admin_save_exercise">Übung speichern</string>
+    <string name="admin_label_exercise_name">Name der Übung</string>
+    <string name="admin_label_category">Muskelgruppe / Kategorie</string>
+    <string name="admin_config_range">Wertebereich</string>
+    <string name="admin_config_min_label">MIN</string>
+    <string name="admin_config_max_label">MAX</string>
+    <string name="admin_config_setting_placeholder">Einstellung</string>
+    <string name="admin_category_details_title">Kategorie Details</string>
+    <string name="admin_add_exercise">Neue Übung hinzufügen</string>
+    <string name="admin_exercise_config_prefix">Einstellungen: %1$s</string>
+    <string name="admin_exercise_no_config">Keine Einstellungen</string>
 </resources>

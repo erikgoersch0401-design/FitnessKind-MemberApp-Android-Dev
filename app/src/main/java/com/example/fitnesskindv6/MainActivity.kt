@@ -78,6 +78,16 @@ class MainActivity : AppCompatActivity() {
                     .update("isOnline", true, "lastActive", System.currentTimeMillis())
                 
                 FcmHelper.updateToken(it.username)
+
+                // TEST-BENACHRICHTIGUNG: Einmalig für "FitnessKind Admin" auslösen
+                val testKey = "test_notif_admin_${it.username}"
+                if (!sharedPref.getBoolean(testKey, false)) {
+                    com.example.fitnesskindv6.ai.NotificationHelper.showFriendAcceptedNotification(
+                        this@MainActivity, 
+                        "FitnessKind Admin"
+                    )
+                    sharedPref.edit().putBoolean(testKey, true).apply()
+                }
             }
 
             // 3. Soll der Login bestehen bleiben?

@@ -44,7 +44,7 @@
 
         <View
             android:layout_width="match_parent"
-            android:layout_height="2dp"
+            android:layout_height="@dimen/toolbar_divider_height"
             android:background="?attr/selected_red"
             app:layout_constraintBottom_toBottomOf="parent" />
 
@@ -136,7 +136,7 @@
 
         <View
             android:layout_width="match_parent"
-            android:layout_height="2dp"
+            android:layout_height="@dimen/toolbar_divider_height"
             android:background="?attr/selected_red"
             app:layout_constraintTop_toTopOf="parent" />
 

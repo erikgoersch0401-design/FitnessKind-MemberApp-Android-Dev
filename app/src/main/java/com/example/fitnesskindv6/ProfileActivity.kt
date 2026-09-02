@@ -27,12 +27,25 @@ class ProfileActivity : AppCompatActivity() {
 
     private var currentActiveTabId: Int = R.id.btnNavHome
     private lateinit var btnProfileUser: ImageButton
-    private lateinit var btnNotifications: ImageButton
     private val db by lazy { AppDatabase.getDatabase(this) }
+
+    private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            MenuHelper.handleProfilePicUpload(this, uri)
+        }
+    }
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        // Handle location permissions result if needed
+    }
+
+    private val mapPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+        // Handle map permissions result if needed
+    }
 
     // --- VARIABLEN FÜR DAS MENÜ ---
     private fun showMainMenuBottomSheet() {
-        SettingsBottomSheet().show(supportFragmentManager, "SettingsBottomSheet")
+        MenuHelper.showMainMenu(this, locationPermissionLauncher, mapPermissionLauncher)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,7 +71,6 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         btnProfileUser = findViewById(R.id.btnProfileUser)
-        btnNotifications = findViewById(R.id.btnNotifications)
 
         updateGreeting()
         setDefaultTopBarIcon()
@@ -98,9 +110,13 @@ class ProfileActivity : AppCompatActivity() {
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
         val simulatedUser = sharedPref.getString("simulated_user", null)
         if (simulatedUser != null) {
-            val tvGreeting = findViewById<TextView>(R.id.tvGreeting)
-            tvGreeting.text = "ANSICHT: @$simulatedUser"
-            tvGreeting.setTextColor(Color.parseColor("#FFD700"))
+            // Update fragment if it's HomeFragment
+            val fragment = supportFragmentManager.findFragmentById(R.id.fragment_container)
+            if (fragment is HomeFragment) {
+                val tvGreeting = fragment.view?.findViewById<TextView>(R.id.tvGreeting)
+                tvGreeting?.text = "ANSICHT: @$simulatedUser"
+                tvGreeting?.setTextColor(Color.parseColor("#FFD700"))
+            }
             
             // Rückkehr-Button für Admin hinzufügen
             btnMenu.setImageResource(R.drawable.ic_close)
@@ -117,7 +133,6 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         btnProfileUser.setOnClickListener { showProfileSettingsDialog() }
-        btnNotifications.setOnClickListener { showNotificationsBottomSheet() }
     }
 
 
@@ -196,7 +211,7 @@ class ProfileActivity : AppCompatActivity() {
             }
 
             view.findViewById<TextView>(R.id.profOptionAuth).setOnClickListener {
-                AuthSettingsBottomSheet().show(supportFragmentManager, "AuthSettingsBottomSheet")
+                MenuHelper.showAuthSettings(this@ProfileActivity)
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionBitMe).setOnClickListener {
@@ -208,15 +223,15 @@ class ProfileActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionName).setOnClickListener {
-                NameChangeBottomSheet().show(supportFragmentManager, "NameChangeBottomSheet")
+                MenuHelper.showNameChangeMenu(this@ProfileActivity)
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionSteckbrief).setOnClickListener {
-                SteckbriefBottomSheet().show(supportFragmentManager, "SteckbriefBottomSheet")
+                MenuHelper.showSteckbriefMenu(this@ProfileActivity)
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionPicture).setOnClickListener {
-                ImageBottomSheet().show(supportFragmentManager, "ImageBottomSheet")
+                MenuHelper.showImageMenu(this@ProfileActivity, pickMedia)
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionMembership).setOnClickListener {
@@ -231,7 +246,7 @@ class ProfileActivity : AppCompatActivity() {
                 showLogoutConfirmationDialog()
                 dialog.dismiss()
             }
-            view.findViewById<Button>(R.id.btnCloseProfSettings).setOnClickListener {
+            view.findViewById<ImageButton>(R.id.btnCloseProfSettingsSheet).setOnClickListener {
                 dialog.dismiss()
             }
         }.show()
@@ -240,18 +255,8 @@ class ProfileActivity : AppCompatActivity() {
     // --- RESTLICHE LOGIK (GREETING, NAV, ETC.) ---
 
     private fun updateGreeting() {
-        val tvGreeting = findViewById<TextView>(R.id.tvGreeting)
-        val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        val fastName = sharedPref.getString("display_name", "Sportler")
-        tvGreeting.text = "${getGreetingTimeText()}, $fastName"
-
-        lifecycleScope.launch {
-            val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                tvGreeting.text = "${getGreetingTimeText()}, ${user.displayName}"
-                sharedPref.edit().putString("display_name", user.displayName).apply()
-            }
-        }
+        // Now handled by HomeFragment
+        supportFragmentManager.setFragmentResult("profile_updated", Bundle())
     }
 
     private fun setDefaultTopBarIcon() {
@@ -288,7 +293,6 @@ class ProfileActivity : AppCompatActivity() {
     private fun replaceFragment(fragment: Fragment, tabId: Int) {
         currentActiveTabId = tabId
         updateBottomNavigationUI()
-        btnNotifications.visibility = if (tabId == R.id.btnNavHome) View.VISIBLE else View.GONE
         supportFragmentManager.beginTransaction().replace(R.id.fragment_container, fragment).commit()
     }
 
@@ -308,16 +312,6 @@ class ProfileActivity : AppCompatActivity() {
             val color = if (tab.first == currentActiveTabId) activeColor else inactiveColor
             iconView.setColorFilter(color)
             textView.setTextColor(color)
-        }
-    }
-
-    private fun getGreetingTimeText(): String {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return when (hour) {
-            in 6..11 -> "Guten Morgen"
-            in 12..16 -> "Guten Mittag"
-            in 17..21 -> "Guten Abend"
-            else -> "Gute Nacht"
         }
     }
 
@@ -388,6 +382,7 @@ class ProfileActivity : AppCompatActivity() {
         MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_security_settings) { view, dialog ->
             val sharedPrefs = getSharedPreferences("security_prefs", Context.MODE_PRIVATE)
 
+            val sShowStatus = view.findViewById<SwitchCompat>(R.id.switch_show_status)
             val sFriendRequests = view.findViewById<SwitchCompat>(R.id.switch_friend_requests)
             val sMessages = view.findViewById<SwitchCompat>(R.id.switch_messages)
             val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
@@ -395,6 +390,7 @@ class ProfileActivity : AppCompatActivity() {
             val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
             val sShowOnMap = view.findViewById<SwitchCompat>(R.id.switch_show_on_map)
 
+            sShowStatus?.isChecked = sharedPrefs.getBoolean("security_show_status", true)
             sFriendRequests?.isChecked = sharedPrefs.getBoolean("security_friend_requests", true)
             sMessages?.isChecked = sharedPrefs.getBoolean("security_messages", true)
             sTrainingReminder?.isChecked = sharedPrefs.getBoolean("security_training_reminder", true)
@@ -404,6 +400,7 @@ class ProfileActivity : AppCompatActivity() {
 
             val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
                 val key = when(buttonView.id) {
+                    R.id.switch_show_status -> "security_show_status"
                     R.id.switch_friend_requests -> "security_friend_requests"
                     R.id.switch_messages -> "security_messages"
                     R.id.switch_training_reminder -> "security_training_reminder"
@@ -418,9 +415,17 @@ class ProfileActivity : AppCompatActivity() {
                     if (key == "security_show_on_map") {
                         updateMapVisibility(isChecked)
                     }
+                    if (key == "security_show_status") {
+                        val userData = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                        val username = userData.getString("username", null)
+                        if (username != null) {
+                            Firebase.firestore.collection("users").document(username).update("showStatus", isChecked)
+                        }
+                    }
                 }
             }
 
+            sShowStatus?.setOnCheckedChangeListener(listener)
             sFriendRequests?.setOnCheckedChangeListener(listener)
             sMessages?.setOnCheckedChangeListener(listener)
             sTrainingReminder?.setOnCheckedChangeListener(listener)
@@ -438,6 +443,7 @@ class ProfileActivity : AppCompatActivity() {
         MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_communication) { view, dialog ->
             val sharedPrefs = getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
 
+            val sShowStatus = view.findViewById<SwitchCompat>(R.id.switch_show_status)
             val sFriendRequests = view.findViewById<SwitchCompat>(R.id.switch_friend_requests)
             val sMessages = view.findViewById<SwitchCompat>(R.id.switch_messages)
             val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
@@ -464,13 +470,14 @@ class ProfileActivity : AppCompatActivity() {
                 }
             }
 
+            sShowStatus?.setOnCheckedChangeListener(listener)
             sFriendRequests?.setOnCheckedChangeListener(listener)
             sMessages?.setOnCheckedChangeListener(listener)
             sTrainingReminder?.setOnCheckedChangeListener(listener)
             sTrainingInvites?.setOnCheckedChangeListener(listener)
             sLimitReached?.setOnCheckedChangeListener(listener)
 
-            view.findViewById<ImageButton>(R.id.btn_close_communication).setOnClickListener {
+            view.findViewById<ImageButton>(R.id.btnCloseNotificationsSheet).setOnClickListener {
                 dialog.dismiss()
             }
         }.show()

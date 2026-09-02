@@ -168,13 +168,18 @@ class AdminSettingsActivity : AppCompatActivity() {
     }
 
     private fun addCategoryButton(container: LinearLayout, text: String, onClick: () -> Unit) {
-        val btn = Button(this).apply {
+        val btn = com.google.android.material.button.MaterialButton(this).apply {
             this.text = text
             setAllCaps(false)
             setOnClickListener { onClick() }
-            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, resources.getDimensionPixelSize(R.dimen.button_standard_height))
             params.setMargins(0, 8, 0, 8)
             layoutParams = params
+            
+            // Apply standard style properties manually if not picked up from theme
+            setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#424242"))) // @color/button_grey
+            setTextColor(android.graphics.Color.WHITE)
+            cornerRadius = resources.getDimensionPixelSize(R.dimen.button_standard_corner_radius)
         }
         container.addView(btn)
     }

@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="?attr/app_bg">
 
+    <!-- Top App Bar / Header -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/clGroupHeader"
         android:layout_width="match_parent"
@@ -12,17 +14,35 @@
         android:background="?attr/hotbar_bg"
         app:layout_constraintTop_toTopOf="parent">
 
+        <!-- Klassischer Navigations-Zurückpfeil (←) -->
+        <ImageButton
+            android:id="@+id/btnBackGroupInfo"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Zurück"
+            android:src="?attr/homeAsUpIndicator"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+        <!-- Zentrierter Titel -->
         <TextView
             android:id="@+id/tvGroupTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="64dp"
+            android:gravity="center"
             android:text="Gruppen-Info"
             android:textColor="?attr/text_primary"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toEndOf="@id/btnBackGroupInfo"
             app:layout_constraintTop_toTopOf="parent" />
 
         <View
@@ -32,6 +52,7 @@
             app:layout_constraintBottom_toBottomOf="parent" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <!-- Scrollbarer Content-Bereich -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -43,20 +64,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="20dp">
 
             <androidx.cardview.widget.CardView
                 android:layout_width="120dp"
                 android:layout_height="120dp"
                 android:layout_gravity="center"
+                android:backgroundTint="?attr/surface_bg"
                 app:cardCornerRadius="60dp"
-                app:cardElevation="0dp"
-                android:backgroundTint="?attr/surface_bg">
+                app:cardElevation="0dp">
 
                 <ImageView
                     android:id="@+id/ivGroupPic"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
                     android:scaleType="centerCrop"
                     android:src="@drawable/ic_community"
                     app:tint="?attr/text_secondary" />
@@ -103,8 +125,12 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:nestedScrollingEnabled="false" />
+                android:nestedScrollingEnabled="false"
+                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+                tools:itemCount="3"
+                tools:listitem="@android:layout/simple_list_item_1" />
 
+            <!-- Gruppe verlassen Button -->
             <Button
                 android:id="@+id/btnLeaveGroup"
                 style="@style/AppButton.Standard"
@@ -113,15 +139,6 @@
                 android:layout_marginTop="32dp"
                 android:backgroundTint="?attr/inactive_red"
                 android:text="Gruppe verlassen"
-                android:textAllCaps="false" />
-
-            <Button
-                android:id="@+id/btnGroupProfileClose"
-                style="@style/AppButton.Secondary"
-                android:layout_width="match_parent"
-                android:layout_height="60dp"
-                android:layout_marginTop="12dp"
-                android:text="Schließen"
                 android:textAllCaps="false" />
 
         </LinearLayout>

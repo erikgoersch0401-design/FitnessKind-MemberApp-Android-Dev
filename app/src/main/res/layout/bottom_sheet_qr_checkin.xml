@@ -9,40 +9,72 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
-        <TextView
-            android:id="@+id/tvQrTitle"
+        <!-- Drag Handle Indicator -->
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_bottom_sheet_handle" />
+
+        <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Check-In"
-            android:textColor="?attr/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:id="@+id/tvQrTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginEnd="40dp"
+                android:gravity="center"
+                android:text="Check-In"
+                android:textColor="?attr/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@+id/btnCloseQrSheet"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnCloseQrSheet"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Schließen"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/text_secondary" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- Beschreibung -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp"
             android:gravity="center"
-            android:paddingTop="8dp"
-            android:paddingBottom="8dp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:text="Nutze diesen QR-Code am Drehkreuz. Es funktioniert wie deine Mitgliedschaftskarte."
             android:textColor="?attr/text_secondary"
-            android:textSize="14sp"
-            android:gravity="center"
-            android:layout_marginBottom="24dp" />
+            android:textSize="14sp" />
 
-        <!-- Quadratischer Kasten für QR Code -->
+        <!-- Quadratischer Kasten für QR-Code -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="260dp"
             android:layout_height="260dp"
             android:layout_gravity="center"
+            android:layout_marginBottom="24dp"
+            app:cardBackgroundColor="#FFFFFF"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
-            app:strokeWidth="4dp"
             app:strokeColor="?attr/selected_red"
-            app:cardBackgroundColor="#FFFFFF"
-            android:layout_marginBottom="24dp">
+            app:strokeWidth="4dp">
 
             <FrameLayout
                 android:layout_width="match_parent"
@@ -53,6 +85,7 @@
                     android:id="@+id/ivQrCode"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
                     android:scaleType="fitCenter" />
 
                 <ProgressBar
@@ -64,25 +97,18 @@
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
+        <!-- Hinweis-Text -->
         <TextView
             android:id="@+id/tvQrHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="start"
+            android:layout_marginBottom="8dp"
+            android:alpha="0.8"
+            android:gravity="center"
+            android:lineSpacingExtra="4dp"
             android:text="Wird automatisch geladen..."
             android:textColor="?attr/text_secondary"
-            android:textSize="13sp"
-            android:alpha="0.8"
-            android:layout_marginBottom="24dp"
-            android:lineSpacingExtra="4dp" />
-
-        <Button
-            android:id="@+id/btnCloseQrSheet"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:text="Schließen"
-            android:textAllCaps="false" />
+            android:textSize="13sp" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

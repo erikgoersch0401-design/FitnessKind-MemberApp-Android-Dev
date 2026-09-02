@@ -6,6 +6,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -16,6 +17,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -29,6 +31,11 @@ class AdminSupportActivity : AppCompatActivity() {
     private val db by lazy { AppDatabase.getDatabase(this) }
     private lateinit var adapter: SupportChatAdapter
     private var isInteressentenTab = false
+
+    data class SupportChatUIModel(
+        val sessionWithMessages: ChatSessionWithMessages,
+        val user: User?
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
@@ -52,13 +59,17 @@ class AdminSupportActivity : AppCompatActivity() {
         pbLoading = findViewById(R.id.pbLoading)
 
         rvChats.layoutManager = LinearLayoutManager(this)
-        adapter = SupportChatAdapter { session ->
-            lifecycleScope.launch {
-                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
-                user?.let {
-                    val profile = UserProfile(username = it.username, profileName = it.displayName)
-                    DirectChatBottomSheet(profile).show(supportFragmentManager, "DirectChat")
-                }
+        adapter = SupportChatAdapter { uiModel ->
+            val it = uiModel.user
+            it?.let {
+                val profile = UserProfile(
+                    username = it.username,
+                    profileName = it.displayName,
+                    profilePicUrl = it.profileImageUri ?: "default",
+                    isVerified = it.isVerified,
+                    userLabel = it.userLabel
+                )
+                MenuHelper.showDirectChatMenu(this@AdminSupportActivity, profile)
             }
         }
         rvChats.adapter = adapter
@@ -93,27 +104,31 @@ class AdminSupportActivity : AppCompatActivity() {
     private fun loadChats() {
         pbLoading.visibility = View.VISIBLE
         lifecycleScope.launch {
-            // Fetch all sessions and then filter by user type
+            val allUsers = db.userDao().getAllUsers().first()
             val allSessions = db.chatDao().getAllChatSessions().first()
-            val filtered = allSessions.filter { session ->
-                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
-                if (isInteressentenTab) {
+            
+            val filtered = allSessions.mapNotNull { session ->
+                val user = allUsers.find { it.id == session.session.userId }
+                val matchesTab = if (isInteressentenTab) {
                     user?.isMember == false
                 } else {
                     user?.isMember == true
                 }
+                
+                if (matchesTab) SupportChatUIModel(session, user) else null
             }
+            
             adapter.submitList(filtered)
             pbLoading.visibility = View.GONE
         }
     }
 
-    inner class SupportChatAdapter(private val onClick: (ChatSessionWithMessages) -> Unit) :
+    inner class SupportChatAdapter(private val onClick: (SupportChatUIModel) -> Unit) :
         RecyclerView.Adapter<SupportChatAdapter.ViewHolder>() {
 
-        private var list = emptyList<ChatSessionWithMessages>()
+        private var list = emptyList<SupportChatUIModel>()
 
-        fun submitList(newList: List<ChatSessionWithMessages>) {
+        fun submitList(newList: List<SupportChatUIModel>) {
             list = newList
             notifyDataSetChanged()
         }
@@ -125,20 +140,26 @@ class AdminSupportActivity : AppCompatActivity() {
         }
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val session = list[position]
+            val uiModel = list[position]
+            val user = uiModel.user
             
-            lifecycleScope.launch {
-                val user = db.userDao().getAllUsers().first().find { it.id == session.session.userId }
-                holder.tvChatPartner.text = user?.displayName ?: "Unbekannter Nutzer"
-            }
+            holder.tvChatPartner.text = user?.displayName ?: "Unbekannter Nutzer"
+            holder.tvLastMessage.text = uiModel.sessionWithMessages.messages.lastOrNull()?.text ?: "Keine Nachrichten"
+            
+            val profilePic = user?.profileImageUri ?: "default"
+            Glide.with(holder.itemView.context)
+                .load(if (profilePic == "default") R.drawable.ic_person else profilePic)
+                .placeholder(R.drawable.ic_person)
+                .circleCrop()
+                .into(holder.ivAvatar)
 
-            holder.tvLastMessage.text = session.messages.lastOrNull()?.text ?: "Keine Nachrichten"
-            holder.itemView.setOnClickListener { onClick(session) }
+            holder.itemView.setOnClickListener { onClick(uiModel) }
         }
 
         override fun getItemCount() = list.size
 
         inner class ViewHolder(v: View) : RecyclerView.ViewHolder(v) {
+            val ivAvatar = v.findViewById<ImageView>(R.id.ivUserAvatar)
             val tvChatPartner = v.findViewById<TextView>(R.id.tvChatPartner)
             val tvLastMessage = v.findViewById<TextView>(R.id.tvLastMessage)
         }

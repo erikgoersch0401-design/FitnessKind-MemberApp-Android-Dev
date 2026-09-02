@@ -38,7 +38,7 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
         ivQrCode = view.findViewById(R.id.ivQrCode)
         pbLoading = view.findViewById(R.id.pbLoading)
         tvQrHint = view.findViewById(R.id.tvQrHint)
-        val btnClose = view.findViewById<android.widget.Button>(R.id.btnCloseQrSheet)
+        val btnClose = view.findViewById<android.widget.ImageButton>(R.id.btnCloseQrSheet)
 
         btnClose.setOnClickListener { dismiss() }
 

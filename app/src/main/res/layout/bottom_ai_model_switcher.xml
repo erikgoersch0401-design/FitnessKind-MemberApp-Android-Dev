@@ -11,45 +11,61 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
 
-        <!-- Menüname (Oben in der Mitte) -->
+        <!-- Menüname (Oben zentriert) -->
         <TextView
             android:id="@+id/tvAiTitle"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
             android:text="KI-Modell wählen"
             android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
-            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseAiSheet"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
+            app:layout_constraintTop_toTopOf="parent" />
 
-        <!-- RadioGroup unter dem Titel -->
+        <!-- Graues Schließen-X (Oben rechts) -->
+        <ImageButton
+            android:id="@+id/btnCloseAiSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+        <!-- RadioGroup unter dem Header -->
         <RadioGroup
             android:id="@+id/rgAiModels"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="20dp"
             android:orientation="vertical"
-            app:layout_constraintTop_toBottomOf="@id/tvAiTitle">
+            app:layout_constraintTop_toBottomOf="@id/btnCloseAiSheet">
 
             <RadioButton
                 android:id="@+id/rbModelFlash"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Gemini 2.0 Flash - Ultraschnell"
-                android:textColor="?attr/text_primary"
                 android:buttonTint="?attr/selected_red"
-                android:padding="12dp" />
+                android:padding="12dp"
+                android:text="Gemini 2.0 Flash - Ultraschnell"
+                android:textColor="?attr/text_primary" />
 
             <RadioButton
                 android:id="@+id/rbModelPro"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Gemini 2.0 Pro - Maximale Power"
-                android:textColor="?attr/text_primary"
                 android:buttonTint="?attr/selected_red"
-                android:padding="12dp" />
+                android:padding="12dp"
+                android:text="Gemini 2.0 Pro - Maximale Power"
+                android:textColor="?attr/text_primary" />
 
         </RadioGroup>
 
@@ -61,20 +77,10 @@
             android:layout_height="60dp"
             android:layout_marginTop="24dp"
             android:text="Speichern &amp; Aktivieren"
-            app:layout_constraintTop_toBottomOf="@id/rgAiModels"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
-
-        <Button
-            android:id="@+id/btnCloseAiModel"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="12dp"
-            android:text="Schließen"
-            app:layout_constraintTop_toBottomOf="@id/btnSaveAiModel"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintEnd_toEndOf="parent" />
+            app:layout_constraintTop_toBottomOf="@id/rgAiModels" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

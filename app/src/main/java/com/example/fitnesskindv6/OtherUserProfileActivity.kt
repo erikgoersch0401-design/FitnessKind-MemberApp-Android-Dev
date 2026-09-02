@@ -42,11 +42,22 @@ class OtherUserProfileActivity : AppCompatActivity() {
         setContentView(R.layout.bottom_other_user_profile)
 
         val profileJson = intent.getStringExtra("user_profile_json")
-        if (profileJson == null) {
-            finish()
-            return
+        val profileObj = if (android.os.Build.VERSION.SDK_INT >= 33) {
+            intent.getSerializableExtra("user_profile", UserProfile::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getSerializableExtra("user_profile") as? UserProfile
         }
-        userProfile = Gson().fromJson(profileJson, UserProfile::class.java)
+
+        userProfile = when {
+            profileObj != null -> profileObj
+            profileJson != null -> Gson().fromJson(profileJson, UserProfile::class.java)
+            else -> {
+                Toast.makeText(this, "Profil konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
+                finish()
+                return
+            }
+        }
 
         val isAdmin = userProfile.username.equals("FitnessKind", ignoreCase = true)
         val finalProfile = if (isAdmin) {
@@ -65,13 +76,14 @@ class OtherUserProfileActivity : AppCompatActivity() {
         
         val btnSteckbrief = findViewById<Button>(R.id.btnOtherSteckbrief)
         val btnStudios = findViewById<Button>(R.id.btnOtherStudios)
-        val btnClose = findViewById<Button>(R.id.btnOtherProfileClose)
+        val btnClose = findViewById<ImageButton>(R.id.btnOtherProfileClose)
         val btnMenu = findViewById<ImageButton>(R.id.btnOtherUserMenu)
         btnFriendStatus = findViewById(R.id.btnOtherUserAdd)
         btnChat = findViewById(R.id.btnOtherUserChat)
         val btnBack = findViewById<ImageButton>(R.id.btnBackOtherProfile)
 
         btnBack.setOnClickListener { finish() }
+        btnClose.setOnClickListener { finish() }
 
         setupDashboardItems(finalProfile)
         startDashboardRotator()
@@ -108,7 +120,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         }
 
         btnChat.setOnClickListener {
-            DirectChatBottomSheet(userProfile).show(supportFragmentManager, "DirectChatBottomSheet")
+            MenuHelper.showDirectChatMenu(this, userProfile)
         }
     }
 
@@ -232,7 +244,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
             removeFriend(targetProfile)
             dialog.dismiss()
         }
-        view.findViewById<Button>(R.id.btnCloseOtherOptions).setOnClickListener { dialog.dismiss() }
+        view.findViewById<ImageButton>(R.id.btnCloseOptionMenuSheet).setOnClickListener { dialog.dismiss() }
 
         dialog.setContentView(view)
         dialog.show()
@@ -302,6 +314,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         containerX.setOnClickListener { showRedirectDialog("X", "https://twitter.com/${targetProfile.xPlatform}") }
         containerInstagram.setOnClickListener { showRedirectDialog("Instagram", "https://www.instagram.com/${targetProfile.instagram}") }
         
+        llStudiosList.removeAllViews()
         if (targetProfile.studios.isEmpty()) {
             val tvEmpty = TextView(this)
             tvEmpty.text = "Keine Studios hinterlegt"
@@ -325,7 +338,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
             }
         }
 
-        view.findViewById<Button>(R.id.btnCloseSteckbrief).setOnClickListener { dialog.dismiss() }
+        view.findViewById<ImageButton>(R.id.btnCloseSteckbriefSheet).setOnClickListener { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }

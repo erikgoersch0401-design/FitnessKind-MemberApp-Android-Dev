@@ -9,39 +9,61 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingTop="20dp"
-        android:paddingStart="24dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="24dp">
+        android:padding="20dp">
 
-        <TextView
+        <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Zugangsdaten"
-            android:textColor="?attr/text_primary"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:gravity="center"
-            android:paddingBottom="24dp" />
+            android:layout_marginBottom="20dp">
 
-        <!-- Agilea Button -->
+            <TextView
+                android:id="@+id/tvAuthTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginEnd="40dp"
+                android:gravity="center"
+                android:text="Zugangsdaten"
+                android:textColor="?attr/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@+id/btnCloseAuthSettings"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnCloseAuthSettings"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Schließen"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/text_secondary" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- Agilea Bereich -->
         <LinearLayout
             android:id="@+id/btnOpenAgilea"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:padding="12dp"
+            android:layout_marginBottom="20dp"
             android:background="@drawable/ripple_effect"
             android:clickable="true"
             android:focusable="true"
-            android:layout_marginBottom="16dp">
+            android:gravity="center_vertical"
+            android:padding="12dp">
 
             <ImageView
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:src="@drawable/icon_agilea"
-                android:scaleType="centerInside" />
+                android:importantForAccessibility="no"
+                android:scaleType="centerInside"
+                android:src="@drawable/icon_agilea" />
 
             <TextView
                 android:layout_width="0dp"
@@ -58,6 +80,7 @@
                 android:layout_width="40dp"
                 android:layout_height="40dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Informationen zu Agilea"
                 android:src="@android:drawable/ic_dialog_info"
                 app:tint="?attr/selected_red" />
         </LinearLayout>
@@ -66,18 +89,19 @@
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingBottom="8dp"
             android:text="Passwort ändern"
             android:textColor="?attr/text_secondary"
             android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp" />
+            android:textStyle="bold" />
 
         <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:passwordToggleEnabled="true"
             android:layout_marginBottom="12dp"
-            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+            app:passwordToggleEnabled="true">
+
             <EditText
                 android:id="@+id/etOldPassword"
                 android:layout_width="match_parent"
@@ -88,11 +112,12 @@
         </com.google.android.material.textfield.TextInputLayout>
 
         <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            app:passwordToggleEnabled="true"
-            android:layout_marginBottom="12dp"
-            style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+            android:layout_marginBottom="16dp"
+            app:passwordToggleEnabled="true">
+
             <EditText
                 android:id="@+id/etNewPassword"
                 android:layout_width="match_parent"
@@ -102,37 +127,39 @@
                 android:textColor="?attr/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
+        <!-- Primärer Update-Button -->
         <Button
             android:id="@+id/btnUpdatePassword"
             style="@style/AppButton.Standard"
             android:layout_width="match_parent"
-            android:layout_height="50dp"
+            android:layout_height="60dp"
+            android:layout_marginBottom="24dp"
             android:text="Passwort aktualisieren"
-            android:textAllCaps="false"
-            android:layout_marginBottom="24dp" />
+            android:textAllCaps="false" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="?attr/divider_color"
-            android:layout_marginBottom="24dp" />
+            android:layout_marginBottom="24dp"
+            android:background="?attr/divider_color" />
 
         <!-- Biometrie Bereich -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingBottom="8dp"
             android:text="Biometrisches Login"
             android:textColor="?attr/text_secondary"
             android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp" />
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingVertical="12dp">
+
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -140,6 +167,7 @@
                 android:text="Fingerabdruck nutzen"
                 android:textColor="?attr/text_primary"
                 android:textSize="18sp" />
+
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/switchFingerprint"
                 style="@style/AppSwitch"
@@ -150,9 +178,10 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
             android:gravity="center_vertical"
+            android:orientation="horizontal"
             android:paddingVertical="12dp">
+
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -160,21 +189,13 @@
                 android:text="Face-ID nutzen"
                 android:textColor="?attr/text_primary"
                 android:textSize="18sp" />
+
             <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/switchFaceId"
                 style="@style/AppSwitch"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/btnCloseAuthSettings"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:layout_marginTop="24dp"
-            android:text="Schließen"
-            android:textAllCaps="false" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

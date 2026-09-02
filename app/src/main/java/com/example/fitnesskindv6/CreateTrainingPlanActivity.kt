@@ -3,6 +3,7 @@ package com.example.fitnesskindv6
 import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -53,41 +54,81 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         "Frei" to listOf("Bankdrücken", "Kniebeugen", "Klimmzüge")
     )
 
-    private val machineConfigs = mapOf(
-        "Beinstrecker" to mapOf("Rückenpolster" to (1..8), "Fußpolster" to (1..4)),
-        "Latzug" to mapOf("Beinpolster" to (1..4)),
-        "Rückenzug (Latzug)" to mapOf("Beinpolster" to (1..4)),
-        "Beinbeuger, liegend" to mapOf("Fußpolster" to (1..5), "Armpolster" to (1..4), "Hüftradius" to (1..5)),
-        "Rückenstrecker" to mapOf("Beinpolster" to (1..8), "Hüftradius" to (1..5), "Schulterpolster" to (1..5)),
-        "Abduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
-        "Adduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
-        "Butterfly" to mapOf("Griffe" to (1..6), "Sitzpolster" to (1..8)),
-        "Rotatory Torso" to mapOf("Winkel" to (0..70 step 10)),
-        "Butterfly und Reverse" to mapOf("Sitzpolster" to (1..7), "Vorne" to (0..4), "Hinten" to (0..4)),
-        "Rudern, sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
-        "Rudern sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
-        "Brustpresse" to mapOf("Sitzpolster" to (1..7)),
-        "Bauchmuskelmaschine" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (-1..4)),
-        "Bauchmuskelmaschine MX-S51" to mapOf("Sitzpolster" to (1..7)),
-        "Wadenpresse" to mapOf("Sitzpolster" to (1..8)),
-        "Trizepsstrecker" to mapOf("Sitzpolster" to (1..8)),
-        "Trizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
-        "Bizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
-        "Schulterdrücken" to mapOf("Sitzpolster" to (1..7)),
-        "Schulterpresse" to mapOf("Sitzpolster" to (1..7)),
-        "Seitehebemaschine" to mapOf("Sitzpolster" to (1..8))
-    )
+    private val adminMachineConfigs = mutableMapOf<String, Map<String, IntRange>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_create_training_plan)
         db = AppDatabase.getDatabase(this)
 
+        loadAdminConfigs()
         setupMuscleLogic()
         setupLocationLogic()
         setupExerciseSearch()
         setupNavigation()
         updateStepVisibility()
+    }
+
+    private fun loadAdminConfigs() {
+        lifecycleScope.launch {
+            try {
+                val muscles = db.muscleDao().getAllMuscles()
+                muscles.forEach { muscle ->
+                    muscle.exerciseConfigsJson?.let { json ->
+                        try {
+                            val obj = org.json.JSONObject(json)
+                            val configMap = mutableMapOf<String, IntRange>()
+                            obj.keys().forEach { key ->
+                                val rangeStr = obj.getString(key)
+                                val parts = rangeStr.split("-")
+                                if (parts.size == 2) {
+                                    val min = parts[0].toInt()
+                                    val max = parts[1].toInt()
+                                    configMap[key] = min..max
+                                }
+                            }
+                            adminMachineConfigs[muscle.name] = configMap
+                        } catch (e: Exception) {
+                            android.util.Log.e("CreatePlan", "Error parsing config for ${muscle.name}", e)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("CreatePlan", "Error loading muscles", e)
+            }
+        }
+    }
+
+    private fun getMachineConfig(name: String): Map<String, Any>? {
+        // Zuerst in Admin-Daten suchen
+        adminMachineConfigs[name]?.let { return it }
+        
+        // Fallback auf die alten Hardcoded-Werte (für Kompatibilität während der Umstellung)
+        val oldMap = mapOf(
+            "Beinstrecker" to mapOf("Rückenpolster" to (1..8), "Fußpolster" to (1..4)),
+            "Latzug" to mapOf("Beinpolster" to (1..4)),
+            "Rückenzug (Latzug)" to mapOf("Beinpolster" to (1..4)),
+            "Beinbeuger, liegend" to mapOf("Fußpolster" to (1..5), "Armpolster" to (1..4), "Hüftradius" to (1..5)),
+            "Rückenstrecker" to mapOf("Beinpolster" to (1..8), "Hüftradius" to (1..5), "Schulterpolster" to (1..5)),
+            "Abduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
+            "Adduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
+            "Butterfly" to mapOf("Griffe" to (1..6), "Sitzpolster" to (1..8)),
+            "Rotatory Torso" to mapOf("Winkel" to (0..70 step 10)),
+            "Butterfly und Reverse" to mapOf("Sitzpolster" to (1..7), "Vorne" to (0..4), "Hinten" to (0..4)),
+            "Rudern, sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
+            "Rudern sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
+            "Brustpresse" to mapOf("Sitzpolster" to (1..7)),
+            "Bauchmuskelmaschine" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (-1..4)),
+            "Bauchmuskelmaschine MX-S51" to mapOf("Sitzpolster" to (1..7)),
+            "Wadenpresse" to mapOf("Sitzpolster" to (1..8)),
+            "Trizepsstrecker" to mapOf("Sitzpolster" to (1..8)),
+            "Trizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
+            "Bizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
+            "Schulterdrücken" to mapOf("Sitzpolster" to (1..7)),
+            "Schulterpresse" to mapOf("Sitzpolster" to (1..7)),
+            "Seitehebemaschine" to mapOf("Sitzpolster" to (1..8))
+        )
+        return oldMap[name]
     }
 
     private fun setupNavigation() {
@@ -189,14 +230,24 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
 
     private fun loadSuggestedExercises() {
         val suggested = mutableSetOf<String>()
+        
+        // Zuerst Matrix G3 Übungen priorisieren, wenn entsprechende Muskeln gewählt sind
+        val matrixMuscles = selectedMuscles.filter { it.contains("Geräte") }
+        
         selectedMuscles.forEach { muscle: String ->
             muscleGroups.forEach { (cat, muscles) ->
                 if (muscles.contains(muscle)) categoryExercises[cat]?.let { suggested.addAll(it) }
             }
         }
+        
         lifecycleScope.launch {
             val dbSuggestions = db.muscleDao().getExercisesForMuscles(selectedMuscles)
-            suggested.addAll(dbSuggestions.flatMap { it.split(",") }.map { it.trim() })
+            val dbList = dbSuggestions.flatMap { it.split(",") }.map { it.trim() }.filter { it.isNotEmpty() }
+            
+            // Übungen von Matrix G3 an den Anfang schieben
+            val prioritizedList = dbList.sortedByDescending { it.contains("Matrix", ignoreCase = true) || it.contains("G3", ignoreCase = true) }
+            
+            suggested.addAll(prioritizedList)
             updateExerciseRecyclerView(suggested.toList().filter { it.isNotEmpty() })
         }
     }
@@ -315,8 +366,9 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                 exerciseStatsMap[ex.originalName] = "${ex.sets} x ${ex.reps} - ${ex.weight}kg$settingsStr"
             }
             // Beide möglichen RecyclerViews aktualisieren
-            findViewById<RecyclerView>(R.id.rvExerciseSelection).adapter?.notifyDataSetChanged()
-            findViewById<RecyclerView>(R.id.rvPlanSummaryExercises).adapter?.notifyDataSetChanged()
+            findViewById<RecyclerView>(R.id.rvExerciseSelection)?.adapter?.notifyDataSetChanged()
+            findViewById<RecyclerView>(R.id.rvPlanSummaryExercises)?.adapter?.notifyDataSetChanged()
+            updateStepVisibility() // UI-Status (z.B. Button-Text) aktualisieren
             dialog.dismiss()
         }
 
@@ -328,7 +380,8 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
     private fun savePlan() {
         lifecycleScope.launch {
             val exStr = selectedExercises.joinToString(";") { exName: String ->
-                "$exName|${exerciseStatsMap[exName] ?: "3 x 12 - 0kg"}"
+                val stats = exerciseStatsMap[exName] ?: "3 x 12 - 0kg"
+                "$exName|$stats"
             }
             val cg = findViewById<ChipGroup>(R.id.cgPlanCategories)
             val selectedChipId = cg.checkedChipId
@@ -468,6 +521,8 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                     if (exerciseStatsMap[item] == null) {
                         exerciseStatsMap[item] = "3 x 12 - 0kg"
                     }
+                    // Sofort das Edit-Sheet öffnen, wenn eine Übung ausgewählt wird
+                    showEditDialog(item)
                 } else {
                     selectedExercises.remove(item)
                 }
@@ -476,7 +531,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
 
             h.btnEdit.visibility = View.VISIBLE
             h.btnEdit.setOnClickListener {
-                showSingleEditDialog(item)
+                showEditDialog(item)
             }
 
             h.itemView.setOnClickListener {
@@ -552,7 +607,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         vh.tvWeight.text = "${editable.weight} kg"
 
         // Machine Settings
-        val config = machineConfigs[editable.originalName]
+        val config = getMachineConfig(editable.originalName)
         if (config != null) {
             vh.layoutMachine.visibility = View.VISIBLE
             vh.containerSettings.removeAllViews()
@@ -627,6 +682,11 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                 " [" + editable.machineSettings.map { "${it.key}:${it.value}" }.joinToString("|") + "]"
             } else ""
             exerciseStatsMap[item] = "${editable.sets} x ${editable.reps} - ${editable.weight}kg$settingsStr"
+            
+            findViewById<RecyclerView>(R.id.rvExerciseSelection)?.adapter?.notifyDataSetChanged()
+            findViewById<RecyclerView>(R.id.rvPlanSummaryExercises)?.adapter?.notifyDataSetChanged()
+            updateStepVisibility()
+
             dialog.dismiss()
         }
 
@@ -643,11 +703,28 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(LayoutInflater.from(p.context).inflate(R.layout.item_exercise_summary, p, false))
         override fun onBindViewHolder(h: VH, p: Int) {
             val item = items[p]
-            h.tvName.text = item
-            h.btnEdit.visibility = View.GONE
+            val stats = exerciseStatsMap[item] ?: ""
             
-            h.btnEdit.setOnClickListener(null)
-            h.itemView.setOnClickListener(null)
+            // Format: "Bankdrücken (3 x 12 - 60kg)"
+            val displayText = if (stats.isNotEmpty()) {
+                // Maschineneinstellungen für die Übersicht entfernen
+                val cleanStats = stats.replace(Regex("\\[.*?\\]"), "").trim()
+                "$item ($cleanStats)"
+            } else item
+            
+            h.tvName.text = displayText
+            
+            if (isEditable) {
+                h.btnEdit.visibility = View.VISIBLE
+                h.btnEdit.setOnClickListener {
+                    showEditDialog(item)
+                }
+                h.itemView.setOnClickListener {
+                    showEditDialog(item)
+                }
+            } else {
+                h.btnEdit.visibility = View.GONE
+            }
         }
         override fun getItemCount() = items.size
     }
@@ -695,9 +772,9 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             }
 
             // Maschineneinstellungen logik
-            val config = machineConfigs[item.originalName]
+            val config = getMachineConfig(item.originalName)
             if (config != null) {
-                h.layoutMachine.visibility = View.VISIBLE
+                // Standardmäßig das Layout beibehalten, wie es der Toggle gesetzt hat
                 h.containerSettings.removeAllViews()
                 
                 config.forEach { (settingName, range) ->

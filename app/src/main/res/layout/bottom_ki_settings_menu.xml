@@ -5,32 +5,58 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
-    <TextView
-        android:id="@+id/tvKiSettingsTitle"
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="KI Coach Einstellungen"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="16dp">
 
+        <TextView
+            android:id="@+id/tvKiSettingsTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="KI Coach Einstellungen"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseKiSettings"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseKiSettings"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Optionen -->
     <TextView
         android:id="@+id/kiOptionNewChat"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
+        android:drawablePadding="16dp"
         android:focusable="true"
-        android:padding="16dp"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Neuen Chat starten"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
         app:drawableStartCompat="@drawable/ic_plus"
-        android:drawablePadding="12dp"
         app:drawableTint="?attr/text_primary" />
 
     <TextView
@@ -39,13 +65,14 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
+        android:drawablePadding="16dp"
         android:focusable="true"
-        android:padding="16dp"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Chat-Verlauf"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
         app:drawableStartCompat="@drawable/ic_calendar"
-        android:drawablePadding="12dp"
         app:drawableTint="?attr/text_primary" />
 
     <TextView
@@ -54,14 +81,21 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
+        android:drawablePadding="16dp"
         android:focusable="true"
-        android:padding="16dp"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="KI-Modell wechseln"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
         app:drawableStartCompat="@drawable/outline_change_circle_24"
-        android:drawablePadding="12dp"
         app:drawableTint="?attr/text_primary" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="?attr/divider_color" />
 
     <TextView
         android:id="@+id/kiOptionDeleteChat"
@@ -69,21 +103,14 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
+        android:drawablePadding="16dp"
         android:focusable="true"
-        android:padding="16dp"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Aktuellen Chat löschen"
         android:textColor="?attr/selected_red"
         android:textSize="16sp"
         app:drawableStartCompat="@android:drawable/ic_menu_delete"
-        android:drawablePadding="12dp"
         app:drawableTint="?attr/selected_red" />
-
-    <Button
-        android:id="@+id/btnCloseKiSettings"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_marginTop="16dp"
-        android:text="Schließen" />
 
 </LinearLayout>

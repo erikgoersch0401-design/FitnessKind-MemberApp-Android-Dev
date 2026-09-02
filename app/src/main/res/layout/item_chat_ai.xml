@@ -40,7 +40,7 @@
             android:id="@+id/tvChatSender"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#555555"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp"
             android:textStyle="bold"
             android:layout_marginBottom="2dp"
@@ -71,7 +71,7 @@
                 android:layout_gravity="center"
                 android:layout_marginTop="6dp"
                 android:text="1"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="20sp"
                 android:textStyle="bold"
                 tools:text="12" />
@@ -81,7 +81,7 @@
             android:id="@+id/tvChatMessage"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="#000000"
+            android:textColor="@android:color/white"
             android:textSize="16sp" />
 
         <LinearLayout
@@ -98,13 +98,13 @@
                 android:layout_height="36dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@android:drawable/ic_media_play"
-                app:tint="#000000"/>
+                app:tint="?attr/text_primary"/>
             <SeekBar
                 android:id="@+id/audioSeekBar"
                 android:layout_width="120dp"
                 android:layout_height="wrap_content"
-                android:thumbTint="#000000"
-                android:progressTint="#000000"/>
+                android:thumbTint="?attr/text_primary"
+                android:progressTint="?attr/text_primary"/>
         </LinearLayout>
 
         <LinearLayout
@@ -121,7 +121,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="end"
             android:layout_marginTop="2dp"
-            android:textColor="#808080"
+            android:textColor="#E0E0E0"
             android:textSize="10sp" />
     </LinearLayout>
 

@@ -94,7 +94,7 @@ class MessagesActivity : AppCompatActivity() {
         btnTabGroups.setOnClickListener { switchTab(true) }
         
         btnNewChat.setOnClickListener {
-            NewChatBottomSheet().show(supportFragmentManager, "NewChat")
+            MenuHelper.showNewChatMenu(this@MessagesActivity)
         }
 
         loadChats()
@@ -104,25 +104,25 @@ class MessagesActivity : AppCompatActivity() {
     private fun switchTab(groups: Boolean) {
         isGroupsTab = groups
         if (groups) {
-            btnTabGroups.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabGroups.isSelected = true
             btnTabGroups.setTextColor(ContextCompat.getColor(this, android.R.color.white))
             btnTabGroups.paint.isFakeBoldText = true
-            
-            btnTabChats.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
-            btnTabChats.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
+
+            btnTabChats.isSelected = false
+            btnTabChats.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             btnTabChats.paint.isFakeBoldText = false
-            
+
             rvMessages.adapter = groupAdapter
             updateGroupVisibility()
         } else {
-            btnTabChats.setBackgroundResource(R.drawable.bg_tab_bubble)
+            btnTabChats.isSelected = true
             btnTabChats.setTextColor(ContextCompat.getColor(this, android.R.color.white))
             btnTabChats.paint.isFakeBoldText = true
-            
-            btnTabGroups.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
-            btnTabGroups.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
+
+            btnTabGroups.isSelected = false
+            btnTabGroups.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             btnTabGroups.paint.isFakeBoldText = false
-            
+
             rvMessages.adapter = adapter
             rvMessages.visibility = View.VISIBLE
             tvEmptyGroups.visibility = View.GONE

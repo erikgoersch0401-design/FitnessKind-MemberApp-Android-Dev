@@ -31,6 +31,9 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var btnQuickLogin: Button
     private val db by lazy { AppDatabase.getDatabase(this) }
 
+    private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+    private val mapPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
@@ -124,7 +127,7 @@ class LoginActivity : AppCompatActivity() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_quick_login, null)
         val rv = view.findViewById<RecyclerView>(R.id.rvQuickLoginProfiles)
-        val btnClose = view.findViewById<Button>(R.id.btnCloseQuickLogin)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseQuickLoginSheet)
 
         lifecycleScope.launch {
             val users = db.userDao().getAllUsers().first()
@@ -221,7 +224,7 @@ class LoginActivity : AppCompatActivity() {
 
 
     private fun showGlobalMenu() {
-        SettingsBottomSheet().show(supportFragmentManager, "SettingsBottomSheet")
+        MenuHelper.showSettingsMenu(this, locationPermissionLauncher, mapPermissionLauncher)
     }
 
 

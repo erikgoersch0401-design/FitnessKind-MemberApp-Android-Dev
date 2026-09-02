@@ -5,101 +5,120 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
-    <TextView
+    <!-- Drag Handle Indicator -->
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_bottom_sheet_handle" />
+
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="App Einstellungen"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:id="@+id/tvAppSettingsTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="App Einstellungen"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseAppSettingsSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseAppSettingsSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- 1. Erscheinungsbild -->
-    <LinearLayout
+    <TextView
         android:id="@+id/menu_appearance"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="16dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Erscheinungsbild"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Erscheinungsbild "
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
     <!-- 2. Benachrichtigungen -->
-    <LinearLayout
+    <TextView
         android:id="@+id/menu_communication"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="16dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_title_notifications"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Benachrichtigungen"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
     <!-- 3. System & Daten -->
-    <LinearLayout
+    <TextView
         android:id="@+id/menu_system_data"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="16dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="System &amp; Daten"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="System &amp; Daten"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
     <!-- 4. Hilfe & Informationen -->
-    <LinearLayout
+    <TextView
         android:id="@+id/menu_info_support"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="16dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="24dp">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Hilfe &amp; Informationen"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
-
-    <!-- Bottom Close Button -->
-    <Button
-        android:id="@+id/btn_close_settings_standard"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:text="Schließen" />
-
-
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Hilfe &amp; Informationen"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
 </LinearLayout>

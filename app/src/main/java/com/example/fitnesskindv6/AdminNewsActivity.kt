@@ -85,6 +85,9 @@ class AdminNewsActivity : AppCompatActivity() {
         val btnStart = view.findViewById<Button>(R.id.btnStartDate)
         val btnEnd = view.findViewById<Button>(R.id.btnEndDate)
         val btnSave = view.findViewById<Button>(R.id.btnSaveNews)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseNewsSheet)
+
+        btnClose.setOnClickListener { dialog.dismiss() }
 
         var startTime = news?.startTime ?: System.currentTimeMillis()
         var endTime = news?.endTime ?: (System.currentTimeMillis() + 604800000L) // +1 week

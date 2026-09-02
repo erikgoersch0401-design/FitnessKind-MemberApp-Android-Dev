@@ -304,7 +304,24 @@ class WorkoutHistoryActivity : AppCompatActivity() {
             view.findViewById<TextView>(R.id.tvDetailExerciseCount).text = exercises.size.toString()
             view.findViewById<TextView>(R.id.tvDetailVolume).text = String.format(Locale.GERMAN, "%.0f kg", log.totalVolume)
             
-            val exerciseText = exercises.joinToString("\n") { "• " + it.replace("|", ": ") }
+            val exerciseText = exercises.joinToString("\n") { rawEntry ->
+                // rawEntry example: "Bankdrücken|100kg x 10, 100kg x 8 [Setting:3]"
+                val parts = rawEntry.split("|")
+                val name = parts.getOrNull(0) ?: ""
+                val stats = parts.getOrNull(1) ?: ""
+                
+                // Extrahiere Maschineneinstellungen falls vorhanden
+                val settingsRegex = Regex("\\[(.*?)\\]")
+                val match = settingsRegex.find(stats)
+                val settings = match?.groupValues?.get(1)?.replace(":", ": ") ?: ""
+                val cleanStats = stats.replace(settingsRegex, "").trim()
+                
+                val result = StringBuilder("• ").append(name).append(": ").append(cleanStats)
+                if (settings.isNotEmpty()) {
+                    result.append("\n  ↳ ").append(settings)
+                }
+                result.toString()
+            }
             view.findViewById<TextView>(R.id.tvDetailExercises).text = exerciseText
             
             view.findViewById<android.widget.Button>(R.id.btnCloseDetail).setOnClickListener {

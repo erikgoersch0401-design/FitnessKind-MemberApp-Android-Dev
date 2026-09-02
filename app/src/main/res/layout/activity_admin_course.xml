@@ -37,13 +37,13 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
-    </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <View
-        android:id="@+id/redDivider"
-        android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:background="?attr/selected_red" />
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/toolbar_divider_height"
+            android:background="?attr/selected_red"
+            app:layout_constraintBottom_toBottomOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvCourses"
@@ -52,10 +52,10 @@
         android:layout_weight="1"
         android:padding="8dp" />
 
-    <Button
+    <com.google.android.material.button.MaterialButton
         android:id="@+id/btnAddCourse"
+        style="@style/AppButton.Standard"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:text="Kurs hinzufügen" />
 

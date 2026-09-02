@@ -5,93 +5,137 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
-    <TextView
-        android:id="@+id/tvOptionMenuTitle"
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Nutzeroptionen"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:gravity="center"
-        android:paddingBottom="24dp" />
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:id="@+id/tvOptionMenuTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Nutzeroptionen"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseOptionMenuSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseOptionMenuSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Kategorie: Verwalten -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:paddingBottom="8dp"
         android:text="Verwalten"
         android:textColor="?attr/text_secondary"
         android:textSize="14sp"
-        android:textStyle="bold"
-        android:paddingBottom="8dp" />
+        android:textStyle="bold" />
 
+    <!-- Option: Blockieren -->
     <TextView
         android:id="@+id/optionBlock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Blockieren"
         android:textColor="?attr/text_primary"
-        android:textSize="18sp"
-        android:padding="16dp"
-        android:background="?attr/selectableItemBackground" />
+        android:textSize="16sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
+    <!-- Option: Stummschalten -->
     <TextView
         android:id="@+id/optionMute"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Stummschalten"
         android:textColor="?attr/text_primary"
-        android:textSize="18sp"
-        android:padding="16dp"
-        android:background="?attr/selectableItemBackground" />
+        android:textSize="16sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
+    <!-- Option: Melden -->
     <TextView
         android:id="@+id/optionReport"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Melden"
         android:textColor="?attr/selected_red"
-        android:textSize="18sp"
-        android:padding="16dp"
-        android:background="?attr/selectableItemBackground" />
+        android:textSize="16sp" />
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
-
-    <TextView
-        android:id="@+id/optionEdit"
+    <View
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Nutzer bearbeiten (Admin)"
-        android:textColor="?attr/selected_red"
-        android:textSize="18sp"
-        android:padding="16dp"
-        android:visibility="gone"
-        android:background="?attr/selectableItemBackground" />
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
+    <!-- Option: Freund entfernen -->
     <TextView
         android:id="@+id/optionRemoveFriend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
         android:text="Freund entfernen"
         android:textColor="?attr/selected_red"
-        android:textSize="18sp"
-        android:padding="16dp"
-        android:background="?attr/selectableItemBackground" />
+        android:textSize="16sp" />
 
-    <Button
-        android:id="@+id/btnCloseOtherOptions"
-        style="@style/AppButton.Standard"
+    <!-- Option: Nutzer bearbeiten (Admin) -->
+    <TextView
+        android:id="@+id/optionEdit"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_marginTop="24dp"
-        android:text="Schließen"
-        android:textAllCaps="false" />
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="Nutzer bearbeiten (Admin)"
+        android:textColor="?attr/selected_red"
+        android:textSize="16sp"
+        android:visibility="gone" />
 
 </LinearLayout>

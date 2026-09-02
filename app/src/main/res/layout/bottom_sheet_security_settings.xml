@@ -5,28 +5,46 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
+    android:fitsSystemWindows="true"
     android:orientation="vertical"
-    android:padding="20dp"
-    android:fitsSystemWindows="true">
+    android:padding="20dp">
 
-    <TextView
-        android:id="@+id/tv_sheet_title"
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:layout_marginBottom="24dp"
-        android:text="Sicherheitseinstellungen"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold" />
+        android:layout_marginBottom="16dp">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/divider_color"
-        android:layout_marginVertical="8dp" />
+        <TextView
+            android:id="@+id/tv_sheet_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Sicherheitseinstellungen"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btn_close_security"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- SCROLLBARER BEREICH -->
+        <ImageButton
+            android:id="@+id/btn_close_security"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Scrollbarer Bereich -->
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
@@ -38,277 +56,361 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <!-- Kategorie: Profil -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Profil"
-                android:textColor="#808080"
-                android:textSize="14sp"
-                android:paddingStart="14dp"
                 android:paddingTop="8dp"
-                android:paddingBottom="4dp" />
+                android:paddingBottom="4dp"
+                android:text="Profil"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
-                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/switch_friend_requests"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Freundschaftsanfragen"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_friend_requests"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        tools:text="Steuert ob Freundschaftsanfragen gesendet werden dürfen"
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        tools:text="Steuert ob Freundschaftsanfragen gesendet werden dürfen" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_friend_requests"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/switch_show_status"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintEnd_toStartOf="@id/switch_messages"
+                    app:layout_constraintTop_toTopOf="parent">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Online-Status anzeigen"
+                        android:textColor="?attr/text_primary"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/desc_show_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Steuert ob dein Status für andere sichtbar ist"
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switch_show_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:thumb="@drawable/custom_switch_thumb_red_green"
+                    android:track="@drawable/custom_switch_track_gray"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
+                    android:orientation="vertical"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/switch_messages"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Direktnachrichten"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_messages"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        tools:text="Steuert ob Nachrichten gesendet werden dürfen"
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        tools:text="Steuert ob Nachrichten gesendet werden dürfen" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_messages"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="?attr/divider_color"
-                android:layout_marginVertical="12dp" />
+                android:layout_marginVertical="12dp"
+                android:background="?attr/divider_color" />
 
+            <!-- Kategorie: Training -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Training"
-                android:textColor="#808080"
-                android:textSize="14sp"
-                android:paddingStart="14dp"
                 android:paddingTop="8dp"
-                android:paddingBottom="4dp" />
+                android:paddingBottom="4dp"
+                android:text="Training"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
-                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/switch_training_reminder"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Erinnerungen"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_training_reminder"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        tools:text="Steuert ob Trainingserinnerungen gesendet werden dürfen"
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        tools:text="Steuert ob Trainingserinnerungen gesendet werden dürfen" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_training_reminder"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
-                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/switch_training_invites"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Einladungen"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_training_invites"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        tools:text="Steuert ob Einladungen zum Training gesendet werden dürfen"
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        tools:text="Steuert ob Einladungen zum Training gesendet werden dürfen" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_training_invites"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="?attr/divider_color"
-                android:layout_marginVertical="12dp" />
+                android:layout_marginVertical="12dp"
+                android:background="?attr/divider_color" />
 
+            <!-- Kategorie: Crownbot -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Crownbot"
-                android:textColor="#808080"
-                android:textSize="14sp"
-                android:paddingStart="14dp"
                 android:paddingTop="8dp"
-                android:paddingBottom="4dp" />
+                android:paddingBottom="4dp"
+                android:text="Crownbot"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
-                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/switch_limit_reached"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Limit-Warnungen"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_limit_reached"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        tools:text="Steuert ob Limit-Benachrichtigungen gesendet werden dürfen"
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="12sp"
+                        tools:text="Steuert ob Limit-Benachrichtigungen gesendet werden dürfen" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_limit_reached"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
             <View
                 android:layout_width="match_parent"
                 android:layout_height="1dp"
-                android:background="?attr/divider_color"
-                android:layout_marginVertical="12dp" />
+                android:layout_marginVertical="12dp"
+                android:background="?attr/divider_color" />
 
+            <!-- Kategorie: Map -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Map"
-                android:textColor="#808080"
-                android:textSize="14sp"
-                android:paddingStart="14dp"
                 android:paddingTop="8dp"
-                android:paddingBottom="4dp" />
+                android:paddingBottom="4dp"
+                android:text="Map"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:padding="12dp">
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="10dp">
+
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="16dp"
                     android:orientation="vertical"
-                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/switch_show_on_map"
-                    app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent">
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent">
+
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Auf Map anzeigen"
                         android:textColor="?attr/text_primary"
                         android:textSize="16sp" />
+
                     <TextView
                         android:id="@+id/desc_show_on_map"
                         android:layout_width="wrap_content"
@@ -317,30 +419,21 @@
                         android:textColor="?attr/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
+
                 <androidx.appcompat.widget.SwitchCompat
                     android:id="@+id/switch_show_on_map"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:thumb="@drawable/custom_switch_thumb_red_green"
                     android:track="@drawable/custom_switch_track_gray"
-                    app:thumbTint="@null"
-                    app:trackTint="@null"
+                    app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
-                    app:layout_constraintBottom_toBottomOf="parent" />
+                    app:thumbTint="@null"
+                    app:trackTint="@null" />
             </androidx.constraintlayout.widget.ConstraintLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
-
-    <!-- STATISCHER FOOTER -->
-    <Button
-        android:id="@+id/btn_close_security"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_marginTop="16dp"
-        android:text="Schließen"
-        android:layout_marginBottom="8dp" />
 
 </LinearLayout>

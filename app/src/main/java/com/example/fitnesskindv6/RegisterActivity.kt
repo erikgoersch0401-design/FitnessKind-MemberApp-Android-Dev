@@ -84,6 +84,9 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var tvSummaryDetails: TextView
     private lateinit var cbAcceptTerms: CheckBox
 
+    private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+    private val mapPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val uri = result.data?.data
@@ -621,7 +624,7 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun showGlobalMenu() {
-        SettingsBottomSheet().show(supportFragmentManager, "SettingsBottomSheet")
+        MenuHelper.showSettingsMenu(this, locationPermissionLauncher, mapPermissionLauncher)
     }
 
 }

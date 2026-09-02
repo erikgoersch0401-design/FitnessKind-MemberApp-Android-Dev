@@ -3,50 +3,46 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet_red_line">
+    android:background="@drawable/bg_bottom_sheet"
+    android:padding="24dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:orientation="vertical">
 
         <TextView
-            android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:text="Nutzer verwalten"
+            android:text="Nutzer bearbeiten"
             android:textColor="?attr/text_primary"
             android:textSize="20sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            android:layout_marginBottom="24dp"/>
 
-        <!-- Category: Nutzer verwalten -->
+        <!-- SECTION: Admin / Status -->
         <LinearLayout
             android:id="@+id/headerAdmin"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true"
             android:paddingVertical="8dp">
-
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Rollen &amp; Status"
+                android:text="Status &amp; Rollen"
                 android:textColor="?attr/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
+                android:textStyle="bold"/>
             <ImageView
                 android:id="@+id/ivExpandAdmin"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/ic_expand_more"
-                app:tint="?attr/text_primary" />
+                android:src="@android:drawable/arrow_down_float"
+                app:tint="?attr/text_secondary"/>
         </LinearLayout>
 
         <LinearLayout
@@ -54,95 +50,72 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="visible">
+            android:paddingTop="8dp">
 
             <EditText
                 android:id="@+id/etUserLabel"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/bg_input_bubble"
-                android:hint="Rolle / Label (z.B. Coach)"
-                android:padding="12dp"
-                android:textColor="?attr/text_primary"
-                android:textSize="14sp" />
+                android:hint="Nutzer Label (z.B. Trainer)"
+                android:layout_marginBottom="8dp"/>
 
-            <LinearLayout
+            <CheckBox
+                android:id="@+id/cbVerified"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical">
+                android:text="Verifiziert"/>
 
-                <CheckBox
-                    android:id="@+id/cbVerified"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:buttonTint="?attr/selected_red"
-                    android:text="Verifiziert (Blauer Haken)"
-                    android:textColor="?attr/text_primary" />
+            <CheckBox
+                android:id="@+id/cbMember"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Mitglied"/>
 
-                <CheckBox
-                    android:id="@+id/cbMember"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:buttonTint="?attr/selected_red"
-                    android:text="Mitglied"
-                    android:textColor="?attr/text_primary" />
-
-                <CheckBox
-                    android:id="@+id/cbAdmin"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:buttonTint="?attr/selected_red"
-                    android:text="Administrator"
-                    android:textColor="?attr/text_primary" />
-            </LinearLayout>
+            <CheckBox
+                android:id="@+id/cbAdmin"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Administrator"/>
 
             <TextView
-                android:layout_width="match_parent"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:text="Dynamische Rollen (Mehrfachauswahl)"
-                android:textColor="@android:color/darker_gray"
-                android:textSize="12sp" />
+                android:text="Rollen:"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="4dp"/>
 
             <com.google.android.material.chip.ChipGroup
                 android:id="@+id/cgRoles"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                app:chipSpacingVertical="4dp" />
-
+                app:chipSpacingHorizontal="8dp"/>
         </LinearLayout>
 
-        <!-- Category: Persönliche Daten -->
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#22FFFFFF" android:layout_marginVertical="16dp"/>
+
+        <!-- SECTION: Personal -->
         <LinearLayout
             android:id="@+id/headerPersonal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true"
             android:paddingVertical="8dp">
-
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Persönliche Daten"
                 android:textColor="?attr/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
+                android:textStyle="bold"/>
             <ImageView
                 android:id="@+id/ivExpandPersonal"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/ic_expand_more"
-                app:tint="?attr/text_primary" />
+                android:src="@android:drawable/arrow_down_float"
+                app:tint="?attr/text_secondary"/>
         </LinearLayout>
 
         <LinearLayout
@@ -150,49 +123,44 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="gone"
-            android:paddingTop="8dp">
-
-            <!-- Fields from OwnMembershipDetailsActivity UI pattern -->
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowGender" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowFirstName" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowLastName" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowBirthDate" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowZip" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowCity" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowStreet" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowMobile" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowLandline" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowEmail" />
-
+            android:visibility="gone">
+            <include layout="@layout/item_data_row" android:id="@+id/rowGender"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowFirstName"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowLastName"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowBirthDate"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowZip"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowCity"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowStreet"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowMobile"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowLandline"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowEmail"/>
         </LinearLayout>
 
-        <!-- Category: Studios -->
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#22FFFFFF" android:layout_marginVertical="16dp"/>
+
+        <!-- SECTION: Studios -->
         <LinearLayout
             android:id="@+id/headerStudios"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true"
             android:paddingVertical="8dp">
-
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Studios"
                 android:textColor="?attr/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
+                android:textStyle="bold"/>
             <ImageView
                 android:id="@+id/ivExpandStudios"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/ic_expand_more"
-                app:tint="?attr/text_primary" />
+                android:src="@android:drawable/arrow_down_float"
+                app:tint="?attr/text_secondary"/>
         </LinearLayout>
 
         <LinearLayout
@@ -200,47 +168,41 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="gone"
-            android:paddingTop="8dp">
-
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowFavoriteStudio" />
+            android:visibility="gone">
+            <include layout="@layout/item_data_row" android:id="@+id/rowFavoriteStudio"/>
             <TextView
                 android:id="@+id/tvOtherStudios"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@android:color/darker_gray"
-                android:textSize="14sp"
-                android:paddingHorizontal="4dp" />
-
+                android:padding="8dp"
+                android:textColor="?attr/text_secondary"/>
         </LinearLayout>
 
-        <!-- Category: Zahlung -->
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#22FFFFFF" android:layout_marginVertical="16dp"/>
+
+        <!-- SECTION: Payment -->
         <LinearLayout
             android:id="@+id/headerPayment"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:clickable="true"
+            android:focusable="true"
             android:paddingVertical="8dp">
-
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Zahlung"
+                android:text="Zahlungsinformationen"
                 android:textColor="?attr/text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
+                android:textStyle="bold"/>
             <ImageView
                 android:id="@+id/ivExpandPayment"
                 android:layout_width="24dp"
                 android:layout_height="24dp"
-                android:src="@drawable/ic_expand_more"
-                app:tint="?attr/text_primary" />
+                android:src="@android:drawable/arrow_down_float"
+                app:tint="?attr/text_secondary"/>
         </LinearLayout>
 
         <LinearLayout
@@ -248,54 +210,38 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:visibility="gone"
-            android:paddingTop="8dp">
-
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowAccountHolder" />
-            <include layout="@layout/include_user_data_row_editable" android:id="@+id/rowIban" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Letzte Buchungen"
-                android:textColor="?attr/text_primary"
-                android:textStyle="bold"
-                android:textSize="14sp" />
-
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp">
-                <TableLayout
-                    android:id="@+id/tablePaymentsAdmin"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content">
-                    <TableRow android:background="#222222" android:padding="8dp">
-                        <TextView android:text="Verwendung" android:textStyle="bold" android:paddingEnd="16dp" android:textColor="@android:color/white" android:textSize="12sp" />
-                        <TextView android:text="Betrag" android:textStyle="bold" android:paddingEnd="16dp" android:textColor="@android:color/white" android:textSize="12sp" />
-                        <TextView android:text="Datum" android:textStyle="bold" android:paddingEnd="16dp" android:textColor="@android:color/white" android:textSize="12sp" />
-                        <TextView android:text="Status" android:textStyle="bold" android:textColor="@android:color/white" android:textSize="12sp" />
-                    </TableRow>
-                </TableLayout>
-            </HorizontalScrollView>
+            android:visibility="gone">
+            <include layout="@layout/item_data_row" android:id="@+id/rowAccountHolder"/>
+            <include layout="@layout/item_data_row" android:id="@+id/rowIban"/>
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnSave"
-            style="@style/AppButton.Standard"
+        <!-- Actions -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="32dp"
-            android:text="Speichern" />
+            android:orientation="horizontal"
+            android:layout_marginTop="32dp">
 
-        <Button
-            android:id="@+id/btnClose"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Schließen" />
+            <Button
+                android:id="@+id/btnClose"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginEnd="4dp"
+                android:text="Schließen"
+                android:backgroundTint="?attr/text_secondary"
+                android:textColor="@android:color/white"/>
+
+            <Button
+                android:id="@+id/btnSave"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="4dp"
+                android:text="Speichern"
+                android:backgroundTint="@color/selected_red"
+                android:textColor="@android:color/white"/>
+        </LinearLayout>
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

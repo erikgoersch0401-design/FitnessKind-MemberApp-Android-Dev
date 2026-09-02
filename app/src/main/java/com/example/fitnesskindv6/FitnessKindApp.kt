@@ -5,10 +5,19 @@ import android.app.Application
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import androidx.work.Data
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.util.*
+import java.util.concurrent.TimeUnit
 
 class FitnessKindApp : Application() {
     private val applicationScope = CoroutineScope(SupervisorJob())
@@ -37,6 +46,53 @@ class FitnessKindApp : Application() {
             // 3. Morning Notification einplanen
             scheduleMorningNotification()
         }
+
+        setupLifecycleObserver()
+    }
+
+    private fun setupLifecycleObserver() {
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                // App comes to foreground
+                cancelOfflineWorker()
+                setUserOnlineStatus(true)
+            }
+
+            override fun onStop(owner: LifecycleOwner) {
+                // App goes to background
+                scheduleOfflineWorker()
+            }
+        })
+    }
+
+    private fun setUserOnlineStatus(isOnline: Boolean) {
+        val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+        val username = sharedPref.getString("username", null)
+        if (username != null) {
+            Firebase.firestore.collection("users").document(username)
+                .update("isOnline", isOnline)
+        }
+    }
+
+    private fun scheduleOfflineWorker() {
+        val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+        val username = sharedPref.getString("username", null) ?: return
+
+        val data = Data.Builder()
+            .putString("username", username)
+            .build()
+
+        val request = OneTimeWorkRequestBuilder<StatusWorker>()
+            .setInitialDelay(20, TimeUnit.SECONDS)
+            .setInputData(data)
+            .addTag("offline_worker")
+            .build()
+
+        WorkManager.getInstance(this).enqueue(request)
+    }
+
+    private fun cancelOfflineWorker() {
+        WorkManager.getInstance(this).cancelAllWorkByTag("offline_worker")
     }
 
     fun scheduleMorningNotification() {

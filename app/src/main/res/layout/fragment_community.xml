@@ -19,7 +19,7 @@
         app:layout_constraintTop_toTopOf="parent" />
 
 
-    <!-- Suchleiste -->
+    <!-- Suchleiste (Trigger für Bottom Sheet) -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/searchContainer"
         android:layout_width="match_parent"
@@ -28,6 +28,9 @@
         android:background="@drawable/bg_search_bar"
         android:paddingStart="16dp"
         android:paddingEnd="8dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:foreground="?attr/selectableItemBackground"
         app:layout_constraintTop_toBottomOf="@id/tvCommunityTitle">
 
         <ImageView
@@ -40,69 +43,157 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_secondary" />
 
-        <EditText
-            android:id="@+id/etSearchUser"
+        <TextView
+            android:id="@+id/tvSearchPlaceholder"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:background="@android:color/transparent"
             android:gravity="center"
-            android:hint="Nutzername"
-            android:textColor="?attr/text_primary"
-            android:textColorHint="?attr/text_secondary"
+            android:text="Nutzer suchen..."
+            android:textColor="?attr/text_secondary"
             android:textSize="16sp"
-            android:imeOptions="actionSearch"
-            android:inputType="text"
-            app:layout_constraintEnd_toStartOf="@+id/btnSubmitSearch"
-            app:layout_constraintStart_toEndOf="@id/ivSearchIcon" />
-
-        <ImageButton
-            android:id="@+id/btnSubmitSearch"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_media_play"
-            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="?attr/icon_tint" />
+            app:layout_constraintStart_toEndOf="@id/ivSearchIcon" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Freunde Button -->
-    <Button
-        android:id="@+id/btnFriends"
-        style="@style/AppButton.Standard"
-        android:layout_width="wrap_content"
+    <!-- Pyramid Layout for Community Actions -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/clCommunityActions"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="24dp"
-        android:text="Freunde"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/searchContainer" />
+        app:layout_constraintTop_toBottomOf="@id/searchContainer">
 
-    <!-- Nachrichten Button -->
-    <Button
-        android:id="@+id/btnMessages"
-        style="@style/AppButton.Standard"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Nachrichten"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnFriends" />
+        <!-- Friends (Top of Pyramid) - Green Style -->
+        <androidx.cardview.widget.CardView
+            android:id="@+id/cvFriends"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_margin="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            app:cardBackgroundColor="#C8E6C9"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:layout_constraintDimensionRatio="1:1"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintWidth_percent="0.45">
 
-    <!-- Map Button -->
-    <Button
-        android:id="@+id/btnMap"
-        style="@style/AppButton.Standard"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:text="Map"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnMessages" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@drawable/ic_community"
+                    app:tint="#2E7D32" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Freunde"
+                    android:textColor="#2E7D32"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <!-- Messages (Bottom Left) - Purple Style -->
+        <androidx.cardview.widget.CardView
+            android:id="@+id/cvMessages"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_margin="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            app:cardBackgroundColor="#D1C4E9"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:layout_constraintDimensionRatio="1:1"
+            app:layout_constraintEnd_toStartOf="@+id/cvMap"
+            app:layout_constraintHorizontal_bias="0.5"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/cvFriends">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@android:drawable/stat_notify_chat"
+                    app:tint="#4527A0" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Nachrichten"
+                    android:textColor="#4527A0"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+        <!-- Map (Bottom Right) - Orange Style -->
+        <androidx.cardview.widget.CardView
+            android:id="@+id/cvMap"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_margin="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            app:cardBackgroundColor="#FFE0B2"
+            app:cardCornerRadius="16dp"
+            app:cardElevation="0dp"
+            app:layout_constraintDimensionRatio="1:1"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintHorizontal_bias="0.5"
+            app:layout_constraintStart_toEndOf="@+id/cvMessages"
+            app:layout_constraintTop_toBottomOf="@+id/cvFriends">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <ImageView
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:src="@android:drawable/ic_dialog_map"
+                    app:tint="#E64A19" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Map"
+                    android:textColor="#E64A19"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </androidx.cardview.widget.CardView>
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Suchergebnis Platzhalter -->
     <TextView
@@ -114,6 +205,7 @@
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnMap" />
+        app:layout_constraintTop_toBottomOf="@id/clCommunityActions" />
+
 
 </androidx.constraintlayout.widget.ConstraintLayout>

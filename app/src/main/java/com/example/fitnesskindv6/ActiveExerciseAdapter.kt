@@ -27,7 +27,8 @@ class ActiveExerciseAdapter(
         var currentSet: Int = 0,
         var isCompleted: Boolean = false,
         var isActive: Boolean = false,
-        var progress: Int = 0 // 0-100
+        var progress: Int = 0, // 0-100
+        var machineSettings: String? = null
     )
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {

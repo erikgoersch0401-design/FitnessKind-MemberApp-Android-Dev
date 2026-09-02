@@ -166,16 +166,20 @@ class ChatAdapter(
             if (message.options.isNotEmpty()) {
                 holder.llOptions.visibility = View.VISIBLE
                 for (option in message.options) {
-                    val btn = Button(holder.itemView.context).apply {
+                    val density = holder.itemView.context.resources.displayMetrics.density
+                    val heightPx = (60 * density).toInt()
+                    
+                    val btn = com.google.android.material.button.MaterialButton(holder.itemView.context).apply {
                         text = option
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
+                            heightPx
                         ).apply { setMargins(0, 4, 0, 4) }
-                        setBackgroundColor(Color.parseColor("#E0E0E0"))
-                        setTextColor(Color.BLACK)
                         isAllCaps = false
                         textSize = 14f
+                        cornerRadius = (30 * density).toInt()
+                        setBackgroundColor(ContextCompat.getColor(context, R.color.button_grey))
+                        setTextColor(Color.WHITE)
                         setOnClickListener { onOptionClick(option) }
                     }
                     holder.llOptions.addView(btn)

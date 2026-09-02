@@ -5,181 +5,187 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp">
+    android:padding="20dp">
 
-    <TextView
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="Menü"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="16dp">
 
-    <!-- 1. Direktnachrichten -->
+        <TextView
+            android:id="@+id/tvMenuTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Menü"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseMainMenuSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/divider_color"
-        android:layout_marginVertical="8dp" />
+        <ImageButton
+            android:id="@+id/btnCloseMainMenuSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
 
-    <!-- 2. Erscheinungsbild -->
-    <LinearLayout
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- 1. Erscheinungsbild -->
+    <TextView
         android:id="@+id/menu_appearance"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Erscheinungsbild"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="Erscheinungsbild"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <!-- 3. Benachrichtigungen -->
-    <LinearLayout
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- 2. Benachrichtigungen -->
+    <TextView
         android:id="@+id/menu_communication"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_title_notifications"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="@string/settings_title_notifications"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <!-- 4. System & Daten -->
-    <LinearLayout
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- 3. System & Daten -->
+    <TextView
         android:id="@+id/menu_system_data"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="System &amp; Daten"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="System &amp; Daten"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <!-- Map Einstellungen -->
-    <LinearLayout
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- 4. Map -->
+    <TextView
         android:id="@+id/menu_map_settings"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Map"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="Map"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
 
     <!-- 5. Hilfe & Informationen -->
-    <LinearLayout
+    <TextView
         android:id="@+id/menu_info_support"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:padding="12dp"
         android:background="?attr/selectableItemBackground"
-        android:gravity="center_vertical">
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Hilfe &amp; Informationen"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp" />
-    </LinearLayout>
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingVertical="14dp"
+        android:paddingHorizontal="4dp"
+        android:text="Hilfe &amp; Informationen"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
 
-    <View
-        android:id="@+id/divider_referral"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/divider_color"
-        android:layout_marginVertical="8dp" />
-
-    <!-- 6. Ich wurde geworben -->
+    <!-- 6. Referral Sektion -->
     <LinearLayout
         android:id="@+id/menu_referral"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <View
+            android:id="@+id/divider_referral"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="12dp"
+            android:background="?attr/divider_color" />
+
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingBottom="4dp"
             android:text="Ich wurde geworben"
             android:textColor="?attr/text_secondary"
             android:textSize="14sp"
-            android:layout_marginStart="12dp"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="4dp" />
+            android:textStyle="bold" />
 
-        <LinearLayout
+        <TextView
             android:id="@+id/menu_contest"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="12dp"
             android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:clickable="true"
-            android:focusable="true">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Gewinnspiel"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp" />
-        </LinearLayout>
+            android:focusable="true"
+            android:paddingVertical="14dp"
+            android:paddingHorizontal="4dp"
+            android:text="Gewinnspiel"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp" />
 
-        <LinearLayout
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="?attr/divider_color" />
+
+        <TextView
             android:id="@+id/menu_voucher"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:padding="12dp"
             android:background="?attr/selectableItemBackground"
-            android:gravity="center_vertical"
             android:clickable="true"
-            android:focusable="true">
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Mein Gutschein"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp" />
-        </LinearLayout>
+            android:focusable="true"
+            android:paddingVertical="14dp"
+            android:paddingHorizontal="4dp"
+            android:text="Mein Gutschein"
+            android:textColor="?attr/text_primary"
+            android:textSize="18sp" />
+
     </LinearLayout>
-
-    <!-- Bottom Close Button -->
-    <Button
-        android:id="@+id/btn_close_main_menu_standard"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_marginTop="24dp"
-        android:text="Schließen" />
-
-
 
 </LinearLayout>

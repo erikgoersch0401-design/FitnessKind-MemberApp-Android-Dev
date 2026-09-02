@@ -29,7 +29,7 @@
             android:id="@+id/tvTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Übungen verwalten"
+            android:text="@string/admin_exercise_management_title"
             android:textColor="?attr/text_primary"
             android:textSize="20sp"
             android:textStyle="bold"
@@ -41,23 +41,70 @@
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:background="@color/selected_red" />
+        android:layout_height="@dimen/toolbar_divider_height"
+        android:background="?attr/selected_red" />
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvExercises"
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="8dp"
-        android:clipToPadding="false" />
+        android:padding="24dp">
 
-    <Button
-        android:id="@+id/btnAddMuscleGroup"
-        style="@style/AppButton.Standard"
-        android:layout_width="match_parent"
-        android:layout_height="60dp"
-        android:layout_margin="16dp"
-        android:text="Neue Kategorie hinzufügen" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/admin_exercise_category_select_label"
+                android:textColor="?attr/selected_red"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="20dp" />
+
+            <Button
+                android:id="@+id/btnCatChestBack"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/admin_cat_chest_back" />
+
+            <Button
+                android:id="@+id/btnCatShoulderArms"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/admin_cat_shoulder_arms" />
+
+            <Button
+                android:id="@+id/btnCatLegsGlutes"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/admin_cat_legs_glutes" />
+
+            <Button
+                android:id="@+id/btnCatDualStations"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="16dp"
+                android:text="@string/admin_cat_dual_stations" />
+
+            <Button
+                android:id="@+id/btnAddExerciseGlobal"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:text="@string/admin_add_exercise" />
+
+        </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>

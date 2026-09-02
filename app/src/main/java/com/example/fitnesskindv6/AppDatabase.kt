@@ -23,7 +23,7 @@ import androidx.room.RoomDatabase
         MembershipEntity::class,
         NewsEntity::class
     ],
-    version = 55 , // Version erhöht für NewsEntity
+    version = 57 , // Version erhöht für NewsEntity
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

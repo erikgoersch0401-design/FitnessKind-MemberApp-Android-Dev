@@ -9,71 +9,96 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="24dp">
+        android:padding="20dp">
 
-        <TextView
+        <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Namen ändern"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="24dp" />
+            android:layout_marginBottom="20dp">
+
+            <TextView
+                android:id="@+id/tvChangeNameTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginEnd="40dp"
+                android:gravity="center"
+                android:text="Namen ändern"
+                android:textColor="?attr/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@+id/btnCloseChangeNameSheet"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnCloseChangeNameSheet"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Schließen"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/text_secondary" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
         <!-- Aktuelle Auswahl -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingBottom="8dp"
             android:text="Aktuelle Auswahl"
-            android:textColor="#888888"
+            android:textColor="?attr/text_secondary"
             android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="8dp" />
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tvCurrentNames"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#333333"
+            android:background="@drawable/bg_search_bar"
             android:padding="12dp"
             android:text="Nutzername: @maxmueller\nProfilname: Max Mustermann"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp" />
 
         <View
             android:layout_width="match_parent"
             android:layout_height="1dp"
-            android:background="#333333"
-            android:layout_marginVertical="16dp" />
+            android:layout_marginVertical="20dp"
+            android:background="?attr/divider_color" />
 
         <!-- Eingabe -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:paddingBottom="12dp"
             android:text="Eingabe"
-            android:textColor="#888888"
+            android:textColor="?attr/text_secondary"
             android:textSize="14sp"
-            android:textStyle="bold"
-            android:paddingBottom="16dp" />
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Nutzername (Login-ID)"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/text_primary"
             android:textSize="16sp" />
 
         <EditText
             android:id="@+id/etNewUsername"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:backgroundTint="#FFFFFF"
+            android:layout_marginTop="6dp"
             android:hint="z.B. max123"
             android:inputType="text"
             android:maxLength="12"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#888888" />
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_secondary" />
 
         <TextView
             android:id="@+id/tvUsernameStatus"
@@ -81,7 +106,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="[ ❌ ] Ungültige Zeichen oder zu kurz/lang"
-            android:textColor="#FF0000"
+            android:textColor="?attr/selected_red"
             android:textSize="12sp" />
 
         <TextView
@@ -89,20 +114,19 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:text="Profilname (Anzeigename)"
-            android:textColor="#FFFFFF"
+            android:textColor="?attr/text_primary"
             android:textSize="16sp" />
 
         <EditText
             android:id="@+id/etNewDisplayName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:backgroundTint="#FFFFFF"
+            android:layout_marginTop="6dp"
             android:hint="z.B. Max Mustermann"
             android:inputType="text"
             android:maxLength="12"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#888888" />
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_secondary" />
 
         <TextView
             android:id="@+id/tvDisplayNameStatus"
@@ -110,18 +134,19 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="[ ❌ ] Zu kurz (min. 3) oder zu lang (max. 12)"
-            android:textColor="#FF0000"
+            android:textColor="?attr/selected_red"
             android:textSize="12sp" />
 
+        <!-- Speichern Button -->
         <Button
             android:id="@+id/btnSaveNames"
+            style="@style/AppButton.Standard"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginTop="32dp"
-            android:text="Speichern"
+            android:layout_marginTop="28dp"
             android:enabled="false"
-            android:backgroundTint="#FFFFFF"
-            android:textColor="#000000" />
+            android:text="Speichern"
+            android:textAllCaps="false" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricPrompt
@@ -31,6 +32,10 @@ class LoginFormActivity : AppCompatActivity() {
     private lateinit var btnSubmit: Button
     private lateinit var rvSavedProfiles: RecyclerView
     private lateinit var llSavedProfiles: View
+    private lateinit var progressBar: ProgressBar
+
+    private val locationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
+    private val mapPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,12 +56,13 @@ class LoginFormActivity : AppCompatActivity() {
         val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
         rvSavedProfiles = findViewById(R.id.rvSavedProfiles)
         llSavedProfiles = findViewById(R.id.llSavedProfiles)
+        progressBar = findViewById(R.id.progressBarLogin)
 
         setupInputValidation()
         loadSavedProfiles()
 
         btnMenu.setOnClickListener {
-            SettingsBottomSheet().show(supportFragmentManager, "SettingsBottomSheet")
+            MenuHelper.showSettingsMenu(this, locationPermissionLauncher, mapPermissionLauncher)
         }
 
         btnBack.setOnClickListener {
@@ -66,6 +72,8 @@ class LoginFormActivity : AppCompatActivity() {
         btnSubmit.setOnClickListener {
             val inputUser = etUsername.text.toString().trim()
             val inputPass = etPassword.text.toString().trim()
+
+            setLoading(true)
 
             lifecycleScope.launch {
                 val allUsers = db.userDao().getAllUsers().first()
@@ -77,10 +85,17 @@ class LoginFormActivity : AppCompatActivity() {
                 if (user != null && inputPass == savedPass) {
                     performLogin(user)
                 } else {
+                    setLoading(false)
                     showErrorDialog()
                 }
             }
         }
+    }
+
+    private fun setLoading(isLoading: Boolean) {
+        btnSubmit.isEnabled = !isLoading
+        btnSubmit.text = if (isLoading) "" else "Anmelden"
+        progressBar.visibility = if (isLoading) View.VISIBLE else View.GONE
     }
 
     private fun setupInputValidation() {

@@ -1,45 +1,159 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="16dp"
-    android:background="?attr/app_bg">
+    android:padding="20dp">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Filter"
-        android:textColor="?attr/text_primary"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp"/>
-
-    <CheckBox
-        android:id="@+id/cbTrainingsplaene"
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Trainingspläne"
-        android:textColor="?attr/text_primary"
-        android:buttonTint="?attr/selected_red"
-        android:checked="true"/>
+        android:layout_marginBottom="16dp">
 
-    <CheckBox
-        android:id="@+id/cbWettkaempfe"
+        <TextView
+            android:id="@+id/tvFilterTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Filter"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseFilterSheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseFilterSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Filter Optionen mit Ripple-Animation und runder lila Auswahl -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Wettkämpfe"
-        android:textColor="?attr/text_primary"
-        android:buttonTint="?attr/selected_red"
-        android:checked="true"/>
+        android:orientation="vertical">
 
-    <CheckBox
-        android:id="@+id/cbKurse"
+        <!-- Option 1: Trainingspläne -->
+        <LinearLayout
+            android:id="@+id/layoutOptionTrainingsplaene"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="12dp"
+            android:paddingHorizontal="4dp">
+
+        <CheckBox
+            android:id="@+id/cbTrainingsplaene"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:buttonTint="#6200EE"
+            android:clickable="false"
+            android:focusable="false"
+            android:checked="true" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:text="Trainingspläne"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- Option 2: Wettkämpfe -->
+        <LinearLayout
+            android:id="@+id/layoutOptionWettkaempfe"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="12dp"
+            android:paddingHorizontal="4dp">
+
+        <CheckBox
+            android:id="@+id/cbWettkaempfe"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:buttonTint="#6200EE"
+            android:clickable="false"
+            android:focusable="false"
+            android:checked="true" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:text="Wettkämpfe"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+        <!-- Option 3: Kurse -->
+        <LinearLayout
+            android:id="@+id/layoutOptionKurse"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingVertical="12dp"
+            android:paddingHorizontal="4dp">
+
+        <CheckBox
+            android:id="@+id/cbKurse"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:buttonTint="#6200EE"
+            android:clickable="false"
+            android:focusable="false"
+            android:checked="true" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:text="Kurse"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Anwenden Button -->
+    <Button
+        android:id="@+id/btnApplyFilter"
+        style="@style/AppButton.Standard"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Kurse"
-        android:textColor="?attr/text_primary"
-        android:buttonTint="?attr/selected_red"
-        android:checked="true"/>
+        android:layout_height="60dp"
+        android:layout_marginTop="24dp"
+        android:text="Filter anwenden"
+        android:textAllCaps="false" />
 
 </LinearLayout>

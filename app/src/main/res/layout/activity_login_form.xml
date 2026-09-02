@@ -88,15 +88,28 @@
                 android:textColor="?attr/text_primary" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <Button
-            android:id="@+id/btnSubmitLogin"
-            style="@style/AppButton.Standard"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:layout_marginTop="40dp"
-            android:enabled="false"
-            android:alpha="0.5"
-            android:text="Anmelden" />
+            android:layout_marginTop="40dp">
+
+            <Button
+                android:id="@+id/btnSubmitLogin"
+                style="@style/AppButton.Standard"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:enabled="false"
+                android:alpha="0.5"
+                android:text="Anmelden" />
+
+            <ProgressBar
+                android:id="@+id/progressBarLogin"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:visibility="gone"
+                android:indeterminateTint="@android:color/white" />
+        </FrameLayout>
 
     </LinearLayout>
 

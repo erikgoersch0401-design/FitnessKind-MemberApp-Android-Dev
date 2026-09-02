@@ -41,6 +41,7 @@ class DirectChatActivity : AppCompatActivity() {
     private lateinit var tvTitle: TextView
     private lateinit var ivAvatar: ImageView
     private lateinit var btnBack: ImageButton
+    private lateinit var btnOptions: ImageButton
 
     private val messages = mutableListOf<ChatMessage>()
     private lateinit var adapter: ChatAdapter
@@ -54,6 +55,10 @@ class DirectChatActivity : AppCompatActivity() {
 
     private var isServiceChat = false
     private lateinit var btnHistory: ImageButton
+
+    private var typingHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var typingRunnable: Runnable? = null
+    private var isCurrentlyTyping = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,6 +74,7 @@ class DirectChatActivity : AppCompatActivity() {
         btnSend = findViewById(R.id.btnSendMessage)
         btnMedia = findViewById(R.id.btnMedia)
         btnBack = findViewById(R.id.btnBack)
+        btnOptions = findViewById(R.id.btnChatOptions)
         btnHistory = findViewById(R.id.btnHistory)
 
         tvTitle.text = targetUser.profileName.ifEmpty { "@${targetUser.username}" }
@@ -88,11 +94,14 @@ class DirectChatActivity : AppCompatActivity() {
             .into(ivAvatar)
 
         ivAvatar.setOnClickListener {
-            val profileBottomSheet = OtherUserProfileBottomSheet.newInstance(targetUser)
-            profileBottomSheet.show(supportFragmentManager, "OtherUserProfile")
+            MenuHelper.showOtherUserProfile(this, targetUser, this)
         }
 
         btnBack.setOnClickListener { finish() }
+        
+        btnOptions.setOnClickListener {
+            MenuHelper.showOtherUserOptionsMenu(this, targetUser, this)
+        }
 
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
@@ -107,13 +116,32 @@ class DirectChatActivity : AppCompatActivity() {
             myUsername = currentUser?.username ?: ""
             adapter.currentUsername = myUsername
             
-            // Real-time online status
+            // Real-time online status and typing status
             db.collection("users").document(targetUser.username)
                 .addSnapshotListener { doc, _ ->
+                    val user = doc?.toObject(UserProfile::class.java)
                     val isOnline = doc?.getBoolean("isOnline") ?: false
-                    findViewById<TextView>(R.id.tvUserStatus).apply {
-                        visibility = if (isOnline) View.VISIBLE else View.GONE
-                        text = "Online"
+                    val typingTo = user?.isTyping
+                    val showStatusSetting = user?.showStatus ?: true
+
+                    val tvStatus = findViewById<TextView>(R.id.tvUserStatus)
+                    
+                    if (typingTo == myUsername) {
+                        tvStatus.visibility = View.VISIBLE
+                        startTypingAnimation(tvStatus)
+                    } else {
+                        stopTypingAnimation()
+                        if (isOnline) {
+                            tvStatus.visibility = View.VISIBLE
+                            tvStatus.text = "Online"
+                            tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                        } else if (showStatusSetting) {
+                            tvStatus.visibility = View.VISIBLE
+                            tvStatus.text = "Offline"
+                            tvStatus.setTextColor(android.graphics.Color.GRAY)
+                        } else {
+                            tvStatus.visibility = View.GONE
+                        }
                     }
                 }
 
@@ -126,6 +154,67 @@ class DirectChatActivity : AppCompatActivity() {
             intent.type = "image/*"
             pickImageLauncher.launch(intent)
         }
+
+        setupTypingListener()
+    }
+
+    private var animationHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var animationRunnable: Runnable? = null
+
+    private fun startTypingAnimation(textView: TextView) {
+        animationHandler.removeCallbacksAndMessages(null)
+        var dotCount = 0
+        textView.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+        animationRunnable = object : Runnable {
+            override fun run() {
+                val dots = when (dotCount % 4) {
+                    0 -> ""
+                    1 -> "."
+                    2 -> ".."
+                    else -> "..."
+                }
+                textView.text = "schreibt$dots"
+                dotCount++
+                animationHandler.postDelayed(this, 500)
+            }
+        }
+        animationHandler.post(animationRunnable!!)
+    }
+
+    private fun stopTypingAnimation() {
+        animationHandler.removeCallbacksAndMessages(null)
+    }
+
+    private fun setupTypingListener() {
+        etMessage.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!isCurrentlyTyping && s?.isNotEmpty() == true) {
+                    updateTypingStatus(myUsername, targetUser.username)
+                } else if (isCurrentlyTyping && s?.isEmpty() == true) {
+                    updateTypingStatus(myUsername, null)
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {
+                typingRunnable?.let { typingHandler.removeCallbacks(it) }
+                typingRunnable = Runnable {
+                    updateTypingStatus(myUsername, null)
+                }
+                typingHandler.postDelayed(typingRunnable!!, 3000)
+            }
+        })
+    }
+
+    private fun updateTypingStatus(myUser: String, target: String?) {
+        if (myUser.isEmpty()) return
+        isCurrentlyTyping = target != null
+        db.collection("users").document(myUser).update("isTyping", target)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        updateTypingStatus(myUsername, null)
+        stopTypingAnimation()
     }
 
     private fun setupChat() {

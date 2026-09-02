@@ -185,10 +185,13 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         val tvTitle = view.findViewById<TextView>(R.id.tvSheetTitle)
         val etField = view.findViewById<EditText>(R.id.etEditField)
         val btnSave = view.findViewById<Button>(R.id.btnSaveField)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseEditFieldSheet)
 
         tvTitle.text = "$fieldName ändern"
         etField.setText(currentValue)
         etField.requestFocus()
+
+        btnClose.setOnClickListener { dialog.dismiss() }
 
         // ... (Dein Code für etHouseNumber Logik) ...
 
@@ -310,7 +313,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
             }
         }
 
-        view.findViewById<View>(R.id.btnCloseContractMenu).setOnClickListener {
+        view.findViewById<View>(R.id.btnCloseContractMenuSheet).setOnClickListener {
             dialog.dismiss()
         }
 
@@ -404,6 +407,9 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         val rgReason = view.findViewById<RadioGroup>(R.id.rgTermReason)
         val etOther = view.findViewById<EditText>(R.id.etTermOther)
         val btnConfirm = view.findViewById<Button>(R.id.btnConfirmTermination)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseTerminationSheet)
+
+        btnClose.setOnClickListener { dialog.dismiss() }
 
         val profile = currentProfile ?: return
         val sdfDate = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN)

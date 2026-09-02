@@ -1,77 +1,141 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:padding="24dp"
-    android:background="@drawable/bg_bottom_sheet">
+    android:padding="20dp">
 
+    <!-- Drag Handle Indicator -->
     <View
         android:layout_width="40dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="16dp"
-        android:background="#DDDDDD" />
+        android:background="@drawable/bg_bottom_sheet_handle" />
 
-    <TextView
-        android:id="@+id/tvSheetTitle"
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="Kategorie bearbeiten"
-        android:textColor="?attr/text_primary"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="20dp">
 
-    <EditText
-        android:id="@+id/etMuscleName"
-        style="@style/AppEditText"
+        <TextView
+            android:id="@+id/tvSheetTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Kategorie bearbeiten"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btnCloseEditCategorySheet"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseEditCategorySheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Name Input -->
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
         android:hint="Name (z.B. Brust)"
-        android:layout_marginBottom="12dp"
-        android:inputType="textCapSentences" />
+        app:boxCornerRadiusBottomEnd="12dp"
+        app:boxCornerRadiusBottomStart="12dp"
+        app:boxCornerRadiusTopEnd="12dp"
+        app:boxCornerRadiusTopStart="12dp">
 
-    <EditText
-        android:id="@+id/etMuscleCategory"
-        style="@style/AppEditText"
+        <EditText
+            android:id="@+id/etMuscleName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textCapSentences"
+            android:textColor="?attr/text_primary" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Kategorie Input -->
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="12dp"
         android:hint="Kategorie (z.B. Matrix G3)"
-        android:layout_marginBottom="12dp"
-        android:inputType="textCapSentences" />
+        app:boxCornerRadiusBottomEnd="12dp"
+        app:boxCornerRadiusBottomStart="12dp"
+        app:boxCornerRadiusTopEnd="12dp"
+        app:boxCornerRadiusTopStart="12dp">
 
-    <EditText
-        android:id="@+id/etExercises"
-        style="@style/AppEditText"
+        <EditText
+            android:id="@+id/etMuscleCategory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="textCapSentences"
+            android:textColor="?attr/text_primary" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Übungen Input -->
+    <com.google.android.material.textfield.TextInputLayout
+        style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
         android:hint="Übungen (kommagetrennt)"
-        android:layout_marginBottom="12dp"
-        android:inputType="textMultiLine"
-        android:minLines="2"
-        android:gravity="top" />
+        app:boxCornerRadiusBottomEnd="12dp"
+        app:boxCornerRadiusBottomStart="12dp"
+        app:boxCornerRadiusTopEnd="12dp"
+        app:boxCornerRadiusTopStart="12dp">
 
+        <EditText
+            android:id="@+id/etExercises"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="top"
+            android:inputType="textMultiLine"
+            android:minLines="2"
+            android:textColor="?attr/text_primary" />
+    </com.google.android.material.textfield.TextInputLayout>
+
+    <!-- Geräte-Konfiguration Sektion -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
         android:text="Geräte-Konfiguration (Optional)"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:id="@+id/llMachineConfigs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="24dp"
+        android:orientation="vertical" />
 
+    <!-- Speichern Button -->
     <Button
         android:id="@+id/btnSave"
         style="@style/AppButton.Standard"
         android:layout_width="match_parent"
         android:layout_height="60dp"
-        android:text="Speichern" />
+        android:text="Speichern"
+        android:textAllCaps="false" />
 
 </LinearLayout>

@@ -10,6 +10,9 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 
 class DashboardActivity : AppCompatActivity() {
 
+    private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+    private val mapPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dashboard)
@@ -43,7 +46,7 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun showGlobalMenu() {
-        SettingsBottomSheet().show(supportFragmentManager, "SettingsBottomSheet")
+        MenuHelper.showMainMenu(this, locationPermissionLauncher, mapPermissionLauncher)
     }
 
     private fun showHelpBottomSheet() {

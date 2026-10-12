@@ -268,9 +268,14 @@ class HomeFragment : Fragment() {
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
         val btnNotifications = view.findViewById<View>(R.id.btnNotifications)
+        val btnBitMe = view.findViewById<View>(R.id.btnBitMe)
 
         btnNotifications.setOnClickListener {
             showNotificationsBottomSheet()
+        }
+
+        btnBitMe.setOnClickListener {
+            startActivity(Intent(requireContext(), BitMe3DActivity::class.java))
         }
 
         loadProfileImage()

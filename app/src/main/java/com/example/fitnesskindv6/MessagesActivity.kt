@@ -93,6 +93,9 @@ class MessagesActivity : AppCompatActivity() {
         btnTabChats.setOnClickListener { switchTab(false) }
         btnTabGroups.setOnClickListener { switchTab(true) }
         
+        // Initialer Zustand
+        btnTabChats.isSelected = true
+
         btnNewChat.setOnClickListener {
             MenuHelper.showNewChatMenu(this@MessagesActivity)
         }
@@ -105,23 +108,23 @@ class MessagesActivity : AppCompatActivity() {
         isGroupsTab = groups
         if (groups) {
             btnTabGroups.isSelected = true
-            btnTabGroups.setTextColor(ContextCompat.getColor(this, android.R.color.white))
-            btnTabGroups.paint.isFakeBoldText = true
+            btnTabGroups.setTextColor(android.graphics.Color.WHITE)
+            btnTabGroups.setTypeface(null, android.graphics.Typeface.BOLD)
 
             btnTabChats.isSelected = false
-            btnTabChats.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            btnTabChats.paint.isFakeBoldText = false
+            btnTabChats.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+            btnTabChats.setTypeface(null, android.graphics.Typeface.NORMAL)
 
             rvMessages.adapter = groupAdapter
             updateGroupVisibility()
         } else {
             btnTabChats.isSelected = true
-            btnTabChats.setTextColor(ContextCompat.getColor(this, android.R.color.white))
-            btnTabChats.paint.isFakeBoldText = true
+            btnTabChats.setTextColor(android.graphics.Color.WHITE)
+            btnTabChats.setTypeface(null, android.graphics.Typeface.BOLD)
 
             btnTabGroups.isSelected = false
-            btnTabGroups.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
-            btnTabGroups.paint.isFakeBoldText = false
+            btnTabGroups.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+            btnTabGroups.setTypeface(null, android.graphics.Typeface.NORMAL)
 
             rvMessages.adapter = adapter
             rvMessages.visibility = View.VISIBLE

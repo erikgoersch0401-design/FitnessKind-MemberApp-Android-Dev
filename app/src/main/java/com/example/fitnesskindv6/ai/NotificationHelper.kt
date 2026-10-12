@@ -99,7 +99,7 @@ object NotificationHelper {
         showNotification(context, title, message, System.currentTimeMillis().toInt())
     }
 
-    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO") {
+    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO", extras: Map<String, String>? = null) {
         createNotificationChannel(context)
         
         // Save to Database
@@ -119,6 +119,9 @@ object NotificationHelper {
         val intent = Intent(context, com.example.fitnesskindv6.MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("NOTIFICATION_TYPE", type)
+            extras?.forEach { (key, value) ->
+                putExtra(key, value)
+            }
         }
 
         val pendingIntent = PendingIntent.getActivity(

@@ -57,7 +57,7 @@
     <string name="notification_admin_message_title">Wichtige Mitteilung</string>
     <string name="notification_admin_message_body">Du hast eine wichtige Mitteilung vom Admin erhalten!</string>
     <string name="notification_friend_checkin_title">Studio Check-In</string>
-    <string name="notification_friend_checkin_body">@%1$s hat soeben in %2$s das Studio betreten.</string>
+    <string name="notification_friend_checkin_body">%1$s hat soeben in %2$s das Studio betreten.</string>
 
     <string name="notification_crownbot_title">Status-Meldung</string>
     <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die Crownbot Status-Meldung.</string>

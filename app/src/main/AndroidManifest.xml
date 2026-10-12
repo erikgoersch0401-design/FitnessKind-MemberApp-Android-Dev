@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -62,7 +64,6 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:extractNativeLibs="true"
         android:theme="@style/Theme.FitnessKindV6"
         tools:targetApi="31">
 
@@ -116,7 +117,9 @@
         <activity android:name=".AdminSupportActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminUserManagementActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".AdminNewsActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".BitMeActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".BitMeChatAssistantActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".BitMe3DActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".BitMePhotoActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".MessagesActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".DirectChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">

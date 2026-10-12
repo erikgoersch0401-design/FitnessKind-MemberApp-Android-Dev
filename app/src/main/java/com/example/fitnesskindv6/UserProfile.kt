@@ -72,7 +72,7 @@ data class UserProfile(
 
     // Status settings
     val isOnline: Boolean = false,
-    val showStatus: Boolean = true,
+    val showStatus: Boolean = false,
     val isTyping: String? = null, // Holds the username of who they are typing to or null
 
     // QR Check-In

@@ -116,7 +116,52 @@ class OtherUserProfileActivity : AppCompatActivity() {
         btnClose.setOnClickListener { finish() }
 
         btnFriendStatus.setOnClickListener {
-            sendFriendRequest()
+            // Holen des aktuellen Status aus dem Button-Tag oder einer Variable wäre ideal
+            // Da wir snapshotListener haben, prüfen wir den Status indirekt über das Icon oder wir speichern ihn
+            lifecycleScope.launch {
+                val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
+                val myName = currentUser.username.lowercase().trim()
+                val targetName = userProfile.username.lowercase().trim()
+
+                db.collection("friendships")
+                    .whereIn("fromUser", listOf(myName, targetName))
+                    .get()
+                    .addOnSuccessListener { snapshot ->
+                        var currentStatus = "none"
+                        var foundDocId: String? = null
+                        var wasFromMe = false
+
+                        for (doc in snapshot.documents) {
+                            val from = doc.getString("fromUser")
+                            val to = doc.getString("toUser")
+                            val s = doc.getString("status")
+                            if ((from == myName && to == targetName) || (from == targetName && to == myName)) {
+                                foundDocId = doc.id
+                                if (s == "accepted") currentStatus = "added"
+                                else if (s == "pending") {
+                                    currentStatus = if (from == myName) "pending" else "incoming"
+                                    wasFromMe = (from == myName)
+                                }
+                            }
+                        }
+
+                        when (currentStatus) {
+                            "none" -> sendFriendRequest()
+                            "incoming" -> {
+                                // Direkt annehmen wenn man draufklickt und es eine Anfrage an MICH ist
+                                if (foundDocId != null) {
+                                    db.collection("friendships").document(foundDocId).update("status", "accepted")
+                                        .addOnSuccessListener {
+                                            Toast.makeText(this@OtherUserProfileActivity, "Anfrage angenommen!", Toast.LENGTH_SHORT).show()
+                                            FcmNotificationSender.sendNotification(targetName, "friend_accepted", myName)
+                                        }
+                                }
+                            }
+                            "pending" -> Toast.makeText(this@OtherUserProfileActivity, "Anfrage ist noch offen...", Toast.LENGTH_SHORT).show()
+                            "added" -> Toast.makeText(this@OtherUserProfileActivity, "Ihr seid bereits befreundet", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+            }
         }
 
         btnChat.setOnClickListener {
@@ -166,8 +211,8 @@ class OtherUserProfileActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-            val myUsername = currentUser.username
-            val targetUser = userProfile.username
+            val myUsername = currentUser.username.lowercase().trim()
+            val targetUser = userProfile.username.lowercase().trim()
 
             val docId = "${myUsername}_${targetUser}"
             val data = hashMapOf(
@@ -181,6 +226,14 @@ class OtherUserProfileActivity : AppCompatActivity() {
                 .addOnSuccessListener {
                     Toast.makeText(this@OtherUserProfileActivity, "Anfrage an @$targetUser gesendet!", Toast.LENGTH_SHORT).show()
                     updateFriendIcon("pending")
+                    
+                    // Benachrichtigung senden
+                    FcmNotificationSender.sendNotification(
+                        toUsername = targetUser,
+                        type = "friend_request",
+                        senderName = myUsername,
+                        extraData = mapOf("senderUsername" to myUsername)
+                    )
                 }
         }
     }

@@ -190,7 +190,31 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
 
         fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
-            location?.let { findNearestGym(LatLng(it.latitude, it.longitude)) }
+            location?.let { 
+                val currentLatLng = LatLng(it.latitude, it.longitude)
+                findNearestGym(currentLatLng) 
+                
+                // Zoom logic
+                lifecycleScope.launch {
+                    val favorite = db.studioDao().getFavoriteStudio()
+                    if (favorite != null) {
+                        googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(favorite.latitude, favorite.longitude), 15f))
+                    } else {
+                        var nearestGym: GymLocation? = null
+                        var minDistance = Double.MAX_VALUE
+                        for (gym in gymLocations) {
+                            val distance = calculateDistance(currentLatLng, gym.latLng)
+                            if (distance < minDistance) {
+                                minDistance = distance
+                                nearestGym = gym
+                            }
+                        }
+                        nearestGym?.let { gym ->
+                            googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(gym.latLng, 15f))
+                        }
+                    }
+                }
+            }
         }
     }
 

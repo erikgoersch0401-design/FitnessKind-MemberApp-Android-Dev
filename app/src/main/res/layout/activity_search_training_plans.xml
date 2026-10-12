@@ -125,49 +125,98 @@
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Anfänger" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Anfänger"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipAdvanced"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Fortgeschritten" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Fortgeschritten"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipMuscle"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Muskelaufbau" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Muskelaufbau"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipCalisthenics"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Calisthenics" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Calisthenics"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipEndurance"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Ausdauer" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Ausdauer"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipHome"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Home-Workout" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Home-Workout"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
                     android:id="@+id/chipPowerlifting"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Powerlifting" />
+                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
+                    app:chipBackgroundColor="@null"
+                    app:chipStrokeColor="@null"
+                    app:chipStrokeWidth="0dp"
+                    android:text="Powerlifting"
+                    android:textColor="@color/white"
+                    app:chipIconVisible="false"
+                    app:closeIconVisible="false" />
 
             </com.google.android.material.chip.ChipGroup>
         </HorizontalScrollView>

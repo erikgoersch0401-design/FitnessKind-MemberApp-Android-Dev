@@ -16,7 +16,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestore
+import com.google.firebase.firestore.toObject
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.collectLatest
@@ -54,6 +56,11 @@ class ProfileActivity : AppCompatActivity() {
         overridePendingTransition(R.anim.no_animation, R.anim.no_animation)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_profile)
+
+        val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
+        if (notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
+            showNotificationsBottomSheet()
+        }
 
         val profileRoot = findViewById<View>(R.id.profileRoot)
         ViewCompat.setOnApplyWindowInsetsListener(profileRoot) { view, windowInsets ->
@@ -215,7 +222,7 @@ class ProfileActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionBitMe).setOnClickListener {
-                startActivity(Intent(this@ProfileActivity, BitMeActivity::class.java))
+                startActivity(Intent(this@ProfileActivity, BitMeChatAssistantActivity::class.java))
                 dialog.dismiss()
             }
             view.findViewById<TextView>(R.id.profOptionSecuritySettings).setOnClickListener {
@@ -348,6 +355,28 @@ class ProfileActivity : AppCompatActivity() {
 
     private fun handleNavigationIntent(intent: Intent?) {
         val target = intent?.getStringExtra("NAVIGATE_TO")
+        val notificationType = intent?.getStringExtra("NOTIFICATION_TYPE")
+
+        if (notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
+            showNotificationsBottomSheet()
+        } else if (notificationType == "message_friend" || notificationType == "message_non_friend") {
+            val senderUsername = intent?.getStringExtra("SENDER_USERNAME")
+            if (senderUsername != null) {
+                FirebaseFirestore.getInstance().collection("users")
+                    .document(senderUsername.lowercase().trim())
+                    .get()
+                    .addOnSuccessListener { doc ->
+                        val user = doc.toObject(UserProfile::class.java)
+                        if (user != null) {
+                            val chatIntent = Intent(this, DirectChatActivity::class.java).apply {
+                                putExtra("TARGET_USER", user)
+                            }
+                            startActivity(chatIntent)
+                        }
+                    }
+            }
+        }
+
         when (target) {
             "HOME" -> replaceFragment(HomeFragment(), R.id.btnNavHome)
             "TRAINING" -> replaceFragment(TrainingFragment(), R.id.btnNavTraining)
@@ -363,6 +392,9 @@ class ProfileActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val currentUser = db.userDao().getCurrentUser()
                     if (currentUser != null) {
+                        // FCM Token in Firestore löschen
+                        FcmHelper.removeToken(currentUser.username)
+
                         // Deaktiviere isStayLoggedIn permanent beim Logout für diesen User
                         val updatedUser = currentUser.copy(isStayLoggedIn = false, isCurrent = false)
                         db.userDao().updateUser(updatedUser)

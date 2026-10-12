@@ -127,11 +127,15 @@
 
             <Button
                 android:id="@+id/btnTabExercises"
-                style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="Übungen" />
+                android:background="@drawable/bg_tab_bubble_grey"
+                android:text="Übungen"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textStyle="bold"
+                app:backgroundTint="@null" />
 
             <View
                 android:layout_width="12dp"
@@ -139,11 +143,14 @@
 
             <Button
                 android:id="@+id/btnTabMuscles"
-                style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="40dp"
                 android:layout_weight="1"
-                android:text="Muskeln" />
+                android:background="@drawable/bg_tab_bubble_grey"
+                android:text="Muskeln"
+                android:textAllCaps="false"
+                android:textColor="?attr/text_secondary"
+                app:backgroundTint="@null" />
         </LinearLayout>
 
         <LinearLayout

@@ -56,13 +56,12 @@ class TrainingFragment : Fragment() {
         val view = inflater.inflate(R.layout.fragment_training, container, false)
         db = AppDatabase.getDatabase(requireContext())
 
-        // --- Systemleisten Anpassung (Edge-to-Edge) ---
-        // GEFIXT: Wir nutzen tvTrainingTitle für das Status-Bar Padding
+        // --- Systemleisten Anpassung (Padding entfernt für Angleichung an CommunityFragment) ---
         val trainingTitle = view.findViewById<View>(R.id.tvTrainingTitle)
-
+        
+        // Wir entfernen das programmatische Padding, damit die Überschrift 
+        // auf der gleichen Höhe wie im CommunityFragment (XML-basiert) startet.
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(view) { _, windowInsets ->
-            val statusBarInsets = windowInsets.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-            trainingTitle?.setPadding(trainingTitle.paddingLeft, statusBarInsets.top + TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 16f, resources.displayMetrics).toInt(), trainingTitle.paddingRight, trainingTitle.paddingBottom)
             windowInsets
         }
 

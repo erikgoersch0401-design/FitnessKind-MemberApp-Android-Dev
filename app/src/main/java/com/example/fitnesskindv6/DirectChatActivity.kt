@@ -59,6 +59,10 @@ class DirectChatActivity : AppCompatActivity() {
     private var typingHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var typingRunnable: Runnable? = null
     private var isCurrentlyTyping = false
+    private var isRemoteTyping = false
+    private var statusListener: com.google.firebase.firestore.ListenerRegistration? = null
+
+    private lateinit var tvStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,6 +80,7 @@ class DirectChatActivity : AppCompatActivity() {
         btnBack = findViewById(R.id.btnBack)
         btnOptions = findViewById(R.id.btnChatOptions)
         btnHistory = findViewById(R.id.btnHistory)
+        tvStatus = findViewById(R.id.tvUserStatus)
 
         tvTitle.text = targetUser.profileName.ifEmpty { "@${targetUser.username}" }
         
@@ -113,37 +118,68 @@ class DirectChatActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser()
-            myUsername = currentUser?.username ?: ""
+            myUsername = currentUser?.username?.lowercase()?.trim() ?: ""
             adapter.currentUsername = myUsername
             
+            setupTypingListener()
+            
             // Real-time online status and typing status
-            db.collection("users").document(targetUser.username)
-                .addSnapshotListener { doc, _ ->
-                    val user = doc?.toObject(UserProfile::class.java)
-                    val isOnline = doc?.getBoolean("isOnline") ?: false
-                    val typingTo = user?.isTyping
-                    val showStatusSetting = user?.showStatus ?: true
-
-                    val tvStatus = findViewById<TextView>(R.id.tvUserStatus)
-                    
-                    if (typingTo == myUsername) {
-                        tvStatus.visibility = View.VISIBLE
-                        startTypingAnimation(tvStatus)
-                    } else {
-                        stopTypingAnimation()
-                        if (isOnline) {
-                            tvStatus.visibility = View.VISIBLE
-                            tvStatus.text = "Online"
-                            tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
-                        } else if (showStatusSetting) {
-                            tvStatus.visibility = View.VISIBLE
-                            tvStatus.text = "Offline"
-                            tvStatus.setTextColor(android.graphics.Color.GRAY)
-                        } else {
-                            tvStatus.visibility = View.GONE
-                        }
+            statusListener = db.collection("users").document(targetUser.username.lowercase().trim())
+                .addSnapshotListener { doc, error ->
+                    if (error != null || doc == null || !doc.exists()) {
+                        tvStatus.visibility = View.GONE
+                        return@addSnapshotListener
                     }
+                    
+                    val isOnline = doc.getBoolean("isOnline") ?: false
+                    val typingTo = doc.getString("isTyping")
+                    val showStatusSetting = doc.getBoolean("showStatus") ?: false
+
+                    // Check friendship status to show Online/Offline
+                    db.collection("friendships")
+                        .whereIn("fromUser", listOf(myUsername, targetUser.username))
+                        .get()
+                        .addOnSuccessListener { friendshipSnapshot ->
+                            val isFriend = friendshipSnapshot.documents.any { fDoc ->
+                                val from = fDoc.getString("fromUser")
+                                val to = fDoc.getString("toUser")
+                                val s = fDoc.getString("status")
+                                ((from == myUsername && to == targetUser.username) || (from == targetUser.username && to == myUsername)) && s == "accepted"
+                            }
+
+                            // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
+                            if (typingTo != null && typingTo.lowercase().trim() == myUsername.lowercase().trim()) {
+                                tvStatus.visibility = View.VISIBLE
+                                if (!isRemoteTyping) {
+                                    isRemoteTyping = true
+                                    startTypingAnimation(tvStatus)
+                                }
+                            } else {
+                                if (isRemoteTyping) {
+                                    isRemoteTyping = false
+                                    stopTypingAnimation()
+                                }
+                                
+                                // Online status only if permitted by user settings AND they are friends
+                                if (showStatusSetting && isFriend && isOnline) {
+                                    tvStatus.visibility = View.VISIBLE
+                                    tvStatus.text = "Online"
+                                    tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                                } else {
+                                    // If status is hidden, not friends, or user is offline, show Offline
+                                    tvStatus.visibility = View.VISIBLE
+                                    tvStatus.text = "Offline"
+                                    tvStatus.setTextColor(android.graphics.Color.GRAY)
+                                }
+                            }
+                        }
                 }
+
+            // Set myself online when entering chat
+            if (myUsername.isNotEmpty()) {
+                db.collection("users").document(myUsername.lowercase().trim())
+                    .update("isOnline", true)
+            }
 
             setupChat()
         }
@@ -154,8 +190,6 @@ class DirectChatActivity : AppCompatActivity() {
             intent.type = "image/*"
             pickImageLauncher.launch(intent)
         }
-
-        setupTypingListener()
     }
 
     private var animationHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -208,13 +242,23 @@ class DirectChatActivity : AppCompatActivity() {
     private fun updateTypingStatus(myUser: String, target: String?) {
         if (myUser.isEmpty()) return
         isCurrentlyTyping = target != null
-        db.collection("users").document(myUser).update("isTyping", target)
+        val docRef = db.collection("users").document(myUser.lowercase().trim())
+        docRef.update("isTyping", target)
+            .addOnFailureListener {
+                docRef.set(mapOf("isTyping" to target, "isOnline" to true), com.google.firebase.firestore.SetOptions.merge())
+            }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        updateTypingStatus(myUsername, null)
+        statusListener?.remove()
         stopTypingAnimation()
+        typingHandler.removeCallbacksAndMessages(null)
+        if (myUsername.isNotEmpty()) {
+            updateTypingStatus(myUsername, null)
+            db.collection("users").document(myUsername.lowercase().trim())
+                .update("isOnline", false, "lastActive", System.currentTimeMillis())
+        }
     }
 
     private fun setupChat() {
@@ -289,6 +333,15 @@ class DirectChatActivity : AppCompatActivity() {
         db.collection("direct_chats").document(chatId)
             .collection("messages")
             .add(msg)
+            .addOnSuccessListener {
+                // Benachrichtigung senden
+                FcmNotificationSender.sendNotification(
+                    toUsername = targetUser.username.lowercase().trim(),
+                    type = "message_friend",
+                    senderName = myUsername,
+                    extraData = mapOf("senderUsername" to myUsername)
+                )
+            }
             .addOnFailureListener {
                 Toast.makeText(this, "Fehler beim Senden", Toast.LENGTH_SHORT).show()
             }

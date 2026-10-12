@@ -11,7 +11,9 @@
         android:id="@+id/clFixedHeader"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="16dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="16dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <!-- Begrüßung -->
@@ -19,7 +21,7 @@
             android:id="@+id/tvGreeting"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="0dp"
             android:text="Guten Tag, Sportler"
             android:textColor="?attr/text_primary"
             android:textSize="18sp"
@@ -50,6 +52,21 @@
                 android:src="@drawable/ic_person"
                 app:tint="?attr/text_secondary" />
         </androidx.cardview.widget.CardView>
+
+        <!-- BitMe Button (Oben rechts am Profilbild) -->
+        <ImageButton
+            android:id="@+id/btnBitMe"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#888888"
+            android:elevation="2dp"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_3d_rotation"
+            app:layout_constraintEnd_toEndOf="@+id/ivProfilePicContainer"
+            app:layout_constraintTop_toTopOf="@+id/ivProfilePicContainer"
+            app:tint="#FFFFFF" />
 
         <!-- Check-In Button (Linker roter Punkt) -->
         <ImageButton

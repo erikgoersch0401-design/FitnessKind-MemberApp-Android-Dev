@@ -20,12 +20,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -54,11 +48,11 @@ android {
     }
 
     packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        jniLibs {
+            useLegacyPackaging = false
         }
     }
 
@@ -146,12 +140,10 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // 3D Model Rendering (SceneView)
-    implementation("io.github.sceneview:sceneview:4.0.0")
-    implementation("io.github.sceneview:sceneview-core:4.0.0")
-    implementation("io.github.sceneview:arsceneview:4.0.0")
-    implementation("com.google.android.filament:filament-android:1.71.0")
-    implementation("com.google.android.filament:gltfio-android:1.71.0")
-    implementation("com.google.android.filament:filament-utils-android:1.71.0")
+    implementation("io.github.sceneview:sceneview:0.10.0")
+    implementation("com.google.android.filament:filament-android:1.51.0")
+    implementation("com.google.android.filament:gltfio-android:1.51.0")
+    implementation("com.google.android.filament:filament-utils-android:1.51.0")
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

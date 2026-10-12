@@ -1,7 +1,9 @@
 package com.example.fitnesskindv6
 
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -37,6 +39,9 @@ class WettkampfSearchActivity : AppCompatActivity() {
         val btnChallenges = findViewById<Button>(R.id.btnTabChallenges)
         val btnCourses = findViewById<Button>(R.id.btnTabCourses)
 
+        // Initiale UI
+        updateTabUI(btnChallenges, btnCourses)
+
         btnChallenges.setOnClickListener {
             isChallengeMode = true
             updateTabUI(btnChallenges, btnCourses)
@@ -54,36 +59,45 @@ class WettkampfSearchActivity : AppCompatActivity() {
         setupBottomNavigation()
     }
 
-    private fun setupBottomNavigation() {
-        findViewById<android.view.View>(R.id.btnNavHome).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavTraining).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "TRAINING")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavCommunity).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "COMMUNITY")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavKiCoach).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
+    private fun updateTabUI(active: Button, inactive: Button) {
+        active.isSelected = true
+        inactive.isSelected = false
+        
+        active.setTypeface(null, Typeface.BOLD)
+        inactive.setTypeface(null, Typeface.NORMAL)
+        
+        active.setTextColor(Color.WHITE)
+        inactive.setTextColor(Color.parseColor("#AAAAAA"))
+        
+        active.alpha = 1.0f
+        inactive.alpha = 1.0f
     }
 
-    private fun updateTabUI(active: Button, inactive: Button) {
-        active.alpha = 1.0f
-        inactive.alpha = 0.6f
+    private fun setupBottomNavigation() {
+        findViewById<View>(R.id.btnNavHome).setOnClickListener {
+            val intent = Intent(this, ProfileActivity::class.java)
+            intent.putExtra("NAVIGATE_TO", "HOME")
+            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            startActivity(intent)
+        }
+        findViewById<View>(R.id.btnNavTraining).setOnClickListener {
+            val intent = Intent(this, ProfileActivity::class.java)
+            intent.putExtra("NAVIGATE_TO", "TRAINING")
+            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            startActivity(intent)
+        }
+        findViewById<View>(R.id.btnNavCommunity).setOnClickListener {
+            val intent = Intent(this, ProfileActivity::class.java)
+            intent.putExtra("NAVIGATE_TO", "COMMUNITY")
+            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            startActivity(intent)
+        }
+        findViewById<View>(R.id.btnNavKiCoach).setOnClickListener {
+            val intent = Intent(this, ProfileActivity::class.java)
+            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
+            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            startActivity(intent)
+        }
     }
 
     private fun loadData() {
@@ -139,7 +153,6 @@ class WettkampfSearchActivity : AppCompatActivity() {
             tvDesc.text = challenge.description
             swSub.isChecked = challenge.isSubscribed
             
-            // Background color for banner in details if needed
             ivBanner.setBackgroundColor(Color.parseColor(challenge.bannerColor))
 
             fun updateSwitchColor(active: Boolean) {
@@ -204,7 +217,7 @@ class ChallengeAdapter(
     private val items: List<ChallengeEntity>,
     private val onClick: (ChallengeEntity) -> Unit
 ) : RecyclerView.Adapter<ChallengeAdapter.VH>() {
-    inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
         val date: TextView = v.findViewById(R.id.tvBannerDate)
         val theme: TextView = v.findViewById(R.id.tvBannerTheme)
         val image: ImageView = v.findViewById(R.id.ivBannerImage)
@@ -225,7 +238,7 @@ class CourseAdapter(
     private val items: List<CourseEntity>,
     private val onClick: (CourseEntity) -> Unit
 ) : RecyclerView.Adapter<CourseAdapter.VH>() {
-    inner class VH(v: View) : RecyclerView.ViewHolder(v) {
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
         val date: TextView = v.findViewById(R.id.tvBannerDate)
         val theme: TextView = v.findViewById(R.id.tvBannerTheme)
         val image: ImageView = v.findViewById(R.id.ivBannerImage)

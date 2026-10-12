@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <root-path name="root" path="." />
-    <cache-path name="shared_apks" path="." />
-    <external-files-path name="my_documents" path="Documents" />
+    <cache-path name="cache" path="." />
+    <external-path name="external" path="." />
+    <external-files-path name="external_files" path="." />
+    <external-cache-path name="external_cache" path="." />
+    <files-path name="files" path="." />
 </paths>

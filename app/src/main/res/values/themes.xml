@@ -126,6 +126,18 @@
         <item name="cornerRadius">8dp</item>
     </style>
 
+    <style name="BitMeSelectionSquare">
+        <item name="android:layout_width">50dp</item>
+        <item name="android:layout_height">50dp</item>
+        <item name="android:layout_margin">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:background">@drawable/bg_selection_square</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
     <style name="CustomAlertDialog" parent="Theme.Material3.DayNight.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_bottom_sheet</item>
         <item name="colorSurface">?attr/surface_bg</item>

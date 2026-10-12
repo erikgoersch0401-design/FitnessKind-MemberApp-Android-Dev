@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity() {
             // Status auf Online setzen
             currentUser?.let {
                 db.userDao().updateOnlineStatus(it.id, true)
-                firestore.collection("users").document(it.username)
+                firestore.collection("users").document(it.username.lowercase().trim())
                     .update("isOnline", true, "lastActive", System.currentTimeMillis())
                 
                 FcmHelper.updateToken(it.username)
@@ -103,17 +103,14 @@ class MainActivity : AppCompatActivity() {
                         apply()
                     }
 
+                    val intent = Intent(this@MainActivity, ProfileActivity::class.java)
+                    // Weitergabe der Benachrichtigungs-Extras
+                    intent.putExtra("NOTIFICATION_TYPE", notificationType)
+                    
                     val encPrefs = PrefsHelper.getEncryptedPrefs(this@MainActivity)
                     val useBiometric = encPrefs.getBoolean("use_biometric_${currentUser!!.username}", false)
 
-                    if (useBiometric) {
-                        // For now, if biometric is enabled, we still go to ProfileActivity but could trigger bio check there
-                        // or redirect to LoginActivity if validation is needed.
-                        // Given the plan to check "use_biometric" flag:
-                        startActivity(Intent(this@MainActivity, ProfileActivity::class.java))
-                    } else {
-                        startActivity(Intent(this@MainActivity, ProfileActivity::class.java))
-                    }
+                    startActivity(intent)
                 } else {
                     startActivity(Intent(this@MainActivity, LoginActivity::class.java))
                 }

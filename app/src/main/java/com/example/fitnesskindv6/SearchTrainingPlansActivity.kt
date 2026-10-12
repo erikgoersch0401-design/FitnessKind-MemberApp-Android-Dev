@@ -74,7 +74,20 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
         etSearch.addTextChangedListener { performSearch(etSearch.text.toString(), getSelectedCategory()) }
 
-        cgCategories.setOnCheckedStateChangeListener { _, checkedIds ->
+        cgCategories.setOnCheckedStateChangeListener { group, checkedIds ->
+            // Update Chip UI for bubble style
+            for (i in 0 until group.childCount) {
+                val chip = group.getChildAt(i) as? Chip
+                chip?.let {
+                    if (it.id in checkedIds) {
+                        it.setTypeface(null, android.graphics.Typeface.BOLD)
+                        it.setTextColor(android.graphics.Color.WHITE)
+                    } else {
+                        it.setTypeface(null, android.graphics.Typeface.NORMAL)
+                        it.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+                    }
+                }
+            }
             performSearch(etSearch.text.toString(), getSelectedCategory())
         }
     }
@@ -235,10 +248,14 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
     }
 
     private fun updateTabUI(active: Button, inactive: Button) {
-        active.setBackgroundColor(ContextCompat.getColor(this, R.color.selected_red))
-        active.setTextColor(Color.WHITE)
-        inactive.setBackgroundColor(Color.parseColor("#F2F2F2")) // Hellgrauer Hintergrund für inaktive Tabs
-        inactive.setTextColor(Color.BLACK)
+        active.isSelected = true
+        inactive.isSelected = false
+
+        active.setTypeface(null, android.graphics.Typeface.BOLD)
+        inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
+
+        active.setTextColor(android.graphics.Color.WHITE)
+        inactive.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
     }
 
     // --- STANDARD LOGIK ---

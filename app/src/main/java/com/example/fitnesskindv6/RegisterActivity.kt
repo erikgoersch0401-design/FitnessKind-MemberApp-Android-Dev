@@ -491,6 +491,7 @@ class RegisterActivity : AppCompatActivity() {
                 profilePicUrl = "default",
                 createdAt = System.currentTimeMillis(),
                 isDiscoverable = true,
+                showStatus = false, // Online status initially deactivated
                 gender = selectedGender,
                 contractDurationMonths = null
             )
@@ -514,6 +515,7 @@ class RegisterActivity : AppCompatActivity() {
                             profilePicUrl = downloadUri.toString(),
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
+                            showStatus = false, // Online status initially deactivated
                             gender = selectedGender,
                             contractDurationMonths = null
                         )
@@ -530,6 +532,7 @@ class RegisterActivity : AppCompatActivity() {
                             profilePicUrl = "default",
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
+                            showStatus = false, // Online status initially deactivated
                             gender = selectedGender,
                             contractDurationMonths = null
                         )
@@ -549,6 +552,7 @@ class RegisterActivity : AppCompatActivity() {
                         profilePicUrl = "default",
                         createdAt = System.currentTimeMillis(),
                         isDiscoverable = true,
+                        showStatus = false, // Online status initially deactivated
                         gender = selectedGender,
                         contractDurationMonths = null
                     )

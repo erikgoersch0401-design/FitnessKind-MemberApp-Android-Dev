@@ -22,7 +22,7 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
         val username = sharedPref.getString("username", null)
         if (username != null) {
-            FcmHelper.updateToken(username)
+            FcmHelper.updateToken(username, token)
         }
     }
 
@@ -62,12 +62,16 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
         }
 
         if (body.isNotEmpty()) {
+            val extras = mutableMapOf<String, String>()
+            data["senderUsername"]?.let { extras["SENDER_USERNAME"] = it }
+            
             com.example.fitnesskindv6.ai.NotificationHelper.showNotification(
                 applicationContext,
                 title,
                 body,
                 System.currentTimeMillis().toInt(),
-                type
+                type,
+                extras
             )
         }
     }

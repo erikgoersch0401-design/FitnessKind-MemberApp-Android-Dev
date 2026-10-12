@@ -7,8 +7,27 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import java.io.File
 
+import com.google.gson.Gson
+
 object PrefsHelper {
     private const val PREFS_NAME = "secret_shared_prefs"
+    private const val KEY_BITME_CONFIG = "bitme_config_local"
+
+    fun saveBitMeConfig(context: Context, config: BitMeConfiguration) {
+        val json = Gson().toJson(config)
+        getEncryptedPrefs(context).edit().putString(KEY_BITME_CONFIG, json).apply()
+    }
+
+    fun loadBitMeConfig(context: Context): BitMeConfiguration? {
+        val json = getEncryptedPrefs(context).getString(KEY_BITME_CONFIG, null)
+        return if (json != null) {
+            try {
+                Gson().fromJson(json, BitMeConfiguration::class.java)
+            } catch (e: Exception) {
+                null
+            }
+        } else null
+    }
 
     fun getEncryptedPrefs(context: Context): SharedPreferences {
         return try {

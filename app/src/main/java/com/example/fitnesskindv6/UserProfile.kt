@@ -80,5 +80,8 @@ data class UserProfile(
 
     // BitMe Configuration
     val bitMeConfig: BitMeConfiguration? = null,
-    val fcmToken: String? = null
+    val fcmToken: String? = null,
+
+    // Authentication (encrypted or hashed in production, but following user plan)
+    val password: String = ""
 ) : Serializable

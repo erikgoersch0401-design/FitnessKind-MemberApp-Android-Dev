@@ -27,7 +27,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:gravity="center"
-            android:text="Community &amp; Freunde"
+            android:text="Freundesliste"
             android:textColor="?attr/text_primary"
             android:textSize="20sp"
             android:textStyle="bold"
@@ -67,6 +67,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingBottom="8dp"
+                android:paddingTop="12dp"
                 android:text="Anfragen"
                 android:textColor="?attr/selected_red"
                 android:textSize="13sp"
@@ -79,6 +80,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false"
+                android:background="@drawable/bg_friends_list_section"
                 tools:itemCount="1"
                 tools:listitem="@layout/item_friend_request" />
 
@@ -86,7 +88,7 @@
                 android:id="@+id/tvFriendsTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="20dp"
                 android:paddingBottom="8dp"
                 android:text="Deine Freunde"
                 android:textColor="?attr/text_secondary"
@@ -98,8 +100,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:nestedScrollingEnabled="false"
+                android:background="@drawable/bg_friends_list_section"
                 tools:itemCount="5"
-                tools:listitem="@layout/item_user_search" />
+                tools:listitem="@layout/item_friendlist_search" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

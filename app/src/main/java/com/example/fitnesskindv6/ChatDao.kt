@@ -27,4 +27,10 @@ interface ChatDao {
 
     @Query("UPDATE chat_messages SET text = REPLACE(text, :oldName, :newName)")
     suspend fun renameInMessages(oldName: String, newName: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDirectMessage(message: DirectMessageEntity)
+
+    @Query("SELECT * FROM direct_messages WHERE chatId = :chatId ORDER BY timestamp ASC")
+    fun getDirectMessages(chatId: String): Flow<List<DirectMessageEntity>>
 }

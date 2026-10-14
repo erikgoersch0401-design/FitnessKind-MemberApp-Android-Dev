@@ -21,8 +21,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class LoginFormActivity : AppCompatActivity() {
 
@@ -76,18 +79,52 @@ class LoginFormActivity : AppCompatActivity() {
             setLoading(true)
 
             lifecycleScope.launch {
-                val allUsers = db.userDao().getAllUsers().first()
-                val user = allUsers.find { it.username.equals(inputUser, true) }
+                val allUsersLocal = db.userDao().getAllUsers().first()
+                var userLocal = allUsersLocal.find { it.username.equals(inputUser, true) }
                 
                 val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
-                val savedPass = encPrefs.getString("password_${user?.username}", null)
-
-                if (user != null && inputPass == savedPass) {
-                    performLogin(user)
-                } else {
-                    setLoading(false)
-                    showErrorDialog()
+                
+                if (userLocal != null) {
+                    val savedPass = encPrefs.getString("password_${userLocal.username}", null)
+                    if (inputPass == savedPass) {
+                        performLogin(userLocal)
+                        return@launch
+                    }
                 }
+
+                // If not found locally or password mismatch, check Firestore
+                try {
+                    val userDoc = Firebase.firestore.collection("users")
+                        .document(inputUser)
+                        .get()
+                        .await()
+                    
+                    if (userDoc.exists()) {
+                        val remoteProfile = userDoc.toObject(UserProfile::class.java)
+                        if (remoteProfile != null && remoteProfile.password == inputPass) {
+                            // Sync to local DB
+                            val newUser = User(
+                                username = remoteProfile.username,
+                                displayName = remoteProfile.profileName,
+                                profileImageUri = remoteProfile.profilePicUrl,
+                                isCurrent = true,
+                                isStayLoggedIn = true
+                            )
+                            db.userDao().insertUser(newUser)
+                            
+                            // Save password in encrypted prefs for future offline login
+                            encPrefs.edit().putString("password_${remoteProfile.username}", inputPass).apply()
+                            
+                            performLogin(newUser)
+                            return@launch
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Log error or handle network issue
+                }
+
+                setLoading(false)
+                showErrorDialog()
             }
         }
     }
@@ -118,10 +155,15 @@ class LoginFormActivity : AppCompatActivity() {
             val users = db.userDao().getAllUsers().first()
                 .filter { !it.isGuest }
                 .distinctBy { it.username.lowercase() }
+            
+            val tvNoProfiles = findViewById<TextView>(R.id.tvNoProfiles)
+            
             if (users.isEmpty()) {
-                llSavedProfiles.visibility = View.GONE
+                rvSavedProfiles.visibility = View.GONE
+                tvNoProfiles.visibility = View.VISIBLE
             } else {
-                llSavedProfiles.visibility = View.VISIBLE
+                tvNoProfiles.visibility = View.GONE
+                rvSavedProfiles.visibility = View.VISIBLE
                 rvSavedProfiles.layoutManager = LinearLayoutManager(this@LoginFormActivity, LinearLayoutManager.HORIZONTAL, false)
                 rvSavedProfiles.adapter = SavedProfileAdapter(users) { user ->
                     checkBiometricAndLogin(user) {

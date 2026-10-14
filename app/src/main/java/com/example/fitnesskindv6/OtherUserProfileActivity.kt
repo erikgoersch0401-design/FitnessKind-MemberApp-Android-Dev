@@ -69,6 +69,11 @@ class OtherUserProfileActivity : AppCompatActivity() {
             )
         } else userProfile
 
+        val tvTitle = findViewById<TextView>(R.id.tvProfileTitle)
+        val tvProfileSubtitle = findViewById<TextView>(R.id.tvProfileSubtitle)
+        tvTitle.text = finalProfile.profileName.ifEmpty { finalProfile.username }
+        tvProfileSubtitle.text = "@${finalProfile.username}"
+
         val ivProfile = findViewById<ImageView>(R.id.ivOtherProfilePic)
         val tvUsername = findViewById<TextView>(R.id.tvOtherUsername)
         val ivVerified = findViewById<ImageView>(R.id.ivOtherVerified)
@@ -93,7 +98,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         UserUIHelper.applyFitnessKindIdentity(finalProfile, tvUsername, ivVerified, tvLabel, cgLabels)
         
         val dateFormat = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
-        tvMemberSince.text = "Mitglied seit\n${dateFormat.format(Date(finalProfile.createdAt))}"
+        tvMemberSince.text = "Mitglied seit:\n${dateFormat.format(Date(finalProfile.createdAt))}"
 
         Glide.with(this)
             .load(if (finalProfile.profilePicUrl == "default") R.drawable.ic_person else finalProfile.profilePicUrl)
@@ -239,6 +244,13 @@ class OtherUserProfileActivity : AppCompatActivity() {
     }
 
     private fun updateFriendIcon(status: String) {
+        val color = when (status) {
+            "added" -> android.graphics.Color.parseColor("#4CAF50") // Green
+            "pending", "incoming" -> android.graphics.Color.parseColor("#FFC107") // Amber/Yellow
+            else -> android.graphics.Color.WHITE
+        }
+        btnFriendStatus.setColorFilter(color)
+
         when (status) {
             "none" -> btnFriendStatus.setImageResource(R.drawable.ic_friend_none)
             "added" -> btnFriendStatus.setImageResource(R.drawable.ic_friend_added)
@@ -336,7 +348,8 @@ class OtherUserProfileActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.bottom_steckbrief_menu, null)
         
         val tvTitle = view.findViewById<TextView>(R.id.tvSteckbriefTitle)
-        if (tvTitle != null) tvTitle.text = "Steckbrief von @${targetProfile.username}"
+        val profileDisplayName = targetProfile.profileName.ifEmpty { targetProfile.username }
+        if (tvTitle != null) tvTitle.text = "Steckbrief von $profileDisplayName"
 
         val tvSteckbriefContent = view.findViewById<TextView>(R.id.tvSteckbriefContent)
         tvSteckbriefContent.text = targetProfile.bio.ifEmpty { "Noch keine Biografie verfasst..." }
@@ -370,7 +383,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         llStudiosList.removeAllViews()
         if (targetProfile.studios.isEmpty()) {
             val tvEmpty = TextView(this)
-            tvEmpty.text = "Keine Studios hinterlegt"
+            tvEmpty.text = "Noch kein Studio hinterlegt"
             tvEmpty.setTextColor(Color.GRAY)
             tvEmpty.setPadding(0, 8, 0, 16)
             llStudiosList.addView(tvEmpty)

@@ -489,6 +489,7 @@ class RegisterActivity : AppCompatActivity() {
                 height = 170, 
                 weight = 70.0,
                 profilePicUrl = "default",
+                password = etPassword.text.toString(),
                 createdAt = System.currentTimeMillis(),
                 isDiscoverable = true,
                 showStatus = false, // Online status initially deactivated
@@ -513,6 +514,7 @@ class RegisterActivity : AppCompatActivity() {
                             height = 170,
                             weight = 70.0,
                             profilePicUrl = downloadUri.toString(),
+                            password = etPassword.text.toString(),
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
                             showStatus = false, // Online status initially deactivated
@@ -530,6 +532,7 @@ class RegisterActivity : AppCompatActivity() {
                             height = 170,
                             weight = 70.0,
                             profilePicUrl = "default",
+                            password = etPassword.text.toString(),
                             createdAt = System.currentTimeMillis(),
                             isDiscoverable = true,
                             showStatus = false, // Online status initially deactivated
@@ -550,6 +553,7 @@ class RegisterActivity : AppCompatActivity() {
                         height = 170,
                         weight = 70.0,
                         profilePicUrl = "default",
+                    password = etPassword.text.toString(),
                         createdAt = System.currentTimeMillis(),
                         isDiscoverable = true,
                         showStatus = false, // Online status initially deactivated

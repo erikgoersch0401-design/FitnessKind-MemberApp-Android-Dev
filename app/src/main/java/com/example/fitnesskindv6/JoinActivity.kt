@@ -897,17 +897,14 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             }
 
             if (currentStep == 9) {
-                // UI shows clean name (e.g. Max Müller)
+                // UI zeigt initial den Namen an
                 val firstName = etFirstName.text.toString().trim()
                 val lastName = etLastName.text.toString().trim()
-                etUsername.setText("$firstName $lastName") // Display name with space, no number
+                etUsername.setText("$firstName $lastName")
                 etDisplayName.setText("")
                 
-                // Technical username for Firestore (no spaces, unique suffix hidden)
-                // We generate a base for technical ID: e.g. MaxMueller
                 val technicalBase = "$firstName$lastName".filter { it.isLetter() }
                 
-                // Resolve technical unique username asynchronously
                 btnNext.isEnabled = false
                 tvUsernameStatus.text = "Username wird generiert..."
                 tvUsernameStatus.setTextColor(Color.GRAY)
@@ -915,7 +912,9 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                 findAvailableUsername(technicalBase, 1) { uniqueName ->
                     runOnUiThread {
                         technicalUsername = uniqueName
-                        // We do NOT show the technicalUsername in etUsername anymore
+                        // Wenn eine Zahl angehängt wurde oder der Name angepasst werden musste,
+                        // zeigen wir diesen direkt im Feld an, wie gewünscht.
+                        etUsername.setText(uniqueName)
                         tvUsernameStatus.text = "✓ Name verfügbar"
                         tvUsernameStatus.setTextColor(Color.GREEN)
                         validateStep()

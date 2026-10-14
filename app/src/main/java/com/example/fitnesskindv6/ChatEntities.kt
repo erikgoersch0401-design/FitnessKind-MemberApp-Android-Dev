@@ -3,6 +3,19 @@ package com.example.fitnesskindv6
 import androidx.room.*
 
 @Entity(
+    tableName = "direct_messages",
+    indices = [Index(value = ["chatId"])]
+)
+data class DirectMessageEntity(
+    @PrimaryKey val id: String, // Document ID from Firestore
+    val chatId: String,
+    val sender: String,
+    val text: String,
+    val timestamp: Long,
+    val mediaUrls: String? = null // Stored as comma separated string
+)
+
+@Entity(
     tableName = "chat_sessions",
     indices = [Index(value = ["userId"])],
     foreignKeys = [ForeignKey(

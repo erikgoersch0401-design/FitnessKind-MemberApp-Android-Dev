@@ -95,11 +95,20 @@ class TrainingFragment : Fragment() {
 
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
-            if (user != null && !user.isMember) {
-                btnHistory.isEnabled = false
-                btnHistory.alpha = 0.5f
-                btnVital.isEnabled = false
-                btnVital.alpha = 0.5f
+            if (user != null) {
+                if (user.isGuest) {
+                    val guestOverlay = view.findViewById<View>(R.id.guestOverlay)
+                    guestOverlay.visibility = View.VISIBLE
+                    view.findViewById<View>(R.id.btnOverlayLogin).setOnClickListener {
+                        val intent = Intent(requireContext(), JoinActivity::class.java)
+                        startActivity(intent)
+                    }
+                } else if (!user.isMember) {
+                    btnHistory.isEnabled = false
+                    btnHistory.alpha = 0.5f
+                    btnVital.isEnabled = false
+                    btnVital.alpha = 0.5f
+                }
             }
         }
 

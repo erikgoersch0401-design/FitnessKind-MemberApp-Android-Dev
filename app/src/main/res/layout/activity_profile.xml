@@ -102,7 +102,7 @@
                     android:id="@+id/tvNavHome"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Home"
+                    android:text="@string/nav_home"
                     android:textColor="?attr/selected_red"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -124,7 +124,7 @@
                     android:id="@+id/tvNavTraining"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Training"
+                    android:text="@string/nav_training"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -146,7 +146,7 @@
                     android:id="@+id/tvNavCommunity"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Community"
+                    android:text="@string/nav_community"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -168,7 +168,7 @@
                     android:id="@+id/tvNavKiCoach"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Crownbot"
+                    android:text="@string/nav_ki_coach"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

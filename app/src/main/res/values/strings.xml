@@ -180,4 +180,32 @@
     <string name="admin_add_exercise">Neue Übung hinzufügen</string>
     <string name="admin_exercise_config_prefix">Einstellungen: %1$s</string>
     <string name="admin_exercise_no_config">Keine Einstellungen</string>
+
+    <!-- New Chat Strings -->
+    <string name="new_chat_title">Neuen Chat starten</string>
+    <string name="search_friends_hint">Freunde suchen...</string>
+    <string name="global_search_content_description">Globale Suche</string>
+    <string name="create_chat_button">Chat erstellen</string>
+
+    <!-- Profile Strings -->
+    <string name="profile_back_description">Zurück</string>
+    <string name="profile_close_description">Schließen</string>
+    <string name="profile_menu_description">Menü</string>
+    <string name="profile_add_friend_description">Hinzufügen</string>
+    <string name="profile_chat_description">Chat</string>
+    <string name="profile_member_since">Mitglied seit:\n%1$s</string>
+    <string name="profile_steckbrief">Steckbrief</string>
+    <string name="profile_studios">Studios</string>
+    <string name="profile_dashboard">Dashboard</string>
+    <string name="profile_tip_of_the_day">Tipp des Tages</string>
+    <string name="profile_loading_dashboard">Lade Dashboard...</string>
+    <string name="profile_name_placeholder">Profilname</string>
+    <string name="profile_username_placeholder">@username</string>
+    <string name="profile_topic_placeholder">Thema</string>
+
+    <!-- Navigation Strings -->
+    <string name="nav_home">Home</string>
+    <string name="nav_training">Training</string>
+    <string name="nav_community">Community</string>
+    <string name="nav_ki_coach">Crownbot</string>
 </resources>

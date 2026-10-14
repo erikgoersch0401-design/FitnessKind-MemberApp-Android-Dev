@@ -21,7 +21,8 @@ class DirectMessagesAdapter(
         val targetProfileName: String,
         val targetProfilePic: String,
         val lastMessage: String,
-        val timestamp: Long
+        val timestamp: Long,
+        val isDeletedAccount: Boolean = false
     )
 
     inner class VH(v: View) : RecyclerView.ViewHolder(v) {

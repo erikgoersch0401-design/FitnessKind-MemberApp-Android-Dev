@@ -64,6 +64,27 @@ class MessagesActivity : AppCompatActivity() {
         btnBack.setOnClickListener { finish() }
 
         adapter = DirectMessagesAdapter(chatSummaries) { summary ->
+            if (summary.isDeletedAccount) {
+                // Remove chat from list and Firestore
+                lifecycleScope.launch {
+                    try {
+                        if (summary.chatId.isNotEmpty()) {
+                            db.collection("direct_chats").document(summary.chatId).delete().await()
+                            // Also delete messages subcollection (optional, but good for cleanup)
+                            // Firestore doesn't delete subcollections automatically, but for simplicity we just delete the doc
+                        }
+                        chatSummaries.remove(summary)
+                        adapter.notifyDataSetChanged()
+                        android.widget.Toast.makeText(this@MessagesActivity, "Chat entfernt", android.widget.Toast.LENGTH_SHORT).show()
+                    } catch (e: Exception) {
+                        chatSummaries.remove(summary)
+                        adapter.notifyDataSetChanged()
+                        android.widget.Toast.makeText(this@MessagesActivity, "Chat entfernt", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+                return@DirectMessagesAdapter
+            }
+
             db.collection("users").document(summary.targetUsername).get()
                 .addOnSuccessListener { doc ->
                     val profile = doc.toObject(UserProfile::class.java)
@@ -153,19 +174,48 @@ class MessagesActivity : AppCompatActivity() {
                 .addSnapshotListener { snapshot, e ->
                     if (e != null || snapshot == null) return@addSnapshotListener
                     
-                    val summaries = snapshot.documents.map { doc ->
-                        GroupSummary(
-                            id = doc.id,
-                            name = doc.getString("name") ?: "Gruppe",
-                            lastMessage = "Keine Nachrichten",
-                            timestamp = doc.getLong("createdAt") ?: 0L,
-                            picUrl = doc.getString("groupPicUrl") ?: "default"
-                        )
+                    val summaries = mutableListOf<GroupSummary>()
+                    
+                    lifecycleScope.launch {
+                        for (doc in snapshot.documents) {
+                            val members = doc.get("members") as? List<String> ?: emptyList()
+                            
+                            // Check if members still exist
+                            val existingMembers = mutableListOf<String>()
+                            for (member in members) {
+                                val userDoc = db.collection("users").document(member).get().await()
+                                if (userDoc.exists()) {
+                                    existingMembers.add(member)
+                                }
+                            }
+
+                            if (existingMembers.size <= 1) {
+                                // Delete group if only one or zero members left
+                                db.collection("groups").document(doc.id).delete()
+                                continue
+                            }
+
+                            if (existingMembers.size != members.size) {
+                                // Update members list if someone was deleted
+                                db.collection("groups").document(doc.id).update("members", existingMembers)
+                            }
+
+                            if (existingMembers.contains(myUsername)) {
+                                summaries.add(GroupSummary(
+                                    id = doc.id,
+                                    name = doc.getString("name") ?: "Gruppe",
+                                    lastMessage = "Keine Nachrichten",
+                                    timestamp = doc.getLong("createdAt") ?: 0L,
+                                    picUrl = doc.getString("groupPicUrl") ?: "default"
+                                ))
+                            }
+                        }
+                        
+                        groupSummaries.clear()
+                        groupSummaries.addAll(summaries.sortedByDescending { it.timestamp })
+                        groupAdapter.notifyDataSetChanged()
+                        if (isGroupsTab) updateGroupVisibility()
                     }
-                    groupSummaries.clear()
-                    groupSummaries.addAll(summaries.sortedByDescending { it.timestamp })
-                    groupAdapter.notifyDataSetChanged()
-                    if (isGroupsTab) updateGroupVisibility()
                 }
         }
     }
@@ -197,7 +247,6 @@ class MessagesActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
             val myUsername = currentUser.username
-            val favStudio = currentUser.favoriteStudio ?: ""
 
             // 1. Load regular chats
             val snapshot = db.collection("direct_chats").get().await()
@@ -218,17 +267,20 @@ class MessagesActivity : AppCompatActivity() {
                 val lastMsgText = if (!lastMsgDoc.isEmpty) lastMsgDoc.documents[0].getString("text") ?: "Medien" else "Keine Nachrichten"
                 val timestamp = if (!lastMsgDoc.isEmpty) lastMsgDoc.documents[0].getLong("timestamp") ?: 0L else 0L
 
-                val otherProfile = db.collection("users").document(otherUsername).get().await()
-                val profileName = otherProfile.getString("profileName") ?: otherUsername
-                val profilePic = otherProfile.getString("profilePicUrl") ?: "default"
+                val otherProfileDoc = db.collection("users").document(otherUsername).get().await()
+                val isDeleted = !otherProfileDoc.exists()
+                
+                val profileName = if (isDeleted) "Konto gelöscht" else (otherProfileDoc.getString("profileName") ?: otherUsername)
+                val profilePic = if (isDeleted) "default" else (otherProfileDoc.getString("profilePicUrl") ?: "default")
+                val finalLastMsg = if (isDeleted) "" else lastMsgText
 
                 loadedSummaries.add(DirectMessagesAdapter.DirectChatSummary(
-                    chatId, otherUsername, profileName, profilePic, lastMsgText, timestamp
+                    chatId, otherUsername, profileName, profilePic, finalLastMsg, timestamp, isDeleted
                 ))
                 handledUsers.add(otherUsername)
             }
 
-            // 2. Load Service Request (FitnessKing) last message
+            // 2. Load Service Request (FitnessKing) if it exists
             val serviceLastMsgDoc = db.collection("service_requests")
                 .document(myUsername)
                 .collection("messages")
@@ -236,40 +288,18 @@ class MessagesActivity : AppCompatActivity() {
                 .limit(1)
                 .get().await()
 
-            val serviceLastMsgText = if (!serviceLastMsgDoc.isEmpty) serviceLastMsgDoc.documents[0].getString("text") ?: "Medien" else "Offizieller Support"
-            val serviceTimestamp = if (!serviceLastMsgDoc.isEmpty) serviceLastMsgDoc.documents[0].getLong("timestamp") ?: 0L else System.currentTimeMillis()
+            chatSummaries.clear()
+            if (!serviceLastMsgDoc.isEmpty) {
+                val serviceLastMsgText = serviceLastMsgDoc.documents[0].getString("text") ?: "Medien"
+                val serviceTimestamp = serviceLastMsgDoc.documents[0].getLong("timestamp") ?: 0L
 
-            val adminSummary = DirectMessagesAdapter.DirectChatSummary(
-                "", "FitnessKing", "FitnessKing Admin", "default", serviceLastMsgText, serviceTimestamp
-            )
-
-            // 3. Load Studioleiter if applicable
-            if (favStudio.isNotEmpty()) {
-                val leiterQuery = db.collection("users")
-                    .whereEqualTo("favoriteStudio", favStudio)
-                    .get().await()
-                
-                val leiter = leiterQuery.documents.firstOrNull { 
-                    val status = it.get("statusList") as? List<*>
-                    status?.contains("Studioleitung") == true
-                }
-                
-                leiter?.let {
-                    val lUsername = it.getString("username") ?: ""
-                    if (lUsername.isNotEmpty() && !handledUsers.contains(lUsername) && lUsername != "FitnessKing") {
-                        loadedSummaries.add(DirectMessagesAdapter.DirectChatSummary(
-                            "", lUsername, it.getString("profileName") ?: lUsername, 
-                            it.getString("profilePicUrl") ?: "default", "Dein Studioleiter", System.currentTimeMillis()
-                        ))
-                    }
-                }
+                val adminSummary = DirectMessagesAdapter.DirectChatSummary(
+                    "", "FitnessKing", "FitnessKing Admin", "default", serviceLastMsgText, serviceTimestamp, false
+                )
+                chatSummaries.add(adminSummary)
             }
 
-            chatSummaries.clear()
-            // Add other chats sorted by timestamp
             chatSummaries.addAll(loadedSummaries.sortedByDescending { it.timestamp })
-            // Prepend FitnessKing Admin to be always first
-            chatSummaries.add(0, adminSummary)
             
             adapter.notifyDataSetChanged()
         }

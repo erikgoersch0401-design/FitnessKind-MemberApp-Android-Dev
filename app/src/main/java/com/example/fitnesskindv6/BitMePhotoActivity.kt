@@ -23,8 +23,11 @@ class BitMePhotoActivity : AppCompatActivity() {
     private lateinit var ivPreview: ImageView
     private lateinit var tvInstruction: android.widget.TextView
     private lateinit var btnConfirm: Button
+    private lateinit var btnShare: Button
+    private lateinit var tvTitle: android.widget.TextView
     
     private var selectedImageBitmap: Bitmap? = null
+    private var summaryUri: Uri? = null
 
     private val requestCameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -85,9 +88,17 @@ class BitMePhotoActivity : AppCompatActivity() {
         ivPreview = findViewById(R.id.ivPreview)
         tvInstruction = findViewById(R.id.tvInstruction)
         btnConfirm = findViewById(R.id.btnConfirm)
+        btnShare = findViewById(R.id.btnShare)
+        tvTitle = findViewById(R.id.tvTitle)
         
         btnConfirm.isEnabled = false // Initially disabled
         
+        val summaryUriString = intent.getStringExtra("EXTRA_SUMMARY_URI")
+        if (summaryUriString != null) {
+            summaryUri = Uri.parse(summaryUriString)
+            displaySummary(summaryUri!!)
+        }
+
         val btnBack = findViewById<ImageButton>(R.id.btnBack)
         val btnCamera = findViewById<Button>(R.id.btnCamera)
         val btnGallery = findViewById<Button>(R.id.btnGallery)
@@ -117,6 +128,40 @@ class BitMePhotoActivity : AppCompatActivity() {
         }
         
         updatePermissionBorders()
+    }
+
+    private fun displaySummary(uri: Uri) {
+        ivPreview.setImageURI(uri)
+        ivPreview.setColorFilter(0)
+        ivPreview.scaleType = ImageView.ScaleType.FIT_CENTER
+        tvInstruction.visibility = View.VISIBLE
+        tvInstruction.text = "Deine BitME Zusammenfassung wurde erstellt!"
+        tvTitle.text = "Zusammenfassung bereit"
+        
+        btnConfirm.visibility = View.VISIBLE
+        btnConfirm.isEnabled = true
+        btnConfirm.text = "ABSCHLIESSEN"
+        btnConfirm.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#FF0000"))
+        
+        btnShare.visibility = View.VISIBLE
+        btnShare.setOnClickListener {
+            shareSummary(uri)
+        }
+
+        // Wenn wir eine Zusammenfassung haben, ändert der Bestätigen-Button sein Verhalten
+        btnConfirm.setOnClickListener {
+            Toast.makeText(this, "Konfiguration finalisiert!", Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    private fun shareSummary(uri: Uri) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(intent, "BitME Steckbrief teilen"))
     }
 
     private fun updatePermissionBorders() {

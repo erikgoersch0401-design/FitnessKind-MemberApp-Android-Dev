@@ -107,13 +107,19 @@
                 android:progressTint="?attr/text_primary"/>
         </LinearLayout>
 
-        <LinearLayout
-            android:id="@+id/llOptions"
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/nsvOptions"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:maxHeight="240dp"
             android:layout_marginTop="8dp"
-            android:visibility="gone" />
+            android:visibility="gone">
+            <LinearLayout
+                android:id="@+id/llOptions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </androidx.core.widget.NestedScrollView>
 
         <TextView
             android:id="@+id/tvChatTime"

@@ -20,20 +20,51 @@
         app:layout_constraintTop_toTopOf="parent"
         app:shapeAppearanceOverlay="@style/CircleImage" />
 
-    <TextView
-        android:id="@+id/tvRequestUsername"
+    <LinearLayout
+        android:id="@+id/layoutRequestText"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="8dp"
-        android:text="\@username"
-        android:textColor="?attr/text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold"
+        android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/btnAcceptRequest"
         app:layout_constraintStart_toEndOf="@id/ivRequestAvatar"
-        app:layout_constraintTop_toTopOf="parent" />
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvRequestProfileName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Profil Name"
+                android:textColor="?attr/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/ivRequestVerified"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_marginStart="4dp"
+                android:src="@drawable/ic_verified"
+                android:visibility="gone"
+                app:tint="?attr/selected_red" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvRequestUsername"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="\@username"
+            android:textColor="?attr/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
 
     <ImageButton
         android:id="@+id/btnDeclineRequest"

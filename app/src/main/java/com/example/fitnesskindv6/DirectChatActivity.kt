@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.EditText
 import android.widget.ImageButton
@@ -68,8 +69,12 @@ class DirectChatActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_direct_chat)
 
-        targetUser = intent.getSerializableExtra("TARGET_USER") as? UserProfile ?: return finish()
-        isServiceChat = targetUser.username == "FitnessKing"
+        targetUser = try {
+            intent.getSerializableExtra("TARGET_USER") as? UserProfile ?: return finish()
+        } catch (e: Exception) {
+            return finish()
+        }
+        isServiceChat = targetUser.username.equals("FitnessKing", ignoreCase = true)
 
         tvTitle = findViewById(R.id.tvChatTitle)
         ivAvatar = findViewById(R.id.ivChatAvatar)
@@ -86,7 +91,7 @@ class DirectChatActivity : AppCompatActivity() {
         
         // Verified badge for Admin or verified users
         findViewById<ImageView>(R.id.ivHeaderVerified).visibility = 
-            if (isServiceChat || targetUser.isVerified) View.VISIBLE else View.GONE
+            if (targetUser.isVerified) View.VISIBLE else View.GONE
 
         if (isServiceChat) {
             btnHistory.visibility = View.GONE
@@ -117,71 +122,86 @@ class DirectChatActivity : AppCompatActivity() {
         rvMessages.adapter = adapter
 
         lifecycleScope.launch {
-            val currentUser = localDb.userDao().getCurrentUser()
-            myUsername = currentUser?.username?.lowercase()?.trim() ?: ""
-            adapter.currentUsername = myUsername
-            
-            setupTypingListener()
-            
-            // Real-time online status and typing status
-            statusListener = db.collection("users").document(targetUser.username.lowercase().trim())
-                .addSnapshotListener { doc, error ->
-                    if (error != null || doc == null || !doc.exists()) {
-                        tvStatus.visibility = View.GONE
-                        return@addSnapshotListener
-                    }
-                    
-                    val isOnline = doc.getBoolean("isOnline") ?: false
-                    val typingTo = doc.getString("isTyping")
-                    val showStatusSetting = doc.getBoolean("showStatus") ?: false
-
-                    // Check friendship status to show Online/Offline
-                    db.collection("friendships")
-                        .whereIn("fromUser", listOf(myUsername, targetUser.username))
-                        .get()
-                        .addOnSuccessListener { friendshipSnapshot ->
-                            val isFriend = friendshipSnapshot.documents.any { fDoc ->
-                                val from = fDoc.getString("fromUser")
-                                val to = fDoc.getString("toUser")
-                                val s = fDoc.getString("status")
-                                ((from == myUsername && to == targetUser.username) || (from == targetUser.username && to == myUsername)) && s == "accepted"
-                            }
-
-                            // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
-                            if (typingTo != null && typingTo.lowercase().trim() == myUsername.lowercase().trim()) {
-                                tvStatus.visibility = View.VISIBLE
-                                if (!isRemoteTyping) {
-                                    isRemoteTyping = true
-                                    startTypingAnimation(tvStatus)
-                                }
-                            } else {
-                                if (isRemoteTyping) {
-                                    isRemoteTyping = false
-                                    stopTypingAnimation()
-                                }
-                                
-                                // Online status only if permitted by user settings AND they are friends
-                                if (showStatusSetting && isFriend && isOnline) {
-                                    tvStatus.visibility = View.VISIBLE
-                                    tvStatus.text = "Online"
-                                    tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
-                                } else {
-                                    // If status is hidden, not friends, or user is offline, show Offline
-                                    tvStatus.visibility = View.VISIBLE
-                                    tvStatus.text = "Offline"
-                                    tvStatus.setTextColor(android.graphics.Color.GRAY)
-                                }
-                            }
+            try {
+                val currentUser = localDb.userDao().getCurrentUser()
+                myUsername = currentUser?.username?.lowercase()?.trim() ?: ""
+                adapter.currentUsername = myUsername
+                
+                setupTypingListener()
+                
+                // Real-time online status and typing status
+                statusListener = db.collection("users").document(targetUser.username.lowercase().trim())
+                    .addSnapshotListener { doc, error ->
+                        if (error != null || doc == null || !doc.exists()) {
+                            tvStatus.visibility = View.GONE
+                            return@addSnapshotListener
                         }
+                        
+                        val isOnline = doc.getBoolean("isOnline") ?: false
+                        val typingTo = doc.getString("isTyping")
+                        val showStatusSetting = doc.getBoolean("showStatus") ?: false
+
+                        // Check friendship status to show Online/Offline
+                        db.collection("friendships")
+                            .whereIn("fromUser", listOf(myUsername, targetUser.username))
+                            .get()
+                            .addOnSuccessListener { friendshipSnapshot ->
+                                val isFriend = friendshipSnapshot.documents.any { fDoc ->
+                                    val from = fDoc.getString("fromUser")
+                                    val to = fDoc.getString("toUser")
+                                    val s = fDoc.getString("status")
+                                    ((from == myUsername && to == targetUser.username) || (from == targetUser.username && to == myUsername)) && s == "accepted"
+                                }
+
+                                // 1. Update Input UI based on friendship status (unless it's Service Chat)
+                                if (!isServiceChat) {
+                                    if (isFriend) {
+                                        findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
+                                        findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
+                                    } else {
+                                        findViewById<View>(R.id.layoutInput).visibility = View.GONE
+                                        findViewById<View>(R.id.tvPrivacyNote).visibility = View.VISIBLE
+                                    }
+                                }
+
+                                // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
+                                if (typingTo != null && typingTo.lowercase().trim() == myUsername.lowercase().trim()) {
+                                    tvStatus.visibility = View.VISIBLE
+                                    if (!isRemoteTyping) {
+                                        isRemoteTyping = true
+                                        startTypingAnimation(tvStatus)
+                                    }
+                                } else {
+                                    if (isRemoteTyping) {
+                                        isRemoteTyping = false
+                                        stopTypingAnimation()
+                                    }
+                                    
+                                    // Online status only if permitted by user settings AND they are friends
+                                    if (showStatusSetting && isFriend && isOnline) {
+                                        tvStatus.visibility = View.VISIBLE
+                                        tvStatus.text = "Online"
+                                        tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                                    } else {
+                                        // If status is hidden, not friends, or user is offline, show Offline
+                                        tvStatus.visibility = View.VISIBLE
+                                        tvStatus.text = "Offline"
+                                        tvStatus.setTextColor(android.graphics.Color.GRAY)
+                                    }
+                                }
+                            }
+                    }
+
+                // Set myself online when entering chat
+                if (myUsername.isNotEmpty()) {
+                    db.collection("users").document(myUsername.lowercase().trim())
+                        .update("isOnline", true)
                 }
 
-            // Set myself online when entering chat
-            if (myUsername.isNotEmpty()) {
-                db.collection("users").document(myUsername.lowercase().trim())
-                    .update("isOnline", true)
+                setupChat()
+            } catch (e: Exception) {
+                Log.e("DirectChatActivity", "Error in lifecycleScope: ${e.message}")
             }
-
-            setupChat()
         }
 
         btnSend.setOnClickListener { sendMessage() }
@@ -286,17 +306,54 @@ class DirectChatActivity : AppCompatActivity() {
 
         chatId = if (myUsername < targetUser.username) "${myUsername}_${targetUser.username}" else "${targetUser.username}_$myUsername"
 
+        // Load local cache first
+        lifecycleScope.launch {
+            localDb.chatDao().getDirectMessages(chatId).collect { cachedMsgs ->
+                if (messages.isEmpty() && cachedMsgs.isNotEmpty()) {
+                    messages.clear()
+                    messages.addAll(cachedMsgs.map {
+                        ChatMessage(
+                            text = it.text,
+                            sender = it.sender,
+                            isUser = (it.sender == myUsername),
+                            timestamp = it.timestamp,
+                            mediaUrls = it.mediaUrls?.split(",") ?: emptyList()
+                        )
+                    })
+                    adapter.notifyDataSetChanged()
+                    rvMessages.scrollToPosition(messages.size - 1)
+                }
+            }
+        }
+
         db.collection("direct_chats").document(chatId)
             .collection("messages")
             .orderBy("timestamp", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, e ->
                 if (e != null) return@addSnapshotListener
                 if (snapshot != null) {
-                    messages.clear()
+                    val newMessages = mutableListOf<ChatMessage>()
                     for (doc in snapshot.documents) {
                         val msg = doc.toObject(ChatMessage::class.java)
-                        if (msg != null) messages.add(msg)
+                        if (msg != null) {
+                            newMessages.add(msg)
+                            // Save to local cache
+                            lifecycleScope.launch {
+                                localDb.chatDao().insertDirectMessage(
+                                    DirectMessageEntity(
+                                        id = doc.id,
+                                        chatId = chatId,
+                                        sender = msg.sender,
+                                        text = msg.text,
+                                        timestamp = msg.timestamp,
+                                        mediaUrls = msg.mediaUrls.joinToString(",")
+                                    )
+                                )
+                            }
+                        }
                     }
+                    messages.clear()
+                    messages.addAll(newMessages)
                     adapter.notifyDataSetChanged()
                     rvMessages.scrollToPosition(messages.size - 1)
                 }

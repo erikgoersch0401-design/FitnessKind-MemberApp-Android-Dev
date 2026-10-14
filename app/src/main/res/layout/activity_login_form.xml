@@ -138,6 +138,16 @@
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:listitem="@layout/item_saved_profile" />
 
+        <TextView
+            android:id="@+id/tvNoProfiles"
+            android:layout_width="match_parent"
+            android:layout_height="80dp"
+            android:gravity="center"
+            android:text="Es liegt kein Profil zum auswählen vor"
+            android:textColor="?attr/text_secondary"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

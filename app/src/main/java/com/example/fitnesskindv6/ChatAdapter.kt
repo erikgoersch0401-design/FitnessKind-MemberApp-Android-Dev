@@ -1,5 +1,6 @@
 package com.example.fitnesskindv6
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.text.util.Linkify
 import android.view.LayoutInflater
@@ -34,7 +35,8 @@ class ChatAdapter(
     
     override fun getItemViewType(position: Int): Int {
         val msg = messages[position]
-        return if (msg.isUser || msg.sender == currentUsername) VIEW_TYPE_USER else VIEW_TYPE_AI
+        val isMe = msg.isUser || (currentUsername.isNotEmpty() && msg.sender == currentUsername)
+        return if (isMe) VIEW_TYPE_USER else VIEW_TYPE_AI
     }
 
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -162,30 +164,39 @@ class ChatAdapter(
                 holder.flImageContainer.visibility = View.GONE
             }
             
-            holder.llOptions.removeAllViews()
+            val llOptions = holder.itemView.findViewById<LinearLayout>(R.id.llOptions)
+            val nsvOptions = holder.itemView.findViewById<View>(R.id.nsvOptions)
+            
+            llOptions.removeAllViews()
             if (message.options.isNotEmpty()) {
-                holder.llOptions.visibility = View.VISIBLE
+                nsvOptions.visibility = View.VISIBLE
                 for (option in message.options) {
                     val density = holder.itemView.context.resources.displayMetrics.density
-                    val heightPx = (60 * density).toInt()
                     
                     val btn = com.google.android.material.button.MaterialButton(holder.itemView.context).apply {
                         text = option
                         layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            heightPx
-                        ).apply { setMargins(0, 4, 0, 4) }
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            (40 * density).toInt()
+                        ).apply { 
+                            setMargins(0, 4, 0, 4)
+                        }
                         isAllCaps = false
                         textSize = 14f
-                        cornerRadius = (30 * density).toInt()
-                        setBackgroundColor(ContextCompat.getColor(context, R.color.button_grey))
+                        cornerRadius = (20 * density).toInt()
+                        backgroundTintList = ColorStateList.valueOf(0xFF1A1A1A.toInt())
                         setTextColor(Color.WHITE)
+                        strokeColor = ColorStateList.valueOf(0xFF333333.toInt())
+                        strokeWidth = (1 * density).toInt()
+                        insetTop = 0
+                        insetBottom = 0
+                        setPadding((16 * density).toInt(), 0, (16 * density).toInt(), 0)
                         setOnClickListener { onOptionClick(option) }
                     }
-                    holder.llOptions.addView(btn)
+                    llOptions.addView(btn)
                 }
             } else {
-                holder.llOptions.visibility = View.GONE
+                nsvOptions.visibility = View.GONE
             }
 
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))

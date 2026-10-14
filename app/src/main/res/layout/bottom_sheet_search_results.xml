@@ -16,67 +16,27 @@
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_bottom_sheet_handle" />
 
-    <!-- Obere Zeile: Suchleiste + Schließen-Button -->
+    <!-- Header: Zentrierter Titel & Schließen-Button oben rechts -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp">
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/searchContainerInSheet"
+        <TextView
+            android:id="@+id/tvSearchTitle"
             android:layout_width="0dp"
-            android:layout_height="50dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_search_bar"
-            android:paddingStart="16dp"
-            android:paddingEnd="8dp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/btn_close_results"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Freunde finden"
+            android:textColor="?attr/text_primary"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@+id/btn_close_results"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-
-            <ImageView
-                android:id="@+id/ivSearchIconInSheet"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:importantForAccessibility="no"
-                android:src="@android:drawable/ic_menu_search"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="?attr/text_secondary" />
-
-            <EditText
-                android:id="@+id/etSearchUserInSheet"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:background="@android:color/transparent"
-                android:gravity="center_vertical"
-                android:hint="Nutzername"
-                android:imeOptions="actionSearch"
-                android:inputType="text"
-                android:paddingHorizontal="12dp"
-                android:textColor="?attr/text_primary"
-                android:textColorHint="?attr/text_secondary"
-                android:textSize="16sp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@+id/btnSubmitSearchInSheet"
-                app:layout_constraintStart_toEndOf="@id/ivSearchIconInSheet"
-                app:layout_constraintTop_toTopOf="parent" />
-
-            <ImageButton
-                android:id="@+id/btnSubmitSearchInSheet"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Suchen"
-                android:src="@android:drawable/ic_media_play"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="?attr/icon_tint" />
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
+            app:layout_constraintTop_toTopOf="parent" />
 
         <ImageButton
             android:id="@+id/btn_close_results"
@@ -85,23 +45,77 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Schließen"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_secondary" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Ergebnisse Überschrift unter der Suchleiste -->
+    <!-- Suchzeile -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/searchContainerInSheet"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_search_bar"
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp">
+
+        <ImageView
+            android:id="@+id/ivSearchIconInSheet"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:importantForAccessibility="no"
+            android:src="@android:drawable/ic_menu_search"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+
+        <EditText
+            android:id="@+id/etSearchUserInSheet"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:background="@android:color/transparent"
+            android:gravity="center_vertical"
+            android:hint="Nutzername"
+            android:imeOptions="actionSearch"
+            android:inputType="text"
+            android:paddingHorizontal="12dp"
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_secondary"
+            android:textSize="16sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@+id/btnSubmitSearchInSheet"
+            app:layout_constraintStart_toEndOf="@id/ivSearchIconInSheet"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnSubmitSearchInSheet"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Suchen"
+            android:src="@android:drawable/ic_media_play"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/icon_tint" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Ergebnis-Zusammenfassung (wird nach Suche eingeblendet) -->
     <TextView
-        android:id="@+id/tvSearchTitle"
+        android:id="@+id/tvSearchResultsSummary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
-        android:text="Ergebnisse"
-        android:textColor="?attr/text_primary"
-        android:textSize="18sp"
-        android:textStyle="bold" />
+        android:layout_marginBottom="8dp"
+        android:paddingHorizontal="4dp"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone"
+        tools:text="12 Ergebnisse gefunden"
+        tools:visibility="visible" />
 
     <!-- Content-Bereich & Empty State -->
     <FrameLayout

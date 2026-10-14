@@ -299,13 +299,29 @@ class HomeFragment : Fragment() {
                         .addOnSuccessListener { document ->
                             val createdAt = document.getLong("createdAt") ?: System.currentTimeMillis()
                             val sdf = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
-                            tvMemberSince.text = "Mitglied seit\n${sdf.format(Date(createdAt))}"
+                            tvMemberSince.text = "Mitglied seit:\n${sdf.format(Date(createdAt))}"
                         }
                     tvMemberSince.visibility = View.VISIBLE
                     btnSteckbrief.visibility = View.VISIBLE
                 } else {
-                    tvMemberSince.visibility = View.GONE
+                    if (user.isGuest) {
+                        tvMemberSince.text = "Mitglied seit:\nnie"
+                        tvMemberSince.visibility = View.VISIBLE
+                    } else {
+                        tvMemberSince.visibility = View.GONE
+                    }
                     btnSteckbrief.visibility = View.GONE
+                }
+
+                if (user.isGuest) {
+                    btnBitMe.alpha = 0.5f
+                    btnBitMe.setOnClickListener {
+                        Toast.makeText(requireContext(), "BitMe ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                    }
+                    btnCheckIn.visibility = View.VISIBLE
+                    btnCheckIn.setOnClickListener {
+                        Toast.makeText(requireContext(), "Check-In exklusiv für Mitglieder.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

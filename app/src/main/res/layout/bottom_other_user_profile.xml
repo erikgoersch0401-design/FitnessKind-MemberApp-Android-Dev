@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_bottom_sheet">
+    android:background="@drawable/bg_bottom_sheet"
+    android:fitsSystemWindows="true"
+    android:paddingTop="32dp">
 
     <!-- FIXED HEADER (Top Hotbar Style) -->
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -19,25 +22,41 @@
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Zurück"
+            android:contentDescription="@string/profile_back_description"
             android:src="@drawable/ic_back"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_primary" />
 
-        <TextView
-            android:id="@+id/tvProfileTitle"
+        <LinearLayout
+            android:id="@+id/llHeaderTitleContainer"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Nutzerprofil"
-            android:textColor="?attr/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:gravity="center"
+            android:orientation="vertical"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:id="@+id/tvProfileTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/profile_name_placeholder"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvProfileSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/profile_username_placeholder"
+                android:textColor="#888888"
+                android:textSize="12sp" />
+        </LinearLayout>
 
         <ImageButton
             android:id="@+id/btnOtherProfileClose"
@@ -45,7 +64,7 @@
             android:layout_height="40dp"
             android:layout_marginEnd="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Schließen"
+            android:contentDescription="@string/profile_close_description"
             android:src="@android:drawable/ic_menu_close_clear_cancel"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
@@ -81,7 +100,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Menü"
+                    android:contentDescription="@string/profile_menu_description"
                     android:src="@drawable/ic_menu"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
@@ -92,7 +111,7 @@
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Hinzufügen"
+                    android:contentDescription="@string/profile_add_friend_description"
                     android:src="@drawable/ic_friend_none"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toTopOf="parent" />
@@ -103,7 +122,7 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="8dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Chat"
+                    android:contentDescription="@string/profile_chat_description"
                     android:src="@drawable/ic_chat"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/btnOtherUserAdd"
@@ -133,8 +152,9 @@
                         app:tint="?attr/text_secondary" />
                 </androidx.cardview.widget.CardView>
 
+                <!-- Name and Verified -->
                 <LinearLayout
-                    android:id="@+id/llOtherUsernameContainer"
+                    android:id="@+id/llOtherNameContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
@@ -148,46 +168,41 @@
                         android:id="@+id/tvOtherUsername"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@username"
                         android:textColor="?attr/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
+                        android:textSize="22sp"
+                        android:textStyle="bold"
+                        tools:text="Benutzername" />
 
                     <ImageView
                         android:id="@+id/ivOtherVerified"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
                         android:layout_marginStart="6dp"
-                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_verified"
                         android:visibility="gone" />
                 </LinearLayout>
 
-                <!-- Labels Flow (Multiple labels) -->
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/cgOtherLabels"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    app:chipSpacingHorizontal="8dp"
-                    app:chipSpacingVertical="4dp"
-                    app:layout_constraintEnd_toEndOf="parent"
-                    app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/llOtherUsernameContainer" />
-
-                <!-- Legacy label fallback if needed -->
                 <TextView
                     android:id="@+id/tvOtherUserLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:textSize="10sp"
-                    android:textStyle="bold"
-                    android:visibility="gone"
+                    android:layout_marginTop="4dp"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="14sp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@id/cgOtherLabels" />
+                    app:layout_constraintTop_toBottomOf="@id/llOtherNameContainer"
+                    tools:text="Mitglied" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/cgOtherLabels"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    app:chipSpacingVertical="4dp"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toBottomOf="@id/tvOtherUserLabel" />
 
                 <!-- Stats and Buttons Row -->
                 <androidx.constraintlayout.widget.ConstraintLayout
@@ -195,7 +210,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="20dp"
-                    app:layout_constraintTop_toBottomOf="@id/tvOtherUserLabel">
+                    app:layout_constraintTop_toBottomOf="@id/cgOtherLabels">
 
                     <androidx.cardview.widget.CardView
                         android:id="@+id/cvOtherMemberSince"
@@ -216,7 +231,7 @@
                             android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:gravity="center"
-                            android:text="Mitglied seit\n..."
+                            android:text="@string/profile_member_since"
                             android:textColor="?attr/text_primary"
                             android:textSize="14sp" />
                     </androidx.cardview.widget.CardView>
@@ -237,7 +252,7 @@
                             style="@style/AppButton.Standard"
                             android:layout_width="match_parent"
                             android:layout_height="42dp"
-                            android:text="Steckbrief"
+                            android:text="@string/profile_steckbrief"
                             android:textAllCaps="false"
                             android:textSize="12sp" />
 
@@ -247,7 +262,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="42dp"
                             android:layout_marginTop="6dp"
-                            android:text="Studios"
+                            android:text="@string/profile_studios"
                             android:textAllCaps="false"
                             android:textSize="12sp" />
                     </LinearLayout>
@@ -272,7 +287,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="12dp"
-                    android:text="Dashboard"
+                    android:text="@string/profile_dashboard"
                     android:textColor="?attr/text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -309,7 +324,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="16dp"
-                            android:text="Thema"
+                            android:text="@string/profile_topic_placeholder"
                             android:textColor="#FFFFFF"
                             android:textSize="18sp"
                             android:textStyle="bold"
@@ -324,7 +339,7 @@
                             android:layout_marginHorizontal="16dp"
                             android:layout_marginTop="12dp"
                             android:gravity="center"
-                            android:text="Lade Dashboard..."
+                            android:text="@string/profile_loading_dashboard"
                             android:textColor="#FFFFFF"
                             android:textSize="14sp"
                             app:layout_constraintEnd_toEndOf="parent"
@@ -341,7 +356,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Tipp des Tages"
+                                android:text="@string/profile_tip_of_the_day"
                                 android:textColor="@android:color/white"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />

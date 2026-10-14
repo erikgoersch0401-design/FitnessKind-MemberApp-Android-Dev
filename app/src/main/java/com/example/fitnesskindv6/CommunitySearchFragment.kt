@@ -13,18 +13,24 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class CommunitySearchFragment : Fragment() {
 
     private val db = Firebase.firestore
     private lateinit var adapter: SearchAdapter
     private val userList = mutableListOf<UserProfile>()
+    private val friendshipStatuses = mutableMapOf<String, String>() // username -> status
     private lateinit var tvTitle: TextView
     private lateinit var tvNoResults: TextView
+    private lateinit var tvSummary: TextView
+    private var currentUsername: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,43 +46,54 @@ class CommunitySearchFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        // Wir nutzen das bestehende Layout, das bereits für die Suche optimiert wurde
         val view = inflater.inflate(R.layout.bottom_sheet_search_results, container, false)
 
         // Klicks abfangen, damit sie nicht auf das darunterliegende Fragment durchgehen
         view.isClickable = true
         view.isFocusable = true
-        // Sicherstellen, dass Klicks nicht durchgereicht werden
         view.setOnClickListener { /* Consume touch */ }
 
         tvTitle = view.findViewById(R.id.tvSearchTitle)
+        tvSummary = view.findViewById(R.id.tvSearchResultsSummary)
         val rvResults = view.findViewById<RecyclerView>(R.id.rvSearchResults)
         tvNoResults = view.findViewById(R.id.tvNoResults)
         val btnClose = view.findViewById<ImageButton>(R.id.btn_close_results)
         val etSearch = view.findViewById<EditText>(R.id.etSearchUserInSheet)
         val btnSubmit = view.findViewById<ImageButton>(R.id.btnSubmitSearchInSheet)
 
-        // Der Drag-Handle aus dem BottomSheet-Layout wird hier nicht benötigt,
-        // aber wir lassen ihn für das visuelle Design (Slide-Up-Look) drin oder blenden ihn aus.
-        // Falls er stört, könnte man ihm im XML eine ID geben.
-
-        adapter = SearchAdapter(userList) { userProfile ->
-            val intent = android.content.Intent(requireContext(), OtherUserProfileActivity::class.java).apply {
-                putExtra("user_profile", userProfile)
+        adapter = SearchAdapter(userList, friendshipStatuses) { userProfile, isAction ->
+            if (isAction) {
+                sendFriendRequest(userProfile)
+            } else {
+                val intent = android.content.Intent(requireContext(), OtherUserProfileActivity::class.java).apply {
+                    putExtra("TARGET_USER", userProfile)
+                    putExtra("FROM_SEARCH", true)
+                }
+                startActivity(intent)
             }
-            startActivity(intent)
         }
         rvResults.adapter = adapter
+
+        // Load current user
+        val localDb = AppDatabase.getDatabase(requireContext())
+        lifecycleScope.launchWhenStarted {
+            val current = localDb.userDao().getCurrentUser()
+            current?.let { 
+                currentUsername = it.username.lowercase().trim()
+            }
+        }
 
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val query = s.toString().trim()
                 if (query.isEmpty()) {
-                    tvTitle.text = "Ergebnisse"
+                    tvTitle.text = "Freunde finden"
                     userList.clear()
+                    friendshipStatuses.clear()
                     adapter.notifyDataSetChanged()
                     tvNoResults.visibility = View.GONE
+                    tvSummary.visibility = View.GONE
                 }
             }
             override fun afterTextChanged(s: Editable?) {}
@@ -85,7 +102,7 @@ class CommunitySearchFragment : Fragment() {
         btnSubmit.setOnClickListener {
             val query = etSearch.text.toString().trim()
             if (query.isNotEmpty()) {
-                tvTitle.text = "Suche nach '$query'..."
+                tvTitle.text = "Freunde finden"
                 searchUsers(query)
             } else {
                 Toast.makeText(context, "Bitte Suchbegriff eingeben", Toast.LENGTH_SHORT).show()
@@ -100,53 +117,100 @@ class CommunitySearchFragment : Fragment() {
     }
 
     private fun searchUsers(searchText: String) {
-        db.collection("users")
-            .whereGreaterThanOrEqualTo("username", searchText)
-            .whereLessThanOrEqualTo("username", searchText + "\uf8ff")
-            .orderBy("username")
-            .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
-            .limit(10)
-            .get()
-            .addOnSuccessListener { querySnapshot ->
-                if (!isAdded) return@addOnSuccessListener
+        lifecycleScope.launch {
+            // Benutze den zentralen UserSearchManager für globale Suche
+            val results = UserSearchManager.searchGlobal(searchText, currentUsername)
+            
+            userList.clear()
+            userList.addAll(results)
 
-                userList.clear()
-                for (doc in querySnapshot.documents) {
-                    val user = doc.toObject(UserProfile::class.java)
-                    if (user != null) {
-                        // Ausschließen des Staff-Accounts "FitnessKind" aus den normalen Suchergebnissen, 
-                        // falls er nicht explizit gesucht wird oder als Filter dient.
-                        if (!user.username.equals("FitnessKind", ignoreCase = true)) {
-                            userList.add(user)
-                        }
-                    }
-                }
+            // Lade Freundschaftsstatus für alle gefundenen Nutzer
+            fetchFriendshipStatuses(results.map { it.username })
 
-                if (userList.isEmpty()) {
-                    tvNoResults.visibility = View.VISIBLE
-                } else {
-                    tvNoResults.visibility = View.GONE
-                }
-                adapter.notifyDataSetChanged()
-            }
-            .addOnFailureListener { e ->
-                if (isAdded) {
-                    Toast.makeText(context, "Fehler: ${e.message}", Toast.LENGTH_SHORT).show()
-                }
-            }
+            tvNoResults.visibility = if (userList.isEmpty()) View.VISIBLE else View.GONE
+            tvSummary.visibility = if (userList.isNotEmpty()) View.VISIBLE else View.GONE
+            tvSummary.text = "${userList.size} Ergebnisse gefunden"
+            
+            adapter.notifyDataSetChanged()
+        }
     }
 
-    private fun mapDocumentToUserProfile(doc: com.google.firebase.firestore.DocumentSnapshot): UserProfile? {
-        return try {
-            doc.toObject(UserProfile::class.java)
+    private suspend fun fetchFriendshipStatuses(usernames: List<String>) {
+        if (currentUsername.isEmpty() || usernames.isEmpty()) return
+        
+        val normalizedMe = currentUsername
+        
+        try {
+            val fromMe = db.collection("friendships")
+                .whereEqualTo("fromUser", normalizedMe)
+                .get().await()
+
+            val toMe = db.collection("friendships")
+                .whereEqualTo("toUser", normalizedMe)
+                .get().await()
+
+            friendshipStatuses.clear()
+            
+            fromMe.forEach { doc ->
+                val to = doc.getString("toUser") ?: return@forEach
+                val status = doc.getString("status") ?: "none"
+                friendshipStatuses[to] = status
+            }
+            
+            toMe.forEach { doc ->
+                val from = doc.getString("fromUser") ?: return@forEach
+                val status = doc.getString("status") ?: "none"
+                if (status == "accepted") {
+                    friendshipStatuses[from] = "accepted"
+                } else if (friendshipStatuses[from] != "accepted") {
+                    friendshipStatuses[from] = "incoming"
+                }
+            }
         } catch (e: Exception) {
-            null
+            e.printStackTrace()
+        }
+    }
+
+    private fun sendFriendRequest(targetUser: UserProfile) {
+        val targetUsername = targetUser.username.lowercase().trim()
+        if (targetUsername == "fitnesskind") {
+            Toast.makeText(context, "Du bist bereits mit @FitnessKind befreundet!", Toast.LENGTH_SHORT).show()
+            return
+        }
+        
+        lifecycleScope.launch {
+            val docId = "${currentUsername}_${targetUsername}"
+            
+            val data = hashMapOf(
+                "fromUser" to currentUsername,
+                "toUser" to targetUsername,
+                "status" to "pending",
+                "timestamp" to System.currentTimeMillis()
+            )
+
+            db.collection("friendships").document(docId).set(data)
+                .addOnSuccessListener {
+                    Toast.makeText(context, "Anfrage an @${targetUser.username} gesendet!", Toast.LENGTH_SHORT).show()
+                    friendshipStatuses[targetUsername] = "pending"
+                    adapter.notifyDataSetChanged()
+                    
+                    FcmNotificationSender.sendNotification(
+                        toUsername = targetUsername,
+                        type = "friend_request",
+                        senderName = currentUsername,
+                        extraData = mapOf("senderUsername" to currentUsername)
+                    )
+                }
+                .addOnFailureListener {
+                    Toast.makeText(context, "Fehler beim Senden der Anfrage", Toast.LENGTH_SHORT).show()
+                }
         }
     }
 
     class SearchAdapter(
         private val users: List<UserProfile>,
-        private val onUserClick: (UserProfile) -> Unit
+        private val statuses: Map<String, String>,
+        private val onUserClick: (UserProfile, Boolean) -> Unit
     ) : RecyclerView.Adapter<SearchAdapter.ViewHolder>() {
         
         class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -166,7 +230,8 @@ class CommunitySearchFragment : Fragment() {
             val user = users[position]
             holder.tvUsername.text = "@${user.username}"
             
-            UserUIHelper.applyFitnessKindIdentity(user, holder.tvProfileName, holder.ivVerified)
+            val tvLabel: TextView? = holder.itemView.findViewById(R.id.tvSearchLabel)
+            UserUIHelper.applyFitnessKindIdentity(user, holder.tvProfileName, holder.ivVerified, tvLabel, null)
             
             Glide.with(holder.itemView.context)
                 .load(if (user.profilePicUrl == "default") R.drawable.ic_person else user.profilePicUrl)
@@ -174,11 +239,45 @@ class CommunitySearchFragment : Fragment() {
                 .circleCrop()
                 .into(holder.ivAvatar)
 
-            holder.itemView.setOnClickListener { onUserClick(user) }
+            // Freundschaftsstatus anzeigen
+            val status = statuses[user.username.lowercase().trim()] ?: "none"
+            holder.btnAction.visibility = View.VISIBLE
             
-            // Optional: Klick-Event für den Add-Button (könnte man später implementieren)
+            when (status) {
+                "none" -> {
+                    holder.btnAction.setImageResource(R.drawable.ic_add_friend)
+                    holder.btnAction.isEnabled = true
+                    holder.btnAction.alpha = 1.0f
+                }
+                "accepted" -> {
+                    holder.btnAction.setImageResource(R.drawable.ic_friend_added)
+                    holder.btnAction.isEnabled = false
+                    holder.btnAction.alpha = 1.0f
+                }
+                "pending", "incoming" -> {
+                    holder.btnAction.setImageResource(R.drawable.ic_friend_pending)
+                    holder.btnAction.isEnabled = false
+                    holder.btnAction.alpha = 1.0f
+                }
+            }
+
+            // Klick-Logik: Nur Profilbild/Name öffnen das Profil
+            val openProfileListener = View.OnClickListener { 
+                onUserClick(user, false) 
+            }
+            holder.ivAvatar.setOnClickListener(openProfileListener)
+            holder.tvUsername.setOnClickListener(openProfileListener)
+            holder.tvProfileName.setOnClickListener(openProfileListener)
+            
+            // ItemView selbst reagiert nicht mehr
+            holder.itemView.setOnClickListener(null)
+            holder.itemView.isClickable = false
+
+            // Button führt NUR die Freundschaftsanfrage aus
             holder.btnAction.setOnClickListener {
-                // Hier könnte man direkt eine Anfrage senden
+                if (status == "none") {
+                    onUserClick(user, true)
+                }
             }
         }
 

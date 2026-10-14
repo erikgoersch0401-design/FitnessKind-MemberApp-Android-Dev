@@ -50,6 +50,7 @@
         android:layout_height="1dp"
         android:background="?attr/selected_red" />
 
+
     <LinearLayout
         android:id="@+id/tabContainer"
         android:layout_width="match_parent"

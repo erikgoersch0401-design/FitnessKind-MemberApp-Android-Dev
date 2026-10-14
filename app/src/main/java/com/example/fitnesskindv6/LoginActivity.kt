@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 
 class LoginActivity : AppCompatActivity() {
 
-    private lateinit var btnQuickLogin: Button
+    // private lateinit var btnQuickLogin: Button // Nicht mehr benötigt da CardView
     private val db by lazy { AppDatabase.getDatabase(this) }
 
     private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
@@ -50,33 +50,45 @@ class LoginActivity : AppCompatActivity() {
             windowInsets
         }
 
-        val btnAnmelden = findViewById<Button>(R.id.btnAnmelden)
-        val btnRegistrieren = findViewById<Button>(R.id.btnRegistrieren)
-        val btnJoin = findViewById<Button>(R.id.btnJoin)
+        val cardAnmelden = findViewById<View>(R.id.cardAnmelden)
+        val cardRegistrieren = findViewById<View>(R.id.cardRegistrieren)
+        val cardJoin = findViewById<View>(R.id.cardJoin)
+        val cardQuickLogin = findViewById<View>(R.id.cardQuickLogin)
         val tvHilfe = findViewById<TextView>(R.id.tvHilfe)
         val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
-        btnQuickLogin = findViewById(R.id.btnQuickLogin)
+        val tvAppVersion = findViewById<TextView>(R.id.tvAppVersion)
 
-        checkExistingProfiles()
+        setupAppVersionInfo(tvAppVersion)
 
-        btnAnmelden.setOnClickListener {
+        cardAnmelden.setOnClickListener {
             startActivity(Intent(this, LoginFormActivity::class.java))
         }
 
-        btnRegistrieren.setOnClickListener {
+        cardRegistrieren.setOnClickListener {
             startActivity(Intent(this, RegisterActivity::class.java))
         }
 
-        btnJoin.setOnClickListener {
+        cardJoin.setOnClickListener {
             startActivity(Intent(this, JoinActivity::class.java))
         }
 
-        btnQuickLogin.setOnClickListener {
+        cardQuickLogin.setOnClickListener {
             handleGuestLogin()
         }
 
         tvHilfe.setOnClickListener { showHelpBottomSheet() }
         btnMenu.setOnClickListener { showGlobalMenu() }
+    }
+
+    private fun setupAppVersionInfo(textView: TextView) {
+        try {
+            val packageInfo = packageManager.getPackageInfo(packageName, 0)
+            val installDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault())
+                .format(java.util.Date(packageInfo.firstInstallTime))
+            textView.text = "App Version: Beta $installDate"
+        } catch (e: Exception) {
+            textView.text = "App Version: Beta"
+        }
     }
 
     private fun handleGuestLogin() {
@@ -118,109 +130,6 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkExistingProfiles() {
-        // Der Button ist jetzt immer sichtbar als "Als Gast fortfahren"
-        btnQuickLogin.visibility = View.VISIBLE
-    }
-
-    private fun showQuickLoginBottomSheet() {
-        val dialog = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.bottom_quick_login, null)
-        val rv = view.findViewById<RecyclerView>(R.id.rvQuickLoginProfiles)
-        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseQuickLoginSheet)
-
-        lifecycleScope.launch {
-            val users = db.userDao().getAllUsers().first()
-            rv.layoutManager = LinearLayoutManager(this@LoginActivity)
-            rv.adapter = QuickLoginAdapter(users) { user ->
-                checkBiometricAndLogin(user) {
-                    performQuickLogin(user)
-                    dialog.dismiss()
-                }
-            }
-        }
-
-        btnClose.setOnClickListener { dialog.dismiss() }
-        dialog.setContentView(view)
-        dialog.show()
-    }
-
-    private fun checkBiometricAndLogin(user: User, onAuthenticated: () -> Unit) {
-        val encPrefs = PrefsHelper.getEncryptedPrefs(this)
-        val useBiometric = encPrefs.getBoolean("use_biometric_${user.username}", false)
-
-        if (useBiometric) {
-            val executor = ContextCompat.getMainExecutor(this)
-            val biometricPrompt = BiometricPrompt(this, executor,
-                object : BiometricPrompt.AuthenticationCallback() {
-                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                        super.onAuthenticationError(errorCode, errString)
-                        Toast.makeText(this@LoginActivity, "Fehler: $errString", Toast.LENGTH_SHORT).show()
-                    }
-
-                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        super.onAuthenticationSucceeded(result)
-                        onAuthenticated()
-                    }
-
-                    override fun onAuthenticationFailed() {
-                        super.onAuthenticationFailed()
-                        Toast.makeText(this@LoginActivity, "Authentifizierung fehlgeschlagen", Toast.LENGTH_SHORT).show()
-                    }
-                })
-
-            val promptInfo = BiometricPrompt.PromptInfo.Builder()
-                .setTitle("Biometrisches Login")
-                .setSubtitle("Melde dich mit deinem Fingerabdruck oder Gesicht an")
-                .setNegativeButtonText("Abbrechen")
-                .build()
-
-            biometricPrompt.authenticate(promptInfo)
-        } else {
-            onAuthenticated()
-        }
-    }
-
-    private fun performQuickLogin(user: User) {
-        lifecycleScope.launch {
-            db.userDao().setCurrentUser(user)
-            PrefsHelper.getEncryptedPrefs(this@LoginActivity).edit().putBoolean("stay_logged_in", true).apply()
-
-            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
-                putString("username", user.username)
-                putString("display_name", user.displayName)
-                putString("profile_image_uri", user.profileImageUri)
-                apply()
-            }
-            
-            FcmHelper.updateToken(user.username)
-            
-            startActivity(Intent(this@LoginActivity, ProfileActivity::class.java))
-            finishAffinity()
-        }
-    }
-
-    inner class QuickLoginAdapter(private val users: List<User>, private val onUserClick: (User) -> Unit) :
-        RecyclerView.Adapter<QuickLoginAdapter.VH>() {
-        
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val tvName = v.findViewById<TextView>(android.R.id.text1)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context).inflate(android.R.layout.simple_list_item_1, parent, false)
-            return VH(v)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val user = users[position]
-            holder.tvName.text = user.displayName
-            holder.tvName.setTextColor(Color.WHITE)
-            holder.itemView.setOnClickListener { onUserClick(user) }
-        }
-
-        override fun getItemCount() = users.size
-    }
 
 
     private fun showGlobalMenu() {

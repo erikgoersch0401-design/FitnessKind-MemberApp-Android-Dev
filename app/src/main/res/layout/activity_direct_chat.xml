@@ -126,6 +126,21 @@
         app:layout_constraintBottom_toTopOf="@id/inputDivider"
         app:layout_constraintTop_toBottomOf="@id/headerDivider" />
 
+    <TextView
+        android:id="@+id/tvPrivacyNote"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="32dp"
+        android:gravity="center"
+        android:text="Aus Privatsphäre Einstellungen kannst du keine Nachricht senden, da ihr noch nicht befreundet seid."
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/inputDivider"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerDivider" />
+
     <View
         android:id="@+id/inputDivider"
         android:layout_width="match_parent"

@@ -635,7 +635,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
     private fun updateUI(profile: UserProfile) {
         val sdfMember = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
 
-        findViewById<TextView>(R.id.tvMemberSince).text = "Mitglied seit\n${sdfMember.format(Date(profile.createdAt))}"
+        findViewById<TextView>(R.id.tvMemberSince).text = "Mitglied seit:\n${sdfMember.format(Date(profile.createdAt))}"
         
         val durationText = if (profile.contractDurationMonths != null) " (${profile.contractDurationMonths} Monate)" else ""
         findViewById<TextView>(R.id.tvContractInfo).text = "Vertrag:\n${profile.membershipTier}$durationText"

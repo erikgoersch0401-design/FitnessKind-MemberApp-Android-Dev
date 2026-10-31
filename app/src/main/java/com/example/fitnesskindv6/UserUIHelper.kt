@@ -2,6 +2,7 @@ package com.example.fitnesskindv6
 
 import android.graphics.Color
 import android.view.View
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isNotEmpty
@@ -14,9 +15,9 @@ object UserUIHelper {
 
     fun applyFitnessKindIdentity(user: User, tvName: TextView, ivVerified: ImageView?, tvLabel: TextView? = null, cgLabels: ChipGroup? = null) {
         val staffLabels = listOf("Trainer", "Studioleitung", "Admin", "Privat", "Probleme/Objekt", "Aussen", "Arbeit", "Walk-In", "Probetraining")
-        val hasSpecialLabel = user.userLabel in staffLabels
+        val hasSpecialLabel = user.userLabel in staffLabels || user.isAdmin
         val isVerified = user.isVerified || hasSpecialLabel
-        applyIdentity(user.displayName, isVerified, tvName, ivVerified)
+        applyIdentity(user.view_username, isVerified, tvName, ivVerified)
         
         // Multi-Label Support
         if (cgLabels != null) {
@@ -32,23 +33,32 @@ object UserUIHelper {
             populateLabels(statusList, rolesList, user.gender, cgLabels)
             tvLabel?.visibility = View.GONE
         } else {
-            val finalLabel = adjustLabelForGender(user.userLabel, user.gender)
+            val finalLabel = if (!user.isMember && !user.isGuest && !user.isAdmin) {
+                "INTERESSENT"
+            } else {
+                adjustLabelForGender(user.userLabel, user.gender)
+            }
             applyLabel(finalLabel, tvLabel)
         }
     }
 
-    fun applyFitnessKindIdentity(profile: UserProfile, tvName: TextView, ivVerified: ImageView?, tvLabel: TextView? = null, cgLabels: ChipGroup? = null) {
+    fun applyFitnessKindIdentity(profile: UserProfile, tvName: TextView, ivVerified: ImageView?, tvLabel: TextView? = null, cgLabels: ChipGroup? = null, useUsernameAsPrimary: Boolean = false) {
         val staffLabels = listOf("Trainer", "Studioleitung", "Admin", "Privat", "Probleme/Objekt", "Aussen", "Arbeit", "Walk-In", "Probetraining")
-        val hasSpecialLabel = profile.userLabel in staffLabels || profile.statusList.any { it in staffLabels }
+        val hasSpecialLabel = profile.userLabel in staffLabels || profile.statusList.any { it in staffLabels } || profile.isAdmin
         val isVerified = profile.isVerified || hasSpecialLabel
         
-        applyIdentity(profile.profileName, isVerified, tvName, ivVerified)
+        val displayName = if (useUsernameAsPrimary) "@${profile.save_username}" else profile.view_username
+        applyIdentity(displayName, isVerified, tvName, ivVerified)
         
         if (cgLabels != null) {
             populateLabels(profile.statusList, profile.rolesList, profile.gender, cgLabels)
             tvLabel?.visibility = View.GONE
         } else {
-            val finalLabel = adjustLabelForGender(profile.userLabel, profile.gender)
+            val finalLabel = if (!profile.isMember && !profile.isGuest && !profile.isAdmin) {
+                "INTERESSENT"
+            } else {
+                adjustLabelForGender(profile.userLabel, profile.gender)
+            }
             applyLabel(finalLabel, tvLabel)
         }
     }
@@ -123,6 +133,12 @@ object UserUIHelper {
     private fun applyIdentity(displayName: String, isVerified: Boolean, tvName: TextView, ivVerified: ImageView?) {
         tvName.text = displayName
         
+        if (displayName == "Konto gelöscht") {
+            tvName.setTextColor(Color.GRAY)
+            ivVerified?.visibility = View.GONE
+            return
+        }
+
         if (isVerified) {
             tvName.setTextColor(Color.parseColor("#FFD700")) // Gold color for admin/verified
             ivVerified?.visibility = View.VISIBLE
@@ -136,5 +152,45 @@ object UserUIHelper {
 
     fun applyIdentityPublic(displayName: String, isVerified: Boolean, tvName: TextView, ivVerified: ImageView?) {
         applyIdentity(displayName, isVerified, tvName, ivVerified)
+    }
+
+    /**
+     * Zentralisierte Logik für den Freundschaftsstatus-Button.
+     * Setzt Icon, Farbe und Interaktionsstatus basierend auf:
+     * - none: Keine Anfrage (Aktion: Senden)
+     * - pending/incoming: Anfrage offen (Aktion: Warten/Annehmen im Profil)
+     * - accepted/added: Befreundet
+     */
+    fun applyFriendshipStatus(status: String, btnAction: ImageButton) {
+        val color = when (status) {
+            "accepted", "added" -> Color.parseColor("#4CAF50") // Grün
+            "pending", "incoming" -> Color.parseColor("#FFC107") // Gelb/Amber
+            "none" -> Color.WHITE
+            else -> Color.WHITE
+        }
+        btnAction.setColorFilter(color)
+
+        when (status) {
+            "none" -> {
+                btnAction.setImageResource(R.drawable.ic_add_friend)
+                btnAction.isEnabled = true
+                btnAction.alpha = 1.0f
+            }
+            "accepted", "added" -> {
+                btnAction.setImageResource(R.drawable.ic_friend_added)
+                btnAction.isEnabled = false
+                btnAction.alpha = 1.0f
+            }
+            "pending", "incoming" -> {
+                btnAction.setImageResource(R.drawable.ic_friend_pending)
+                btnAction.isEnabled = status == "incoming" 
+                btnAction.alpha = 1.0f
+            }
+            else -> {
+                btnAction.setImageResource(R.drawable.ic_add_friend)
+                btnAction.isEnabled = true
+                btnAction.alpha = 1.0f
+            }
+        }
     }
 }

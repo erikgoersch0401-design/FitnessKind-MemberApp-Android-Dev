@@ -26,11 +26,11 @@ class CommunitySearchFragment : Fragment() {
     private val db = Firebase.firestore
     private lateinit var adapter: SearchAdapter
     private val userList = mutableListOf<UserProfile>()
-    private val friendshipStatuses = mutableMapOf<String, String>() // username -> status
+    private val friendshipStatuses = mutableMapOf<String, String>() // uid -> status
     private lateinit var tvTitle: TextView
     private lateinit var tvNoResults: TextView
     private lateinit var tvSummary: TextView
-    private var currentUsername: String = ""
+    private var myUid: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,7 +79,7 @@ class CommunitySearchFragment : Fragment() {
         lifecycleScope.launchWhenStarted {
             val current = localDb.userDao().getCurrentUser()
             current?.let { 
-                currentUsername = it.username.lowercase().trim()
+                myUid = it.uid
             }
         }
 
@@ -119,13 +119,13 @@ class CommunitySearchFragment : Fragment() {
     private fun searchUsers(searchText: String) {
         lifecycleScope.launch {
             // Benutze den zentralen UserSearchManager für globale Suche
-            val results = UserSearchManager.searchGlobal(searchText, currentUsername)
+            val results = UserSearchManager.searchGlobal(searchText, myUid)
             
             userList.clear()
             userList.addAll(results)
 
             // Lade Freundschaftsstatus für alle gefundenen Nutzer
-            fetchFriendshipStatuses(results.map { it.username })
+            fetchFriendshipStatuses(results.map { it.uid })
 
             tvNoResults.visibility = if (userList.isEmpty()) View.VISIBLE else View.GONE
             tvSummary.visibility = if (userList.isNotEmpty()) View.VISIBLE else View.GONE
@@ -135,35 +135,32 @@ class CommunitySearchFragment : Fragment() {
         }
     }
 
-    private suspend fun fetchFriendshipStatuses(usernames: List<String>) {
-        if (currentUsername.isEmpty() || usernames.isEmpty()) return
+    private suspend fun fetchFriendshipStatuses(uids: List<String>) {
+        if (myUid.isEmpty() || uids.isEmpty()) return
         
-        val normalizedMe = currentUsername
+        val normalizedMe = myUid
         
         try {
-            val fromMe = db.collection("friendships")
-                .whereEqualTo("fromUser", normalizedMe)
-                .get().await()
-
-            val toMe = db.collection("friendships")
-                .whereEqualTo("toUser", normalizedMe)
+            val friendships = db.collection("friendships")
+                .whereArrayContains("uids", normalizedMe)
                 .get().await()
 
             friendshipStatuses.clear()
             
-            fromMe.forEach { doc ->
-                val to = doc.getString("toUser") ?: return@forEach
+            friendships.forEach { doc ->
+                val uidsList = doc.get("uids") as? List<String> ?: return@forEach
+                val other = uidsList.find { it != normalizedMe } ?: return@forEach
                 val status = doc.getString("status") ?: "none"
-                friendshipStatuses[to] = status
-            }
-            
-            toMe.forEach { doc ->
-                val from = doc.getString("fromUser") ?: return@forEach
-                val status = doc.getString("status") ?: "none"
+                val from = doc.getString("fromUid") ?: ""
+
                 if (status == "accepted") {
-                    friendshipStatuses[from] = "accepted"
-                } else if (friendshipStatuses[from] != "accepted") {
-                    friendshipStatuses[from] = "incoming"
+                    friendshipStatuses[other] = "accepted"
+                } else if (status == "pending") {
+                    if (from == normalizedMe) {
+                        friendshipStatuses[other] = "pending"
+                    } else {
+                        friendshipStatuses[other] = "incoming"
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -172,33 +169,39 @@ class CommunitySearchFragment : Fragment() {
     }
 
     private fun sendFriendRequest(targetUser: UserProfile) {
-        val targetUsername = targetUser.username.lowercase().trim()
-        if (targetUsername == "fitnesskind") {
-            Toast.makeText(context, "Du bist bereits mit @FitnessKind befreundet!", Toast.LENGTH_SHORT).show()
-            return
-        }
+        val targetUid = targetUser.uid
+        val targetSaveUsername = targetUser.save_username.lowercase().trim()
         
         lifecycleScope.launch {
-            val docId = "${currentUsername}_${targetUsername}"
+            val localDb = AppDatabase.getDatabase(requireContext())
+            val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
+            val myUid = currentUser.uid
+            val mySaveUsername = currentUser.save_username
+
+            val sortedUids = listOf(myUid, targetUid).sorted()
+            val docId = "${sortedUids[0]}_${sortedUids[1]}"
             
             val data = hashMapOf(
-                "fromUser" to currentUsername,
-                "toUser" to targetUsername,
+                "fromUser" to mySaveUsername,
+                "toUser" to targetSaveUsername,
+                "fromUid" to myUid,
+                "toUid" to targetUid,
+                "uids" to sortedUids,
                 "status" to "pending",
                 "timestamp" to System.currentTimeMillis()
             )
 
             db.collection("friendships").document(docId).set(data)
                 .addOnSuccessListener {
-                    Toast.makeText(context, "Anfrage an @${targetUser.username} gesendet!", Toast.LENGTH_SHORT).show()
-                    friendshipStatuses[targetUsername] = "pending"
+                    Toast.makeText(context, "Anfrage an @${targetUser.save_username} gesendet!", Toast.LENGTH_SHORT).show()
+                    friendshipStatuses[targetUid] = "pending"
                     adapter.notifyDataSetChanged()
                     
                     FcmNotificationSender.sendNotification(
-                        toUsername = targetUsername,
+                        toUid = targetUid,
                         type = "friend_request",
-                        senderName = currentUsername,
-                        extraData = mapOf("senderUsername" to currentUsername)
+                        senderName = mySaveUsername,
+                        extraData = mapOf("senderSaveUsername" to mySaveUsername)
                     )
                 }
                 .addOnFailureListener {
@@ -228,38 +231,36 @@ class CommunitySearchFragment : Fragment() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val user = users[position]
-            holder.tvUsername.text = "@${user.username}"
+            holder.tvUsername.text = "@${user.save_username}"
             
             val tvLabel: TextView? = holder.itemView.findViewById(R.id.tvSearchLabel)
             UserUIHelper.applyFitnessKindIdentity(user, holder.tvProfileName, holder.ivVerified, tvLabel, null)
             
-            Glide.with(holder.itemView.context)
-                .load(if (user.profilePicUrl == "default") R.drawable.ic_person else user.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
+            val isDefault = user.profilePicUrl == "default" || user.profilePicUrl.isNullOrEmpty()
+            if (isDefault) {
+                holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
+                holder.ivAvatar.colorFilter = null
+                val density = holder.itemView.context.resources.displayMetrics.density
+                val padding = (8 * density).toInt()
+                holder.ivAvatar.setPadding(padding, padding, padding, padding)
+            } else {
+                holder.ivAvatar.imageTintList = null
+                holder.ivAvatar.colorFilter = null
+                holder.ivAvatar.setPadding(0, 0, 0, 0)
+                Glide.with(holder.itemView.context)
+                    .load(user.profilePicUrl)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(holder.ivAvatar)
+            }
 
             // Freundschaftsstatus anzeigen
-            val status = statuses[user.username.lowercase().trim()] ?: "none"
+            val status = statuses[user.uid] ?: "none"
             holder.btnAction.visibility = View.VISIBLE
-            
-            when (status) {
-                "none" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_add_friend)
-                    holder.btnAction.isEnabled = true
-                    holder.btnAction.alpha = 1.0f
-                }
-                "accepted" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_friend_added)
-                    holder.btnAction.isEnabled = false
-                    holder.btnAction.alpha = 1.0f
-                }
-                "pending", "incoming" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_friend_pending)
-                    holder.btnAction.isEnabled = false
-                    holder.btnAction.alpha = 1.0f
-                }
-            }
+            UserUIHelper.applyFriendshipStatus(status, holder.btnAction)
 
             // Klick-Logik: Nur Profilbild/Name öffnen das Profil
             val openProfileListener = View.OnClickListener { 

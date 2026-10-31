@@ -3,8 +3,9 @@ package com.example.fitnesskindv6
 import java.io.Serializable
 
 data class UserProfile(
-    val username: String = "",
-    val profileName: String = "",
+    val uid: String = "", // Eindeutige ID (sequenzielle Nummer)
+    val save_username: String = "", // Normalisiert: kleingeschrieben, ohne Leerzeichen
+    val view_username: String = "", // Sichtbarer Name (aus Vor-/Nachname)
     val firstName: String = "",
     val lastName: String = "",
     val birthDate: String = "",
@@ -46,6 +47,8 @@ data class UserProfile(
     val iban: String = "",
     val bic: String = "",
     val isMember: Boolean = false,
+    val isGuest: Boolean = false,
+    val isAdmin: Boolean = false,
     val membershipTier: String = "",
     val membershipPrice: Double = 0.0,
     val starterPackagePrice: Double = 0.0,
@@ -54,6 +57,7 @@ data class UserProfile(
     val isDiscountAtStart: Boolean = true,
     val contractAcceptedAt: Long = 0L,
     val membershipServices: String = "",
+    val membershipDates: Map<String, Any> = emptyMap(),
 
     // NEU: Mindestlaufzeit in Monaten (wird über etDuration im Admin-Panel gesetzt)
     val contractDurationMonths: Int? = null,
@@ -83,5 +87,33 @@ data class UserProfile(
     val fcmToken: String? = null,
 
     // Authentication (encrypted or hashed in production, but following user plan)
-    val password: String = ""
+    val password: String = "",
+
+    // New Fields
+    val account_since_date: Long = System.currentTimeMillis(),
+
+    // --- NEUE CLOUD-DATEN FELDER ---
+
+    // Training & CrownBot
+    val savedTrainingPlans: List<String> = emptyList(),
+    val ownTrainingPlans: List<String> = emptyList(),
+    val subscribedTrainingPlans: List<String> = emptyList(),
+    val crownBotSessionsTotal: Int = 0,
+    val crownBotSessionsCurrent: Int = 0,
+    val crownBotSessionsDeleted: Int = 0,
+
+    // Check-In / Check-Out
+    val checkInsTotal: Int = 0,
+    val checkOutsTotal: Int = 0,
+    val lastCheckOut: Long = 0L,
+
+    // Profil & Social
+    val profileName: String = "",
+    val friendCount: Int = 0,
+    val friendRequestsReceivedCount: Int = 0,
+    val friendRequestsPendingCount: Int = 0,
+    val friendRequestsRejectedCount: Int = 0
 ) : Serializable
+
+val UserProfile.username: String get() = save_username
+

@@ -188,7 +188,7 @@ class AdminUserManagementActivity : AppCompatActivity() {
         }
 
         // Fetch Cloud Data (UserProfile)
-        FirebaseFirestore.getInstance().collection("users").document(user.username)
+        FirebaseFirestore.getInstance().collection("users").document(user.uid)
             .get().addOnSuccessListener { doc ->
                 val profile = doc.toObject(UserProfile::class.java) ?: return@addOnSuccessListener
                 
@@ -230,21 +230,23 @@ class AdminUserManagementActivity : AppCompatActivity() {
                 if (chip.isChecked) selectedRoles.add(chip.text.toString())
             }
 
+            val newIsAdmin = cbAdmin.isChecked || etLabel.text.toString() == "Admin"
+            
             val updatedUser = user.copy(
                 userLabel = etLabel.text.toString(),
                 isVerified = cbVerified.isChecked,
                 isMember = cbMember.isChecked,
-                isAdmin = cbAdmin.isChecked,
+                isAdmin = newIsAdmin,
                 rolesList = selectedRoles.joinToString(",")
             )
             
             // Sync to Firestore if the user exists there
-            FirebaseFirestore.getInstance().collection("users").document(user.username)
+            FirebaseFirestore.getInstance().collection("users").document(user.uid)
                 .update(mapOf(
                     "userLabel" to updatedUser.userLabel,
                     "isVerified" to updatedUser.isVerified,
                     "isMember" to updatedUser.isMember,
-                    "isAdmin" to updatedUser.isAdmin,
+                    "isAdmin" to newIsAdmin,
                     "rolesList" to selectedRoles
                 ))
 
@@ -281,7 +283,7 @@ class AdminUserManagementActivity : AppCompatActivity() {
             filteredList = if (query.isEmpty()) {
                 typeFiltered
             } else {
-                typeFiltered.filter { it.username.contains(query, true) || it.displayName.contains(query, true) }
+                typeFiltered.filter { it.save_username.contains(query, true) || it.view_username.contains(query, true) }
             }
             notifyDataSetChanged()
         }
@@ -293,8 +295,8 @@ class AdminUserManagementActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
             val user = filteredList[position]
-            holder.tvName.text = user.displayName
-            holder.tvStatus.text = "@${user.username} • ${user.userLabel.ifEmpty { "Keine Rolle" }}"
+            holder.tvName.text = user.view_username
+            holder.tvStatus.text = "@${user.save_username} • ${user.userLabel.ifEmpty { "Keine Rolle" }}"
             
             holder.ivVerified.visibility = if (user.isVerified) View.VISIBLE else View.GONE
             

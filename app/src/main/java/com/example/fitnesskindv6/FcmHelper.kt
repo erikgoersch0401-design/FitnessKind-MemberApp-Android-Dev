@@ -4,23 +4,24 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.firestore.FirebaseFirestore
 
 object FcmHelper {
-    fun updateToken(username: String, token: String? = null) {
+    fun updateToken(uid: String, token: String? = null) {
         if (token != null) {
-            saveTokenToFirestore(username, token)
+            saveTokenToFirestore(uid, token)
         } else {
             FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
                 if (task.isSuccessful) {
                     val refreshedToken = task.result
-                    saveTokenToFirestore(username, refreshedToken)
+                    saveTokenToFirestore(uid, refreshedToken)
                 }
             }
         }
     }
 
-    private fun saveTokenToFirestore(username: String, token: String?) {
-        val normalizedUsername = username.lowercase().trim()
+    private fun saveTokenToFirestore(uid: String, token: String?) {
+        if (uid.isBlank()) return
+
         FirebaseFirestore.getInstance().collection("users")
-            .document(normalizedUsername)
+            .document(uid)
             .update("fcmToken", token)
             .addOnFailureListener {
                 // If update fails (e.g. document doesn't exist yet, though unlikely here), 
@@ -28,7 +29,7 @@ object FcmHelper {
             }
     }
 
-    fun removeToken(username: String) {
-        saveTokenToFirestore(username, null)
+    fun removeToken(uid: String) {
+        saveTokenToFirestore(uid, null)
     }
 }

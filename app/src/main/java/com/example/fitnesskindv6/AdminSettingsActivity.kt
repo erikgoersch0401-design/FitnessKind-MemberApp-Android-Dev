@@ -134,6 +134,9 @@ class AdminSettingsActivity : AppCompatActivity() {
                         }
                     }
                 }
+                addCategoryButton(llCategories, "UID Migration Tool") {
+                    startActivity(Intent(this, MigrationActivity::class.java))
+                }
             }
             "SUB_HOME" -> {
                 addCategoryButton(llCategories, "Studios verwalten") {

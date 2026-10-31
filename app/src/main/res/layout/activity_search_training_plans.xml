@@ -8,7 +8,8 @@
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:fitsSystemWindows="true">
 
         <!-- Top Hotbar -->
         <androidx.constraintlayout.widget.ConstraintLayout
@@ -143,13 +144,13 @@
                     app:chipBackgroundColor="@null"
                     app:chipStrokeColor="@null"
                     app:chipStrokeWidth="0dp"
-                    android:text="Fortgeschritten"
+                    android:text="Fortgeschrittene"
                     android:textColor="@color/white"
                     app:chipIconVisible="false"
                     app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipMuscle"
+                    android:id="@+id/chipPro"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -157,13 +158,13 @@
                     app:chipBackgroundColor="@null"
                     app:chipStrokeColor="@null"
                     app:chipStrokeWidth="0dp"
-                    android:text="Muskelaufbau"
+                    android:text="Profi"
                     android:textColor="@color/white"
                     app:chipIconVisible="false"
                     app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipCalisthenics"
+                    android:id="@+id/chipSplit"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -171,13 +172,13 @@
                     app:chipBackgroundColor="@null"
                     app:chipStrokeColor="@null"
                     app:chipStrokeWidth="0dp"
-                    android:text="Calisthenics"
+                    android:text="Split"
                     android:textColor="@color/white"
                     app:chipIconVisible="false"
                     app:closeIconVisible="false" />
 
                 <com.google.android.material.chip.Chip
-                    android:id="@+id/chipEndurance"
+                    android:id="@+id/chipCardio"
                     style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -185,35 +186,7 @@
                     app:chipBackgroundColor="@null"
                     app:chipStrokeColor="@null"
                     app:chipStrokeWidth="0dp"
-                    android:text="Ausdauer"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipHome"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
-                    android:text="Home-Workout"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
-
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipPowerlifting"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
-                    android:text="Powerlifting"
+                    android:text="Cardio"
                     android:textColor="@color/white"
                     app:chipIconVisible="false"
                     app:closeIconVisible="false" />
@@ -241,7 +214,7 @@
             android:layout_marginTop="8dp"
             android:paddingHorizontal="8dp"
             android:clipToPadding="false"
-            app:layout_constraintBottom_toTopOf="@id/navDivider"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
 
         <TextView
@@ -251,122 +224,12 @@
             android:text="Keine Pläne gefunden."
             android:textColor="?attr/text_secondary"
             android:visibility="gone"
-            app:layout_constraintBottom_toTopOf="@id/navDivider"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
 
-        <!-- Bottom Navigation -->
-        <View
-            android:id="@+id/navDivider"
-            android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:background="?attr/selected_red"
-            app:layout_constraintBottom_toTopOf="@id/bottomNavigation" />
-
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/bottomNavigation"
-            android:layout_width="match_parent"
-            android:layout_height="70dp"
-            android:background="?attr/hotbar_bg"
-            app:layout_constraintBottom_toBottomOf="parent">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:id="@+id/btnNavHome"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <ImageView
-                        android:id="@+id/ivNavHome"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:src="@drawable/ic_home"
-                        app:tint="?attr/text_secondary" />
-                    <TextView
-                        android:id="@+id/tvNavHome"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Home"
-                        android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/btnNavTraining"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <ImageView
-                        android:id="@+id/ivNavTraining"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:src="@drawable/ic_training"
-                        app:tint="?attr/selected_red" />
-                    <TextView
-                        android:id="@+id/tvNavTraining"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Training"
-                        android:textColor="?attr/selected_red"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/btnNavCommunity"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <ImageView
-                        android:id="@+id/ivNavCommunity"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:src="@drawable/ic_community"
-                        app:tint="?attr/text_secondary" />
-                    <TextView
-                        android:id="@+id/tvNavCommunity"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Community"
-                        android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/btnNavKiCoach"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:gravity="center"
-                    android:orientation="vertical">
-                    <ImageView
-                        android:id="@+id/ivNavKiCoach"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:src="@drawable/ic_crownbot"
-                        app:tint="?attr/text_secondary" />
-                    <TextView
-                        android:id="@+id/tvNavKiCoach"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Crownbot"
-                        android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
-                </LinearLayout>
-
-            </LinearLayout>
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
+        <!-- Bottom Navigation entfernt -->
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

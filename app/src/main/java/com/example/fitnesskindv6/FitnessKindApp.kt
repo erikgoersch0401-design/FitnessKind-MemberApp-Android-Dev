@@ -29,17 +29,10 @@ class FitnessKindApp : Application() {
         val db = AppDatabase.getDatabase(this)
 
         applicationScope.launch {
-            // 1. Admin Account sicherstellen
-            val admin = db.userDao().getUserByUsername("FitnessKing")
-            if (admin == null) {
-                db.userDao().insertUser(User(
-                    username = "FitnessKing",
-                    displayName = "FitnessKing",
-                    bio = "Offizieller FitnessKing Account",
-                    isVerified = true
-                ))
-            }
-
+            // 1. Alte Admin-Reste aus der lokalen DB entfernen (wird jetzt nur noch über Cloud/Login gesteuert)
+            db.userDao().deleteUserByUsername("FitnessKing")
+            db.userDao().deleteUserByUsername("Admin")
+            
             // 2. Muskel-Übungs-Datenbank initial befüllen (für Schritt 4)
             prepopulateMuscles(db)
 
@@ -67,19 +60,19 @@ class FitnessKindApp : Application() {
 
     private fun setUserOnlineStatus(isOnline: Boolean) {
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        val username = sharedPref.getString("username", null)
-        if (username != null) {
-            Firebase.firestore.collection("users").document(username)
+        val uid = sharedPref.getString("uid", null)
+        if (uid != null) {
+            Firebase.firestore.collection("users").document(uid)
                 .update("isOnline", isOnline)
         }
     }
 
     private fun scheduleOfflineWorker() {
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        val username = sharedPref.getString("username", null) ?: return
+        val uid = sharedPref.getString("uid", null) ?: return
 
         val data = Data.Builder()
-            .putString("username", username)
+            .putString("uid", uid)
             .build()
 
         val request = OneTimeWorkRequestBuilder<StatusWorker>()

@@ -30,6 +30,33 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
 
+        <ImageView
+            android:id="@+id/ivVerifiedHome"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="4dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@+id/tvGreeting"
+            app:layout_constraintStart_toEndOf="@+id/tvGreeting"
+            app:layout_constraintTop_toTopOf="@+id/tvGreeting"
+            app:srcCompat="@drawable/ic_verified" />
+
+        <TextView
+            android:id="@+id/tvUserLabelHome"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="2dp"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/tvGreeting"
+            tools:text="INTERESSENT"
+            tools:visibility="visible" />
+
         <!-- Zentrales Profilbild -->
         <androidx.cardview.widget.CardView
             android:id="@+id/ivProfilePicContainer"

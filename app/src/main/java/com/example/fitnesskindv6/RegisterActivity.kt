@@ -27,16 +27,18 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.storage
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.*
 
 class RegisterActivity : AppCompatActivity() {
 
     private var currentStep = 1
-    private val totalSteps = 6
+    private val totalSteps = 7
     private var selectedImageUri: Uri? = null
     private val localDb by lazy { AppDatabase.getDatabase(this) }
     private val db = Firebase.firestore
@@ -47,39 +49,47 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var btnNext: Button
     private lateinit var btnStepBack: Button
     
-    // Step 1: Identität
-    private lateinit var etUsername: EditText
-    private lateinit var etDisplayName: EditText
-    private lateinit var tvUsernameStatus: TextView
-    private lateinit var tvDisplayNameStatus: TextView
-    
-    // Step 5 (Sicherheit): Passwort
-    private lateinit var etPassword: EditText
-    private lateinit var etPasswordAgain: EditText
-    private lateinit var tvPwCritLength: TextView
-    private lateinit var tvPwCritCats: TextView
-    private lateinit var tvPwCritMatch: TextView
-    private lateinit var cbBiometric: CheckBox
-    
-    // Step 2: Geburtsdatum (Slide-In)
+    // Step 1: Name
+    private lateinit var etFirstName: EditText
+    private lateinit var etLastName: EditText
+
+    // Step 2: Geburtsdatum
     private lateinit var tvSelectedYear: TextView
     private lateinit var tvSelectedMonth: TextView
     private lateinit var tvSelectedDay: TextView
     private lateinit var tvAgePreview: TextView
-    
     private var selYear: Int? = null
     private var selMonth: Int? = null // 0-11
     private var selDay: Int? = null
 
     // Step 3: Geschlecht
     private lateinit var rgGender: RadioGroup
-    private var selectedGender: String = "keine Angabe"
+    private var selectedGender: String = "" // Will be set from strings
+
+    // Step 4: Kontakt
+    private lateinit var etEmail: EditText
+    private lateinit var tvEmailError: TextView
+    private lateinit var etPhoneMobile: EditText
     
-    // Step 4: Profilbild
+    // Step 5: Profilbild
     private lateinit var ivProfilePreview: ImageView
     private var isImageSelected = false
+
+    // Step 6: Sicherheit
+    private lateinit var etUsername: EditText
+    private var technicalUsername: String = ""
+    private lateinit var etDisplayName: EditText
+    private lateinit var tvUsernameStatus: TextView
+    private lateinit var etPassword: EditText
+    private lateinit var etPasswordAgain: EditText
+    private lateinit var tvPwCritLength: TextView
+    private lateinit var tvPwCritCats: TextView
+    private lateinit var tvPwCritMatch: TextView
+    private lateinit var btnTogglePw1: ImageButton
+    private lateinit var btnTogglePw2: ImageButton
+    private lateinit var cbBiometric: CheckBox
     
-    // Step 6: Zusammenfassung & AGB
+    // Step 7: Zusammenfassung & AGB
     private lateinit var ivSummaryPic: ImageView
     private lateinit var tvSummaryDetails: TextView
     private lateinit var cbAcceptTerms: CheckBox
@@ -114,20 +124,15 @@ class RegisterActivity : AppCompatActivity() {
             windowInsets
         }
 
+        selectedGender = getString(R.string.register_please_choose)
         initViews()
-        setupStep1() // Identität
-        setupStep2() // Geburtsdatum (Slide-In)
-        setupStep3() // Geschlecht
-        setupStep4() // Profilbild
-        setupStep5() // Passwort / Sicherheit
-        setupStep6() // Review / AGB
+        setupListeners()
+        updateStepVisibility()
 
         findViewById<Button>(R.id.btnCancel).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { showGlobalMenu() }
         btnNext.setOnClickListener { handleNext() }
         btnStepBack.setOnClickListener { handleBack() }
-
-        updateStepVisibility()
     }
 
     private fun initViews() {
@@ -137,47 +142,142 @@ class RegisterActivity : AppCompatActivity() {
             findViewById(R.id.layoutStep3),
             findViewById(R.id.layoutStep4),
             findViewById(R.id.layoutStep5),
-            findViewById(R.id.layoutStep6)
+            findViewById(R.id.layoutStep6),
+            findViewById(R.id.layoutStep7)
         )
 
         tvStepTitle = findViewById(R.id.tvStepTitle)
         btnNext = findViewById(R.id.btnNext)
         btnStepBack = findViewById(R.id.btnStepBack)
 
-        etUsername = findViewById(R.id.etUsername)
-        etDisplayName = findViewById(R.id.etDisplayName)
-        tvUsernameStatus = findViewById(R.id.tvUsernameStatus)
-        tvDisplayNameStatus = findViewById(R.id.tvDisplayNameStatus)
+        // Step 1: Name
+        etFirstName = findViewById(R.id.etFirstName)
+        etLastName = findViewById(R.id.etLastName)
 
-        etPassword = findViewById(R.id.etPassword)
-        etPasswordAgain = findViewById(R.id.etPasswordAgain)
-        tvPwCritLength = findViewById(R.id.tvPwCritLength)
-        tvPwCritCats = findViewById(R.id.tvPwCritCats)
-        tvPwCritMatch = findViewById(R.id.tvPwCritMatch)
-        cbBiometric = findViewById(R.id.cbBiometric)
-
+        // Step 2: DOB
         tvSelectedYear = findViewById(R.id.tvSelectedYear)
         tvSelectedMonth = findViewById(R.id.tvSelectedMonth)
         tvSelectedDay = findViewById(R.id.tvSelectedDay)
         tvAgePreview = findViewById(R.id.tvAgePreview)
 
+        // Step 3: Gender
         rgGender = findViewById(R.id.rgGender)
 
+        // Step 4: Contact
+        etEmail = findViewById(R.id.etEmail)
+        tvEmailError = findViewById(R.id.tvEmailError)
+        etPhoneMobile = findViewById(R.id.etPhoneMobile)
+
+        // Step 5: Profile Pic
         ivProfilePreview = findViewById(R.id.ivProfilePreview)
 
+        // Step 6: Security
+        etUsername = findViewById(R.id.etUsername)
+        etUsername.isEnabled = false
+        etUsername.alpha = 0.7f
+        tvUsernameStatus = findViewById(R.id.tvUsernameStatus)
+        etDisplayName = findViewById(R.id.etDisplayName)
+        etPassword = findViewById(R.id.etPassword)
+        etPasswordAgain = findViewById(R.id.etPasswordAgain)
+        tvPwCritLength = findViewById(R.id.tvPwCritLength)
+        tvPwCritCats = findViewById(R.id.tvPwCritCats)
+        tvPwCritMatch = findViewById(R.id.tvPwCritMatch)
+        btnTogglePw1 = findViewById(R.id.btnTogglePw1)
+        btnTogglePw2 = findViewById(R.id.btnTogglePw2)
+        cbBiometric = findViewById(R.id.cbBiometric)
+
+        // Step 7: Summary
         ivSummaryPic = findViewById(R.id.ivSummaryPic)
         tvSummaryDetails = findViewById(R.id.tvSummaryDetails)
         cbAcceptTerms = findViewById(R.id.cbAcceptTerms)
     }
 
-    private fun setupStep1() {
-        val watcher = object : TextWatcher {
+    private fun setupListeners() {
+        val genericWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) { validateStep() }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { validateIdentity() }
-            override fun afterTextChanged(s: Editable?) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         }
-        etUsername.addTextChangedListener(watcher)
-        etDisplayName.addTextChangedListener(watcher)
+
+        // Step 1
+        etFirstName.addTextChangedListener(genericWatcher)
+        etLastName.addTextChangedListener(genericWatcher)
+
+        // Step 2
+        tvSelectedYear.setOnClickListener { showYearPicker() }
+        tvSelectedMonth.setOnClickListener { if (selYear != null) showMonthPicker() }
+        tvSelectedDay.setOnClickListener { if (selYear != null && selMonth != null) showDayPicker() }
+
+        // Step 3
+        rgGender.setOnCheckedChangeListener { _, checkedId ->
+            selectedGender = when(checkedId) {
+                R.id.rbMale -> getString(R.string.register_gender_male)
+                R.id.rbFemale -> getString(R.string.register_gender_female)
+                R.id.rbDiverse -> getString(R.string.register_gender_diverse)
+                else -> getString(R.string.register_please_choose)
+            }
+            validateStep()
+        }
+
+        // Step 4
+        etEmail.addTextChangedListener(object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                val email = s.toString()
+                val isValid = android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
+                tvEmailError.visibility = if (isValid || email.isEmpty()) View.GONE else View.VISIBLE
+                validateStep()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        })
+        etPhoneMobile.addTextChangedListener(genericWatcher)
+
+        // Step 5
+        findViewById<Button>(R.id.btnSelectImage).setOnClickListener { 
+            pickImageLauncher.launch(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)) 
+        }
+        findViewById<Button>(R.id.btnDefaultImage).setOnClickListener {
+            selectedImageUri = null
+            ivProfilePreview.setImageResource(R.drawable.ic_person)
+            isImageSelected = true
+            validateStep()
+        }
+
+        // Step 6
+        etDisplayName.addTextChangedListener(genericWatcher)
+        val passwordWatcher = object : TextWatcher {
+            override fun afterTextChanged(s: Editable?) {
+                updatePasswordUI()
+                validateStep()
+            }
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+        }
+        etPassword.addTextChangedListener(passwordWatcher)
+        etPasswordAgain.addTextChangedListener(passwordWatcher)
+        btnTogglePw1.setOnClickListener { togglePasswordVisibility(etPassword, btnTogglePw1) }
+        btnTogglePw2.setOnClickListener { togglePasswordVisibility(etPasswordAgain, btnTogglePw2) }
+        cbBiometric.setOnCheckedChangeListener { _, isChecked -> if (isChecked) checkBiometricSupport() }
+
+        // Step 7
+        cbAcceptTerms.setOnCheckedChangeListener { _, _ -> validateStep() }
+        findViewById<Button>(R.id.btnShowAGB).setOnClickListener { showLegalSheet("AGB") }
+        findViewById<Button>(R.id.btnShowPrivacy).setOnClickListener { showLegalSheet("Datenschutz") }
+    }
+
+    private fun togglePasswordVisibility(editText: EditText, button: ImageButton) {
+        if (editText.inputType == (android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)) {
+            editText.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            button.setImageResource(R.drawable.ic_eye_hidden)
+        } else {
+            editText.inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            button.setImageResource(R.drawable.ic_eye_visible)
+        }
+        editText.setSelection(editText.text.length)
+    }
+
+    private fun validateDisplayName(name: String): Boolean {
+        return name.length in 3..20
     }
 
     private fun validateUsername(name: String): Boolean {
@@ -190,44 +290,25 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun isUsernameAvailable(name: String, onResult: (Boolean) -> Unit) {
-        db.collection("users").document(name).get().addOnSuccessListener { doc ->
-            onResult(!doc.exists())
-        }.addOnFailureListener { onResult(true) }
+        val normalized = name.lowercase().replace(" ", "")
+        db.collection("users")
+            .whereEqualTo("save_username", normalized)
+            .limit(1)
+            .get()
+            .addOnSuccessListener { query ->
+                onResult(query.isEmpty)
+            }
+            .addOnFailureListener { onResult(true) }
     }
 
-    private fun validateIdentity() {
-        val user = etUsername.text.toString()
-        val display = etDisplayName.text.toString()
-        val userFormatValid = validateUsername(user)
-        tvUsernameStatus.setTextColor(if (userFormatValid) Color.GREEN else Color.RED)
-        val displayValid = display.length in 3..15
-        tvDisplayNameStatus.setTextColor(if (displayValid) Color.GREEN else Color.RED)
-        
-        if (userFormatValid) {
-            isUsernameAvailable(user) { available ->
-                runOnUiThread {
-                    if (!available) {
-                        tvUsernameStatus.text = "Name online vergeben"
-                        tvUsernameStatus.setTextColor(Color.RED)
-                    } else {
-                        lifecycleScope.launch {
-                            val existsLocally = localDb.userDao().getAllUsers().first().any { it.username.equals(user, true) }
-                            if (existsLocally) {
-                                tvUsernameStatus.text = "Name lokal vergeben"
-                                tvUsernameStatus.setTextColor(Color.RED)
-                            } else {
-                                tvUsernameStatus.text = "Username verfügbar!"
-                                tvUsernameStatus.setTextColor(Color.GREEN)
-                            }
-                            validateStep()
-                        }
-                    }
-                    validateStep()
-                }
+    private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {
+        val candidate = if (suffix == 1) base else "$base$suffix"
+        isUsernameAvailable(candidate) { available ->
+            if (available) {
+                onResult(candidate)
+            } else {
+                findAvailableUsername(base, suffix + 1, onResult)
             }
-        } else {
-            tvUsernameStatus.text = "3-12 Zeichen, Min. 2: Klein, Groß, Zahlen"
-            validateStep()
         }
     }
 
@@ -240,24 +321,24 @@ class RegisterActivity : AppCompatActivity() {
     private fun showYearPicker() {
         val maxYear = Calendar.getInstance().get(Calendar.YEAR) - 14
         val years = (maxYear downTo 1930).map { it.toString() }
-        showSelectionSheet("Jahr wählen", years) { year ->
+        showSelectionSheet(getString(R.string.register_year), years) { year ->
             selYear = year.toInt()
             tvSelectedYear.text = year
             selMonth = null
             selDay = null
-            tvSelectedMonth.text = "Bitte wählen..."
-            tvSelectedDay.text = "Bitte wählen..."
+            tvSelectedMonth.text = getString(R.string.register_please_choose)
+            tvSelectedDay.text = getString(R.string.register_please_choose)
             validateStep()
         }
     }
 
     private fun showMonthPicker() {
         val months = listOf("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember")
-        showSelectionSheet("Monat wählen", months) { month ->
+        showSelectionSheet(getString(R.string.register_month), months) { month ->
             selMonth = months.indexOf(month)
             tvSelectedMonth.text = month
             selDay = null
-            tvSelectedDay.text = "Bitte wählen..."
+            tvSelectedDay.text = getString(R.string.register_please_choose)
             validateStep()
         }
     }
@@ -266,7 +347,7 @@ class RegisterActivity : AppCompatActivity() {
         val cal = Calendar.getInstance().apply { set(selYear!!, selMonth!!, 1) }
         val maxDays = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val days = (1..maxDays).map { it.toString() }
-        showSelectionSheet("Tag wählen", days) { day ->
+        showSelectionSheet(getString(R.string.register_day), days) { day ->
             selDay = day.toInt()
             tvSelectedDay.text = day
             calculateAgePreview()
@@ -341,7 +422,7 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun calculateAgePreview() {
         if (selYear != null && selMonth != null && selDay != null) {
-            tvAgePreview.text = "Du bist: ${calculateAge(selYear!!, selMonth!!, selDay!!)} Jahre alt"
+            tvAgePreview.text = getString(R.string.register_summary_age_preview, calculateAge(selYear!!, selMonth!!, selDay!!))
         }
     }
 
@@ -385,7 +466,7 @@ class RegisterActivity : AppCompatActivity() {
         val p1 = etPassword.text.toString()
         val p2 = etPasswordAgain.text.toString()
         val lengthValid = p1.length in 4..24
-        tvPwCritLength.text = if (lengthValid) "[✓] 4 bis 24 Zeichen" else "[ ] 4 bis 24 Zeichen"
+        tvPwCritLength.text = if (lengthValid) getString(R.string.join_pw_crit_length_ok) else getString(R.string.join_pw_crit_length)
         tvPwCritLength.setTextColor(if (lengthValid) Color.GREEN else Color.RED)
         var cats = 0
         if (p1.any { it.isLowerCase() }) cats++
@@ -393,10 +474,10 @@ class RegisterActivity : AppCompatActivity() {
         if (p1.any { it.isDigit() }) cats++
         if (p1.any { "!@#$%^&*()_+-=".contains(it) }) cats++
         val catsValid = cats >= 2
-        tvPwCritCats.text = if (catsValid) "[✓] Mind. 2 Kategorien" else "[ ] Mind. 2 Kategorien"
+        tvPwCritCats.text = if (catsValid) getString(R.string.join_pw_crit_cats_ok) else getString(R.string.join_pw_crit_cats)
         tvPwCritCats.setTextColor(if (catsValid) Color.GREEN else Color.RED)
         val matchValid = p1 == p2 && p1.isNotEmpty()
-        tvPwCritMatch.text = if (matchValid) "[✓] Passwort stimmt überein" else "[ ] Passwort stimmt überein"
+        tvPwCritMatch.text = if (matchValid) getString(R.string.join_pw_crit_match_ok) else getString(R.string.join_pw_crit_match)
         tvPwCritMatch.setTextColor(if (matchValid) Color.GREEN else Color.RED)
     }
 
@@ -405,7 +486,7 @@ class RegisterActivity : AppCompatActivity() {
         when (biometricManager.canAuthenticate(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG)) {
             androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS -> {}
             else -> {
-                Toast.makeText(this, "Biometrie nicht unterstützt", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.register_biometric_unsupported), Toast.LENGTH_SHORT).show()
                 cbBiometric.isChecked = false
             }
         }
@@ -437,19 +518,24 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun updateSummary() {
         if (selectedImageUri != null) ivSummaryPic.setImageURI(selectedImageUri) else ivSummaryPic.setImageResource(R.drawable.ic_person)
-        tvSummaryDetails.text = "Nutzer: ${etUsername.text}\nProfil: ${etDisplayName.text}\n${tvAgePreview.text}"
+        val details = StringBuilder()
+        details.append(getString(R.string.register_summary_name, etFirstName.text, etLastName.text))
+        details.append(getString(R.string.register_summary_dob, "$selDay.${selMonth!! + 1}.$selYear", tvAgePreview.text))
+        details.append(getString(R.string.register_summary_gender, selectedGender))
+        details.append(getString(R.string.register_summary_email, etEmail.text))
+        details.append(getString(R.string.register_summary_username, technicalUsername))
+        tvSummaryDetails.text = details.toString()
     }
 
     private fun validateStep() {
         val isValid = when (currentStep) {
-            1 -> validateUsername(etUsername.text.toString()) &&
-                    etDisplayName.text.length in 3..15 &&
-                    tvUsernameStatus.currentTextColor == Color.GREEN
+            1 -> etFirstName.text.isNotEmpty() && etLastName.text.isNotEmpty()
             2 -> selYear != null && selMonth != null && selDay != null
             3 -> rgGender.checkedRadioButtonId != -1
-            4 -> isImageSelected
-            5 -> isPwValid()
-            6 -> cbAcceptTerms.isChecked
+            4 -> android.util.Patterns.EMAIL_ADDRESS.matcher(etEmail.text).matches() && etPhoneMobile.text.isNotEmpty()
+            5 -> isImageSelected
+            6 -> technicalUsername.isNotEmpty() && validateDisplayName(etDisplayName.text.toString()) && isPwValid()
+            7 -> cbAcceptTerms.isChecked
             else -> false
         }
         runOnUiThread {
@@ -461,7 +547,27 @@ class RegisterActivity : AppCompatActivity() {
     private fun handleNext() {
         if (currentStep < totalSteps) {
             currentStep++
-            if (currentStep == 6) updateSummary()
+            if (currentStep == 6) {
+                val firstName = etFirstName.text.toString().trim()
+                val lastName = etLastName.text.toString().trim()
+                
+                val technicalBase = "$firstName$lastName".filter { it.isLetter() }
+                
+                btnNext.isEnabled = false
+                tvUsernameStatus.text = getString(R.string.register_generating_username)
+                tvUsernameStatus.setTextColor(Color.GRAY)
+                
+                findAvailableUsername(technicalBase, 1) { uniqueName ->
+                    runOnUiThread {
+                        technicalUsername = uniqueName
+                        etUsername.setText(uniqueName)
+                        tvUsernameStatus.text = getString(R.string.register_username_available)
+                        tvUsernameStatus.setTextColor(Color.GREEN)
+                        validateStep()
+                    }
+                }
+            }
+            if (currentStep == 7) updateSummary()
             updateStepVisibility()
         } else {
             finalizeRegistration()
@@ -472,151 +578,135 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun finalizeRegistration() {
         btnNext.isEnabled = false
-        btnNext.text = "Bitte warten..."
-        val username = etUsername.text.toString()
-        val displayName = etDisplayName.text.toString()
+        btnNext.text = "..."
+        val firstName = etFirstName.text.toString().trim()
+        val lastName = etLastName.text.toString().trim()
+        val displayName = etDisplayName.text.toString().trim()
         val birthDate = "$selDay.${selMonth!! + 1}.$selYear"
         val age = calculateAge(selYear!!, selMonth!!, selDay!!)
 
-        if (selectedImageUri != null && selectedImageUri.toString() != "default") {
-            uploadImageAndFinish(username, displayName, birthDate, age)
-        } else {
-            val profile = UserProfile(
-                username = username,
-                profileName = displayName,
-                birthDate = birthDate,
-                age = age,
-                height = 170, 
-                weight = 70.0,
-                profilePicUrl = "default",
-                password = etPassword.text.toString(),
-                createdAt = System.currentTimeMillis(),
-                isDiscoverable = true,
-                showStatus = false, // Online status initially deactivated
-                gender = selectedGender,
-                contractDurationMonths = null
-            )
-            saveToFirestore(profile)
+        lifecycleScope.launch {
+            try {
+                val nextUid = getNextSequentialUid("SeS UID ", "second_stage_counter")
+                val profile = UserProfile(
+                    uid = nextUid,
+                    save_username = technicalUsername.lowercase().replace(" ", ""),
+                    view_username = displayName,
+                    profileName = displayName,
+                    firstName = firstName,
+                    lastName = lastName,
+                    birthDate = birthDate,
+                    age = age,
+                    gender = selectedGender,
+                    email = etEmail.text.toString().trim(),
+                    phoneMobile = etPhoneMobile.text.toString().trim(),
+                    isMember = false,
+                    userLabel = "Second_Stage User",
+                    password = SecurityHelper.hashPassword(etPassword.text.toString()),
+                    createdAt = System.currentTimeMillis(),
+                    account_since_date = System.currentTimeMillis(),
+                    isDiscoverable = true,
+                    showStatus = false
+                )
+
+                if (selectedImageUri != null) {
+                    uploadImageAndFinish(profile)
+                } else {
+                    saveToFirestore(profile)
+                }
+            } catch (e: Exception) {
+                Log.e("Register", "Fehler bei UID-Generierung", e)
+                btnNext.isEnabled = true
+                btnNext.text = getString(R.string.register_btn_finish)
+                Toast.makeText(this@RegisterActivity, getString(R.string.register_error_generic, e.message), Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
-    private fun uploadImageAndFinish(username: String, displayName: String, birthDate: String, age: Int) {
-        val ref = storage.reference.child("profile_pics/$username.jpg")
+    private suspend fun getNextSequentialUid(prefix: String, counterDoc: String): String {
+        val counterRef = db.collection("metadata").document(counterDoc)
+        return db.runTransaction { transaction ->
+            val snapshot = transaction.get(counterRef)
+            val currentMax = snapshot.getLong("currentMax") ?: 0L
+            val next = currentMax + 1
+            
+            transaction.set(counterRef, mapOf("currentMax" to next), com.google.firebase.firestore.SetOptions.merge())
+            
+            val fullUid = "$prefix$next"
+            val registryRef = db.collection("uid_registry").document(fullUid)
+            transaction.set(registryRef, mapOf(
+                "assignedAt" to FieldValue.serverTimestamp(),
+                "status" to "reserved"
+            ))
+
+            fullUid
+        }.await()
+    }
+
+    private fun uploadImageAndFinish(profile: UserProfile) {
+        val ref = storage.reference.child("profile_pics/${profile.uid}.jpg")
         selectedImageUri?.let { uri ->
-            ref.putFile(uri)
-                .addOnSuccessListener {
-                    ref.downloadUrl.addOnSuccessListener { downloadUri: Uri ->
-                        val profile = UserProfile(
-                            username = username,
-                            profileName = displayName,
-                            birthDate = birthDate,
-                            age = age,
-                            height = 170,
-                            weight = 70.0,
-                            profilePicUrl = downloadUri.toString(),
-                            password = etPassword.text.toString(),
-                            createdAt = System.currentTimeMillis(),
-                            isDiscoverable = true,
-                            showStatus = false, // Online status initially deactivated
-                            gender = selectedGender,
-                            contractDurationMonths = null
-                        )
-                        saveToFirestore(profile)
-                    }.addOnFailureListener { e ->
-                        Log.e("Register", "Failed to get download URL", e)
-                        val profile = UserProfile(
-                            username = username,
-                            profileName = displayName,
-                            birthDate = birthDate,
-                            age = age,
-                            height = 170,
-                            weight = 70.0,
-                            profilePicUrl = "default",
-                            password = etPassword.text.toString(),
-                            createdAt = System.currentTimeMillis(),
-                            isDiscoverable = true,
-                            showStatus = false, // Online status initially deactivated
-                            gender = selectedGender,
-                            contractDurationMonths = null
-                        )
-                        saveToFirestore(profile)
-                    }
-                }
-                .addOnFailureListener { e: Exception ->
-                    Log.e("Register", "Image upload failed", e)
-                    Toast.makeText(this, "Bild-Upload fehlgeschlagen: ${e.message}", Toast.LENGTH_SHORT).show()
-                    val profile = UserProfile(
-                        username = username,
-                        profileName = displayName,
-                        birthDate = birthDate,
-                        age = age,
-                        height = 170,
-                        weight = 70.0,
-                        profilePicUrl = "default",
-                    password = etPassword.text.toString(),
-                        createdAt = System.currentTimeMillis(),
-                        isDiscoverable = true,
-                        showStatus = false, // Online status initially deactivated
-                        gender = selectedGender,
-                        contractDurationMonths = null
-                    )
-                    saveToFirestore(profile)
-                }
+            ref.putFile(uri).addOnSuccessListener {
+                ref.downloadUrl.addOnSuccessListener { downloadUri ->
+                    saveToFirestore(profile.copy(profilePicUrl = downloadUri.toString()))
+                }.addOnFailureListener { saveToFirestore(profile) }
+            }.addOnFailureListener { saveToFirestore(profile) }
         }
     }
 
     private fun saveToFirestore(profile: UserProfile) {
-        db.collection("users").document(profile.username).set(profile)
+        // Nutze die einzigartige UID als Dokument-ID. 
+        val docId = profile.uid
+        db.collection("users").document(docId).set(profile)
             .addOnSuccessListener { saveLocallyAndFinish(profile) }
             .addOnFailureListener { e: Exception ->
                 btnNext.isEnabled = true
-                btnNext.text = "Registrieren"
-                Toast.makeText(this, "Firestore Fehler: ${e.message}", Toast.LENGTH_SHORT).show()
+                btnNext.text = getString(R.string.register_btn_finish)
+                Toast.makeText(this, getString(R.string.register_error_firestore, e.message), Toast.LENGTH_SHORT).show()
             }
     }
 
     private fun saveLocallyAndFinish(profile: UserProfile) {
         lifecycleScope.launch {
-            // 0. Migriere Gast-Gutscheine bevor wir den User einloggen
             val guestIdentifier = GuestManager.getOrCreateIdentifier(this@RegisterActivity)
-            
-            val savedImagePath = profile.profilePicUrl
-            
             val user = User(
-                username = profile.username, 
-                displayName = profile.profileName, 
-                profileImageUri = savedImagePath, 
+                uid = profile.uid,
+                save_username = profile.save_username,
+                view_username = profile.view_username,
+                profileImageUri = if (profile.profilePicUrl == "default") null else profile.profilePicUrl,
                 isCurrent = true,
-                isStayLoggedIn = true
+                isStayLoggedIn = true,
+                isMember = profile.isMember,
+                isGuest = profile.isGuest,
+                isAdmin = profile.isAdmin,
+                gender = profile.gender,
+                userLabel = "Second_Stage User"
             )
-            
             localDb.userDao().resetCurrentUsers()
             val newUserId = localDb.userDao().insertUser(user)
             val newUserIdentifier = "user_$newUserId"
-            
             if (guestIdentifier.startsWith("guest_")) {
                 localDb.contestDao().migrateGuestVouchers(guestIdentifier, newUserIdentifier)
             }
-            
             try {
                 PrefsHelper.getEncryptedPrefs(this@RegisterActivity).edit().apply {
                     putBoolean("stay_logged_in", true)
-                    putBoolean("use_biometric_${profile.username}", cbBiometric.isChecked)
-                    putString("password_${profile.username}", etPassword.text.toString())
+                    putBoolean("use_biometric_${profile.uid}", cbBiometric.isChecked)
+                    putString("password_${profile.uid}", etPassword.text.toString())
+                    apply()
+                }
+
+                getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
+                    putString("uid", profile.uid)
+                    putString("save_username", profile.save_username)
+                    putString("view_username", profile.view_username)
+                    putString("display_name", profile.view_username)
+                    putString("profile_image_uri", if (profile.profilePicUrl == "default") null else profile.profilePicUrl)
                     apply()
                 }
             } catch (e: Exception) { Log.e("Register", "Prefs error", e) }
-            
-            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
-                putString("username", profile.username)
-                putString("display_name", profile.profileName)
-                putString("profile_image_uri", savedImagePath)
-                apply()
-            }
-
-            FcmHelper.updateToken(profile.username)
-
-            Toast.makeText(this@RegisterActivity, "Registrierung abgeschlossen!", Toast.LENGTH_SHORT).show()
+            FcmHelper.updateToken(profile.uid)
+            Toast.makeText(this@RegisterActivity, getString(R.string.register_finish_success), Toast.LENGTH_SHORT).show()
             startActivity(Intent(this@RegisterActivity, ProfileActivity::class.java))
             finishAffinity()
         }
@@ -625,9 +715,10 @@ class RegisterActivity : AppCompatActivity() {
     private fun updateStepVisibility() {
         layouts.forEach { it.visibility = View.GONE }
         layouts[currentStep - 1].visibility = View.VISIBLE
-        tvStepTitle.text = "Schritt $currentStep / $totalSteps"
-        btnNext.text = if (currentStep == totalSteps) "Registrieren" else "Weiter"
+        tvStepTitle.text = getString(R.string.register_step_format, currentStep, totalSteps)
+        btnNext.text = if (currentStep == totalSteps) getString(R.string.register_btn_finish) else getString(R.string.register_btn_next)
         btnStepBack.visibility = if (currentStep == 1) View.INVISIBLE else View.VISIBLE
+        btnStepBack.text = getString(R.string.register_btn_back)
         validateStep()
     }
 

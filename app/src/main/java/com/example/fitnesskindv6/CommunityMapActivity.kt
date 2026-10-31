@@ -261,25 +261,25 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun loadFriends() {
-        val currentUsername = PrefsHelper.getEncryptedPrefs(this).getString("username", null) ?: return
+        val currentUid = PrefsHelper.getEncryptedPrefs(this).getString("uid", null) ?: return
         
         dbFirestore.collection("friendships")
-            .whereArrayContains("users", currentUsername)
+            .whereArrayContains("users", currentUid)
             .whereEqualTo("status", "accepted")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) return@addSnapshotListener
                 
-                val friendUsernames = mutableListOf<String>()
+                val friendUids = mutableListOf<String>()
                 snapshot?.documents?.forEach { doc ->
                     val users = doc.get("users") as? List<String>
-                    users?.forEach { user ->
-                        if (user != currentUsername) friendUsernames.add(user)
+                    users?.forEach { uid ->
+                        if (uid != currentUid) friendUids.add(uid)
                     }
                 }
 
-                if (friendUsernames.isNotEmpty()) {
+                if (friendUids.isNotEmpty()) {
                     dbFirestore.collection("users")
-                        .whereIn("username", friendUsernames)
+                        .whereIn("uid", friendUids)
                         .get()
                         .addOnSuccessListener { userSnapshot ->
                             friendsList.clear()
@@ -383,7 +383,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     val user = doc.toObject(UserProfile::class.java) ?: continue
                     val lat = user.latitude ?: continue
                     val lon = user.longitude ?: continue
-                    val name = user.username
+                    val name = user.view_username
                     val isMember = user.isMember
 
                     // Prioritize BitMe avatar for all users
@@ -421,7 +421,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     googleMap?.addMarker(
                         MarkerOptions()
                             .position(position)
-                            .title(user.username)
+                            .title(user.view_username)
                             .snippet(if (user.isMember) "Mitglied" else "Interessent")
                             .icon(BitmapDescriptorFactory.fromBitmap(markerBitmap))
                     )
@@ -436,7 +436,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     googleMap?.addMarker(
                         MarkerOptions()
                             .position(position)
-                            .title(user.username)
+                            .title(user.view_username)
                             .snippet(if (user.isMember) "Mitglied" else "Interessent")
                             .icon(markerIcon)
                     )
@@ -480,10 +480,10 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         fusedLocationClient.lastLocation.addOnSuccessListener { location ->
             location?.let { loc ->
                 val latLng = LatLng(loc.latitude, loc.longitude)
-                val username = PrefsHelper.getEncryptedPrefs(this).getString("username", null)
+                val uid = PrefsHelper.getEncryptedPrefs(this).getString("uid", null)
                 
-                if (username != null) {
-                    dbFirestore.collection("users").document(username).get().addOnSuccessListener { doc ->
+                if (uid != null) {
+                    dbFirestore.collection("users").document(uid).get().addOnSuccessListener { doc ->
                         val user = doc.toObject(UserProfile::class.java)
                         val markerIcon = if (user?.bitMeConfig != null) {
                             createBitMeMarker(user.bitMeConfig)

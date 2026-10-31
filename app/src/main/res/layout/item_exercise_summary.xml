@@ -9,7 +9,7 @@
         android:id="@+id/viewIndicator"
         android:layout_width="4dp"
         android:layout_height="0dp"
-        android:background="@color/status_yellow"
+        android:background="?attr/selected_red"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -19,7 +19,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
-        android:layout_marginEnd="8dp"
+        android:layout_marginEnd="40dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -30,7 +30,7 @@
             android:id="@+id/tvExerciseName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Bankdrücken"
+            android:text="@string/exercise_name_placeholder"
             android:textColor="?attr/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />

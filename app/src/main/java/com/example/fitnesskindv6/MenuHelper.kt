@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.android.gms.location.LocationServices
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.storage
 import com.google.gson.Gson
@@ -73,11 +74,27 @@ object MenuHelper {
                     val user = findCurrentUser(activity, db)
                     if (user != null) {
                         val updatedUser = user.copy(
+                            bio = text,
                             instagram = insta,
                             tiktok = tiktok,
                             xPlatform = xPlat
                         )
                         db.userDao().updateUser(updatedUser)
+
+                        // Firestore Sync
+                        val docId = user.uid
+                        val updates = mapOf(
+                            "bio" to text,
+                            "instagram" to insta,
+                            "tiktok" to tiktok,
+                            "xPlatform" to xPlat
+                        )
+                        Firebase.firestore.collection("users").document(docId)
+                            .update(updates)
+                            .addOnFailureListener { e ->
+                                Log.e("MenuHelper", "Steckbrief Firestore sync failed", e)
+                            }
+
                         Toast.makeText(activity, "Steckbrief und Social Media gespeichert", Toast.LENGTH_SHORT).show()
                         activity.supportFragmentManager.setFragmentResult("profile_updated", Bundle())
                         dialog.dismiss()
@@ -94,7 +111,7 @@ object MenuHelper {
         var user = db.userDao().getCurrentUser()
         if (user == null) {
             val sharedPref = context.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            val savedUsername = sharedPref.getString("username", null)
+            val savedUsername = sharedPref.getString("save_username", null)
             if (savedUsername != null) {
                 user = db.userDao().getUserByUsername(savedUsername)
             }
@@ -128,17 +145,22 @@ object MenuHelper {
 
             activity.lifecycleScope.launch {
                 val currentUserLocal = db.userDao().getCurrentUser() ?: return@launch
-                val isAdmin = currentUserLocal.userLabel == "Admin"
+                val isAdmin = currentUserLocal.isAdmin
 
                 layoutAdminOnly.visibility = if (isAdmin) View.VISIBLE else View.GONE
 
                 try {
-                    val currentUserDoc = Firebase.firestore.collection("users").document(currentUserLocal.username).get().await()
+                    val docId = currentUserLocal.uid
+                    val currentUserDoc = Firebase.firestore.collection("users").document(docId).get().await()
                     val currentUser = currentUserDoc.toObject(UserProfile::class.java) ?: UserProfile(
-                        username = currentUserLocal.username,
-                        profileName = currentUserLocal.displayName,
+                        uid = currentUserLocal.uid,
+                        save_username = currentUserLocal.save_username,
+                        view_username = currentUserLocal.view_username,
                         userLabel = currentUserLocal.userLabel,
-                        isVerified = currentUserLocal.isVerified
+                        isVerified = currentUserLocal.isVerified,
+                        isMember = currentUserLocal.isMember,
+                        isGuest = currentUserLocal.isGuest,
+                        isAdmin = currentUserLocal.isAdmin
                     )
 
                     userGender = currentUser.gender
@@ -147,8 +169,8 @@ object MenuHelper {
                     tvSelectedGender.text = userGender
                     updateLabelsUI(tvSelectedStatus, tvSelectedRoles, selectedStatus, selectedRoles)
 
-                    val currentUsername = currentUser.username
-                    val currentDisplayName = currentUser.profileName
+                    val currentSaveUsername = currentUser.save_username
+                    val currentViewUsername = currentUser.view_username
                     val lastDisplayNameChange = currentUserLocal.lastDisplayNameChange
                     val currentTime = System.currentTimeMillis()
                     val dateFormat = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN)
@@ -194,8 +216,8 @@ object MenuHelper {
                         }
                     }
 
-                    etUsername.setText(currentUsername)
-                    etDisplayName.setText(currentDisplayName)
+                    etUsername.setText(currentSaveUsername)
+                    etDisplayName.setText(currentViewUsername)
                     switchVerified.isChecked = currentUser.isVerified
 
                     btnSelectStatus.setOnClickListener {
@@ -229,7 +251,7 @@ object MenuHelper {
 
                         activity.lifecycleScope.launch {
                             val allUsers = db.userDao().getAllUsers().first()
-                            val isUnique = allUsers.none { it.username.equals(newUsername, ignoreCase = true) && it.id != currentUserLocal.id }
+                            val isUnique = allUsers.none { it.save_username.equals(newUsername, ignoreCase = true) && it.id != currentUserLocal.id }
 
                             if (!isUnique) {
                                 Toast.makeText(activity, "Dieser Nutzername ist bereits vergeben!", Toast.LENGTH_SHORT).show()
@@ -237,12 +259,19 @@ object MenuHelper {
                             }
 
                             var updatedUserLocal = currentUserLocal
-                            if (etUsername.isEnabled && newUsername != currentUsername) {
-                                updatedUserLocal = updatedUserLocal.copy(username = newUsername, lastUsernameChange = if (isAdmin) 0L else currentTime)
+                            if (etUsername.isEnabled && newUsername != currentSaveUsername) {
+                                updatedUserLocal = updatedUserLocal.copy(save_username = newUsername.lowercase(), lastUsernameChange = if (isAdmin) 0L else currentTime)
                             }
-                            if (etDisplayName.isEnabled && newDisplayName != currentDisplayName) {
-                                updatedUserLocal = updatedUserLocal.copy(displayName = newDisplayName, lastDisplayNameChange = if (isAdmin) 0L else currentTime)
+                            if (etDisplayName.isEnabled && newDisplayName != currentViewUsername) {
+                                updatedUserLocal = updatedUserLocal.copy(view_username = newDisplayName, lastDisplayNameChange = if (isAdmin) 0L else currentTime)
                             }
+
+                            // Explicitly preserve membership flags
+                            updatedUserLocal = updatedUserLocal.copy(
+                                isMember = currentUserLocal.isMember,
+                                isGuest = currentUserLocal.isGuest,
+                                isAdmin = currentUserLocal.isAdmin
+                            )
 
                             if (isAdmin) {
                                 val primaryLabel = if (selectedStatus.contains("Admin")) "Admin"
@@ -256,21 +285,29 @@ object MenuHelper {
                                 )
 
                                 val firestoreUpdates = mapOf(
-                                    "username" to newUsername,
-                                    "profileName" to newDisplayName,
+                                    "save_username" to newUsername.lowercase(),
+                                    "view_username" to newDisplayName,
                                     "userLabel" to primaryLabel,
                                     "isVerified" to switchVerified.isChecked,
                                     "statusList" to selectedStatus,
                                     "rolesList" to selectedRoles,
-                                    "gender" to userGender
+                                    "gender" to userGender,
+                                    "isMember" to currentUserLocal.isMember,
+                                    "isGuest" to currentUserLocal.isGuest,
+                                    "isAdmin" to currentUserLocal.isAdmin
                                 )
-                                Firebase.firestore.collection("users").document(currentUsername).update(firestoreUpdates)
+                                val docId = currentUserLocal.uid
+                                Firebase.firestore.collection("users").document(docId).update(firestoreUpdates)
                             } else {
                                 val firestoreUpdates = mapOf(
-                                    "username" to newUsername,
-                                    "profileName" to newDisplayName
+                                    "save_username" to newUsername.lowercase(),
+                                    "view_username" to newDisplayName,
+                                    "isMember" to currentUserLocal.isMember,
+                                    "isGuest" to currentUserLocal.isGuest,
+                                    "isAdmin" to currentUserLocal.isAdmin
                                 )
-                                Firebase.firestore.collection("users").document(currentUsername).update(firestoreUpdates)
+                                val docId = currentUserLocal.uid
+                                Firebase.firestore.collection("users").document(docId).update(firestoreUpdates)
                             }
 
                             db.userDao().updateUser(updatedUserLocal)
@@ -335,11 +372,24 @@ object MenuHelper {
             activity.lifecycleScope.launch {
                 val user = db.userDao().getCurrentUser()
                 val imageSource = user?.profileImageUri ?: "default"
+                val isDefault = imageSource == "default" || imageSource.isNullOrEmpty()
 
-                Glide.with(activity)
-                    .load(if (imageSource == "default") R.drawable.ic_person else imageSource)
-                    .placeholder(R.drawable.ic_person)
-                    .into(ivFullProfilePic)
+                if (isDefault) {
+                    ivFullProfilePic.setImageResource(R.drawable.ic_person)
+                    val padding = (48 * activity.resources.displayMetrics.density).toInt()
+                    ivFullProfilePic.setPadding(padding, padding, padding, padding)
+                    ivFullProfilePic.imageTintList = android.content.res.ColorStateList.valueOf(
+                        ThemeHelper.getColorFromAttr(activity, R.attr.text_secondary)
+                    )
+                } else {
+                    ivFullProfilePic.imageTintList = null
+                    ivFullProfilePic.colorFilter = null
+                    ivFullProfilePic.setPadding(0, 0, 0, 0)
+                    Glide.with(activity)
+                        .load(imageSource)
+                        .placeholder(R.drawable.ic_person)
+                        .into(ivFullProfilePic)
+                }
             }
 
             btnEdit.setOnClickListener {
@@ -359,7 +409,7 @@ object MenuHelper {
                 return@launch
             }
 
-            val username = user.username
+            val username = user.save_username
             val storageRef = Firebase.storage.reference.child("profile_pics/$username.jpg")
 
             Toast.makeText(activity, "Bild wird hochgeladen...", Toast.LENGTH_SHORT).show()
@@ -382,7 +432,8 @@ object MenuHelper {
             val updatedUser = user.copy(profileImageUri = imageUrl)
             db.userDao().updateUser(updatedUser)
 
-            Firebase.firestore.collection("users").document(user.username)
+            val docId = user.uid
+            Firebase.firestore.collection("users").document(docId)
                 .update("profilePicUrl", imageUrl)
                 .addOnSuccessListener {
                     val sharedPref = activity.getSharedPreferences("user_data", 0)
@@ -419,7 +470,7 @@ object MenuHelper {
 
             val encPrefs = PrefsHelper.getEncryptedPrefs(activity)
             val sharedPref = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            val username = sharedPref.getString("username", "") ?: ""
+            val username = sharedPref.getString("save_username", "") ?: ""
 
             btnUpdatePassword.setOnClickListener {
                 val oldPw = etOldPassword.text.toString()
@@ -563,13 +614,13 @@ object MenuHelper {
 
             lifecycleOwner.lifecycleScope.launch {
                 val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-                val myUsername = currentUser.username.lowercase().trim()
+                val myUid = currentUser.uid
                 val isMember = currentUser.isMember
 
                 // 1. Lade Anfragen (an mich)
                 if (isMember) {
                     db.collection("friendships")
-                        .whereEqualTo("toUser", myUsername)
+                        .whereEqualTo("toUid", myUid)
                         .whereEqualTo("status", "pending")
                         .addSnapshotListener { snapshot, _ ->
                             val requests = snapshot?.documents?.mapNotNull { doc ->
@@ -590,44 +641,31 @@ object MenuHelper {
 
                 // 2. Lade Freunde (beidseitig)
                 if (isMember) {
-                    var friendsFromMe = setOf<String>()
-                    var friendsToMe = setOf<String>()
                     var profileJob: Job? = null
 
-                    fun onFriendshipsLoaded() {
-                        val combinedUsernames = (friendsFromMe + friendsToMe).toMutableSet().toList()
-                        
-                        if (combinedUsernames.isNotEmpty()) {
-                            tvFriendsTitle.visibility = View.VISIBLE
-                            tvFriendsTitle.text = "Deine Freunde (${combinedUsernames.size})"
-                            rvFriendsList.visibility = View.VISIBLE
-                            
-                            profileJob?.cancel()
-                            profileJob = lifecycleOwner.lifecycleScope.launch {
-                                fetchFriendProfiles(context, db, combinedUsernames, rvFriendsList)
+                    db.collection("friendships")
+                        .whereArrayContains("uids", myUid)
+                        .whereEqualTo("status", "accepted")
+                        .addSnapshotListener { snapshot, e ->
+                            if (e != null) return@addSnapshotListener
+                            val combinedUids = snapshot?.documents?.mapNotNull { doc ->
+                                val uids = doc.get("uids") as? List<String>
+                                uids?.firstOrNull { it != myUid }
+                            }?.toSet()?.toList() ?: emptyList()
+
+                            if (combinedUids.isNotEmpty()) {
+                                tvFriendsTitle.visibility = View.VISIBLE
+                                tvFriendsTitle.text = "Deine Freunde (${combinedUids.size})"
+                                rvFriendsList.visibility = View.VISIBLE
+                                
+                                profileJob?.cancel()
+                                profileJob = lifecycleOwner.lifecycleScope.launch {
+                                    fetchFriendProfiles(context, db, combinedUids, rvFriendsList)
+                                }
+                            } else {
+                                tvFriendsTitle.text = "Deine Freunde (0)"
+                                rvFriendsList.visibility = View.GONE
                             }
-                        } else {
-                            tvFriendsTitle.text = "Deine Freunde (0)"
-                            rvFriendsList.visibility = View.GONE
-                        }
-                    }
-
-                    db.collection("friendships")
-                        .whereEqualTo("fromUser", myUsername)
-                        .whereEqualTo("status", "accepted")
-                        .addSnapshotListener { snapshot, e ->
-                            if (e != null) return@addSnapshotListener
-                            friendsFromMe = snapshot?.documents?.mapNotNull { it.getString("toUser")?.lowercase()?.trim() }?.toSet() ?: emptySet()
-                            onFriendshipsLoaded()
-                        }
-
-                    db.collection("friendships")
-                        .whereEqualTo("toUser", myUsername)
-                        .whereEqualTo("status", "accepted")
-                        .addSnapshotListener { snapshot, e ->
-                            if (e != null) return@addSnapshotListener
-                            friendsToMe = snapshot?.documents?.mapNotNull { it.getString("fromUser")?.lowercase()?.trim() }?.toSet() ?: emptySet()
-                            onFriendshipsLoaded()
                         }
                 } else {
                     tvRequestsTitle.visibility = View.GONE
@@ -642,31 +680,29 @@ object MenuHelper {
         }.show()
     }
 
-    private suspend fun fetchFriendProfiles(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, usernames: List<String>, recyclerView: RecyclerView) {
+    private suspend fun fetchFriendProfiles(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, uids: List<String>, recyclerView: RecyclerView) {
         val finalProfiles = mutableListOf<UserProfile>()
 
-        if (usernames.isEmpty()) {
+        if (uids.isEmpty()) {
             withContext(Dispatchers.Main) {
                 recyclerView.adapter = FriendsAdapter(context, finalProfiles)
             }
             return
         }
 
-        // Firestore whereIn ist auf 10 Elemente begrenzt.
-        // Wir fügen auch eine Variante mit großem Anfangsbuchstaben hinzu, da Firestore case-sensitive ist
-        val queryUsernames = (usernames + usernames.map { it.replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase(java.util.Locale.ROOT) else c.toString() } }).distinct()
-        val chunks = queryUsernames.chunked(10)
+        val chunks = uids.distinct().chunked(10)
         
         try {
             for (chunk in chunks) {
-                val snapshot = db.collection("users").whereIn("username", chunk).get().await()
-                finalProfiles.addAll(snapshot.toObjects(UserProfile::class.java))
+                // Wir nutzen jetzt die UID als Primärschlüssel für den Abruf
+                val snapshot = db.collection("users").whereIn("uid", chunk).get().await()
+                val profiles = snapshot.toObjects(UserProfile::class.java)
+                // Filter out ghost profiles (missing save_username or view_username)
+                finalProfiles.addAll(profiles.filter { it.save_username.isNotEmpty() && it.view_username.isNotEmpty() })
             }
-            // Doppelte Einträge entfernen, falls durch Case-Variationen entstanden
-            val uniqueProfiles = finalProfiles.distinctBy { it.username.lowercase() }
             
-            // Sortiere alphabetisch nach Username (FitnessKing bleibt oben)
-            val sorted = uniqueProfiles.sortedBy { if (it.username.equals("fitnessking", ignoreCase = true)) "0" else it.username.lowercase() }
+            // Sortiere alphabetisch nach save_username (FitnessKing bleibt oben)
+            val sorted = finalProfiles.sortedBy { if (it.save_username.equals("fitnessking", ignoreCase = true)) "0" else it.save_username.lowercase() }
             
             withContext(Dispatchers.Main) {
                 recyclerView.adapter = FriendsAdapter(context, sorted)
@@ -680,38 +716,90 @@ object MenuHelper {
     }
 
     private fun handleRequest(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, request: FriendRequest, accept: Boolean) {
-        val docId = request.docId ?: "${request.fromUser}_${request.toUser}"
+        val sortedList = if (request.fromUid.isNotEmpty() && request.toUid.isNotEmpty()) {
+            listOf(request.fromUid, request.toUid).sorted()
+        } else {
+            listOf(request.fromUser.lowercase().trim(), request.toUser.lowercase().trim()).sorted()
+        }
+        val docId = request.docId ?: "${sortedList[0]}_${sortedList[1]}"
         if (accept) {
             db.collection("friendships").document(docId).update("status", "accepted")
                 .addOnSuccessListener { 
+                    // Atomic Counters Update
+                    val myUid = request.toUid
+                    val otherUid = request.fromUid
+
+                    if (myUid.isNotEmpty() && otherUid.isNotEmpty()) {
+                        val myRef = db.collection("users").document(myUid)
+                        val otherRef = db.collection("users").document(otherUid)
+
+                        db.runTransaction { transaction ->
+                            transaction.update(myRef, "friendCount", FieldValue.increment(1))
+                            transaction.update(myRef, "friendRequestsReceivedCount", FieldValue.increment(-1))
+                            transaction.update(otherRef, "friendCount", FieldValue.increment(1))
+                            transaction.update(otherRef, "friendRequestsPendingCount", FieldValue.increment(-1))
+                            null
+                        }
+                    }
+
                     Toast.makeText(context, "Anfrage angenommen!", Toast.LENGTH_SHORT).show()
                     // Benachrichtigung lokal
                     com.example.fitnesskindv6.ai.NotificationHelper.showFriendAcceptedNotification(context, request.fromUser)
                     
                     // Benachrichtigung an den Sender (der jetzt mein Freund ist)
-                    FcmNotificationSender.sendNotification(
-                        toUsername = request.fromUser,
-                        type = "friend_accepted",
-                        senderName = request.toUser, // Das bin ich
-                        extraData = mapOf("senderUsername" to request.toUser)
-                    )
+                    if (request.fromUid.isNotEmpty()) {
+                        FcmNotificationSender.sendNotification(
+                            toUid = request.fromUid,
+                            type = "friend_accepted",
+                            senderName = request.toUser, // Das bin ich
+                            extraData = mapOf("senderSaveUsername" to request.toUser)
+                        )
+                    } else {
+                        @Suppress("DEPRECATION")
+                        FcmNotificationSender.sendNotificationByUsername(
+                            toUsername = request.fromUser,
+                            type = "friend_accepted",
+                            senderName = request.toUser,
+                            extraData = mapOf("senderSaveUsername" to request.toUser)
+                        )
+                    }
                 }
         } else {
             db.collection("friendships").document(docId).delete()
-                .addOnSuccessListener { Toast.makeText(context, "Anfrage abgelehnt", Toast.LENGTH_SHORT).show() }
+                .addOnSuccessListener { 
+                    // Atomic Counters Update for Decline
+                    val myUid = request.toUid
+                    val otherUid = request.fromUid
+
+                    if (myUid.isNotEmpty() && otherUid.isNotEmpty()) {
+                        val myRef = db.collection("users").document(myUid)
+                        val otherRef = db.collection("users").document(otherUid)
+
+                        db.runTransaction { transaction ->
+                            transaction.update(myRef, "friendRequestsReceivedCount", FieldValue.increment(-1))
+                            transaction.update(myRef, "friendRequestsRejectedCount", FieldValue.increment(1))
+                            transaction.update(otherRef, "friendRequestsPendingCount", FieldValue.increment(-1))
+                            null
+                        }
+                    }
+                    Toast.makeText(context, "Anfrage abgelehnt", Toast.LENGTH_SHORT).show() 
+                }
         }
     }
 
     data class FriendRequest(
         val fromUser: String = "",
         val toUser: String = "",
+        val fromUid: String = "",
+        val toUid: String = "",
         val status: String = "",
         val docId: String? = null
     )
 
     data class SearchUser(
-        val username: String,
-        val profileName: String,
+        val uid: String = "",
+        val save_username: String,
+        val view_username: String,
         val profilePicUrl: String = "default",
         var isChecked: Boolean = false,
         val isVerified: Boolean = false,
@@ -742,8 +830,9 @@ object MenuHelper {
             
             // Map SearchUser back to a temporary UserProfile for branding consistency
             val tempProfile = UserProfile(
-                username = user.username,
-                profileName = user.profileName,
+                uid = user.uid,
+                save_username = user.save_username,
+                view_username = user.view_username,
                 isVerified = user.isVerified,
                 userLabel = user.userLabel,
                 gender = user.gender,
@@ -753,9 +842,13 @@ object MenuHelper {
             
             UserUIHelper.applyFitnessKindIdentity(tempProfile, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
             
-            holder.tvUsername.text = "@${user.username}"
+            holder.tvUsername.text = "@${user.save_username}"
             
-            if (user.profilePicUrl != "default") {
+            val isDefault = user.profilePicUrl == "default" || user.profilePicUrl == "default_group" || user.profilePicUrl.isNullOrEmpty()
+            if (!isDefault) {
+                holder.ivAvatar.imageTintList = null
+                holder.ivAvatar.colorFilter = null
+                holder.ivAvatar.setPadding(0, 0, 0, 0)
                 com.bumptech.glide.Glide.with(holder.itemView.context)
                     .load(user.profilePicUrl)
                     .placeholder(R.drawable.ic_person)
@@ -763,12 +856,24 @@ object MenuHelper {
                     .into(holder.ivAvatar)
             } else {
                 holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
+                holder.ivAvatar.setPadding(padding, padding, padding, padding)
+                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
             }
 
             holder.cbSelect.setOnCheckedChangeListener(null)
             holder.cbSelect.isChecked = user.isChecked
             holder.cbSelect.setOnCheckedChangeListener { _, isChecked ->
                 onCheckChanged(user, isChecked)
+            }
+
+            holder.itemView.setOnClickListener {
+                val intent = Intent(holder.itemView.context, OtherUserProfileActivity::class.java).apply {
+                    putExtra("user_profile", tempProfile)
+                }
+                holder.itemView.context.startActivity(intent)
             }
         }
         override fun getItemCount() = list.size
@@ -799,15 +904,31 @@ object MenuHelper {
             holder.tvUsername.text = "@${req.fromUser}"
             
             // Profilbild des Anfragers laden
-            Firebase.firestore.collection("users").document(req.fromUser).get()
+            val docId = req.fromUid
+            Firebase.firestore.collection("users").document(docId).get()
                 .addOnSuccessListener { doc ->
                     val profile = doc.toObject(UserProfile::class.java)
                     if (profile != null) {
                         UserUIHelper.applyFitnessKindIdentity(profile, holder.tvProfileName, holder.ivVerified, null, null)
-                        Glide.with(holder.itemView.context)
-                            .load(if (profile.profilePicUrl == "default") R.drawable.ic_person else profile.profilePicUrl)
-                            .circleCrop()
-                            .into(holder.ivAvatar)
+                        
+                        val isDefault = profile.profilePicUrl == "default" || profile.profilePicUrl == "default_group" || profile.profilePicUrl.isNullOrEmpty()
+                        if (isDefault) {
+                            holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                            val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
+                            holder.ivAvatar.setPadding(padding, padding, padding, padding)
+                            holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                            )
+                        } else {
+                            holder.ivAvatar.imageTintList = null
+                            holder.ivAvatar.colorFilter = null
+                            holder.ivAvatar.setPadding(0, 0, 0, 0)
+                            Glide.with(holder.itemView.context)
+                                .load(profile.profilePicUrl)
+                                .placeholder(R.drawable.ic_person)
+                                .circleCrop()
+                                .into(holder.ivAvatar)
+                        }
 
                         val openProfileListener = View.OnClickListener {
                             val intent = Intent(context, OtherUserProfileActivity::class.java).apply {
@@ -846,13 +967,54 @@ object MenuHelper {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val p = profiles[position]
-            holder.tvUsername.text = "@${p.username}"
+            holder.tvUsername.text = "@${p.save_username}"
             UserUIHelper.applyFitnessKindIdentity(p, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
-            Glide.with(holder.itemView.context)
-                .load(if (p.profilePicUrl == "default") R.drawable.ic_person else p.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
+            
+            val isDefault = p.profilePicUrl == "default" || p.profilePicUrl == "default_group" || p.profilePicUrl.isNullOrEmpty()
+            if (isDefault) {
+                holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
+                holder.ivAvatar.setPadding(padding, padding, padding, padding)
+                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
+            } else {
+                holder.ivAvatar.imageTintList = null
+                holder.ivAvatar.colorFilter = null
+                holder.ivAvatar.setPadding(0, 0, 0, 0)
+                Glide.with(holder.itemView.context)
+                    .load(p.profilePicUrl)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(holder.ivAvatar)
+            }
+
+            // Live-Status für das Item hinzufügen
+            Firebase.firestore.collection("users").document(p.uid).addSnapshotListener { doc, _ ->
+                val latestProfile = doc?.toObject(UserProfile::class.java)
+                if (latestProfile != null) {
+                    UserUIHelper.applyFitnessKindIdentity(latestProfile, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
+                    
+                    val isDef = latestProfile.profilePicUrl == "default" || latestProfile.profilePicUrl == "default_group" || latestProfile.profilePicUrl.isNullOrEmpty()
+                    if (isDef) {
+                        holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                        val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
+                        holder.ivAvatar.setPadding(padding, padding, padding, padding)
+                        holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                            ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                        )
+                    } else {
+                        holder.ivAvatar.imageTintList = null
+                        holder.ivAvatar.colorFilter = null
+                        holder.ivAvatar.setPadding(0, 0, 0, 0)
+                        Glide.with(holder.itemView.context)
+                            .load(latestProfile.profilePicUrl)
+                            .placeholder(R.drawable.ic_person)
+                            .circleCrop()
+                            .into(holder.ivAvatar)
+                    }
+                }
+            }
 
             holder.btnChat.setOnClickListener {
                 showDirectChatMenu(context as androidx.appcompat.app.AppCompatActivity, p)
@@ -894,7 +1056,7 @@ object MenuHelper {
             btnClose?.setOnClickListener { dialog.dismiss() }
 
             activity.lifecycleScope.launch {
-                localDb.userDao().getCurrentUser()?.let { myUsername = it.username }
+                localDb.userDao().getCurrentUser()?.let { myUsername = it.save_username }
             }
 
             val adapter = SearchUserAdapter(userList) { user, isChecked ->
@@ -915,17 +1077,17 @@ object MenuHelper {
             fun searchUsersFromFirebase(query: String) {
                 activity.lifecycleScope.launch {
                     val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-                    val myUsername = currentUser.username.lowercase().trim()
 
-                    val results = UserSearchManager.searchFriends(query, myUsername)
+                    val results = UserSearchManager.searchFriends(query, currentUser.uid)
 
                     userList.clear()
                     results.forEach { profile ->
-                        val alreadySelected = selectedUsers.any { it.username == profile.username }
+                        val alreadySelected = selectedUsers.any { it.save_username == profile.save_username }
                         userList.add(
                             SearchUser(
-                                username = profile.username,
-                                profileName = profile.profileName.ifEmpty { profile.username },
+                                uid = profile.uid,
+                                save_username = profile.save_username,
+                                view_username = profile.view_username.ifEmpty { profile.save_username },
                                 profilePicUrl = profile.profilePicUrl,
                                 isChecked = alreadySelected,
                                 isVerified = profile.isVerified,
@@ -937,10 +1099,18 @@ object MenuHelper {
                         )
                     }
                     
-                    tvNoUsers?.visibility = if (userList.isEmpty()) View.VISIBLE else View.GONE
+                    if (userList.isEmpty()) {
+                        tvNoUsers?.text = "Du musst erst jemanden adden,\num einen Chat zu starten"
+                        tvNoUsers?.visibility = View.VISIBLE
+                    } else {
+                        tvNoUsers?.visibility = View.GONE
+                    }
                     adapter.notifyDataSetChanged()
                 }
             }
+
+            // Initial search to show empty state if no friends
+            searchUsersFromFirebase("")
 
             // Play-Button triggers search within friends
             val btnPlaySearch = view.findViewById<ImageButton>(R.id.btnGlobalSearchInMenu)
@@ -964,9 +1134,10 @@ object MenuHelper {
 
                 if (selectedUsers.size == 1) {
                     val searchUser = selectedUsers.first()
-                    db.collection("users").document(searchUser.username).get()
+                    val targetUid = searchUser.uid
+                    db.collection("users").document(targetUid).get()
                         .addOnSuccessListener { doc ->
-                            val profile = doc.toObject(UserProfile::class.java)
+                            val profile = doc?.toObject(UserProfile::class.java)
                             if (profile != null) {
                                 val intent = Intent(activity, DirectChatActivity::class.java).apply {
                                     putExtra("TARGET_USER", profile)
@@ -976,25 +1147,42 @@ object MenuHelper {
                             }
                         }
                 } else {
-                    val memberUsernames = selectedUsers.map { it.username }.toMutableList()
-                    if (myUsername.isNotEmpty()) memberUsernames.add(myUsername)
-                    val dynamicGroupName = "${selectedUsers.first().profileName} +${selectedUsers.size - 1} weitere"
+                    activity.lifecycleScope.launch {
+                        val currentUser = localDb.userDao().getCurrentUser()
+                        val mySaveUsername = currentUser?.save_username?.lowercase()?.trim() ?: ""
+                        val myUid = currentUser?.uid ?: ""
 
-                    val groupData = hashMapOf(
-                        "name" to dynamicGroupName,
-                        "isGroup" to true,
-                        "members" to memberUsernames,
-                        "groupPicUrl" to "default_group",
-                        "createdAt" to System.currentTimeMillis()
-                    )
-
-                    db.collection("groups").add(groupData).addOnSuccessListener { docRef ->
-                        val intent = Intent(activity, GroupChatActivity::class.java).apply {
-                            putExtra("GROUP_ID", docRef.id)
-                            putExtra("GROUP_NAME", dynamicGroupName)
+                        val memberUids = selectedUsers.map { it.uid }.toMutableList()
+                        if (myUid.isNotEmpty()) {
+                            memberUids.add(myUid)
                         }
-                        activity.startActivity(intent)
-                        dialog.dismiss()
+
+                        val memberUsernames = selectedUsers.map { it.save_username.lowercase().trim() }.toMutableList()
+                        if (mySaveUsername.isNotEmpty()) {
+                            memberUsernames.add(mySaveUsername)
+                        }
+
+                        val dynamicGroupName = "${selectedUsers.first().view_username} +${selectedUsers.size - 1} weitere"
+
+                        val groupData = hashMapOf(
+                            "name" to dynamicGroupName,
+                            "isGroup" to true,
+                            "members" to memberUsernames,
+                            "memberUids" to memberUids,
+                            "groupPicUrl" to "default_group",
+                            "createdAt" to System.currentTimeMillis(),
+                            "createdBy" to mySaveUsername,
+                            "createdByUid" to myUid
+                        )
+
+                        db.collection("groups").add(groupData).addOnSuccessListener { docRef ->
+                            val intent = Intent(activity, GroupChatActivity::class.java).apply {
+                                putExtra("GROUP_ID", docRef.id)
+                                putExtra("GROUP_NAME", dynamicGroupName)
+                            }
+                            activity.startActivity(intent)
+                            dialog.dismiss()
+                        }
                     }
                 }
             }
@@ -1042,37 +1230,44 @@ object MenuHelper {
             val layoutReferral = view.findViewById<View>(R.id.menu_referral)
 
             val sharedPrefs = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            val isGuest = sharedPrefs.getString("username", "")?.startsWith("Gast_") == true
+            val db = AppDatabase.getDatabase(activity)
 
-            if (isGuest) {
-                layoutReferral?.visibility = View.GONE
-                
-                listOf(menuCommunication, menuContest, menuVoucher).forEach { tv ->
-                    tv?.isEnabled = false
-                    tv?.alpha = 0.5f
-                    tv?.setOnClickListener {
-                        Toast.makeText(activity, "Diese Funktion ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+            activity.lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser()
+                val isGuest = user?.isGuest ?: (sharedPrefs.getString("save_username", "")?.startsWith("Gast_") == true)
+
+                if (isGuest) {
+                    layoutReferral?.visibility = View.GONE
+
+                    listOf(menuCommunication, menuContest, menuVoucher).forEach { tv ->
+                        tv?.isEnabled = false
+                        tv?.alpha = 0.5f
+                        tv?.setOnClickListener {
+                            Toast.makeText(activity, "Diese Funktion ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    menuCommunication?.setOnClickListener { showCommunicationDialog(activity) }
+                    menuContest?.setOnClickListener {
+                        activity.startActivity(Intent(activity, ContestActivity::class.java))
+                        dialog.dismiss()
+                    }
+
+                    menuVoucher?.setOnClickListener {
+                        activity.startActivity(Intent(activity, VoucherActivity::class.java))
+                        dialog.dismiss()
                     }
                 }
-            } else {
-                menuCommunication?.setOnClickListener { showCommunicationDialog(activity) }
-                menuContest?.setOnClickListener {
-                    activity.startActivity(Intent(activity, ContestActivity::class.java))
-                    dialog.dismiss()
-                }
 
-                menuVoucher?.setOnClickListener {
-                    activity.startActivity(Intent(activity, VoucherActivity::class.java))
-                    dialog.dismiss()
+                menuAppearance?.setOnClickListener { showAppearanceDialog(activity) }
+                menuSystemData?.setOnClickListener {
+                    showSystemDataDialog(activity, locationPermissionLauncher)
                 }
+                menuMap?.setOnClickListener { showMapSettingsDialog(activity, mapPermissionLauncher) }
+                menuInfoSupport?.setOnClickListener { showInfoSupportDialog(activity) }
+
+                btnClose?.setOnClickListener { dialog.dismiss() }
             }
-
-            menuAppearance?.setOnClickListener { showAppearanceDialog(activity) }
-            menuSystemData?.setOnClickListener { showSystemDataDialog(activity, locationPermissionLauncher) }
-            menuMap?.setOnClickListener { showMapSettingsDialog(activity, mapPermissionLauncher) }
-            menuInfoSupport?.setOnClickListener { showInfoSupportDialog(activity) }
-
-            btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()
     }
 
@@ -1138,9 +1333,9 @@ object MenuHelper {
                     sharedPrefs.edit().putBoolean(key, isChecked).apply()
                     if (key == "show_status") {
                         val userData = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-                        val username = userData.getString("username", null)
-                        if (username != null) {
-                            Firebase.firestore.collection("users").document(username).update("showStatus", isChecked)
+                        val uid = userData.getString("uid", null)
+                        if (uid != null) {
+                            Firebase.firestore.collection("users").document(uid).update("showStatus", isChecked)
                         }
                     }
                 }
@@ -1426,119 +1621,16 @@ object MenuHelper {
     }
 
     fun showOtherUserProfile(activity: AppCompatActivity, userProfile: UserProfile, lifecycleOwner: LifecycleOwner) {
-        val db = Firebase.firestore
-        val localDb = AppDatabase.getDatabase(activity)
-
-        val finalProfile = userProfile
-
-        MenuFactory.createStandardMenu(activity, R.layout.bottom_other_user_profile) { view, dialog ->
-            val ivProfile = view.findViewById<ImageView>(R.id.ivOtherProfilePic)
-            val tvUsername = view.findViewById<TextView>(R.id.tvOtherUsername)
-            val ivVerified = view.findViewById<ImageView>(R.id.ivOtherVerified)
-            val tvMemberSince = view.findViewById<TextView>(R.id.tvOtherMemberSince)
-            val tvLabel = view.findViewById<TextView>(R.id.tvOtherUserLabel)
-            val cgLabels = view.findViewById<com.google.android.material.chip.ChipGroup>(R.id.cgOtherLabels)
-
-            val btnSteckbrief = view.findViewById<Button>(R.id.btnOtherSteckbrief)
-            val btnStudios = view.findViewById<Button>(R.id.btnOtherStudios)
-            val btnClose = view.findViewById<ImageButton>(R.id.btnOtherProfileClose)
-            val btnMenu = view.findViewById<ImageButton>(R.id.btnOtherUserMenu)
-            val btnFriendStatus = view.findViewById<ImageButton>(R.id.btnOtherUserAdd)
-            val btnChat = view.findViewById<ImageButton>(R.id.btnOtherUserChat)
-
-            UserUIHelper.applyFitnessKindIdentity(finalProfile, tvUsername, ivVerified, tvLabel, cgLabels)
-
-            val dateFormat = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
-            tvMemberSince.text = "Mitglied seit:\n${dateFormat.format(Date(finalProfile.createdAt))}"
-
-            Glide.with(activity)
-                .load(if (finalProfile.profilePicUrl == "default") R.drawable.ic_person else finalProfile.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(ivProfile)
-
-            fun updateFriendIcon(status: String) {
-                when (status) {
-                    "none" -> btnFriendStatus.setImageResource(R.drawable.ic_friend_none)
-                    "added" -> btnFriendStatus.setImageResource(R.drawable.ic_friend_added)
-                    "pending", "incoming" -> btnFriendStatus.setImageResource(R.drawable.ic_friend_pending)
-                }
-            }
-
-            lifecycleOwner.lifecycleScope.launch {
-                val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-                val myUsername = currentUser.username
-                val otherUsername = finalProfile.username
-
-                db.collection("friendships")
-                    .whereIn("fromUser", listOf(myUsername, otherUsername))
-                    .addSnapshotListener { snapshot, _ ->
-                        val docs = snapshot?.documents ?: return@addSnapshotListener
-                        var status = "none"
-                        for (doc in docs) {
-                            val from = doc.getString("fromUser")
-                            val to = doc.getString("toUser")
-                            val s = doc.getString("status")
-                            if ((from == myUsername && to == otherUsername) || (from == otherUsername && to == myUsername)) {
-                                if (s == "accepted") {
-                                    status = "added"
-                                    break
-                                } else if (s == "pending") {
-                                    status = if (from == myUsername) "pending" else "incoming"
-                                }
-                            }
-                        }
-                        updateFriendIcon(status)
-                    }
-            }
-
-            btnFriendStatus.setOnClickListener {
-                lifecycleOwner.lifecycleScope.launch {
-                    val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-                    val myUsername = currentUser.username.lowercase().trim()
-                    val targetUser = finalProfile.username.lowercase().trim()
-                    val docId = "${myUsername}_${targetUser}"
-                    val data = hashMapOf(
-                        "fromUser" to myUsername,
-                        "toUser" to targetUser,
-                        "status" to "pending",
-                        "timestamp" to System.currentTimeMillis()
-                    )
-                    db.collection("friendships").document(docId).set(data)
-                        .addOnSuccessListener {
-                            Toast.makeText(activity, "Anfrage an @$targetUser gesendet!", Toast.LENGTH_SHORT).show()
-                            FcmNotificationSender.sendNotification(
-                                toUsername = targetUser,
-                                type = "friend_request",
-                                senderName = myUsername,
-                                extraData = mapOf("senderUsername" to myUsername)
-                            )
-                        }
-                }
-            }
-
-            btnChat.setOnClickListener {
-                showDirectChatMenu(activity, finalProfile)
-            }
-
-            btnSteckbrief.setOnClickListener { showOtherSteckbriefDialog(activity, finalProfile) }
-            btnStudios.setOnClickListener {
-                val intent = Intent(activity, OtherUserStudiosActivity::class.java).apply {
-                    putExtra("username", finalProfile.username)
-                    putStringArrayListExtra("studios", ArrayList(finalProfile.studios))
-                    putExtra("favoriteStudio", finalProfile.favoriteStudio)
-                }
-                activity.startActivity(intent)
-            }
-            btnMenu.setOnClickListener { showOtherUserOptionsMenu(activity, finalProfile, lifecycleOwner) }
-            btnClose.setOnClickListener { dialog.dismiss() }
-        }.show()
+        val intent = Intent(activity, OtherUserProfileActivity::class.java).apply {
+            putExtra("user_profile", userProfile)
+        }
+        activity.startActivity(intent)
     }
 
     private fun showOtherSteckbriefDialog(activity: AppCompatActivity, targetProfile: UserProfile) {
         MenuFactory.createStandardMenu(activity, R.layout.bottom_steckbrief_menu) { view, dialog ->
             val tvTitle = view.findViewById<TextView>(R.id.tvSteckbriefTitle)
-            if (tvTitle != null) tvTitle.text = "Steckbrief von @${targetProfile.username}"
+            if (tvTitle != null) tvTitle.text = "Steckbrief von @${targetProfile.save_username}"
             val tvSteckbriefContent = view.findViewById<TextView>(R.id.tvSteckbriefContent)
             tvSteckbriefContent.text = targetProfile.bio.ifEmpty { "Noch keine Biografie verfasst..." }
 
@@ -1588,7 +1680,7 @@ object MenuHelper {
         val db = Firebase.firestore
         val localDb = AppDatabase.getDatabase(activity)
         MenuFactory.createStandardMenu(activity, R.layout.bottom_other_user_options) { view, dialog ->
-            view.findViewById<TextView>(R.id.tvOptionMenuTitle).text = "@${targetProfile.username}"
+            view.findViewById<TextView>(R.id.tvOptionMenuTitle).text = "@${targetProfile.save_username}"
             val optionBlock = view.findViewById<TextView>(R.id.optionBlock)
             val optionMute = view.findViewById<TextView>(R.id.optionMute)
             val optionReport = view.findViewById<TextView>(R.id.optionReport)
@@ -1597,7 +1689,7 @@ object MenuHelper {
 
             lifecycleOwner.lifecycleScope.launch {
                 val currentUser = localDb.userDao().getCurrentUser()
-                optionEdit.visibility = if (currentUser?.userLabel == "Admin") View.VISIBLE else View.GONE
+                optionEdit.visibility = if (currentUser?.isAdmin == true) View.VISIBLE else View.GONE
             }
 
             optionBlock.setOnClickListener { Toast.makeText(activity, "Blockiert", Toast.LENGTH_SHORT).show(); dialog.dismiss() }
@@ -1606,28 +1698,32 @@ object MenuHelper {
             optionRemoveFriend?.setOnClickListener {
                 AlertDialog.Builder(activity, R.style.CustomAlertDialog)
                     .setTitle("Freund entfernen")
-                    .setMessage("Möchtest du @${targetProfile.username} wirklich aus deiner Freundesliste entfernen?")
+                    .setMessage("Möchtest du @${targetProfile.save_username} wirklich aus deiner Freundesliste entfernen?")
                     .setPositiveButton("Entfernen") { _, _ ->
                         lifecycleOwner.lifecycleScope.launch {
-                            val myUsername = localDb.userDao().getCurrentUser()?.username?.lowercase()?.trim() ?: return@launch
-                            val otherUsername = targetProfile.username.lowercase().trim()
+                            val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
+                            val myUid = currentUser.uid
+                            val otherUid = targetProfile.uid
                             
-                            db.collection("friendships")
-                                .whereIn("fromUser", listOf(myUsername, otherUsername))
-                                .get()
-                                .addOnSuccessListener { snapshot ->
-                                    val batch = db.batch()
-                                    snapshot.documents.forEach { doc ->
-                                        val from = doc.getString("fromUser")
-                                        val to = doc.getString("toUser")
-                                        if ((from == myUsername && to == otherUsername) || (from == otherUsername && to == myUsername)) {
-                                            batch.delete(doc.reference)
-                                        }
+                            val sortedList = listOf(myUid, otherUid).sorted()
+                            val docId = "${sortedList[0]}_${sortedList[1]}"
+                            
+                            db.collection("friendships").document(docId).delete()
+                                .addOnSuccessListener {
+                                    // Atomic Counters Update
+                                    val myRef = db.collection("users").document(myUid)
+                                    val otherRef = db.collection("users").document(otherUid)
+                                    
+                                    db.runBatch { batch ->
+                                        batch.update(myRef, "friendCount", FieldValue.increment(-1))
+                                        batch.update(otherRef, "friendCount", FieldValue.increment(-1))
                                     }
-                                    batch.commit().addOnSuccessListener {
-                                        Toast.makeText(activity, "Freund entfernt", Toast.LENGTH_SHORT).show()
-                                        dialog.dismiss()
-                                    }
+
+                                    Toast.makeText(activity, "Freund entfernt", Toast.LENGTH_SHORT).show()
+                                    dialog.dismiss()
+                                }
+                                .addOnFailureListener {
+                                    Toast.makeText(activity, "Fehler beim Entfernen", Toast.LENGTH_SHORT).show()
                                 }
                         }
                     }

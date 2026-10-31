@@ -9,5 +9,6 @@ data class MuscleEntity(
     val name: String,
     val category: String, // e.g. "Beine", "Matrix G3"
     val exercises: String, // Comma-separated list of names
-    val exerciseConfigsJson: String? = null // JSON mapping for machine settings range per exercise
+    val exerciseConfigsJson: String? = null, // JSON mapping for machine settings range per exercise
+    val studioName: String? = null // Verknüpfung zu einem spezifischen Studio
 )

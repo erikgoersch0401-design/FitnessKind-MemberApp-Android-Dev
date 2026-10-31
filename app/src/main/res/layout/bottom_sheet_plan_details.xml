@@ -21,20 +21,11 @@
                 android:id="@+id/tvDetailName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
-                android:layout_toStartOf="@id/swSubscribeDetail"
+                android:layout_centerInParent="true"
                 android:text="Plan Name"
                 android:textColor="?attr/text_primary"
                 android:textSize="20sp"
                 android:textStyle="bold" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swSubscribeDetail"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
-                android:layout_marginEnd="8dp"
-                android:layout_toStartOf="@id/btnCancelDetails" />
 
             <ImageButton
                 android:id="@+id/btnCancelDetails"
@@ -53,16 +44,23 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal">
 
-            <ImageButton
-                android:id="@+id/btnGeneratePdf"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_alignParentStart="true"
                 android:layout_centerVertical="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/outline_contract_24"
-                app:tint="?attr/selected_red"
-                android:contentDescription="Plan PDF Generator" />
+                android:orientation="horizontal">
+
+                <ImageButton
+                    android:id="@+id/btnGeneratePdf"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/outline_contract_24"
+                    app:tint="?attr/selected_red"
+                    android:contentDescription="Plan PDF Generator" />
+
+            </LinearLayout>
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/ivCreatorAvatar"
@@ -74,6 +72,18 @@
                 app:shapeAppearanceOverlay="@style/CircleImage"
                 app:strokeColor="?attr/divider_color"
                 app:strokeWidth="1dp" />
+            <ImageButton
+                android:id="@+id/btnSubscribeAction"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_alignParentEnd="true"
+                android:layout_centerVertical="true"
+                android:background="@drawable/bg_square_border_grey"
+                android:contentDescription="Abonnieren / Deabonnieren"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_plus"
+                app:tint="?attr/text_secondary" />
 
         </RelativeLayout>
 

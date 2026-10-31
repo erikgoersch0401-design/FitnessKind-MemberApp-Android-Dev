@@ -229,37 +229,37 @@
                 android:textColor="?attr/text_primary"
                 android:textSize="16sp" />
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="?attr/divider_color"
-                android:layout_marginVertical="12dp" />
-
-            <!-- Abmelden & Löschen -->
-            <TextView
-                android:id="@+id/profOptionLogout"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?attr/selectableItemBackground"
-                android:paddingVertical="12dp"
-                android:paddingHorizontal="4dp"
-                android:text="Abmelden"
-                android:textColor="?attr/selected_red"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/profOptionDelete"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?attr/selectableItemBackground"
-                android:paddingVertical="12dp"
-                android:paddingHorizontal="4dp"
-                android:text="Konto löschen"
-                android:textColor="?attr/selected_red"
-                android:textSize="14sp" />
-
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color"
+        android:layout_marginVertical="12dp" />
+
+    <!-- Abmelden & Löschen (Persistent am Ende) -->
+    <TextView
+        android:id="@+id/profOptionLogout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:paddingVertical="12dp"
+        android:paddingHorizontal="4dp"
+        android:text="Abmelden"
+        android:textColor="?attr/selected_red"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/profOptionDelete"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:paddingVertical="12dp"
+        android:paddingHorizontal="4dp"
+        android:text="Konto löschen"
+        android:textColor="?attr/selected_red"
+        android:textSize="14sp" />
 
 </LinearLayout>

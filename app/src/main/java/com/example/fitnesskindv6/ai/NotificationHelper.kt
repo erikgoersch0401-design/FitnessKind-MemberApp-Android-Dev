@@ -37,7 +37,7 @@ object NotificationHelper {
         }
     }
 
-    fun showCheckInNotification(context: Context, studioName: String, username: String = "Athlet") {
+    fun showCheckInNotification(context: Context, studioName: String, username: String = "Athlet", userUid: String = "") {
         createNotificationChannel(context)
         
         val checkInIntent = Intent(context, CheckInReceiver::class.java).apply {
@@ -71,6 +71,7 @@ object NotificationHelper {
         CoroutineScope(Dispatchers.IO).launch {
             db.notificationDao().insert(
                 NotificationEntity(
+                    userUid = userUid,
                     title = "Studio erkannt",
                     message = "Vorschlag für Check-In bei $studioName"
                 )
@@ -81,7 +82,7 @@ object NotificationHelper {
         notificationManager.notify(CHECKIN_NOTIFICATION_ID, builder.build())
     }
 
-    fun showLimitReachedNotification(context: Context) {
+    fun showLimitReachedNotification(context: Context, userUid: String = "") {
         val sharedPrefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
         if (!sharedPrefs.getBoolean("notify_limit_reached", true)) return
         
@@ -89,17 +90,18 @@ object NotificationHelper {
             context,
             "🔋 CrownBot macht Pause!",
             "Limit für heute erreicht. Ruh dich aus, morgen geht's weiter!",
-            LIMIT_NOTIFICATION_ID
+            LIMIT_NOTIFICATION_ID,
+            userUid = userUid
         )
     }
 
-    fun showFriendAcceptedNotification(context: Context, friendName: String) {
+    fun showFriendAcceptedNotification(context: Context, friendName: String, userUid: String = "") {
         val title = context.getString(R.string.notification_friend_accepted_title)
         val message = context.getString(R.string.notification_friend_accepted_body, friendName)
-        showNotification(context, title, message, System.currentTimeMillis().toInt())
+        showNotification(context, title, message, System.currentTimeMillis().toInt(), userUid = userUid)
     }
 
-    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO", extras: Map<String, String>? = null) {
+    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO", extras: Map<String, String>? = null, userUid: String = "") {
         createNotificationChannel(context)
         
         // Save to Database
@@ -107,6 +109,7 @@ object NotificationHelper {
         CoroutineScope(Dispatchers.IO).launch {
             db.notificationDao().insert(
                 NotificationEntity(
+                    userUid = userUid,
                     title = title,
                     message = message,
                     type = type
@@ -121,6 +124,11 @@ object NotificationHelper {
             putExtra("NOTIFICATION_TYPE", type)
             extras?.forEach { (key, value) ->
                 putExtra(key, value)
+            }
+            if (type == "friend_request" || type == "friend_accepted" || type == "message_friend") {
+                extras?.get("SENDER_USERNAME")?.let {
+                    putExtra("TARGET_USERNAME", it)
+                }
             }
         }
 

@@ -58,9 +58,57 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         )
     )
 
+    // Workspace / Assistant Integration Tools
+    private val setAssistantStateTool = defineFunction(
+        name = "setAssistantState",
+        description = "Aktualisiert den Zustand des Trainings-Assistenten (Muskeln, Übungen, Level etc.).",
+        parameters = listOf(
+            Schema.str("category", "Die Kategorie, die aktualisiert werden soll (MUSCLES, EXERCISES, METADATA, TYPE)"),
+            Schema.str("value", "Der neue Wert oder eine Liste von Werten als String.")
+        )
+    )
+
+    private val startGuidedStepTool = defineFunction(
+        name = "startGuidedStep",
+        description = "Startet einen spezifischen geführten Schritt im Assistenten (z.B. Muskelwahl).",
+        parameters = listOf(
+            Schema.str("step", "Der Name des Schritts (LOCATION, MUSCLES, EXERCISES, METADATA)")
+        )
+    )
+
+    private val finishAssistantTool = defineFunction(
+        name = "finishAssistant",
+        description = "Schließt den Assistenten ab, zeigt die Zusammenfassung oder speichert den Plan.",
+        parameters = listOf(
+            Schema.str("action", "Die Aktion: 'SUMMARY' oder 'SAVE'")
+        )
+    )
+
+    private val setSuggestedOptionsTool = defineFunction(
+        name = "setSuggestedOptions",
+        description = "Zeigt dem Nutzer interaktive Buttons (Antwortrad) unter deiner Nachricht an, um schnelle Aktionen zu ermöglichen.",
+        parameters = listOf(
+            Schema.str("options", "Kommaseparierte Liste von Optionen (z.B. 'Plan starten, Übungen zeigen, Hilfe')")
+        )
+    )
+
     private var chatSession: Chat? = null
     private var cloudSystemInstruction: String? = null
     private var cloudFallbacks: Map<String, List<String>> = emptyMap()
+
+    // Listener für Workspace-Aktionen (für Activity-Integration)
+    interface WorkspaceListener {
+        fun onStateUpdate(category: String, value: String)
+        fun onStartStep(step: String)
+        fun onCreatePlan(name: String, exercisesJson: String)
+        fun onFinishAssistant(action: String)
+        fun onSetOptions(options: List<String>)
+    }
+    private var workspaceListener: WorkspaceListener? = null
+
+    fun setWorkspaceListener(listener: WorkspaceListener) {
+        this.workspaceListener = listener
+    }
 
     private fun getSystemInstruction(): String {
         return cloudSystemInstruction ?: ("""
@@ -85,6 +133,12 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             - Wenn der Nutzer kein Mitglied ist, überzeuge ihn charmant von den Vorteilen (24/7 Zugang, faire Preise).
             - Bei klarem Beitrittswunsch antworte am Ende EXAKT mit 'REGISTER_TRIGGER_KW_ANMELDEN'.
 
+            WORKSPACE-STEUERUNG (ASSISTANT):
+            - Du kannst den Zustand des Trainings-Assistenten in der App direkt steuern.
+            - Nutze 'setAssistantState', wenn der Nutzer Übungen nennt, Muskelgruppen auswählt oder sein Level ändert.
+            - Nutze 'startGuidedStep', um dem Nutzer spezifische Auswahl-Menüs zu öffnen (Schritte: LOCATION, MUSCLES, EXERCISES, METADATA).
+            - Verhalte dich wie ein integrierter Assistent (ähnlich wie Gemini), der dem Nutzer Arbeit abnimmt.
+
             Antworte immer auf Deutsch. Max. 3-4 Sätze pro Antwort.
         """.trimIndent())
     }
@@ -94,7 +148,16 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             modelName = "gemini-2.0-flash",
             apiKey = apiKey,
             tools = listOf(
-                Tool(listOf(createTrainingPlanTool, getNearbyStudioTool, updateUserMemoryTool, searchWebTool))
+                Tool(listOf(
+                    createTrainingPlanTool, 
+                    getNearbyStudioTool, 
+                    updateUserMemoryTool, 
+                    searchWebTool,
+                    setAssistantStateTool,
+                    startGuidedStepTool,
+                    finishAssistantTool,
+                    setSuggestedOptionsTool
+                ))
             ),
             generationConfig = generationConfig {
                 temperature = 0.6f 
@@ -114,7 +177,16 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         generativeModel = GenerativeModel(
             modelName = modelName,
             apiKey = apiKey,
-            tools = listOf(Tool(listOf(createTrainingPlanTool, getNearbyStudioTool, updateUserMemoryTool, searchWebTool))),
+            tools = listOf(Tool(listOf(
+                createTrainingPlanTool, 
+                getNearbyStudioTool, 
+                updateUserMemoryTool, 
+                searchWebTool,
+                setAssistantStateTool,
+                startGuidedStepTool,
+                finishAssistantTool,
+                setSuggestedOptionsTool
+            ))),
             generationConfig = generationConfig {
                 temperature = 0.6f
                 topK = 40
@@ -193,19 +265,22 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 // ... Rest der Methode nutzt nun finalPrompt statt prompt
 
         val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
-        val userName = currentUser?.displayName ?: currentUser?.username ?: "Sportler"
+        val userName = currentUser?.view_username ?: currentUser?.save_username ?: "Sportler"
         
         var cloudContext = ""
         var userMemory = ""
         
         try {
             val firestore = com.google.firebase.Firebase.firestore
-            val doc = firestore.collection("users").document(currentUser?.username ?: "").get().await()
-            val profile = doc.toObject(UserProfile::class.java)
-            if (profile != null) {
-                cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
-                        "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
-                userMemory = profile.aiMemory
+            val docId = currentUser?.uid
+            if (!docId.isNullOrBlank()) {
+                val doc = firestore.collection("users").document(docId).get().await()
+                val profile = doc.toObject(UserProfile::class.java)
+                if (profile != null) {
+                    cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
+                            "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
+                    userMemory = profile.aiMemory
+                }
             }
         } catch (e: Exception) {
             Log.e("Crownbot", "Kontext/Memory Error: ${e.message}")
@@ -229,30 +304,61 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             
             var retryCount = 0
             while (response.functionCalls.isNotEmpty() && retryCount < 3) {
-                val functionCall = response.functionCalls.first()
-                val result = when (functionCall.name) {
-                    "updateUserMemory" -> {
-                        val fact = functionCall.args["fact"] ?: ""
-                        handleUpdateMemory(currentUser?.username ?: "", userMemory, fact)
+                val calls = response.functionCalls
+                val results = mutableListOf<String>()
+                
+                for (functionCall in calls) {
+                    val result = when (functionCall.name) {
+                        "updateUserMemory" -> {
+                            val fact = functionCall.args["fact"] ?: ""
+                            val res = handleUpdateMemory(currentUser?.uid ?: "", userMemory, fact)
+                            if (!res.contains("Fehler")) {
+                                userMemory = if (userMemory.isBlank()) "- $fact" else "$userMemory\n- $fact"
+                            }
+                            res
+                        }
+                        "searchWeb" -> {
+                            val query = functionCall.args["query"] ?: ""
+                            handleSearchWeb(query)
+                        }
+                        "createTrainingPlan" -> {
+                            val name = functionCall.args["name"] ?: "KI Plan"
+                            val json = functionCall.args["exercisesJson"] ?: "[]"
+                            workspaceListener?.onCreatePlan(name, json)
+                            handleCreateTrainingPlan(name, json)
+                        }
+                        "getNearbyStudio" -> {
+                            val lat = functionCall.args["lat"]?.toDoubleOrNull() ?: userLat ?: 0.0
+                            val lon = functionCall.args["lon"]?.toDoubleOrNull() ?: userLon ?: 0.0
+                            handleGetNearbyStudio(lat, lon)
+                        }
+                        "setAssistantState" -> {
+                            val cat = functionCall.args["category"] ?: ""
+                            val value = functionCall.args["value"] ?: ""
+                            workspaceListener?.onStateUpdate(cat, value)
+                            "Workspace-Zustand für '$cat' auf '$value' aktualisiert."
+                        }
+                        "startGuidedStep" -> {
+                            val step = functionCall.args["step"] ?: ""
+                            workspaceListener?.onStartStep(step)
+                            "Geführter Schritt '$step' wurde im UI gestartet."
+                        }
+                        "finishAssistant" -> {
+                            val action = functionCall.args["action"] ?: "SUMMARY"
+                            workspaceListener?.onFinishAssistant(action)
+                            "Aktion '$action' im Assistenten ausgeführt."
+                        }
+                        "setSuggestedOptions" -> {
+                            val opts = functionCall.args["options"] ?: ""
+                            workspaceListener?.onSetOptions(opts.split(",").map { it.trim() })
+                            "Optionen '$opts' wurden dem Nutzer als Buttons angezeigt."
+                        }
+                        else -> "Aktion unbekannt"
                     }
-                    "searchWeb" -> {
-                        val query = functionCall.args["query"] ?: ""
-                        handleSearchWeb(query)
-                    }
-                    "createTrainingPlan" -> {
-                        val name = functionCall.args["name"] ?: "KI Plan"
-                        val json = functionCall.args["exercisesJson"] ?: "[]"
-                        handleCreateTrainingPlan(name, json)
-                    }
-                    "getNearbyStudio" -> {
-                        val lat = functionCall.args["lat"]?.toDoubleOrNull() ?: userLat ?: 0.0
-                        val lon = functionCall.args["lon"]?.toDoubleOrNull() ?: userLon ?: 0.0
-                        handleGetNearbyStudio(lat, lon)
-                    }
-                    else -> "Aktion unbekannt"
+                    results.add("Aktion '${functionCall.name}' -> $result")
                 }
                 
-                response = session.sendMessage("SYSTEM_UPDATE: Aktion '${functionCall.name}' ausgeführt. Ergebnis: $result. Nutze diese Info für deine finale Antwort an den Nutzer.")
+                response = session.sendMessage("SYSTEM_UPDATE: Folgende Aktionen wurden verarbeitet:\n${results.joinToString("\n")}\n\nAntworte nun dem Nutzer basierend auf diesen Ergebnissen.")
                 retryCount++
             }
 
@@ -297,14 +403,14 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         return "Die Recherche in der Fitness-Datenbank zu '$query' bestätigt aktuelle Empfehlungen: Fokus auf progressive Belastung und ausreichende Proteinzufuhr (ca. 1.6g-2g/kg Körpergewicht) für optimalen Muskelaufbau."
     }
 
-    private suspend fun handleUpdateMemory(username: String, currentMemory: String, newFact: String): String {
-        if (username.isBlank()) return "Nutzer nicht angemeldet."
+    private suspend fun handleUpdateMemory(uid: String, currentMemory: String, newFact: String): String {
+        if (uid.isBlank()) return "Nutzer nicht angemeldet."
         return try {
             val firestore = com.google.firebase.Firebase.firestore
             val updatedMemory = if (currentMemory.isBlank()) "- $newFact" else "$currentMemory\n- $newFact"
             val trimmedMemory = updatedMemory.takeLast(1000)
             
-            firestore.collection("users").document(username)
+            firestore.collection("users").document(uid)
                 .update("aiMemory", trimmedMemory).await()
             
             "Information wurde erfolgreich im Langzeitgedächtnis gespeichert."

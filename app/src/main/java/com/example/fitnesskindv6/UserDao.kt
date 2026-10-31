@@ -8,11 +8,17 @@ interface UserDao {
     @Query("SELECT * FROM users")
     fun getAllUsers(): Flow<List<User>>
 
-    @Query("SELECT * FROM users WHERE username = :username LIMIT 1")
+    @Query("SELECT * FROM users WHERE save_username = :username LIMIT 1")
     suspend fun getUserByUsername(username: String): User?
+
+    @Query("SELECT * FROM users WHERE uid = :uid LIMIT 1")
+    suspend fun getUserByUid(uid: String): User?
 
     @Query("SELECT * FROM users WHERE isCurrent = 1 LIMIT 1")
     suspend fun getCurrentUser(): User?
+
+    @Query("SELECT * FROM users WHERE isCurrent = 1 LIMIT 1")
+    fun getCurrentUserFlow(): Flow<User?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUser(user: User): Long
@@ -37,6 +43,12 @@ interface UserDao {
 
     @Delete
     suspend fun deleteUser(user: User)
+
+    @Query("DELETE FROM users WHERE save_username = :username")
+    suspend fun deleteUserByUsername(username: String)
+
+    @Query("DELETE FROM users WHERE isAdmin = 1")
+    suspend fun deleteAllAdmins()
 
     @Query("DELETE FROM users")
     suspend fun deleteAllUsers()

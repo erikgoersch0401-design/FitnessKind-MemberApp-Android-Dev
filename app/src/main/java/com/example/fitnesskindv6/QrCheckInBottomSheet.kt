@@ -47,7 +47,7 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
 
     private fun startQrRotation() {
         val sharedPref = requireActivity().getSharedPreferences("user_data", android.content.Context.MODE_PRIVATE)
-        val username = sharedPref.getString("username", null) ?: return
+        val uid = sharedPref.getString("uid", null) ?: return
 
         pbLoading.visibility = View.VISIBLE
 
@@ -56,7 +56,7 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
                 val newCode = generateSecureCode(42)
                 
                 // Update Firestore so the scanner can verify it for this specific user
-                db.collection("users").document(username)
+                db.collection("users").document(uid)
                     .update("checkInQrCode", newCode)
                     .addOnFailureListener {
                         // Silent fail or log

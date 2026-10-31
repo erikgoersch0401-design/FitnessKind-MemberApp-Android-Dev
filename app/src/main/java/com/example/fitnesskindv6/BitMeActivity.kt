@@ -44,14 +44,14 @@ class BitMeActivity : AppCompatActivity() {
 
     private var currentConfig = BitMeConfiguration()
     private val db = FirebaseFirestore.getInstance()
-    private var username: String? = null
+    private var uid: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_bit_me)
 
-        username = PrefsHelper.getEncryptedPrefs(this).getString("username", null)
+        uid = PrefsHelper.getEncryptedPrefs(this).getString("uid", null)
 
         ivLayerBody = findViewById(R.id.ivLayerBody)
         ivLayerHead = findViewById(R.id.ivLayerHead)
@@ -85,8 +85,8 @@ class BitMeActivity : AppCompatActivity() {
     }
 
     private fun loadBitMeConfig() {
-        val currentUsername = username ?: return
-        db.collection("users").document(currentUsername)
+        val currentUid = uid ?: return
+        db.collection("users").document(currentUid)
             .get()
             .addOnSuccessListener { document ->
                 if (document?.exists() == true) {
@@ -105,8 +105,8 @@ class BitMeActivity : AppCompatActivity() {
     }
 
     private fun saveBitMeConfig() {
-        val currentUsername = username ?: return
-        db.collection("users").document(currentUsername)
+        val currentUid = uid ?: return
+        db.collection("users").document(currentUid)
             .update("bitMeConfig", currentConfig)
     }
 

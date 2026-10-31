@@ -80,8 +80,7 @@
                     android:layout_height="match_parent"
                     android:importantForAccessibility="no"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/ic_community"
-                    app:tint="?attr/text_secondary" />
+                    android:src="@drawable/ic_community" />
             </androidx.cardview.widget.CardView>
 
             <TextView

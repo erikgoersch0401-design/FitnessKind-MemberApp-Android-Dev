@@ -10,11 +10,18 @@ object FirestoreSyncHelper {
     
     private fun getDb(): FirebaseFirestore = FirebaseFirestore.getInstance()
 
-    suspend fun syncMuscles(muscles: List<MuscleEntity>) {
+    suspend fun syncMuscles(muscles: List<MuscleEntity>, studioName: String? = null) {
         try {
             val firestore = getDb()
             val batch = firestore.batch()
-            val collection = firestore.collection("muscles")
+            
+            // Wenn studioName vorhanden, speichern wir unter studios/{studioName}/muscles
+            // Sonst im globalen "muscles" collection
+            val collection = if (studioName != null) {
+                firestore.collection("studios").document(studioName).collection("muscles")
+            } else {
+                firestore.collection("muscles")
+            }
 
             muscles.forEach { muscle ->
                 val docRef = collection.document(muscle.name.replace("/", "_"))
@@ -24,16 +31,36 @@ object FirestoreSyncHelper {
                     "category" to muscle.category,
                     "exercises" to muscle.exercises.split(",").map { it.trim() }.filter { it.isNotEmpty() },
                     "exerciseConfigsJson" to muscle.exerciseConfigsJson,
+                    "studioName" to studioName,
                     "lastUpdated" to com.google.firebase.Timestamp.now()
                 )
                 batch.set(docRef, data)
             }
 
             batch.commit().await()
-            Log.d(TAG, "Successfully synced ${muscles.size} muscles to Firestore")
+            Log.d(TAG, "Successfully synced ${muscles.size} muscles to Firestore ${if (studioName != null) "for $studioName" else "globally"}")
         } catch (e: Exception) {
             Log.e(TAG, "Error syncing muscles: ${e.message}")
             throw e
+        }
+    }
+
+    suspend fun fetchMusclesForStudio(studioName: String): List<MuscleEntity> {
+        return try {
+            val firestore = getDb()
+            val snapshot = firestore.collection("studios").document(studioName).collection("muscles").get().await()
+            snapshot.documents.map { doc ->
+                MuscleEntity(
+                    name = doc.getString("name") ?: "",
+                    category = doc.getString("category") ?: "Studio",
+                    exercises = (doc.get("exercises") as? List<*>)?.joinToString(", ") ?: "",
+                    exerciseConfigsJson = doc.getString("exerciseConfigsJson"),
+                    studioName = studioName
+                )
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error fetching muscles for $studioName: ${e.message}")
+            emptyList()
         }
     }
 

@@ -73,54 +73,68 @@ class LoginFormActivity : AppCompatActivity() {
         }
 
         btnSubmit.setOnClickListener {
-            val inputUser = etUsername.text.toString().trim()
+            val inputUser = etUsername.text.toString().replace(" ", "").lowercase()
             val inputPass = etPassword.text.toString().trim()
 
             setLoading(true)
 
             lifecycleScope.launch {
-                val allUsersLocal = db.userDao().getAllUsers().first()
-                var userLocal = allUsersLocal.find { it.username.equals(inputUser, true) }
-                
-                val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
-                
-                if (userLocal != null) {
-                    val savedPass = encPrefs.getString("password_${userLocal.username}", null)
-                    if (inputPass == savedPass) {
-                        performLogin(userLocal)
-                        return@launch
-                    }
-                }
-
-                // If not found locally or password mismatch, check Firestore
+                // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage
                 try {
-                    val userDoc = Firebase.firestore.collection("users")
-                        .document(inputUser)
+                    val querySnapshot = Firebase.firestore.collection("users")
+                        .whereEqualTo("save_username", inputUser)
+                        .limit(1)
                         .get()
                         .await()
                     
-                    if (userDoc.exists()) {
+                    if (!querySnapshot.isEmpty) {
+                        val userDoc = querySnapshot.documents[0]
                         val remoteProfile = userDoc.toObject(UserProfile::class.java)
-                        if (remoteProfile != null && remoteProfile.password == inputPass) {
-                            // Sync to local DB
+                        val hashedInput = SecurityHelper.hashPassword(inputPass)
+                        if (remoteProfile != null && remoteProfile.password == hashedInput) {
+                            val userUid = if (remoteProfile.uid.isEmpty()) userDoc.id else remoteProfile.uid
+                            val existingUser = db.userDao().getUserByUid(userUid)
+
+                            // Cloud-Daten in lokale DB synchronisieren mit Absicherung gegen Statusverlust
                             val newUser = User(
-                                username = remoteProfile.username,
-                                displayName = remoteProfile.profileName,
+                                id = existingUser?.id ?: 0,
+                                uid = userUid,
+                                save_username = remoteProfile.save_username,
+                                view_username = remoteProfile.view_username,
                                 profileImageUri = remoteProfile.profilePicUrl,
                                 isCurrent = true,
-                                isStayLoggedIn = true
+                                isStayLoggedIn = true,
+                                // isAdmin: Vorrang für Cloud-Rollen, Fallback auf lokalen Admin-Status nur wenn Cloud-Feld fehlt
+                                isAdmin = if (userDoc.contains("rolesList") || userDoc.contains("isAdmin")) {
+                                    remoteProfile.rolesList.contains("admin") || remoteProfile.isAdmin || remoteProfile.save_username.lowercase() == "admin"
+                                } else {
+                                    existingUser?.isAdmin ?: (remoteProfile.save_username.lowercase() == "admin")
+                                },
+                                // isMember: Absicherung gegen Fehlen des Feldes in Firestore (Migration alter Accounts)
+                                isMember = if (userDoc.contains("isMember")) {
+                                    remoteProfile.isMember
+                                } else {
+                                    existingUser?.isMember ?: false
+                                },
+                                isGuest = false, // Wer sich manuell einloggt, ist kein Gast
+                                userLabel = remoteProfile.userLabel,
+                                isVerified = remoteProfile.isVerified,
+                                gender = remoteProfile.gender,
+                                favoriteStudio = remoteProfile.favoriteStudio,
+                                account_since_date = remoteProfile.account_since_date
                             )
-                            db.userDao().insertUser(newUser)
+                            val newId = db.userDao().insertUser(newUser)
                             
-                            // Save password in encrypted prefs for future offline login
-                            encPrefs.edit().putString("password_${remoteProfile.username}", inputPass).apply()
+                            // Passwort verschlüsselt speichern (lokal verschlüsselt, Cloud gehasht)
+                            val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
+                            encPrefs.edit().putString("password_$userUid", hashedInput).apply()
                             
-                            performLogin(newUser)
+                            performLogin(newUser.copy(id = newId.toInt()))
                             return@launch
                         }
                     }
                 } catch (e: Exception) {
-                    // Log error or handle network issue
+                    // Bei manueller Eingabe kein lokaler Fallback erwünscht (nur Cloud)
                 }
 
                 setLoading(false)
@@ -154,7 +168,7 @@ class LoginFormActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val users = db.userDao().getAllUsers().first()
                 .filter { !it.isGuest }
-                .distinctBy { it.username.lowercase() }
+                .distinctBy { it.save_username.lowercase() }
             
             val tvNoProfiles = findViewById<TextView>(R.id.tvNoProfiles)
             
@@ -167,7 +181,48 @@ class LoginFormActivity : AppCompatActivity() {
                 rvSavedProfiles.layoutManager = LinearLayoutManager(this@LoginFormActivity, LinearLayoutManager.HORIZONTAL, false)
                 rvSavedProfiles.adapter = SavedProfileAdapter(users) { user ->
                     checkBiometricAndLogin(user) {
-                        performLogin(user)
+                        // Zuerst Online-Check, dann Fallback auf lokal für gespeicherte Profile
+                        lifecycleScope.launch {
+                            setLoading(true)
+                            try {
+                                val doc = Firebase.firestore.collection("users").document(user.uid).get().await()
+                                if (doc.exists()) {
+                                    val remote = doc.toObject(UserProfile::class.java)
+                                    if (remote != null) {
+                                        val finalUid = if (remote.uid.isEmpty()) doc.id else remote.uid
+                                        // Lokal synchronisieren mit Absicherung gegen Statusverlust
+                                        val updatedUser = user.copy(
+                                            uid = finalUid,
+                                            view_username = remote.view_username,
+                                            save_username = remote.save_username,
+                                            profileImageUri = remote.profilePicUrl,
+                                            isAdmin = if (doc.contains("rolesList") || doc.contains("isAdmin")) {
+                                                remote.rolesList.contains("admin") || remote.isAdmin || remote.save_username.lowercase() == "admin"
+                                            } else {
+                                                user.isAdmin
+                                            },
+                                            isMember = if (doc.contains("isMember")) {
+                                                remote.isMember
+                                            } else {
+                                                user.isMember
+                                            },
+                                            isGuest = false,
+                                            userLabel = remote.userLabel,
+                                            isVerified = remote.isVerified,
+                                            gender = remote.gender,
+                                            favoriteStudio = remote.favoriteStudio,
+                                            account_since_date = remote.account_since_date
+                                        )
+                                        db.userDao().insertUser(updatedUser)
+                                        performLogin(updatedUser)
+                                        return@launch
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                // Fallback auf lokale Daten erlaubt für gespeicherte Profile
+                            }
+                            performLogin(user)
+                        }
                     }
                 }
             }
@@ -176,7 +231,7 @@ class LoginFormActivity : AppCompatActivity() {
 
     private fun checkBiometricAndLogin(user: User, onAuthenticated: () -> Unit) {
         val encPrefs = PrefsHelper.getEncryptedPrefs(this)
-        val useBiometric = encPrefs.getBoolean("use_biometric_${user.username}", false)
+        val useBiometric = encPrefs.getBoolean("use_biometric_${user.uid}", false)
 
         if (useBiometric) {
             val executor = ContextCompat.getMainExecutor(this)
@@ -186,18 +241,29 @@ class LoginFormActivity : AppCompatActivity() {
                         super.onAuthenticationSucceeded(result)
                         onAuthenticated()
                     }
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        super.onAuthenticationError(errorCode, errString)
+                        fillUserFields(user)
+                    }
                 })
 
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
                 .setTitle("Biometrisches Login")
                 .setSubtitle("Melde dich mit deinem Fingerabdruck oder Gesicht an")
-                .setNegativeButtonText("Abbrechen")
+                .setNegativeButtonText("Passwort nutzen")
                 .build()
 
             biometricPrompt.authenticate(promptInfo)
         } else {
-            onAuthenticated()
+            fillUserFields(user)
         }
+    }
+
+    private fun fillUserFields(user: User) {
+        etUsername.setText(user.save_username)
+        etPassword.setText("")
+        etPassword.requestFocus()
     }
 
     private fun performLogin(user: User) {
@@ -215,13 +281,15 @@ class LoginFormActivity : AppCompatActivity() {
             PrefsHelper.getEncryptedPrefs(this@LoginFormActivity).edit().putBoolean("stay_logged_in", true).apply()
             
             getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
-                putString("username", user.username)
-                putString("display_name", user.displayName)
-                putString("profile_image_uri", user.profileImageUri)
+                putString("uid", updatedUser.uid)
+                putString("save_username", updatedUser.save_username)
+                putString("view_username", updatedUser.view_username)
+                putString("display_name", updatedUser.view_username)
+                putString("profile_image_uri", updatedUser.profileImageUri)
                 apply()
             }
 
-            FcmHelper.updateToken(user.username)
+            FcmHelper.updateToken(user.uid)
 
             if (intent.getBooleanExtra("FROM_VOUCHER", false)) {
                 finish()
@@ -262,11 +330,23 @@ class LoginFormActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val user = users[position]
-            holder.tvName.text = user.displayName
-            if (!user.profileImageUri.isNullOrEmpty()) {
+            holder.tvName.text = user.view_username
+            val isDefault = user.profileImageUri.isNullOrEmpty() || user.profileImageUri == "default"
+            
+            if (!isDefault) {
+                holder.ivPic.imageTintList = null
+                holder.ivPic.colorFilter = null
+                holder.ivPic.setPadding(0, 0, 0, 0)
                 Glide.with(holder.ivPic).load(user.profileImageUri).circleCrop().into(holder.ivPic)
             } else {
-                holder.ivPic.setImageResource(R.drawable.bg_profile_circle)
+                holder.ivPic.setImageResource(R.drawable.ic_person)
+                holder.ivPic.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
+                holder.ivPic.colorFilter = null
+                val density = holder.itemView.context.resources.displayMetrics.density
+                val padding = (8 * density).toInt()
+                holder.ivPic.setPadding(padding, padding, padding, padding)
             }
             holder.itemView.setOnClickListener { onUserClick(user) }
         }

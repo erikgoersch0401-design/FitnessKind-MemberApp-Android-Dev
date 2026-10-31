@@ -4,18 +4,23 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.android.material.floatingactionbutton.FloatingActionButton
+import com.google.android.material.button.MaterialButton
 import kotlinx.coroutines.launch
 
 class TrainingsplaeneActivity : AppCompatActivity() {
@@ -59,6 +64,16 @@ class TrainingsplaeneActivity : AppCompatActivity() {
     private lateinit var adapter: TrainingPlanAdapter
     private var isExerciseMode = true
 
+    // Wheel-UI für Erstellen
+    private lateinit var optionsContainer: RecyclerView
+    private lateinit var optionsDimmer: View
+    private lateinit var fabCreatePlanToggle: FloatingActionButton
+    private val snapHelper = LinearSnapHelper()
+    private var isOptionsVisible = false
+    private var lastSnappedPosition = -1
+
+    class Option(val label: String, val onSelect: () -> Unit)
+
     private val muscleGroups = mapOf(
         "Oberkörper" to listOf("Brust", "Rücken", "Schultern"),
         "Unterkörper" to listOf("Quads", "Po", "Beinbeuger"),
@@ -85,14 +100,23 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         }
 
         // Buttons für Erstellen und Suchen
-        findViewById<Button>(R.id.btnCreatePlan).setOnClickListener {
-            startActivity(Intent(this, CreateTrainingPlanActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnSearchPlans).setOnClickListener {
+        findViewById<FloatingActionButton>(R.id.fabSearchPlans).setOnClickListener {
             startActivity(Intent(this, SearchTrainingPlansActivity::class.java))
         }
-        findViewById<Button>(R.id.btnCheckInHistory).setOnClickListener {
-            startActivity(Intent(this, CheckInHistoryActivity::class.java))
+
+        optionsContainer = findViewById(R.id.optionsContainer)
+        optionsDimmer = findViewById(R.id.optionsDimmer)
+        fabCreatePlanToggle = findViewById(R.id.fabCreatePlanToggle)
+
+        snapHelper.attachToRecyclerView(optionsContainer)
+        optionsDimmer.setOnClickListener { if (isOptionsVisible) toggleOptions(false) }
+
+        fabCreatePlanToggle.setOnClickListener {
+            if (!isOptionsVisible) {
+                showCreateOptions()
+            } else {
+                toggleOptions(false)
+            }
         }
 
         // Bottom Navigation Logik
@@ -167,6 +191,16 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         }.toMutableList()
     }
 
+    private fun isIsolation(name: String): Boolean {
+        val isoExercises = listOf(
+            "Butterfly", "Beinstrecker", "Bizepsmaschine", "Beinbeuger", "Adduktor",
+            "Abduktor", "Trizepsmaschine", "Trizepsstrecker", "Seitehebemaschine",
+            "Seitenheben", "Butterfly/Reverse", "Bauchmuskelmaschine", "Rotary Torso",
+            "Wadenpresse", "Beinbeuger (liegend)"
+        )
+        return isoExercises.any { name.contains(it, ignoreCase = true) }
+    }
+
     private fun showEditMenu(plan: TrainingPlanEntity) {
         MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_edit_plan) { view, dialog ->
 
@@ -177,22 +211,34 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             // Warm up / Cool down / Satzpausen
             var warmVal = plan.warmupMinutes
             var coolVal = plan.cooldownMinutes
-            var restVal = plan.restSeconds
+            var restBasicVal = plan.restBasicSeconds
+            var restIsoVal = plan.restIsoSeconds
             
             val tvWarm = view.findViewById<TextView>(R.id.tvWarmValue)
             val tvCool = view.findViewById<TextView>(R.id.tvCoolValue)
-            val tvRest = view.findViewById<TextView>(R.id.tvRestValue)
+            val tvRestBasic = view.findViewById<TextView>(R.id.tvRestBasicValue)
+            val tvRestIso = view.findViewById<TextView>(R.id.tvRestIsoValue)
+            val tvExCount = view.findViewById<TextView>(R.id.tvExerciseCount)
+
+            fun updateCount() {
+                tvExCount?.text = "${exerciseList.size} Übungen"
+            }
+            updateCount()
             
             tvWarm?.text = warmVal.toString()
             tvCool?.text = coolVal.toString()
-            tvRest?.text = restVal.toString()
+            tvRestBasic?.text = restBasicVal.toString()
+            tvRestIso?.text = restIsoVal.toString()
 
             view.findViewById<View>(R.id.btnWarmPlus)?.setOnClickListener { warmVal++; tvWarm?.text = warmVal.toString() }
             view.findViewById<View>(R.id.btnWarmMinus)?.setOnClickListener { if(warmVal > 0) warmVal--; tvWarm?.text = warmVal.toString() }
             view.findViewById<View>(R.id.btnCoolPlus)?.setOnClickListener { coolVal++; tvCool?.text = coolVal.toString() }
             view.findViewById<View>(R.id.btnCoolMinus)?.setOnClickListener { if(coolVal > 0) coolVal--; tvCool?.text = coolVal.toString() }
-            view.findViewById<View>(R.id.btnRestPlus)?.setOnClickListener { restVal += 5; tvRest?.text = restVal.toString() }
-            view.findViewById<View>(R.id.btnRestMinus)?.setOnClickListener { if(restVal > 5) restVal -= 5; tvRest?.text = restVal.toString() }
+            
+            view.findViewById<View>(R.id.btnRestBasicPlus)?.setOnClickListener { restBasicVal += 5; tvRestBasic?.text = restBasicVal.toString() }
+            view.findViewById<View>(R.id.btnRestBasicMinus)?.setOnClickListener { if(restBasicVal > 5) restBasicVal -= 5; tvRestBasic?.text = restBasicVal.toString() }
+            view.findViewById<View>(R.id.btnRestIsoPlus)?.setOnClickListener { restIsoVal += 5; tvRestIso?.text = restIsoVal.toString() }
+            view.findViewById<View>(R.id.btnRestIsoMinus)?.setOnClickListener { if(restIsoVal > 5) restIsoVal -= 5; tvRestIso?.text = restIsoVal.toString() }
 
             // Abo-Status
             val swSub = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swSubscribe)
@@ -249,13 +295,21 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
             // Slider
             val rvSlider = view.findViewById<RecyclerView>(R.id.rvExerciseSlider)
-            rvSlider?.layoutManager = LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-            val sliderAdapter = ExerciseSliderAdapter(exerciseList, currentMuscles)
+            rvSlider?.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            val sliderAdapter = ExerciseSliderAdapter(exerciseList, currentMuscles) {
+                updateCount()
+            }
             rvSlider?.adapter = sliderAdapter
+            
+            // SnapHelper hinzufügen
+            val snapHelper = LinearSnapHelper()
+            snapHelper.attachToRecyclerView(rvSlider)
 
             // Plus Button für Übungen
             view.findViewById<ImageButton>(R.id.btnAddExercise)?.setOnClickListener {
-                sliderAdapter.showSearchSheet()
+                sliderAdapter.showSearchSheet {
+                    updateCount()
+                }
             }
 
             view.findViewById<Button>(R.id.btnSaveEdits)?.setOnClickListener {
@@ -265,7 +319,8 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                         isSubscribed = swSub?.isChecked ?: true,
                         warmupMinutes = warmVal,
                         cooldownMinutes = coolVal,
-                        restSeconds = restVal,
+                        restBasicSeconds = restBasicVal,
+                        restIsoSeconds = restIsoVal,
                         musclesJson = currentMuscles.joinToString(", "),
                         exercisesJson = sliderAdapter.getUpdatedJson()
                     )
@@ -280,13 +335,16 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                     exerciseList.clear()
                     exerciseList.addAll(parseExercises(original))
                     sliderAdapter.notifyDataSetChanged()
+                    updateCount()
                     
                     warmVal = 5
                     coolVal = 5
-                    restVal = 45
+                    restBasicVal = 120
+                    restIsoVal = 60
                     tvWarm?.text = "5"
                     tvCool?.text = "5"
-                    tvRest?.text = "45"
+                    tvRestBasic?.text = "120"
+                    tvRestIso?.text = "60"
                     
                     Toast.makeText(this@TrainingsplaeneActivity, "Plan auf Standard zurückgesetzt", Toast.LENGTH_SHORT).show()
                 } ?: run {
@@ -305,7 +363,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             val tvCreatorInfo = view.findViewById<TextView>(R.id.tvCreatorInfo)
             val tvPublishDate = view.findViewById<TextView>(R.id.tvPublishDate)
             val tvDescription = view.findViewById<TextView>(R.id.tvDetailDescription)
-            val swSubscribe = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swSubscribeDetail)
+            val btnSubscribeAction = view.findViewById<ImageButton>(R.id.btnSubscribeAction)
 
             val btnTabExercises = view.findViewById<Button>(R.id.btnTabExercises)
             val btnTabMuscles = view.findViewById<Button>(R.id.btnTabMuscles)
@@ -320,24 +378,25 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             tvPublishDate.text = "Veröffentlicht am: ${plan.publishDate}"
             tvDescription.text = plan.description
 
-            // Abo-Schalter Logik
-            fun updateSwitchColor(active: Boolean) {
-                val color = if (active) {
-                    ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.active_green)
+            // Abo-Logik mit Icon
+            fun updateAboIcon(isSubscribed: Boolean) {
+                if (isSubscribed) {
+                    btnSubscribeAction.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                    btnSubscribeAction.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.inactive_red))
                 } else {
-                    ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.inactive_red)
+                    btnSubscribeAction.setImageResource(R.drawable.ic_plus)
+                    btnSubscribeAction.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.active_green))
                 }
-                swSubscribe.thumbTintList = ColorStateList.valueOf(color)
-                swSubscribe.trackTintList = ColorStateList.valueOf(color).withAlpha(100)
             }
 
-            swSubscribe.isChecked = plan.isSubscribed
-            updateSwitchColor(plan.isSubscribed)
+            var currentSubscribed = plan.isSubscribed
+            updateAboIcon(currentSubscribed)
 
-            swSubscribe.setOnCheckedChangeListener { _, isChecked ->
-                updateSwitchColor(isChecked)
+            btnSubscribeAction.setOnClickListener {
+                currentSubscribed = !currentSubscribed
+                updateAboIcon(currentSubscribed)
                 lifecycleScope.launch {
-                    val updatedPlan = plan.copy(isSubscribed = isChecked)
+                    val updatedPlan = plan.copy(isSubscribed = currentSubscribed)
                     db.trainingPlanDao().updatePlan(updatedPlan)
                     loadSubscribedPlans()
                 }
@@ -417,10 +476,17 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 val color = Color.parseColor("#FFC107")
                 
                 val info = if (isExerciseMode) stats else {
-                     plan.musclesJson.split(";").find { it.startsWith(name, true) }
+                     val muscles = plan.musclesJson.split(";").find { it.startsWith(name, true) }
                         ?.substringAfter("|") ?: "Allgemeine Stärkung"
+                     muscles
                 }
-                addInfoRow(container, name, info, color)
+                
+                if (isExerciseMode) {
+                    addInfoRow(container, name, info, color)
+                } else {
+                    // In der Muskel-Übersicht: Muskeln zeigen, nicht Übungsnamen
+                    addInfoRow(container, info, name, color)
+                }
             }
         }
 
@@ -448,6 +514,174 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         inactive.setTextColor(Color.BLACK)
     }
 
+    private fun showCreateOptions() {
+        val options = listOf(
+            Option("Manuell") {
+                startActivity(Intent(this, CreateTrainingPlanActivity::class.java))
+            },
+            Option("Mit Assistent") {
+                startActivity(Intent(this, TrainingPlanAssistantActivity::class.java))
+            }
+        )
+        showOptions(options)
+        toggleOptions(true)
+    }
+
+    private fun toggleOptions(show: Boolean) {
+        if (isOptionsVisible == show) return
+        isOptionsVisible = show
+
+        val duration = 400L
+        val interpolator = android.view.animation.DecelerateInterpolator()
+
+        if (show) {
+            optionsContainer.isVisible = true
+            optionsDimmer.isVisible = true
+            fabCreatePlanToggle.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+            optionsDimmer.animate().alpha(1f).setDuration(duration).start()
+
+            optionsContainer.rotation = 180f
+            optionsContainer.scaleX = 0.5f
+            optionsContainer.scaleY = 0.5f
+            optionsContainer.alpha = 0f
+            optionsContainer.animate()
+                .rotation(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(duration)
+                .setInterpolator(interpolator)
+                .start()
+        } else {
+            fabCreatePlanToggle.setImageResource(android.R.drawable.ic_menu_edit)
+            optionsDimmer.animate().alpha(0f).setDuration(duration).withEndAction {
+                optionsDimmer.isVisible = false
+            }.start()
+
+            optionsContainer.animate()
+                .rotation(180f)
+                .scaleX(0.5f)
+                .scaleY(0.5f)
+                .alpha(0f)
+                .setDuration(duration)
+                .setInterpolator(interpolator)
+                .withEndAction {
+                    optionsContainer.isVisible = false
+                }
+                .start()
+        }
+    }
+
+    private fun showOptions(options: List<Option>) {
+        optionsContainer.layoutManager = LinearLayoutManager(this)
+        optionsContainer.adapter = OptionsAdapter(options) { option ->
+            toggleOptions(false)
+            option.onSelect()
+        }
+
+        val middle = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % options.size.coerceAtLeast(1))
+        optionsContainer.scrollToPosition(middle)
+        optionsContainer.post { updateArcEffect() }
+
+        optionsContainer.clearOnScrollListeners()
+        optionsContainer.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateArcEffect()
+                val layoutManager = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                val snapView = snapHelper.findSnapView(layoutManager)
+                if (snapView != null) {
+                    val position = layoutManager.getPosition(snapView)
+                    if (position != lastSnappedPosition) {
+                        if (lastSnappedPosition != -1) {
+                            recyclerView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                        lastSnappedPosition = position
+                    }
+                }
+            }
+        })
+    }
+
+    private fun updateArcEffect() {
+        val containerHeight = optionsContainer.height
+        if (containerHeight <= 0) return
+
+        val centerY = containerHeight / 2f
+        val radius = containerHeight * 0.35f
+
+        for (i in 0 until optionsContainer.childCount) {
+            val child = optionsContainer.getChildAt(i)
+            val childCenterInContainer = child.top + child.height / 2f
+            val dy = childCenterInContainer - centerY
+            val dist = kotlin.math.abs(dy)
+
+            if (dist < radius) {
+                val dx = kotlin.math.sqrt((radius * radius - dy * dy).toDouble()).toFloat()
+                val maxOffset = 80f * resources.displayMetrics.density
+                val offset = (dx / radius) * maxOffset
+                child.translationX = -offset
+                val scaleFactor = dx / radius
+                val scale = 0.85f + (scaleFactor * 0.15f)
+                child.scaleX = scale
+                child.scaleY = scale
+                child.alpha = 0.5f + (scaleFactor * 0.5f)
+            } else {
+                child.translationX = 0f
+                child.alpha = 0.3f
+                child.scaleX = 0.8f
+                child.scaleY = 0.8f
+            }
+        }
+    }
+
+    private inner class OptionsAdapter(
+        private val options: List<Option>,
+        private val onClick: (Option) -> Unit
+    ) : RecyclerView.Adapter<OptionsAdapter.ViewHolder>() {
+
+        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+            val button: MaterialButton = (view as ViewGroup).getChildAt(0) as MaterialButton
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
+            val density = parent.resources.displayMetrics.density
+            val container = FrameLayout(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    RecyclerView.LayoutParams.MATCH_PARENT,
+                    RecyclerView.LayoutParams.WRAP_CONTENT
+                )
+                clipChildren = false
+            }
+            val btn = MaterialButton(parent.context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    (48 * density).toInt()
+                ).apply {
+                    gravity = android.view.Gravity.END
+                    setMargins(0, (6 * density).toInt(), (32 * density).toInt(), (6 * density).toInt())
+                }
+                isAllCaps = false
+                textSize = 14f
+                cornerRadius = (24 * density).toInt()
+                setBackgroundColor(0xFF1A1A1A.toInt())
+                setTextColor(Color.WHITE)
+                strokeColor = ColorStateList.valueOf(Color.RED)
+                strokeWidth = (1 * density).toInt()
+                setPadding((24 * density).toInt(), 0, (24 * density).toInt(), 0)
+            }
+            container.addView(btn)
+            return ViewHolder(container)
+        }
+
+        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+            val option = options[position % options.size]
+            holder.button.text = option.label
+            holder.button.setOnClickListener { onClick(option) }
+        }
+
+        override fun getItemCount(): Int = if (options.isEmpty()) 0 else Int.MAX_VALUE
+    }
+
     inner class TrainingPlanAdapter(private var plans: List<TrainingPlanEntity>) : RecyclerView.Adapter<TrainingPlanAdapter.VH>() {
         inner class VH(v: View) : RecyclerView.ViewHolder(v) {
             val tvName = v.findViewById<TextView>(R.id.tvPlanName)
@@ -473,7 +707,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
     }
 
     // FEHLERBEHEBUNG: Die Slider Adapter Logik war unvollständig!
-    inner class ExerciseSliderAdapter(val items: MutableList<EditableExercise>, val activeMuscles: List<String>) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+    inner class ExerciseSliderAdapter(val items: MutableList<EditableExercise>, val activeMuscles: List<String>, private val onItemsChanged: () -> Unit = {}) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             return ExerciseVH(LayoutInflater.from(parent.context).inflate(R.layout.item_exercise_slider, parent, false))
         }
@@ -481,10 +715,23 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: RecyclerView.ViewHolder, p: Int) {
             if (h is ExerciseVH) {
                 val item = items[p]
-                h.tvName.text = item.originalName
+                
+                val isIso = isIsolation(item.originalName)
+                val tag = if (isIso) getString(R.string.create_plan_exercise_tag_isolation) else getString(R.string.create_plan_exercise_tag_compound)
+                val color = if (isIso) getColor(R.attr.indicator_yellow) else getColor(R.attr.indicator_red)
+                
+                h.tvName.text = getString(R.string.create_plan_exercise_name_with_tag, item.originalName, tag)
+                h.tvName.setTextColor(color)
+                
                 h.tvSets.text = item.sets
                 h.tvReps.text = item.reps
-                h.tvWeight.text = "${item.weight} kg"
+                h.tvWeight.text = getString(R.string.create_plan_kg_format, item.weight)
+
+                h.btnRemove.setOnClickListener {
+                    items.removeAt(p)
+                    notifyDataSetChanged()
+                    onItemsChanged()
+                }
 
                 // Umschalten zwischen Werte und Einstellungen
                 h.btnToggleValues.setOnClickListener {
@@ -586,7 +833,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             }
         }
 
-        fun showSearchSheet() {
+        fun showSearchSheet(onChanged: () -> Unit = {}) {
             val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this@TrainingsplaeneActivity, R.style.CustomBottomSheetDialogTheme)
             val v = layoutInflater.inflate(R.layout.layout_exercise_selection_full, null)
             val rv = v.findViewById<RecyclerView>(R.id.rvExerciseSelectionInSheet)
@@ -615,7 +862,10 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
                             val name = exercises[position]
                             val searchHolder = holder as SearchVH
-                            searchHolder.tvName.text = name
+                            
+                            val isIso = isIsolation(name)
+                            val tag = if (isIso) getString(R.string.create_plan_exercise_tag_isolation) else getString(R.string.create_plan_exercise_tag_compound)
+                            searchHolder.tvName.text = getString(R.string.create_plan_exercise_name_with_tag, name, tag)
 
                             // WICHTIG: Listener erst entfernen, dann Checkbox-Status setzen
                             searchHolder.cb.setOnCheckedChangeListener(null)
@@ -661,6 +911,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
                 // C) WICHTIG: Den großen Slider-Adapter aktualisieren!
                 this@ExerciseSliderAdapter.notifyDataSetChanged()
+                onChanged()
 
                 sheet.dismiss()
             }
@@ -691,6 +942,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             val layoutValues = v.findViewById<View>(R.id.layoutValues)
             val layoutSettings = v.findViewById<View>(R.id.layoutMachineSettings)
             val containerSettings = v.findViewById<LinearLayout>(R.id.containerSettings)
+            val btnRemove = v.findViewById<View>(R.id.btnRemoveExercise)
         }
         inner class AddVH(v: View) : RecyclerView.ViewHolder(v) { val btnAdd = v.findViewById<View>(R.id.btnAddExerciseCircle) }
     }

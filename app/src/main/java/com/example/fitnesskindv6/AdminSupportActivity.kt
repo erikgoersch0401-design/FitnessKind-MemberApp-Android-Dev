@@ -63,8 +63,9 @@ class AdminSupportActivity : AppCompatActivity() {
             val it = uiModel.user
             it?.let {
                 val profile = UserProfile(
-                    username = it.username,
-                    profileName = it.displayName,
+                    uid = it.uid,
+                    save_username = it.save_username,
+                    view_username = it.view_username,
                     profilePicUrl = it.profileImageUri ?: "default",
                     isVerified = it.isVerified,
                     userLabel = it.userLabel
@@ -143,15 +144,31 @@ class AdminSupportActivity : AppCompatActivity() {
             val uiModel = list[position]
             val user = uiModel.user
             
-            holder.tvChatPartner.text = user?.displayName ?: "Unbekannter Nutzer"
+            holder.tvChatPartner.text = user?.view_username ?: "Unbekannter Nutzer"
             holder.tvLastMessage.text = uiModel.sessionWithMessages.messages.lastOrNull()?.text ?: "Keine Nachrichten"
             
             val profilePic = user?.profileImageUri ?: "default"
-            Glide.with(holder.itemView.context)
-                .load(if (profilePic == "default") R.drawable.ic_person else profilePic)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
+            val isDefault = profilePic == "default" || profilePic.isEmpty()
+            
+            if (isDefault) {
+                holder.ivAvatar.setImageResource(R.drawable.ic_person)
+                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
+                holder.ivAvatar.colorFilter = null
+                val density = holder.itemView.context.resources.displayMetrics.density
+                val padding = (8 * density).toInt()
+                holder.ivAvatar.setPadding(padding, padding, padding, padding)
+            } else {
+                holder.ivAvatar.imageTintList = null
+                holder.ivAvatar.colorFilter = null
+                holder.ivAvatar.setPadding(0, 0, 0, 0)
+                Glide.with(holder.itemView.context)
+                    .load(profilePic)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(holder.ivAvatar)
+            }
 
             holder.itemView.setOnClickListener { onClick(uiModel) }
         }

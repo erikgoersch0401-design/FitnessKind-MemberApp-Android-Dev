@@ -30,14 +30,15 @@ class CheckInReceiver : BroadcastReceiver() {
                     )
                     
                     // Firestore Update für Freunde (Real-Time Notification Trigger)
-                    val sharedPref = context.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-                    val username = sharedPref.getString("username", null)
-                    if (username != null) {
+                    val currentUser = db.userDao().getCurrentUser()
+                    if (currentUser != null) {
+                        val docId = currentUser.uid
                         com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                            .collection("users").document(username)
+                            .collection("users").document(docId)
                             .update(
                                 "lastCheckInStudio", studioName,
-                                "lastCheckInTime", timestamp
+                                "lastCheckInTime", timestamp,
+                                "checkInsTotal", com.google.firebase.firestore.FieldValue.increment(1)
                             )
                     }
 

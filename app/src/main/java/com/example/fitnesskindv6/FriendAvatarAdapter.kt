@@ -25,6 +25,11 @@ class FriendAvatarAdapter(
     override fun onBindViewHolder(holder: FriendViewHolder, position: Int) {
         val friend = friends[position]
         
+        // Reset state for reused views
+        holder.ivFriendAvatar.imageTintList = null
+        holder.ivFriendAvatar.colorFilter = null
+        holder.ivFriendAvatar.setPadding(0, 0, 0, 0)
+        
         if (friend.bitMeConfig != null) {
             // Priority: BitMe Avatar
             val bitmap = createBitMeBitmap(holder.itemView.context, friend.bitMeConfig)
@@ -37,6 +42,12 @@ class FriendAvatarAdapter(
                 .into(holder.ivFriendAvatar)
         } else {
             holder.ivFriendAvatar.setImageResource(R.drawable.ic_person)
+            holder.ivFriendAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+            )
+            val density = holder.itemView.context.resources.displayMetrics.density
+            val padding = (8 * density).toInt()
+            holder.ivFriendAvatar.setPadding(padding, padding, padding, padding)
         }
 
         holder.itemView.setOnClickListener {

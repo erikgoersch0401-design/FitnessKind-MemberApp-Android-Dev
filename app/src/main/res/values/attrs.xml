@@ -19,11 +19,14 @@
     <attr name="bitme_preview_end" format="color|reference" />
     <attr name="bitme_preview_stroke" format="color|reference" />
 
-    <!-- Die Status-Farben (Das sind die, die aktuell den Fehler werfen) -->
+    <!-- Die Status-Farben -->
     <attr name="active_green" format="color|reference" />
     <attr name="inactive_red" format="color|reference" />
     <attr name="selected_red" format="color|reference" />
     <attr name="button_grey" format="color|reference" />
+    <attr name="indicator_red" format="color|reference" />
+    <attr name="indicator_yellow" format="color|reference" />
+    <attr name="indicator_blue" format="color|reference" />
 
     <!-- Textfeld Attribute -->
     <attr name="edit_text_bg" format="color|reference" />

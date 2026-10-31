@@ -15,9 +15,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.bumptech.glide.Glide
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
+import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -39,6 +41,8 @@ class HomeFragment : Fragment() {
 
     private lateinit var ivProfilePic: ImageView
     private lateinit var tvGreeting: TextView
+    private lateinit var ivVerified: ImageView
+    private lateinit var tvUserLabel: TextView
     private lateinit var btnCheckIn: View
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
 
@@ -264,6 +268,8 @@ class HomeFragment : Fragment() {
 
         ivProfilePic = view.findViewById(R.id.ivProfilePicHome)
         tvGreeting = view.findViewById(R.id.tvGreeting)
+        ivVerified = view.findViewById(R.id.ivVerifiedHome)
+        tvUserLabel = view.findViewById(R.id.tvUserLabelHome)
         btnCheckIn = view.findViewById(R.id.btnCheckIn)
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
@@ -278,8 +284,17 @@ class HomeFragment : Fragment() {
             startActivity(Intent(requireContext(), BitMe3DActivity::class.java))
         }
 
-        loadProfileImage()
-        updateGreeting()
+        // Suche / Freunde direkt öffnen durch Klick auf das Profilbild
+        ivProfilePic.setOnClickListener {
+            if (activity is AppCompatActivity) {
+                FriendSearchHelper.showFriendSearch(activity as AppCompatActivity, onlyAccepted = false)
+            }
+        }
+
+        // observeCurrentUser handles these
+        // loadProfileImage()
+        // updateGreeting()
+        observeCurrentUser()
         
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
@@ -292,15 +307,9 @@ class HomeFragment : Fragment() {
                 }
 
                 if (user.isMember) {
-                    com.google.firebase.firestore.FirebaseFirestore.getInstance()
-                        .collection("users")
-                        .document(user.username)
-                        .get()
-                        .addOnSuccessListener { document ->
-                            val createdAt = document.getLong("createdAt") ?: System.currentTimeMillis()
-                            val sdf = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
-                            tvMemberSince.text = "Mitglied seit:\n${sdf.format(Date(createdAt))}"
-                        }
+                    val createdAt = user.account_since_date.let { if (it > 0L) it else System.currentTimeMillis() }
+                    val sdf = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
+                    tvMemberSince.text = "Mitglied seit:\n${sdf.format(Date(createdAt))}"
                     tvMemberSince.visibility = View.VISIBLE
                     btnSteckbrief.visibility = View.VISIBLE
                 } else {
@@ -608,6 +617,88 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun observeCurrentUser() {
+        lifecycleScope.launch {
+            db.userDao().getCurrentUserFlow().collectLatest { user ->
+                user?.let {
+                    // Update Greeting
+                    tvGreeting.text = "${getGreetingTimeText()}, ${it.view_username}"
+                    
+                    // Update Identity (Verified status & Label)
+                    UserUIHelper.applyFitnessKindIdentity(it, tvGreeting, ivVerified, tvUserLabel)
+
+                    // Special Label for non-members / non-guests (Interessenten)
+                    if (!it.isMember && !it.isGuest && !it.isAdmin) {
+                        tvUserLabel.text = "INTERESSENT"
+                        tvUserLabel.visibility = View.VISIBLE
+                        tvUserLabel.setBackgroundResource(R.drawable.bg_user_label) // Reusing existing background if available
+                        tvUserLabel.setTextColor(Color.WHITE)
+                    }
+
+                    // Update Profile Image
+                    val url = it.profileImageUri
+                    val isDefault = url == "default" || url == "default_group" || url.isNullOrEmpty()
+                    if (isDefault) {
+                        setDefaultIcon()
+                    } else {
+                        ivProfilePic.imageTintList = null
+                        ivProfilePic.colorFilter = null
+                        ivProfilePic.setPadding(0, 0, 0, 0)
+                        Glide.with(this@HomeFragment)
+                            .load(url)
+                            .placeholder(R.drawable.ic_person)
+                            .circleCrop()
+                            .into(ivProfilePic)
+                    }
+
+                    // Update Buttons Visibility
+                    val btnSteckbrief = view?.findViewById<Button>(R.id.btnSteckbrief)
+                    val tvMemberSince = view?.findViewById<TextView>(R.id.tvMemberSince)
+                    val btnBitMe = view?.findViewById<View>(R.id.btnBitMe)
+
+                    if (it.isAdmin || it.isMember) {
+                        btnCheckIn.visibility = View.VISIBLE
+                        btnCheckIn.setOnClickListener {
+                            QrCheckInBottomSheet().show(parentFragmentManager, "qr_checkin")
+                        }
+                    }
+
+                    if (it.isMember) {
+                        val createdAt = it.account_since_date.let { if (it > 0L) it else System.currentTimeMillis() }
+                        val sdf = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
+                        tvMemberSince?.text = "Mitglied seit:\n${sdf.format(Date(createdAt))}"
+                        tvMemberSince?.visibility = View.VISIBLE
+                        btnSteckbrief?.visibility = View.VISIBLE
+                    } else {
+                        if (it.isGuest) {
+                            tvMemberSince?.text = "Mitglied seit:\nnie"
+                            tvMemberSince?.visibility = View.VISIBLE
+                        } else {
+                            tvMemberSince?.visibility = View.GONE
+                        }
+                        btnSteckbrief?.visibility = View.GONE
+                    }
+
+                    if (it.isGuest) {
+                        btnBitMe?.alpha = 0.5f
+                        btnBitMe?.setOnClickListener {
+                            Toast.makeText(requireContext(), "BitMe ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                        }
+                        btnCheckIn.visibility = View.VISIBLE
+                        btnCheckIn.setOnClickListener {
+                            Toast.makeText(requireContext(), "Check-In exklusiv für Mitglieder.", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        btnBitMe?.alpha = 1.0f
+                        btnBitMe?.setOnClickListener {
+                            startActivity(Intent(requireContext(), BitMe3DActivity::class.java))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun updateGreeting() {
         val sharedPref = requireActivity().getSharedPreferences("user_data", Context.MODE_PRIVATE)
         val fastName = sharedPref.getString("display_name", "Sportler")
@@ -616,8 +707,8 @@ class HomeFragment : Fragment() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
-                tvGreeting.text = "${getGreetingTimeText()}, ${user.displayName}"
-                sharedPref.edit().putString("display_name", user.displayName).apply()
+                tvGreeting.text = "${getGreetingTimeText()}, ${user.view_username}"
+                sharedPref.edit().putString("display_name", user.view_username).apply()
             }
         }
     }
@@ -632,33 +723,35 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun isUriAccessible(uri: Uri): Boolean {
-        return try {
-            requireContext().contentResolver.openInputStream(uri)?.use { }
-            true
-        } catch (e: Exception) { false }
-    }
-
     private fun loadProfileImage() {
-        val sharedPref = requireActivity().getSharedPreferences("user_data", Context.MODE_PRIVATE) ?: return
-        val savedUri = sharedPref.getString("profile_image_uri", null)
-        if (savedUri != null) {
-            val uri = Uri.parse(savedUri)
-            if (isUriAccessible(uri)) {
-                ivProfilePic.setImageURI(uri)
-                ivProfilePic.imageTintList = null
-                ivProfilePic.setPadding(0, 0, 0, 0)
-            } else {
-                sharedPref.edit().remove("profile_image_uri").apply()
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser()
+            val url = user?.profileImageUri
+            val isDefault = url == "default" || url == "default_group" || url.isNullOrEmpty()
+
+            if (isDefault) {
                 setDefaultIcon()
+            } else {
+                ivProfilePic.imageTintList = null
+                ivProfilePic.colorFilter = null
+                ivProfilePic.setPadding(0, 0, 0, 0)
+                Glide.with(this@HomeFragment)
+                    .load(url)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(ivProfilePic)
             }
-        } else setDefaultIcon()
+        }
     }
 
     private fun setDefaultIcon() {
         ivProfilePic.setImageResource(R.drawable.ic_person)
-        ivProfilePic.setColorFilter(Color.parseColor("#888888"))
-        val padding = (10 * resources.displayMetrics.density).toInt()
+        ivProfilePic.imageTintList = android.content.res.ColorStateList.valueOf(
+            ThemeHelper.getColorFromAttr(requireContext(), R.attr.text_secondary)
+        )
+        ivProfilePic.colorFilter = null
+        val density = resources.displayMetrics.density
+        val padding = (8 * density).toInt()
         ivProfilePic.setPadding(padding, padding, padding, padding)
     }
 
@@ -759,11 +852,14 @@ class HomeFragment : Fragment() {
             rvNotifications.adapter = adapter
 
             lifecycleScope.launch {
+                val currentUser = db.userDao().getCurrentUser() ?: return@launch
+                val myUid = currentUser.uid
+
                 // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
                 val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
-                db.notificationDao().deleteOldNotifications(threshold)
+                db.notificationDao().deleteOldNotifications(threshold, myUid)
 
-                db.notificationDao().getAllNotifications().collectLatest { notifications ->
+                db.notificationDao().getAllNotifications(myUid).collectLatest { notifications ->
                     if (notifications.isEmpty()) {
                         tvNoNotifications.visibility = View.VISIBLE
                         rvNotifications.visibility = View.GONE

@@ -5,6 +5,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 
@@ -49,6 +52,13 @@ object MenuFactory {
                 
                 // Verhindert das "Zusammenfalten" auf eine zu kleine Größe
                 behavior.skipCollapsed = true
+
+                // --- NEU: WindowInsets für System Bar Kompatibilität ---
+                ViewCompat.setOnApplyWindowInsetsListener(it) { v, insets ->
+                    val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                    v.updatePadding(bottom = systemBars.bottom)
+                    insets
+                }
 
                 // Optional: Validierung im Log, falls etwas schief läuft
                 if (it.background == null) {

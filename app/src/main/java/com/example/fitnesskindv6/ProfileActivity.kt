@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.Calendar
 
 class ProfileActivity : AppCompatActivity() {
@@ -30,6 +31,7 @@ class ProfileActivity : AppCompatActivity() {
     private var currentActiveTabId: Int = R.id.btnNavHome
     private lateinit var btnProfileUser: ImageButton
     private val db by lazy { AppDatabase.getDatabase(this) }
+    private var accountListener: com.google.firebase.firestore.ListenerRegistration? = null
 
     private val pickMedia = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -83,6 +85,7 @@ class ProfileActivity : AppCompatActivity() {
         setupNavigation()
         setupTopHotbar()
         syncCheckInHistory()
+        listenForAccountDeletion()
 
         // Handle navigation routing from intent
         handleNavigationIntent(intent)
@@ -103,9 +106,10 @@ class ProfileActivity : AppCompatActivity() {
             replaceFragment(HomeFragment(), R.id.btnNavHome)
         }
 
-        supportFragmentManager.setFragmentResultListener("profile_updated", this) { _, _ ->
-            updateGreeting()
-        }
+        // Remove the listener that causes infinite recursion
+        // supportFragmentManager.setFragmentResultListener("profile_updated", this) { _, _ ->
+        //     updateGreeting()
+        // }
     }
 
     private fun setupTopHotbar() {
@@ -158,11 +162,14 @@ class ProfileActivity : AppCompatActivity() {
             rvNotifications.adapter = adapter
 
             lifecycleScope.launch {
+                val currentUser = db.userDao().getCurrentUser() ?: return@launch
+                val myUid = currentUser.uid
+
                 // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
                 val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
-                db.notificationDao().deleteOldNotifications(threshold)
+                db.notificationDao().deleteOldNotifications(threshold, myUid)
 
-                db.notificationDao().getAllNotifications().collectLatest { notifications ->
+                db.notificationDao().getAllNotifications(myUid).collectLatest { notifications ->
                     if (notifications.isEmpty()) {
                         tvNoNotifications.visibility = View.VISIBLE
                         rvNotifications.visibility = View.GONE
@@ -192,8 +199,8 @@ class ProfileActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 val currentUser = db.userDao().getCurrentUser()
                 if (currentUser != null) {
-                    tvUsernameDisplay?.text = "@${currentUser.username}"
-                    tvDisplayName?.text = currentUser.displayName
+                    tvUsernameDisplay?.text = "@${currentUser.save_username}"
+                    tvDisplayName?.text = currentUser.view_username
                     switchStayIn?.isChecked = currentUser.isStayLoggedIn
 
                     if (currentUser.isGuest) {
@@ -281,13 +288,16 @@ class ProfileActivity : AppCompatActivity() {
     // --- RESTLICHE LOGIK (GREETING, NAV, ETC.) ---
 
     private fun updateGreeting() {
-        // Now handled by HomeFragment
-        supportFragmentManager.setFragmentResult("profile_updated", Bundle())
+        // Greeting and profile pic are now reactive via Room/Flow in HomeFragment
+        // This activity no longer needs to manually trigger an update here.
     }
 
     private fun setDefaultTopBarIcon() {
         btnProfileUser.setImageResource(R.drawable.ic_person)
-        btnProfileUser.setColorFilter(Color.parseColor("#888888"))
+        btnProfileUser.imageTintList = android.content.res.ColorStateList.valueOf(
+            Color.parseColor("#888888")
+        )
+        btnProfileUser.colorFilter = null
         val padding = (8 * resources.displayMetrics.density).toInt()
         btnProfileUser.setPadding(padding, padding, padding, padding)
         btnProfileUser.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -352,7 +362,7 @@ class ProfileActivity : AppCompatActivity() {
     private fun deleteCurrentProfile() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser() ?: return@launch
-            val username = user.username
+            val uid = user.uid
 
             // Fortschritt anzeigen (optional, hier einfach via Toast/Dialog)
             val progressDialog = AlertDialog.Builder(this@ProfileActivity)
@@ -360,36 +370,49 @@ class ProfileActivity : AppCompatActivity() {
                 .setCancelable(false)
                 .show()
 
-            Firebase.firestore.collection("users").document(username).delete()
-                .addOnCompleteListener { task ->
-                    lifecycleScope.launch {
-                        progressDialog.dismiss()
-                        if (task.isSuccessful) {
-                            db.userDao().deleteUser(user)
-                            Toast.makeText(this@ProfileActivity, "Dein Account wurde erfolgreich gelöscht.", Toast.LENGTH_SHORT).show()
-                            
-                            // Session bereinigen
-                            PrefsHelper.getEncryptedPrefs(this@ProfileActivity).edit().clear().apply()
-                            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().clear().apply()
+            val docId = uid
+            val firestore = Firebase.firestore
 
+            try {
+                // 1. Mark as deleted or remove from friends in Firestore
+                // We'll delete the main document, but also clean up friendships
+                val friendships = firestore.collection("friendships")
+                    .whereArrayContains("uids", uid)
+                    .get().await()
+                
+                for (friendDoc in friendships.documents) {
+                    friendDoc.reference.delete()
+                }
+
+                // 2. Delete user document
+                firestore.collection("users").document(docId).delete().await()
+
+                // 3. Local cleanup
+                db.userDao().deleteUser(user)
+                
+                progressDialog.dismiss()
+                Toast.makeText(this@ProfileActivity, "Dein Account wurde erfolgreich gelöscht.", Toast.LENGTH_SHORT).show()
+                
+                // Session bereinigen
+                PrefsHelper.clearAll(this@ProfileActivity)
+
+                startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
+                finishAffinity()
+            } catch (e: Exception) {
+                progressDialog.dismiss()
+                AlertDialog.Builder(this@ProfileActivity)
+                    .setTitle("Löschen fehlgeschlagen")
+                    .setMessage("Die Cloud-Daten konnten nicht vollständig gelöscht werden (${e.message}). Möchtest du dein Profil trotzdem lokal vom Gerät entfernen?")
+                    .setPositiveButton("Ja, lokal löschen") { _, _ ->
+                        lifecycleScope.launch {
+                            db.userDao().deleteUser(user)
                             startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
                             finishAffinity()
-                        } else {
-                            AlertDialog.Builder(this@ProfileActivity)
-                                .setTitle("Löschen fehlgeschlagen")
-                                .setMessage("Die Cloud-Daten konnten nicht gelöscht werden (${task.exception?.message}). Möchtest du dein Profil trotzdem lokal vom Gerät entfernen?")
-                                .setPositiveButton("Ja, lokal löschen") { _, _ ->
-                                    lifecycleScope.launch {
-                                        db.userDao().deleteUser(user)
-                                        startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
-                                        finishAffinity()
-                                    }
-                                }
-                                .setNegativeButton("Abbrechen", null)
-                                .show()
                         }
                     }
-                }
+                    .setNegativeButton("Abbrechen", null)
+                    .show()
+            }
         }
     }
 
@@ -407,9 +430,10 @@ class ProfileActivity : AppCompatActivity() {
             showNotificationsBottomSheet()
         } else if (notificationType == "message_friend" || notificationType == "message_non_friend") {
             val senderUsername = intent?.getStringExtra("SENDER_USERNAME")
-            if (senderUsername != null) {
+            val senderUid = intent?.getStringExtra("SENDER_UID")
+            if (senderUid != null) {
                 FirebaseFirestore.getInstance().collection("users")
-                    .document(senderUsername.lowercase().trim())
+                    .document(senderUid)
                     .get()
                     .addOnSuccessListener { doc ->
                         val user = doc.toObject(UserProfile::class.java)
@@ -418,6 +442,22 @@ class ProfileActivity : AppCompatActivity() {
                                 putExtra("TARGET_USER", user)
                             }
                             startActivity(chatIntent)
+                        }
+                    }
+            } else if (senderUsername != null) {
+                FirebaseFirestore.getInstance().collection("users")
+                    .whereEqualTo("save_username", senderUsername.lowercase().trim())
+                    .limit(1)
+                    .get()
+                    .addOnSuccessListener { query ->
+                        if (!query.isEmpty) {
+                            val user = query.documents[0].toObject(UserProfile::class.java)
+                            if (user != null) {
+                                val chatIntent = Intent(this, DirectChatActivity::class.java).apply {
+                                    putExtra("TARGET_USER", user)
+                                }
+                                startActivity(chatIntent)
+                            }
                         }
                     }
             }
@@ -438,16 +478,16 @@ class ProfileActivity : AppCompatActivity() {
                 lifecycleScope.launch {
                     val currentUser = db.userDao().getCurrentUser()
                     if (currentUser != null) {
-                        // FCM Token in Firestore löschen
-                        FcmHelper.removeToken(currentUser.username)
+                        // FCM Token in Firestore löschen via UID
+                        FcmHelper.removeToken(currentUser.uid)
 
                         // Deaktiviere isStayLoggedIn permanent beim Logout für diesen User
                         val updatedUser = currentUser.copy(isStayLoggedIn = false, isCurrent = false)
                         db.userDao().updateUser(updatedUser)
                     }
                     
-                    // Auch die globale Einstellung in Prefs zurücksetzen
-                    PrefsHelper.getEncryptedPrefs(this@ProfileActivity).edit().putBoolean("stay_logged_in", false).apply()
+                    // Session vollständig bereinigen
+                    PrefsHelper.clearAll(this@ProfileActivity)
 
                     startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
                     finishAffinity()
@@ -495,9 +535,9 @@ class ProfileActivity : AppCompatActivity() {
                     }
                     if (key == "security_show_status") {
                         val userData = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-                        val username = userData.getString("username", null)
-                        if (username != null) {
-                            Firebase.firestore.collection("users").document(username).update("showStatus", isChecked)
+                        val uid = userData.getString("uid", null)
+                        if (uid != null) {
+                            Firebase.firestore.collection("users").document(uid).update("showStatus", isChecked)
                         }
                     }
                 }
@@ -568,10 +608,10 @@ class ProfileActivity : AppCompatActivity() {
     private fun updateMapVisibility(show: Boolean) {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser() ?: return@launch
-            val username = user.username
+            val uid = user.uid
+            if (uid.isEmpty()) return@launch
 
             val updates = mutableMapOf<String, Any>("showOnMap" to show)
-
             if (show) {
                 if (androidx.core.content.ContextCompat.checkSelfPermission(this@ProfileActivity, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     val fusedLocationClient = com.google.android.gms.location.LocationServices.getFusedLocationProviderClient(this@ProfileActivity)
@@ -580,19 +620,19 @@ class ProfileActivity : AppCompatActivity() {
                             updates["latitude"] = location.latitude
                             updates["longitude"] = location.longitude
                         }
-                        saveUpdatesToFirestore(username, updates)
+                        saveUpdatesToFirestore(uid, updates)
                     }
                 } else {
-                    saveUpdatesToFirestore(username, updates)
+                    saveUpdatesToFirestore(uid, updates)
                 }
             } else {
-                saveUpdatesToFirestore(username, updates)
+                saveUpdatesToFirestore(uid, updates)
             }
         }
     }
 
-    private fun saveUpdatesToFirestore(username: String, updates: Map<String, Any>) {
-        com.google.firebase.Firebase.firestore.collection("users").document(username)
+    private fun saveUpdatesToFirestore(uid: String, updates: Map<String, Any>) {
+        com.google.firebase.Firebase.firestore.collection("users").document(uid)
             .update(updates)
             .addOnFailureListener {
                 Toast.makeText(this, "Fehler beim Aktualisieren der Map-Einstellungen", Toast.LENGTH_SHORT).show()
@@ -600,41 +640,95 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun syncCheckInHistory() {
-        val sharedPref = getSharedPreferences("user_data", MODE_PRIVATE)
-        val username = sharedPref.getString("username", null) ?: return
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser() ?: return@launch
+            val uid = user.uid
+            if (uid.isEmpty()) return@launch
 
-        com.google.firebase.firestore.FirebaseFirestore.getInstance()
-            .collection("users")
-            .document(username)
-            .collection("check_ins")
-            .addSnapshotListener { snapshots, e ->
-                if (e != null || snapshots == null) return@addSnapshotListener
-                
-                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                    val localDao = db.checkInDao()
-                    val localCheckIns = localDao.getAllCheckIns()
+            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                .collection("users")
+                .document(uid)
+                .collection("check_ins")
+                .addSnapshotListener { snapshots, e ->
+                    if (e != null || snapshots == null) return@addSnapshotListener
                     
-                    for (doc in snapshots.documents) {
-                        val studio = doc.getString("studioName") ?: "Unbekanntes Studio"
-                        val timeIn = doc.getLong("timestampIn") ?: continue
-                        val timeOut = doc.getLong("timestampOut")
+                    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        val localDao = db.checkInDao()
+                        val localCheckIns = localDao.getAllCheckIns()
                         
-                        // Simple duplicate check based on timestampIn
-                        if (localCheckIns.none { it.timestampIn == timeIn }) {
-                            localDao.insertCheckIn(CheckInEntity(
-                                studioName = studio,
-                                timestampIn = timeIn,
-                                timestampOut = timeOut
-                            ))
-                        } else if (timeOut != null) {
-                            // Update timeout if it was previously null
-                            val existing = localCheckIns.find { it.timestampIn == timeIn && it.timestampOut == null }
-                            if (existing != null) {
-                                localDao.updateCheckIn(existing.copy(timestampOut = timeOut))
+                        for (doc in snapshots.documents) {
+                            val studio = doc.getString("studioName") ?: "Unbekanntes Studio"
+                            val timeIn = doc.getLong("timestampIn") ?: continue
+                            val timeOut = doc.getLong("timestampOut")
+                            
+                            // Simple duplicate check based on timestampIn
+                            if (localCheckIns.none { it.timestampIn == timeIn }) {
+                                localDao.insertCheckIn(CheckInEntity(
+                                    studioName = studio,
+                                    timestampIn = timeIn,
+                                    timestampOut = timeOut
+                                ))
+                            } else if (timeOut != null) {
+                                // Update timeout if it was previously null
+                                val existing = localCheckIns.find { it.timestampIn == timeIn && it.timestampOut == null }
+                                if (existing != null) {
+                                    localDao.updateCheckIn(existing.copy(timestampOut = timeOut))
+                                }
                             }
                         }
                     }
                 }
+        }
+    }
+
+    private fun listenForAccountDeletion() {
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser() ?: return@launch
+            
+            // GOLDENE REGEL: Gäste haben kein Cloud-Dokument, daher kein Listener nötig
+            if (user.isGuest) return@launch
+            
+            val uid = user.uid
+            if (uid.isEmpty()) return@launch
+
+            accountListener = Firebase.firestore.collection("users")
+                .document(uid)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) return@addSnapshotListener
+                    // Wenn das Dokument in der Cloud nicht mehr existiert, wurde der Account gelöscht
+                    if (snapshot != null && !snapshot.exists()) {
+                        handleRemoteDeletion()
+                    }
+                }
+        }
+    }
+
+    private fun handleRemoteDeletion() {
+        accountListener?.remove()
+        accountListener = null
+
+        lifecycleScope.launch {
+            val user = db.userDao().getCurrentUser()
+            if (user != null) {
+                db.userDao().deleteUser(user)
             }
+            // Session bereinigen
+            PrefsHelper.clearAll(this@ProfileActivity)
+
+            AlertDialog.Builder(this@ProfileActivity)
+                .setTitle("Account gelöscht")
+                .setMessage("Dein Account wurde von einem anderen Gerät oder durch einen Administrator gelöscht.")
+                .setCancelable(false)
+                .setPositiveButton("OK") { _, _ ->
+                    startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
+                    finishAffinity()
+                }
+                .show()
+        }
+    }
+
+    override fun onDestroy() {
+        accountListener?.remove()
+        super.onDestroy()
     }
 }

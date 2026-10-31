@@ -13,15 +13,31 @@
         android:orientation="vertical"
         android:padding="16dp">
 
-        <TextView
-            android:id="@+id/tvExName"
+        <RelativeLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="?attr/selected_red"
-            android:textSize="18sp"
-            android:textStyle="bold"
-            android:text="Übungsname"
-            android:layout_marginBottom="8dp"/>
+            android:layout_marginBottom="8dp">
+
+            <TextView
+                android:id="@+id/tvExName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:layout_toStartOf="@+id/btnRemoveExercise"
+                android:textColor="?attr/selected_red"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:text="@string/exercise_name_placeholder" />
+
+            <ImageButton
+                android:id="@+id/btnRemoveExercise"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_alignParentEnd="true"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:tint="?attr/text_secondary" />
+        </RelativeLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -35,7 +51,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
                 android:layout_marginBottom="8dp"
-                android:text="Werte anpassen"
+                android:text="@string/create_plan_edit_values"
                 android:textSize="14sp"
                 android:textColor="@color/white"
                 android:backgroundTint="?attr/selected_red"
@@ -48,7 +64,7 @@
                 style="@style/AppButton.Standard"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:text="Maschineneinstellungen"
+                android:text="@string/create_plan_edit_machine"
                 android:textSize="14sp"
                 android:textColor="@color/white"
                 android:backgroundTint="?attr/button_grey"
@@ -75,7 +91,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="SÄTZE"
+                    android:text="@string/create_plan_label_sets"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -123,7 +139,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="WIEDERH."
+                    android:text="@string/create_plan_label_reps"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -170,7 +186,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="GEWICHT"
+                    android:text="@string/create_plan_label_weight"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -224,7 +240,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="POLSTER-EINSTELLUNGEN"
+                android:text="@string/create_plan_label_machine_configs"
                 android:textColor="?attr/selected_red"
                 android:textSize="12sp"
                 android:textStyle="bold"

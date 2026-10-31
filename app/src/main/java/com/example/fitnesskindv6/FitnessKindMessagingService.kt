@@ -20,9 +20,9 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
         super.onNewToken(token)
         // If user is already logged in, update the token in Firestore immediately
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        val username = sharedPref.getString("username", null)
-        if (username != null) {
-            FcmHelper.updateToken(username, token)
+        val uid = sharedPref.getString("uid", null)
+        if (uid != null) {
+            FcmHelper.updateToken(uid, token)
         }
     }
 
@@ -33,6 +33,15 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
         val type = data["type"] ?: ""
         val senderName = data["senderName"] ?: "Jemand"
         val location = data["location"] ?: "einem Studio"
+        val recipientUid = data["recipientUid"] ?: ""
+
+        val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+        val myUid = sharedPref.getString("uid", "") ?: ""
+
+        // Nur anzeigen, wenn die Nachricht für den aktuell eingeloggten Nutzer bestimmt ist
+        if (recipientUid.isNotEmpty() && myUid.isNotEmpty() && recipientUid != myUid) {
+            return
+        }
 
         val (title, body) = when (type) {
             "friend_request" -> 
@@ -71,7 +80,8 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
                 body,
                 System.currentTimeMillis().toInt(),
                 type,
-                extras
+                extras,
+                userUid = myUid
             )
         }
     }

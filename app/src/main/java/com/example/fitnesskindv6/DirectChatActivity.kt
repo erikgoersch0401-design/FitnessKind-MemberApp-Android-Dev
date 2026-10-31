@@ -22,6 +22,7 @@ import com.google.firebase.storage.storage
 import java.util.UUID
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -33,7 +34,16 @@ class DirectChatActivity : AppCompatActivity() {
     
     private lateinit var targetUser: UserProfile
     private var myUsername: String = ""
+    private var myUid: String = ""
+    private var myDisplayName: String = ""
+    private var myAvatarUrl: String = ""
     private var chatId: String = ""
+    private var myKey: String = ""
+    private var targetKey: String = ""
+
+    private fun getSafeKey(uid: String, username: String): String {
+        return uid.ifEmpty { username.lowercase().trim() }
+    }
 
     private lateinit var rvMessages: RecyclerView
     private lateinit var etMessage: EditText
@@ -74,7 +84,7 @@ class DirectChatActivity : AppCompatActivity() {
         } catch (e: Exception) {
             return finish()
         }
-        isServiceChat = targetUser.username.equals("FitnessKing", ignoreCase = true)
+        isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true)
 
         tvTitle = findViewById(R.id.tvChatTitle)
         ivAvatar = findViewById(R.id.ivChatAvatar)
@@ -87,7 +97,7 @@ class DirectChatActivity : AppCompatActivity() {
         btnHistory = findViewById(R.id.btnHistory)
         tvStatus = findViewById(R.id.tvUserStatus)
 
-        tvTitle.text = targetUser.profileName.ifEmpty { "@${targetUser.username}" }
+        tvTitle.text = targetUser.view_username
         
         // Verified badge for Admin or verified users
         findViewById<ImageView>(R.id.ivHeaderVerified).visibility = 
@@ -97,11 +107,27 @@ class DirectChatActivity : AppCompatActivity() {
             btnHistory.visibility = View.GONE
         }
         
-        Glide.with(this)
-            .load(if (targetUser.profilePicUrl == "default") R.drawable.ic_person else targetUser.profilePicUrl)
-            .placeholder(R.drawable.ic_person)
-            .circleCrop()
-            .into(ivAvatar)
+        val isDefault = targetUser.profilePicUrl == "default" || 
+                        targetUser.profilePicUrl == "default_group" || 
+                        targetUser.profilePicUrl.isNullOrEmpty()
+
+        if (isDefault) {
+            ivAvatar.setImageResource(R.drawable.ic_person)
+            ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+            )
+            ivAvatar.colorFilter = null
+            val padding = (8 * resources.displayMetrics.density).toInt()
+            ivAvatar.setPadding(padding, padding, padding, padding)
+        } else {
+            ivAvatar.imageTintList = null
+            ivAvatar.setPadding(0, 0, 0, 0)
+            Glide.with(this)
+                .load(targetUser.profilePicUrl)
+                .placeholder(R.drawable.ic_person)
+                .circleCrop()
+                .into(ivAvatar)
+        }
 
         ivAvatar.setOnClickListener {
             MenuHelper.showOtherUserProfile(this, targetUser, this)
@@ -124,81 +150,91 @@ class DirectChatActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val currentUser = localDb.userDao().getCurrentUser()
-                myUsername = currentUser?.username?.lowercase()?.trim() ?: ""
+                myUsername = currentUser?.save_username ?: ""
+                myUid = currentUser?.uid ?: ""
+                myDisplayName = currentUser?.view_username ?: myUsername
+                myAvatarUrl = currentUser?.profileImageUri ?: "default"
+                myKey = myUid // UID ist jetzt der primäre Schlüssel
+                targetKey = targetUser.uid
+                
                 adapter.currentUsername = myUsername
+                adapter.currentUserUid = myKey
                 
                 setupTypingListener()
                 
                 // Real-time online status and typing status
-                statusListener = db.collection("users").document(targetUser.username.lowercase().trim())
-                    .addSnapshotListener { doc, error ->
-                        if (error != null || doc == null || !doc.exists()) {
-                            tvStatus.visibility = View.GONE
-                            return@addSnapshotListener
-                        }
-                        
-                        val isOnline = doc.getBoolean("isOnline") ?: false
-                        val typingTo = doc.getString("isTyping")
-                        val showStatusSetting = doc.getBoolean("showStatus") ?: false
-
-                        // Check friendship status to show Online/Offline
-                        db.collection("friendships")
-                            .whereIn("fromUser", listOf(myUsername, targetUser.username))
-                            .get()
-                            .addOnSuccessListener { friendshipSnapshot ->
-                                val isFriend = friendshipSnapshot.documents.any { fDoc ->
-                                    val from = fDoc.getString("fromUser")
-                                    val to = fDoc.getString("toUser")
-                                    val s = fDoc.getString("status")
-                                    ((from == myUsername && to == targetUser.username) || (from == targetUser.username && to == myUsername)) && s == "accepted"
-                                }
-
-                                // 1. Update Input UI based on friendship status (unless it's Service Chat)
-                                if (!isServiceChat) {
-                                    if (isFriend) {
-                                        findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
-                                        findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
-                                    } else {
-                                        findViewById<View>(R.id.layoutInput).visibility = View.GONE
-                                        findViewById<View>(R.id.tvPrivacyNote).visibility = View.VISIBLE
-                                    }
-                                }
-
-                                // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
-                                if (typingTo != null && typingTo.lowercase().trim() == myUsername.lowercase().trim()) {
-                                    tvStatus.visibility = View.VISIBLE
-                                    if (!isRemoteTyping) {
-                                        isRemoteTyping = true
-                                        startTypingAnimation(tvStatus)
-                                    }
-                                } else {
-                                    if (isRemoteTyping) {
-                                        isRemoteTyping = false
-                                        stopTypingAnimation()
-                                    }
-                                    
-                                    // Online status only if permitted by user settings AND they are friends
-                                    if (showStatusSetting && isFriend && isOnline) {
-                                        tvStatus.visibility = View.VISIBLE
-                                        tvStatus.text = "Online"
-                                        tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
-                                    } else {
-                                        // If status is hidden, not friends, or user is offline, show Offline
-                                        tvStatus.visibility = View.VISIBLE
-                                        tvStatus.text = "Offline"
-                                        tvStatus.setTextColor(android.graphics.Color.GRAY)
-                                    }
-                                }
+                val targetDocId = targetUser.uid // Nutze die UID als Dokument-ID
+                if (targetDocId.isBlank()) {
+                    Log.e("DirectChatActivity", "Target UID is blank")
+                    tvStatus.visibility = View.GONE
+                } else {
+                    statusListener = db.collection("users").document(targetDocId)
+                        .addSnapshotListener { doc, error ->
+                            if (error != null || doc == null || !doc.exists()) {
+                                tvStatus.visibility = View.GONE
+                                return@addSnapshotListener
                             }
-                    }
+                            
+                            val isOnline = doc.getBoolean("isOnline") ?: false
+                            val typingTo = doc.getString("isTyping")
+                            val showStatusSetting = doc.getBoolean("showStatus") ?: false
 
-                // Set myself online when entering chat
-                if (myUsername.isNotEmpty()) {
-                    db.collection("users").document(myUsername.lowercase().trim())
+                            // Check friendship status via UID-based docId
+                            val sortedUids = listOf(myUid, targetUser.uid).sorted()
+                            val friendshipDocId = "${sortedUids[0]}_${sortedUids[1]}"
+                            
+                            db.collection("friendships").document(friendshipDocId).get()
+                                .addOnSuccessListener { fDoc ->
+                                    val isFriend = fDoc.exists() && fDoc.getString("status") == "accepted"
+
+                                    // 1. Update Input UI based on friendship status (unless it's Service Chat)
+                                    if (!isServiceChat) {
+                                        if (isFriend) {
+                                            findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
+                                            findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
+                                        } else {
+                                            findViewById<View>(R.id.layoutInput).visibility = View.GONE
+                                            findViewById<View>(R.id.tvPrivacyNote).visibility = View.VISIBLE
+                                        }
+                                    }
+
+                                    // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
+                                    if (typingTo != null && typingTo == myUid) {
+                                        tvStatus.visibility = View.VISIBLE
+                                        if (!isRemoteTyping) {
+                                            isRemoteTyping = true
+                                            startTypingAnimation(tvStatus)
+                                        }
+                                    } else {
+                                        if (isRemoteTyping) {
+                                            isRemoteTyping = false
+                                            stopTypingAnimation()
+                                        }
+                                        
+                                        // Online status only if permitted by user settings AND they are friends
+                                        if (showStatusSetting && isFriend && isOnline) {
+                                            tvStatus.visibility = View.VISIBLE
+                                            tvStatus.text = "Online"
+                                            tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                                        } else {
+                                            // If status is hidden, not friends, or user is offline, show Offline
+                                            tvStatus.visibility = View.VISIBLE
+                                            tvStatus.text = "Offline"
+                                            tvStatus.setTextColor(android.graphics.Color.GRAY)
+                                        }
+                                    }
+                                }
+                        }
+                }
+
+                // Set myself online when entering chat via UID
+                if (myUid.isNotBlank()) {
+                    db.collection("users").document(myUid)
                         .update("isOnline", true)
                 }
 
                 setupChat()
+                markChatAsRead()
             } catch (e: Exception) {
                 Log.e("DirectChatActivity", "Error in lifecycleScope: ${e.message}")
             }
@@ -244,28 +280,28 @@ class DirectChatActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 if (!isCurrentlyTyping && s?.isNotEmpty() == true) {
-                    updateTypingStatus(myUsername, targetUser.username)
+                    updateTypingStatus(myUid, targetUser.uid)
                 } else if (isCurrentlyTyping && s?.isEmpty() == true) {
-                    updateTypingStatus(myUsername, null)
+                    updateTypingStatus(myUid, null)
                 }
             }
             override fun afterTextChanged(s: android.text.Editable?) {
                 typingRunnable?.let { typingHandler.removeCallbacks(it) }
                 typingRunnable = Runnable {
-                    updateTypingStatus(myUsername, null)
+                    updateTypingStatus(myUid, null)
                 }
                 typingHandler.postDelayed(typingRunnable!!, 3000)
             }
         })
     }
 
-    private fun updateTypingStatus(myUser: String, target: String?) {
-        if (myUser.isEmpty()) return
-        isCurrentlyTyping = target != null
-        val docRef = db.collection("users").document(myUser.lowercase().trim())
-        docRef.update("isTyping", target)
+    private fun updateTypingStatus(uid: String, targetUid: String?) {
+        if (uid.isBlank()) return
+        isCurrentlyTyping = targetUid != null
+        val docRef = db.collection("users").document(uid)
+        docRef.update("isTyping", targetUid)
             .addOnFailureListener {
-                docRef.set(mapOf("isTyping" to target, "isOnline" to true), com.google.firebase.firestore.SetOptions.merge())
+                docRef.set(mapOf("isTyping" to targetUid, "isOnline" to true), com.google.firebase.firestore.SetOptions.merge())
             }
     }
 
@@ -274,9 +310,9 @@ class DirectChatActivity : AppCompatActivity() {
         statusListener?.remove()
         stopTypingAnimation()
         typingHandler.removeCallbacksAndMessages(null)
-        if (myUsername.isNotEmpty()) {
-            updateTypingStatus(myUsername, null)
-            db.collection("users").document(myUsername.lowercase().trim())
+        if (myUid.isNotEmpty()) {
+            updateTypingStatus(myUid, null)
+            db.collection("users").document(myUid)
                 .update("isOnline", false, "lastActive", System.currentTimeMillis())
         }
     }
@@ -284,7 +320,7 @@ class DirectChatActivity : AppCompatActivity() {
     private fun setupChat() {
         if (isServiceChat) {
             db.collection("service_requests")
-                .document(myUsername)
+                .document(myUid)
                 .collection("messages")
                 .orderBy("timestamp", Query.Direction.ASCENDING)
                 .addSnapshotListener { snapshot, e ->
@@ -304,26 +340,43 @@ class DirectChatActivity : AppCompatActivity() {
             return
         }
 
-        chatId = if (myUsername < targetUser.username) "${myUsername}_${targetUser.username}" else "${targetUser.username}_$myUsername"
+        val sortedUids = listOf(myUid, targetUser.uid).sorted()
+        chatId = "${sortedUids[0]}_${sortedUids[1]}"
 
-        // Load local cache first
-        lifecycleScope.launch {
-            localDb.chatDao().getDirectMessages(chatId).collect { cachedMsgs ->
-                if (messages.isEmpty() && cachedMsgs.isNotEmpty()) {
-                    messages.clear()
-                    messages.addAll(cachedMsgs.map {
-                        ChatMessage(
-                            text = it.text,
-                            sender = it.sender,
-                            isUser = (it.sender == myUsername),
-                            timestamp = it.timestamp,
-                            mediaUrls = it.mediaUrls?.split(",") ?: emptyList()
-                        )
-                    })
-                    adapter.notifyDataSetChanged()
-                    rvMessages.scrollToPosition(messages.size - 1)
+        // Update targetUser for the UI (might have different casing in Firestore)
+        if (targetUser.uid.isNotBlank()) {
+            db.collection("users").document(targetUser.uid).get()
+                .addOnSuccessListener { doc ->
+                    val profile = doc?.toObject(UserProfile::class.java)
+                    if (profile != null) {
+                        targetUser = profile
+                        targetKey = targetUser.uid
+                        tvTitle.text = targetUser.view_username
+                        findViewById<ImageView>(R.id.ivHeaderVerified).visibility = 
+                            if (targetUser.isVerified) View.VISIBLE else View.GONE
+                        
+                        val isDefault = targetUser.profilePicUrl == "default" || 
+                                        targetUser.profilePicUrl == "default_group" || 
+                                        targetUser.profilePicUrl.isNullOrEmpty()
+                        if (isDefault) {
+                            ivAvatar.setImageResource(R.drawable.ic_person)
+                            ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
+                                ThemeHelper.getColorFromAttr(this@DirectChatActivity, R.attr.text_secondary)
+                            )
+                            ivAvatar.colorFilter = null
+                            val padding = (8 * resources.displayMetrics.density).toInt()
+                            ivAvatar.setPadding(padding, padding, padding, padding)
+                        } else {
+                            ivAvatar.imageTintList = null
+                            ivAvatar.setPadding(0, 0, 0, 0)
+                            Glide.with(this@DirectChatActivity)
+                                .load(targetUser.profilePicUrl)
+                                .placeholder(R.drawable.ic_person)
+                                .circleCrop()
+                                .into(ivAvatar)
+                        }
+                    }
                 }
-            }
         }
 
         db.collection("direct_chats").document(chatId)
@@ -333,10 +386,12 @@ class DirectChatActivity : AppCompatActivity() {
                 if (e != null) return@addSnapshotListener
                 if (snapshot != null) {
                     val newMessages = mutableListOf<ChatMessage>()
+                    var hasNewIncoming = false
                     for (doc in snapshot.documents) {
                         val msg = doc.toObject(ChatMessage::class.java)
                         if (msg != null) {
                             newMessages.add(msg)
+                            if (msg.sender != myUsername) hasNewIncoming = true
                             // Save to local cache
                             lifecycleScope.launch {
                                 localDb.chatDao().insertDirectMessage(
@@ -356,6 +411,31 @@ class DirectChatActivity : AppCompatActivity() {
                     messages.addAll(newMessages)
                     adapter.notifyDataSetChanged()
                     rvMessages.scrollToPosition(messages.size - 1)
+                    
+                    if (hasNewIncoming) markChatAsRead()
+                }
+            }
+    }
+
+    private fun markChatAsRead() {
+        if (isServiceChat || myKey.isEmpty() || chatId.isEmpty()) return
+        
+        // 1. Update summary doc
+        db.collection("direct_chats").document(chatId)
+            .update(
+                "readBy_$myKey", true,
+                "unreadCount_$myKey", 0
+            )
+
+        // 2. Mark incoming messages as read (status = 2)
+        db.collection("direct_chats").document(chatId)
+            .collection("messages")
+            .whereNotEqualTo("senderUid", myUid)
+            .whereLessThan("status", 2)
+            .get()
+            .addOnSuccessListener { snap ->
+                for (doc in snap.documents) {
+                    doc.reference.update("status", 2)
                 }
             }
     }
@@ -366,16 +446,19 @@ class DirectChatActivity : AppCompatActivity() {
 
         val msg = ChatMessage(
             sender = myUsername,
+            senderUid = myKey,
             text = text,
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            status = 0
         )
 
         etMessage.setText("")
 
         if (isServiceChat) {
-            // Upload to service_requests in the cloud
+            // Speicherung unter der UID, damit bei Neu-Erstellung des Accounts (gleicher Name, neue UID)
+            // keine alten Support-Anfragen auftauchen.
             db.collection("service_requests")
-                .document(myUsername)
+                .document(myUid)
                 .collection("messages")
                 .add(msg)
                 .addOnSuccessListener {
@@ -390,10 +473,13 @@ class DirectChatActivity : AppCompatActivity() {
         db.collection("direct_chats").document(chatId)
             .collection("messages")
             .add(msg)
-            .addOnSuccessListener {
+            .addOnSuccessListener { docRef ->
+                // Update to Status 1 (Delivered/Sent to Server)
+                docRef.update("status", 1)
+                
                 // Benachrichtigung senden
                 FcmNotificationSender.sendNotification(
-                    toUsername = targetUser.username.lowercase().trim(),
+                    toUid = targetUser.uid,
                     type = "message_friend",
                     senderName = myUsername,
                     extraData = mapOf("senderUsername" to myUsername)
@@ -402,16 +488,37 @@ class DirectChatActivity : AppCompatActivity() {
             .addOnFailureListener {
                 Toast.makeText(this, "Fehler beim Senden", Toast.LENGTH_SHORT).show()
             }
-        
+
         // Update direct_chats main doc for summary
-        db.collection("direct_chats").document(chatId).set(mapOf("lastUpdate" to FieldValue.serverTimestamp()))
+        val summaryData = mutableMapOf<String, Any>(
+            "lastUpdate" to FieldValue.serverTimestamp(),
+            "uids" to listOf(myUid, targetUser.uid), // Neu: Suche über UIDs
+            "users" to listOf(myUsername, targetUser.save_username),
+            "lastMessageText" to text,
+            "lastMessageSender" to myUsername,
+            "lastMessageSenderUid" to myKey,
+            "lastMessageTimestamp" to msg.timestamp,
+            "readBy_$myKey" to true,
+            "unreadCount_$myKey" to 0,
+            "readBy_$targetKey" to false,
+            "unreadCount_$targetKey" to FieldValue.increment(1),
+            "userNames" to mapOf(
+                myUid to myDisplayName,
+                targetUser.uid to targetUser.view_username
+            ),
+            "userAvatars" to mapOf(
+                myUid to myAvatarUrl,
+                targetUser.uid to targetUser.profilePicUrl
+            )
+        )
+        db.collection("direct_chats").document(chatId).set(summaryData, SetOptions.merge())
     }
 
     private val storage = Firebase.storage
 
     private fun uploadImageMessage(uri: Uri) {
         val fileName = UUID.randomUUID().toString()
-        val path = if (isServiceChat) "service_media/$myUsername/$fileName.jpg" else "chat_media/$chatId/$fileName.jpg"
+        val path = if (isServiceChat) "service_media/$myUid/$fileName.jpg" else "chat_media/$chatId/$fileName.jpg"
         val ref = storage.reference.child(path)
 
         Toast.makeText(this, "Bild wird hochgeladen...", Toast.LENGTH_SHORT).show()
@@ -430,24 +537,49 @@ class DirectChatActivity : AppCompatActivity() {
     private fun sendMediaMessage(url: String) {
         val msg = ChatMessage(
             sender = myUsername,
+            senderUid = myKey,
             text = "",
             mediaUrls = listOf(url),
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            status = 0
         )
 
         if (isServiceChat) {
              db.collection("service_requests")
-                .document(myUsername)
+                .document(myUid)
                 .collection("messages")
                 .add(msg)
-                .addOnSuccessListener {
-                    // Handled by snapshot listener
-                }
             return
         }
 
         db.collection("direct_chats").document(chatId)
             .collection("messages")
             .add(msg)
+            .addOnSuccessListener { docRef ->
+                docRef.update("status", 1)
+            }
+
+        val summaryData = mutableMapOf<String, Any>(
+            "lastUpdate" to FieldValue.serverTimestamp(),
+            "uids" to listOf(myUid, targetUser.uid), // Neu: Suche über UIDs
+            "users" to listOf(myUsername, targetUser.save_username),
+            "lastMessageText" to "Medien",
+            "lastMessageSender" to myUsername,
+            "lastMessageSenderUid" to myKey,
+            "lastMessageTimestamp" to msg.timestamp,
+            "readBy_$myKey" to true,
+            "unreadCount_$myKey" to 0,
+            "readBy_$targetKey" to false,
+            "unreadCount_$targetKey" to FieldValue.increment(1),
+            "userNames" to mapOf(
+                myUid to myDisplayName,
+                targetUser.uid to targetUser.view_username
+            ),
+            "userAvatars" to mapOf(
+                myUid to myAvatarUrl,
+                targetUser.uid to targetUser.profilePicUrl
+            )
+        )
+        db.collection("direct_chats").document(chatId).set(summaryData, SetOptions.merge())
     }
 }

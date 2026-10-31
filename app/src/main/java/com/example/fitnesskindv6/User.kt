@@ -1,13 +1,18 @@
 package com.example.fitnesskindv6
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "users")
+@Entity(
+    tableName = "users",
+    indices = [Index(value = ["uid"], unique = true)]
+)
 data class User(
     @PrimaryKey(autoGenerate = true) val id: Int = 0, // Zwingend Int für FK
-    val username: String,
-    val displayName: String,
+    val uid: String = "",
+    val save_username: String = "",
+    val view_username: String = "",
     val bio: String? = null,
     val profileImageUri: String? = null,
     val tiktok: String = "",
@@ -27,5 +32,8 @@ data class User(
     val isAdmin: Boolean = false,
     val lastActive: Long = 0L,
     val lastUsernameChange: Long = 0L,
-    val lastDisplayNameChange: Long = 0L
+    val lastDisplayNameChange: Long = 0L,
+    val account_since_date: Long = 0L
 )
+
+val User.username: String get() = save_username

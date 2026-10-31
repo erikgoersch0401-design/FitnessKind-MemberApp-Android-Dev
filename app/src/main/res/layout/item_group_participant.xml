@@ -22,8 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:scaleType="centerCrop"
-            android:src="@drawable/ic_person"
-            app:tint="?attr/text_secondary" />
+            android:src="@drawable/ic_person" />
     </androidx.cardview.widget.CardView>
 
     <TextView

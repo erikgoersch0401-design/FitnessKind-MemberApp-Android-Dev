@@ -161,7 +161,7 @@ object ContractGenerator {
         pdfDocument.finishPage(page)
 
         // Save file
-        val fileName = "Vertrag_${profile.username}_${System.currentTimeMillis()}.pdf"
+        val fileName = "Vertrag_${profile.save_username}_${System.currentTimeMillis()}.pdf"
         val directory = context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)
         val file = File(directory, fileName)
 

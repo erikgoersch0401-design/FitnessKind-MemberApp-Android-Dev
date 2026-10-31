@@ -157,10 +157,10 @@ class BitMe3DActivity : AppCompatActivity() {
     private fun saveConfiguration() {
         PrefsHelper.saveBitMeConfig(this, currentConfig)
         
-        val username = PrefsHelper.getEncryptedPrefs(this).getString("username", null)
-        if (username != null) {
+        val uid = PrefsHelper.getEncryptedPrefs(this).getString("uid", null)
+        if (uid != null) {
             FirebaseFirestore.getInstance().collection("users")
-                .document(username)
+                .document(uid)
                 .update("bitMeConfig", currentConfig)
                 .addOnSuccessListener {
                     Toast.makeText(this, "Gespeichert!", Toast.LENGTH_SHORT).show()

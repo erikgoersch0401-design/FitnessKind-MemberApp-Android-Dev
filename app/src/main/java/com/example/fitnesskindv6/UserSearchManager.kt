@@ -23,39 +23,40 @@ object UserSearchManager {
      */
     suspend fun searchUsers(
         query: String,
-        myUsername: String,
+        myUid: String,
         type: SearchType
     ): List<UserProfile> {
         val db = Firebase.firestore
         val normalizedQuery = query.trim()
         val lowerQuery = normalizedQuery.lowercase()
-        val normalizedMe = myUsername.lowercase().trim()
 
         if (lowerQuery.isEmpty() && type == SearchType.GLOBAL) return emptyList()
 
         return try {
             when (type) {
                 SearchType.GLOBAL -> {
-                    // Da Firestore case-sensitive ist, versuchen wir mehrere Varianten
+                    // Suche nach save_username: Wir normalisieren die Query (klein, keine Leerzeichen)
+                    val normalizedLower = lowerQuery.replace(" ", "")
+                    
                     val tasks = mutableListOf(
                         db.collection("users")
-                            .whereGreaterThanOrEqualTo("username", lowerQuery)
-                            .whereLessThanOrEqualTo("username", lowerQuery + "\uf8ff")
+                            .whereGreaterThanOrEqualTo("save_username", normalizedLower)
+                            .whereLessThanOrEqualTo("save_username", normalizedLower + "\uf8ff")
                             .limit(30)
                             .get(),
                         db.collection("users")
-                            .whereGreaterThanOrEqualTo("profileName", normalizedQuery)
-                            .whereLessThanOrEqualTo("profileName", normalizedQuery + "\uf8ff")
+                            .whereGreaterThanOrEqualTo("view_username", normalizedQuery)
+                            .whereLessThanOrEqualTo("view_username", normalizedQuery + "\uf8ff")
                             .limit(30)
                             .get()
                     )
 
-                    // Falls die Query großgeschrieben ist, auch danach suchen im Username
+                    // Falls die Query großgeschrieben ist, auch danach suchen im save_username
                     if (normalizedQuery != lowerQuery) {
                         tasks.add(
                             db.collection("users")
-                                .whereGreaterThanOrEqualTo("username", normalizedQuery)
-                                .whereLessThanOrEqualTo("username", normalizedQuery + "\uf8ff")
+                                .whereGreaterThanOrEqualTo("save_username", normalizedQuery)
+                                .whereLessThanOrEqualTo("save_username", normalizedQuery + "\uf8ff")
                                 .limit(30)
                                 .get()
                         )
@@ -64,64 +65,60 @@ object UserSearchManager {
                     val snapshots = tasks.map { it.await() }
                     val allResults = snapshots.flatMap { it.toObjects(UserProfile::class.java) }
 
-                    allResults.distinctBy { it.username }
+                    allResults.distinctBy { it.uid }
                         .filter { user ->
-                            val uname = user.username.lowercase().trim()
-                            val isNotMe = uname != normalizedMe
-                            val isNotSystem = uname != "fitnesskind"
+                            val sName = user.save_username.lowercase().trim()
+                            val vName = user.view_username.trim()
+                            
+                            val isNotMe = user.uid != myUid
+                            val isNotSystem = sName != "fitnessking"
                             // Standardmäßig discoverable, wenn Feld fehlt (durch UserProfile default value)
                             val isVisible = user.isDiscoverable 
                             
-                            // Zusätzliche client-seitige Filterung für höhere Genauigkeit
-                            val matches = user.username.contains(lowerQuery, ignoreCase = true) || 
-                                         user.profileName.contains(lowerQuery, ignoreCase = true)
+                            // 2: Nur echte Profile mit Namen und Username
+                            val isValid = sName.isNotEmpty() && vName.isNotEmpty()
 
-                            isNotMe && isNotSystem && isVisible && matches
-                        }.sortedBy { it.username }
+                            // Zusätzliche client-seitige Filterung für höhere Genauigkeit
+                            val matches = sName.contains(normalizedLower) || 
+                                         vName.contains(lowerQuery, ignoreCase = true)
+
+                            isNotMe && isNotSystem && isVisible && matches && isValid
+                        }.sortedBy { it.save_username }
                 }
 
                 SearchType.FRIENDS -> {
                     // 1. Alle bestätigten Freundschaften abrufen
-                    val fromMe = db.collection("friendships")
-                        .whereEqualTo("fromUser", normalizedMe)
+                    val friendsSnapshot = db.collection("friendships")
+                        .whereArrayContains("uids", myUid)
                         .whereEqualTo("status", "accepted")
                         .get().await()
 
-                    val toMe = db.collection("friendships")
-                        .whereEqualTo("toUser", normalizedMe)
-                        .whereEqualTo("status", "accepted")
-                        .get().await()
+                    val friendUids = friendsSnapshot.documents.flatMap { doc ->
+                        val uids = doc.get("uids") as? List<String> ?: emptyList()
+                        uids.filter { it != myUid }
+                    }.toSet()
 
-                    val friendNames = (fromMe.documents.mapNotNull { it.getString("toUser") } +
-                                      toMe.documents.mapNotNull { it.getString("fromUser") })
-                                     .map { it.lowercase().trim() }.toSet()
-
-                    if (friendNames.isEmpty()) return emptyList()
+                    if (friendUids.isEmpty()) return emptyList()
 
                     // 2. Profile dieser Freunde laden (Chunked wegen Firestore 'in' Limit von 10-30)
                     val profiles = mutableListOf<UserProfile>()
-                    // chunked(10) ist sicherer für ältere Firestore SDKs, 30 ist modern.
-                    for (chunk in friendNames.toList().chunked(10)) {
-                        // Da firestore case-sensitive ist, versuchen wir sowohl Original als auch Lowercase
-                        val chunkVariations = (chunk + chunk.map { it.replaceFirstChar { c -> if (c.isLowerCase()) c.titlecase(java.util.Locale.ROOT) else c.toString() } }).distinct()
-                        
-                        for (subChunk in chunkVariations.chunked(10)) {
-                            val snap = db.collection("users")
-                                .whereIn("username", subChunk)
-                                .get().await()
-                            profiles.addAll(snap.toObjects(UserProfile::class.java))
-                        }
+                    // Wir nutzen die UIDs für einen direkten Abruf
+                    for (chunk in friendUids.toList().chunked(10)) {
+                        val snap = db.collection("users")
+                            .whereIn("uid", chunk)
+                            .get().await()
+                        profiles.addAll(snap.toObjects(UserProfile::class.java))
                     }
 
-                    // 3. Nach Query filtern
-                    if (lowerQuery.isEmpty()) {
-                        profiles.sortedBy { it.profileName.ifEmpty { it.username } }
-                    } else {
-                        profiles.filter {
-                            it.username.contains(lowerQuery, ignoreCase = true) ||
-                            it.profileName.contains(lowerQuery, ignoreCase = true)
-                        }.sortedBy { it.profileName.ifEmpty { it.username } }
-                    }
+                    // 3. Nach Query filtern und ungültige Profile ausschließen
+                    profiles.filter {
+                        val sName = it.save_username.lowercase().trim()
+                        val vName = it.view_username.trim()
+                        val isValid = sName.isNotEmpty() && vName.isNotEmpty()
+
+                        isValid && (it.save_username.contains(lowerQuery, ignoreCase = true) ||
+                                    it.view_username.contains(lowerQuery, ignoreCase = true))
+                    }.sortedBy { it.view_username.ifEmpty { it.save_username } }
                 }
             }
         } catch (e: Exception) {
@@ -129,9 +126,9 @@ object UserSearchManager {
         }
     }
 
-    suspend fun searchGlobal(query: String, myUsername: String) =
-        searchUsers(query, myUsername, SearchType.GLOBAL)
+    suspend fun searchGlobal(query: String, myUid: String) =
+        searchUsers(query, myUid, SearchType.GLOBAL)
 
-    suspend fun searchFriends(query: String, myUsername: String) =
-        searchUsers(query, myUsername, SearchType.FRIENDS)
+    suspend fun searchFriends(query: String, myUid: String) =
+        searchUsers(query, myUid, SearchType.FRIENDS)
 }

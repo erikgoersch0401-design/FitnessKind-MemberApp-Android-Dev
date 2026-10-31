@@ -31,6 +31,7 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
     private val userList = mutableListOf<UserProfile>()
     private val friendshipStatuses = mutableMapOf<String, String>() // username -> status
     private var myUsername: String = ""
+    private var myUid: String = ""
     private lateinit var tvTitle: TextView
     private lateinit var tvNoResults: TextView
     private lateinit var tvSummary: TextView
@@ -56,6 +57,13 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
         savedInstanceState: Bundle?
     ): View? {
         val view = inflater.inflate(R.layout.bottom_sheet_search_results, container, false)
+
+        val localDb = AppDatabase.getDatabase(requireContext())
+        lifecycleScope.launch {
+            val user = localDb.userDao().getCurrentUser()
+            myUid = user?.uid ?: ""
+            myUsername = user?.username ?: ""
+        }
 
         tvTitle = view.findViewById(R.id.tvSearchTitle)
         tvSummary = view.findViewById(R.id.tvSearchResultsSummary)
@@ -112,12 +120,8 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
     private fun searchUsers(searchText: String) {
         val activity = activity as? androidx.appcompat.app.AppCompatActivity ?: return
         activity.lifecycleScope.launch {
-            val localDb = AppDatabase.getDatabase(requireContext())
-            val currentUser = localDb.userDao().getCurrentUser()
-            myUsername = currentUser?.username ?: ""
-
             // Benutze den zentralen UserSearchManager für globale Suche
-            val results = UserSearchManager.searchUsers(searchText, myUsername, SearchType.GLOBAL)
+            val results = UserSearchManager.searchUsers(searchText, myUid, SearchType.GLOBAL)
             
             userList.clear()
             userList.addAll(results)
@@ -140,33 +144,28 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
         
         try {
             // Wir laden alle relevanten Freundschaften für den aktuellen Nutzer
-            val fromMe = db.collection("friendships")
-                .whereEqualTo("fromUser", normalizedMe)
-                .get().await()
-
-            val toMe = db.collection("friendships")
-                .whereEqualTo("toUser", normalizedMe)
+            val friendships = db.collection("friendships")
+                .whereArrayContains("users", normalizedMe)
                 .get().await()
 
             friendshipStatuses.clear()
+            // FitnessKind ist immer ein Freund
+            friendshipStatuses["fitnesskind"] = "accepted"
             
-            // Verarbeite ausgehende Anfragen
-            fromMe.forEach { doc ->
-                val to = doc.getString("toUser") ?: return@forEach
+            friendships.forEach { doc ->
+                val users = doc.get("users") as? List<String> ?: return@forEach
+                val other = users.find { it != normalizedMe } ?: return@forEach
                 val status = doc.getString("status") ?: "none"
-                friendshipStatuses[to] = status
-            }
-            
-            // Verarbeite eingehende Anfragen
-            toMe.forEach { doc ->
-                val from = doc.getString("fromUser") ?: return@forEach
-                val status = doc.getString("status") ?: "none"
-                // Wenn wir schon eine ausgehende haben (sollte nicht sein, aber sicherheitshalber), 
-                // überschreibt accepted alles andere.
+                val from = doc.getString("fromUser") ?: ""
+
                 if (status == "accepted") {
-                    friendshipStatuses[from] = "accepted"
-                } else if (friendshipStatuses[from] != "accepted") {
-                    friendshipStatuses[from] = "incoming" // Markiere als eingehend
+                    friendshipStatuses[other] = "accepted"
+                } else if (status == "pending") {
+                    if (from == normalizedMe) {
+                        friendshipStatuses[other] = "pending"
+                    } else {
+                        friendshipStatuses[other] = "incoming"
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -183,11 +182,13 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
         
         lifecycleScope.launch {
             val normalizedMe = myUsername.lowercase().trim()
-            val docId = "${normalizedMe}_${targetUsername}"
+            val sortedList = listOf(normalizedMe, targetUsername).sorted()
+            val docId = sortedList.joinToString("_")
             
             val data = hashMapOf(
                 "fromUser" to normalizedMe,
                 "toUser" to targetUsername,
+                "users" to sortedList,
                 "status" to "pending",
                 "timestamp" to System.currentTimeMillis()
             )
@@ -200,7 +201,7 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
                     
                     // Benachrichtigung senden
                     FcmNotificationSender.sendNotification(
-                        toUsername = targetUsername,
+                        toUid = targetUser.uid,
                         type = "friend_request",
                         senderName = myUsername,
                         extraData = mapOf("senderUsername" to myUsername)
@@ -249,24 +250,7 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
             // Freundschaftsstatus anzeigen
             val status = statuses[user.username.lowercase().trim()] ?: "none"
             holder.btnAction.visibility = View.VISIBLE
-            
-            when (status) {
-                "none" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_add_friend)
-                    holder.btnAction.isEnabled = true
-                    holder.btnAction.alpha = 1.0f
-                }
-                "accepted" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_friend_added)
-                    holder.btnAction.isEnabled = false
-                    holder.btnAction.alpha = 1.0f
-                }
-                "pending", "incoming" -> {
-                    holder.btnAction.setImageResource(R.drawable.ic_friend_pending)
-                    holder.btnAction.isEnabled = false
-                    holder.btnAction.alpha = 1.0f
-                }
-            }
+            UserUIHelper.applyFriendshipStatus(status, holder.btnAction)
 
             // Klick-Logik: Nur Profilbild/Name öffnen das Profil
             val openProfileListener = View.OnClickListener { 

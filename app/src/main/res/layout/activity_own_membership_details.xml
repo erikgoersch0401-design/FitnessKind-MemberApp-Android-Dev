@@ -396,12 +396,38 @@
                         <TextView
                             android:layout_width="120dp"
                             android:layout_height="wrap_content"
-                            android:text="Str. + Nr."
+                            android:text="Straße"
                             android:textStyle="bold"
                             android:textColor="?attr/text_primary"
                             android:textSize="15sp" />
                         <TextView
                             android:id="@+id/tvDataStreet"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="end|center_vertical"
+                            android:text="..."
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?attr/selectableItemBackground"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="120dp"
+                            android:layout_height="wrap_content"
+                            android:text="Hausnummer"
+                            android:textStyle="bold"
+                            android:textColor="?attr/text_primary"
+                            android:textSize="15sp" />
+                        <TextView
+                            android:id="@+id/tvDataHouseNumber"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:gravity="end|center_vertical"
@@ -484,6 +510,34 @@
                             android:textSize="15sp" />
                         <TextView
                             android:id="@+id/tvDataEmail"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="end|center_vertical"
+                            android:text="..."
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?attr/selectableItemBackground"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="15sp"
+                            android:maxLines="1"
+                            android:ellipsize="end" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="120dp"
+                            android:layout_height="wrap_content"
+                            android:text="Profilname"
+                            android:textStyle="bold"
+                            android:textColor="?attr/text_primary"
+                            android:textSize="15sp" />
+                        <TextView
+                            android:id="@+id/tvDataViewUsername"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:gravity="end|center_vertical"
@@ -652,6 +706,32 @@
                             android:textSize="15sp" />
                         <TextView
                             android:id="@+id/tvPayIban"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="end|center_vertical"
+                            android:text="..."
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?attr/selectableItemBackground"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="48dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:layout_width="120dp"
+                            android:layout_height="wrap_content"
+                            android:text="BIC"
+                            android:textStyle="bold"
+                            android:textColor="?attr/text_primary"
+                            android:textSize="15sp" />
+                        <TextView
+                            android:id="@+id/tvPayBic"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:gravity="end|center_vertical"

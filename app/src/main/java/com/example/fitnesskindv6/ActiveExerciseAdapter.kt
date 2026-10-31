@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import java.util.Collections
 
@@ -28,7 +29,8 @@ class ActiveExerciseAdapter(
         var isCompleted: Boolean = false,
         var isActive: Boolean = false,
         var progress: Int = 0, // 0-100
-        var machineSettings: String? = null
+        var machineSettings: String? = null,
+        var isIsolation: Boolean = false
     )
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -50,16 +52,19 @@ class ActiveExerciseAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val exercise = exercises[position]
-        holder.tvName.text = exercise.name
+        val context = holder.itemView.context
+        
+        val typeTag = if (exercise.type == Type.EXERCISE) {
+            if (exercise.isIsolation) context.getString(R.string.create_plan_exercise_tag_isolation) 
+            else context.getString(R.string.create_plan_exercise_tag_compound)
+        } else ""
+        
+        holder.tvName.text = if (typeTag.isNotEmpty()) context.getString(R.string.create_plan_exercise_name_with_tag, exercise.name, typeTag) else exercise.name
         holder.tvStats.text = exercise.stats
         holder.pbProgress.progress = exercise.progress
 
-        // Ampel-System (Constant colors)
-        when (exercise.type) {
-            Type.WARM_UP -> holder.statusIndicator.setBackgroundColor(Color.parseColor("#4CAF50")) // Green
-            Type.EXERCISE -> holder.statusIndicator.setBackgroundColor(Color.parseColor("#FFC107")) // Yellow
-            Type.COOL_DOWN -> holder.statusIndicator.setBackgroundColor(Color.parseColor("#F44336")) // Red
-        }
+        // Unified visual design: All indicators use selected_red
+        holder.statusIndicator.setBackgroundColor(ContextCompat.getColor(context, R.color.selected_red))
 
         // Active border
         if (exercise.isActive) {

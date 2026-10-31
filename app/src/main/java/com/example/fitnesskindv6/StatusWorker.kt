@@ -10,10 +10,10 @@ class StatusWorker(appContext: Context, workerParams: WorkerParameters) :
     CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
-        val username = inputData.getString("username") ?: return Result.failure()
+        val uid = inputData.getString("uid") ?: return Result.failure()
         
         try {
-            Firebase.firestore.collection("users").document(username)
+            Firebase.firestore.collection("users").document(uid)
                 .update("isOnline", false)
             return Result.success()
         } catch (e: Exception) {

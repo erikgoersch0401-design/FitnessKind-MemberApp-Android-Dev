@@ -160,12 +160,14 @@ class GpsWelcomeService : Service() {
                         val currentTime = System.currentTimeMillis()
                         if (lastNotifiedStudio != studio.name || (currentTime - lastNotificationTime > NOTIFICATION_THROTTLE_MS)) {
                             val currentUser = db.userDao().getCurrentUser()
-                            val nameToUse = currentUser?.displayName ?: currentUser?.username ?: "Athlet"
+                            val nameToUse = currentUser?.view_username ?: "Athlet"
+                            val uidToUse = currentUser?.uid ?: ""
                             
                             NotificationHelper.showCheckInNotification(
                                 applicationContext, 
                                 studio.name, 
-                                nameToUse
+                                nameToUse,
+                                uidToUse
                             )
                             lastNotifiedStudio = studio.name
                             lastNotificationTime = currentTime

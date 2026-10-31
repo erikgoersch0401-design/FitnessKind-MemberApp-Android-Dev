@@ -66,6 +66,8 @@ class ActiveTrainingActivity : AppCompatActivity() {
     private var planName: String = ""
     private var planWarmup: Int = 5
     private var planCooldown: Int = 5
+    private var restBasicSeconds: Int = 120
+    private var restIsoSeconds: Int = 60
 
     // Calibration variables
     private var isCalibrating = false
@@ -263,7 +265,10 @@ class ActiveTrainingActivity : AppCompatActivity() {
         if (plan != null) {
             planWarmup = plan.warmupMinutes
             planCooldown = plan.cooldownMinutes
-            TrainingManager.restSeconds = plan.restSeconds
+            restBasicSeconds = plan.restBasicSeconds
+            restIsoSeconds = plan.restIsoSeconds
+            TrainingManager.restBasicSeconds = plan.restBasicSeconds
+            TrainingManager.restIsoSeconds = plan.restIsoSeconds
 
             val rawExercises = mutableListOf<ActiveExerciseAdapter.ActiveExercise>()
 
@@ -274,7 +279,7 @@ class ActiveTrainingActivity : AppCompatActivity() {
 
             // 2. Übungen auslesen
             val planExercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }.map {
-                val parts = it.split("|")
+                val parts = it.split("|", limit = 2)
                 val name = parts[0]
                 val statsWithSettings = parts.getOrElse(1) { "" }
 
@@ -295,7 +300,8 @@ class ActiveTrainingActivity : AppCompatActivity() {
                     type = ActiveExerciseAdapter.Type.EXERCISE,
                     totalSets = sets,
                     modelPath = "models/human_body.glb",
-                    machineSettings = machineSettings
+                    machineSettings = machineSettings,
+                    isIsolation = isIsolation(name)
                 )
             }
             rawExercises.addAll(planExercises)
@@ -475,7 +481,12 @@ class ActiveTrainingActivity : AppCompatActivity() {
             // Start Rest Period
             TrainingManager.isResting = true
             tvTimerLabel.text = "Satzpause"
-            val restTime = TrainingManager.restSeconds
+            val isIso = isIsolation(exercise.name)
+            val restTime = if (isIso) restIsoSeconds else restBasicSeconds
+            
+            // Log for verification
+            android.util.Log.d("ActiveTraining", "Starting rest: ${if(isIso) "Isolation" else "Basic"} - ${restTime}s")
+
             startExerciseCountdown(restTime)
             btnStartNext.text = "Pause überspringen"
         } else {
@@ -488,6 +499,16 @@ class ActiveTrainingActivity : AppCompatActivity() {
             btnStartNext.text = getString(R.string.next_step)
         }
         adapter.notifyDataSetChanged()
+    }
+
+    private fun isIsolation(name: String): Boolean {
+        val isoExercises = listOf(
+            "Butterfly", "Beinstrecker", "Bizepsmaschine", "Beinbeuger", "Adduktor", 
+            "Abduktor", "Trizepsmaschine", "Trizepsstrecker", "Seitehebemaschine", 
+            "Seitenheben", "Butterfly/Reverse", "Bauchmuskelmaschine", "Rotary Torso", 
+            "Wadenpresse", "Beinbeuger (liegend)", "Kabel", "Cable", "Bizeps-Curls", "Trizeps-Drücken"
+        )
+        return isoExercises.any { name.contains(it, ignoreCase = true) }
     }
 
     private fun updateExerciseProgress(exercise: ActiveExerciseAdapter.ActiveExercise) {

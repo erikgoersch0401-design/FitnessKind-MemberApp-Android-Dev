@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "notifications")
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    val userUid: String = "", // UID of the user this notification belongs to
     val title: String,
     val message: String,
     val timestamp: Long = System.currentTimeMillis(),

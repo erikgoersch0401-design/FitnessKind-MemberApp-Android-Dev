@@ -58,19 +58,6 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/btnOtherProfileClose"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginEnd="8dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/profile_close_description"
-            android:src="@android:drawable/ic_menu_close_clear_cancel"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
-            app:tint="?attr/text_primary" />
-
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- SCROLLABLE CONTENT -->
@@ -152,7 +139,7 @@
                         app:tint="?attr/text_secondary" />
                 </androidx.cardview.widget.CardView>
 
-                <!-- Name and Verified -->
+                <!-- Name and Verified (Hidden as per request, name is in header) -->
                 <LinearLayout
                     android:id="@+id/llOtherNameContainer"
                     android:layout_width="wrap_content"
@@ -160,6 +147,7 @@
                     android:layout_marginTop="12dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
+                    android:visibility="gone"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/ivOtherProfilePicContainer">
@@ -189,6 +177,7 @@
                     android:layout_marginTop="4dp"
                     android:textColor="?attr/text_secondary"
                     android:textSize="14sp"
+                    android:visibility="gone"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toBottomOf="@id/llOtherNameContainer"
@@ -199,6 +188,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
+                    android:visibility="gone"
                     app:chipSpacingVertical="4dp"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
@@ -254,6 +244,7 @@
                             android:layout_height="42dp"
                             android:text="@string/profile_steckbrief"
                             android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
                             android:textSize="12sp" />
 
                         <Button
@@ -264,6 +255,7 @@
                             android:layout_marginTop="6dp"
                             android:text="@string/profile_studios"
                             android:textAllCaps="false"
+                            android:textColor="#FFFFFF"
                             android:textSize="12sp" />
                     </LinearLayout>
                 </androidx.constraintlayout.widget.ConstraintLayout>

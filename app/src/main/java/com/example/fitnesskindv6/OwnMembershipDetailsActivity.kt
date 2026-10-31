@@ -663,14 +663,24 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         tvCity.setOnClickListener { showEditSheet("Stadt", "city", profile.city) }
 
         val tvStreet = findViewById<TextView>(R.id.tvDataStreet)
-        tvStreet.text = "${profile.street} ${profile.houseNumber}"
-        tvStreet.setOnClickListener {
-            showEditSheet("Straße & Hausnummer", "street", profile.street)
-        }
+        tvStreet.text = profile.street
+        tvStreet.setOnClickListener { showEditSheet("Straße", "street", profile.street) }
 
+        val tvHouseNumber = findViewById<TextView>(R.id.tvDataHouseNumber)
+        tvHouseNumber.text = profile.houseNumber
+        tvHouseNumber.setOnClickListener { showEditSheet("Hausnummer", "houseNumber", profile.houseNumber) }
+
+        // E-Mail bearbeitbar
         val tvEmail = findViewById<TextView>(R.id.tvDataEmail)
         tvEmail.text = profile.email
         tvEmail.setOnClickListener { showEditSheet("E-Mail", "email", profile.email) }
+
+        // NEU: view_username anzeigen und bearbeitbar machen (Profilname)
+        val tvViewUsername = findViewById<TextView>(R.id.tvDataViewUsername)
+        if (tvViewUsername != null) {
+            tvViewUsername.text = profile.view_username
+            tvViewUsername.setOnClickListener { showEditSheet("Profilname", "view_username", profile.view_username) }
+        }
 
         val tvMobile = findViewById<TextView>(R.id.tvDataMobile)
         tvMobile.text = profile.phoneMobile
@@ -718,6 +728,10 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         tvPayIban.text = profile.iban
         tvPayIban.setOnClickListener { showEditSheet("IBAN", "iban", profile.iban) }
 
+        val tvPayBic = findViewById<TextView>(R.id.tvPayBic)
+        tvPayBic.text = profile.bic
+        tvPayBic.setOnClickListener { showEditSheet("BIC", "bic", profile.bic) }
+
         this@OwnMembershipDetailsActivity.renderPaymentsTable(profile)
     }
 
@@ -747,8 +761,9 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
+                val docId = user.username.lowercase().trim()
                 FirebaseFirestore.getInstance()
-                    .collection("users").document(user.username).get().addOnSuccessListener { doc ->
+                    .collection("users").document(docId).get().addOnSuccessListener { doc ->
                         val profile = doc.toObject(UserProfile::class.java)
                         if (profile != null) {
                             val file = ContractGenerator.generateMembershipContract(this@OwnMembershipDetailsActivity, profile)

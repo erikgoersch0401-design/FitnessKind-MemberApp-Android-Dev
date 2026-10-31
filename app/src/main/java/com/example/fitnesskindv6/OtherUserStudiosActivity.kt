@@ -48,12 +48,13 @@ class OtherUserStudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         setContentView(R.layout.activity_other_user_studios)
         supportActionBar?.hide()
 
-        username = intent.getStringExtra("username") ?: "Nutzer"
+        val viewUsername = intent.getStringExtra("view_username") ?: "Nutzer"
+        username = viewUsername
         studios = intent.getStringArrayListExtra("studios") ?: arrayListOf()
         favoriteStudio = intent.getStringExtra("favoriteStudio") ?: ""
         currentStudio = intent.getStringExtra("currentStudio") ?: ""
 
-        findViewById<TextView>(R.id.tvTitle).text = "Studios von @$username"
+        findViewById<TextView>(R.id.tvTitle).text = "Studios von @$viewUsername"
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.topHotbar)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

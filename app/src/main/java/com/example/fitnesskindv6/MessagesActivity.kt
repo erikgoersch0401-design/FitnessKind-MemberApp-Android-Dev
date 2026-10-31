@@ -36,6 +36,7 @@ class MessagesActivity : AppCompatActivity() {
     private lateinit var btnNewChat: ImageButton
     private lateinit var btnBack: ImageButton
     
+    private var chatListener: com.google.firebase.firestore.ListenerRegistration? = null
     private val chatSummaries = mutableListOf<DirectMessagesAdapter.DirectChatSummary>()
     private lateinit var adapter: DirectMessagesAdapter
     private val groupSummaries = mutableListOf<GroupSummary>()
@@ -47,7 +48,9 @@ class MessagesActivity : AppCompatActivity() {
         val name: String,
         val lastMessage: String,
         val timestamp: Long,
-        val picUrl: String
+        val picUrl: String,
+        val unreadCount: Int = 0,
+        val isRead: Boolean = true
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,19 +88,10 @@ class MessagesActivity : AppCompatActivity() {
                 return@DirectMessagesAdapter
             }
 
-            db.collection("users").document(summary.targetUsername).get()
-                .addOnSuccessListener { doc ->
-                    val profile = doc.toObject(UserProfile::class.java)
-                        ?: UserProfile(
-                            username = summary.targetUsername,
-                            profileName = summary.targetProfileName,
-                            profilePicUrl = summary.targetProfilePic
-                        )
-                    val intent = Intent(this@MessagesActivity, DirectChatActivity::class.java).apply {
-                        putExtra("TARGET_USER", profile)
-                    }
-                    startActivity(intent)
-                }
+            val intent = Intent(this@MessagesActivity, DirectChatActivity::class.java).apply {
+                putExtra("TARGET_USER", summary.targetUser)
+            }
+            startActivity(intent)
         }
 
         groupAdapter = GroupAdapter(groupSummaries) { summary ->
@@ -148,8 +142,7 @@ class MessagesActivity : AppCompatActivity() {
             btnTabGroups.setTypeface(null, android.graphics.Typeface.NORMAL)
 
             rvMessages.adapter = adapter
-            rvMessages.visibility = View.VISIBLE
-            tvEmptyGroups.visibility = View.GONE
+            updateChatVisibility()
             loadChats()
         }
     }
@@ -157,6 +150,18 @@ class MessagesActivity : AppCompatActivity() {
     private fun updateGroupVisibility() {
         if (groupSummaries.isEmpty()) {
             rvMessages.visibility = View.GONE
+            tvEmptyGroups.text = "Keine Gruppen verfügbar"
+            tvEmptyGroups.visibility = View.VISIBLE
+        } else {
+            rvMessages.visibility = View.VISIBLE
+            tvEmptyGroups.visibility = View.GONE
+        }
+    }
+
+    private fun updateChatVisibility() {
+        if (chatSummaries.isEmpty()) {
+            rvMessages.visibility = View.GONE
+            tvEmptyGroups.text = "Keine Chats verfügbar"
             tvEmptyGroups.visibility = View.VISIBLE
         } else {
             rvMessages.visibility = View.VISIBLE
@@ -167,10 +172,10 @@ class MessagesActivity : AppCompatActivity() {
     private fun loadGroups() {
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-            val myUsername = currentUser.username
+            val myUid = currentUser.uid
+            if (myUid.isEmpty()) return@launch
 
-            db.collection("groups")
-                .whereArrayContains("members", myUsername)
+            db.collection("groups").whereArrayContains("memberUids", myUid)
                 .addSnapshotListener { snapshot, e ->
                     if (e != null || snapshot == null) return@addSnapshotListener
                     
@@ -178,37 +183,18 @@ class MessagesActivity : AppCompatActivity() {
                     
                     lifecycleScope.launch {
                         for (doc in snapshot.documents) {
-                            val members = doc.get("members") as? List<String> ?: emptyList()
-                            
-                            // Check if members still exist
-                            val existingMembers = mutableListOf<String>()
-                            for (member in members) {
-                                val userDoc = db.collection("users").document(member).get().await()
-                                if (userDoc.exists()) {
-                                    existingMembers.add(member)
-                                }
-                            }
+                            val isRead = doc.getBoolean("readBy_$myUid") ?: true
+                            val unreadCount = if (isRead) 0 else (doc.getLong("unreadCount_$myUid")?.toInt() ?: 1)
 
-                            if (existingMembers.size <= 1) {
-                                // Delete group if only one or zero members left
-                                db.collection("groups").document(doc.id).delete()
-                                continue
-                            }
-
-                            if (existingMembers.size != members.size) {
-                                // Update members list if someone was deleted
-                                db.collection("groups").document(doc.id).update("members", existingMembers)
-                            }
-
-                            if (existingMembers.contains(myUsername)) {
-                                summaries.add(GroupSummary(
-                                    id = doc.id,
-                                    name = doc.getString("name") ?: "Gruppe",
-                                    lastMessage = "Keine Nachrichten",
-                                    timestamp = doc.getLong("createdAt") ?: 0L,
-                                    picUrl = doc.getString("groupPicUrl") ?: "default"
-                                ))
-                            }
+                            summaries.add(GroupSummary(
+                                id = doc.id,
+                                name = doc.getString("name") ?: "Gruppe",
+                                lastMessage = doc.getString("lastMessageText") ?: "Keine Nachrichten",
+                                timestamp = doc.getLong("lastMessageTimestamp") ?: doc.getLong("createdAt") ?: 0L,
+                                picUrl = doc.getString("groupPicUrl") ?: "default",
+                                unreadCount = unreadCount,
+                                isRead = isRead
+                            ))
                         }
                         
                         groupSummaries.clear()
@@ -229,6 +215,7 @@ class MessagesActivity : AppCompatActivity() {
             val tvN: TextView = v.findViewById(R.id.tvChatListName)
             val tvL: TextView = v.findViewById(R.id.tvChatListLastMessage)
             val tvT: TextView = v.findViewById(R.id.tvChatListTime)
+            val tvUnread: TextView = v.findViewById(R.id.tvUnreadCounter)
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = 
             GVH(LayoutInflater.from(parent.context).inflate(R.layout.item_direct_chat_list, parent, false))
@@ -237,7 +224,41 @@ class MessagesActivity : AppCompatActivity() {
             holder.tvN.text = g.name
             holder.tvL.text = g.lastMessage
             holder.tvT.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(g.timestamp))
-            Glide.with(holder.itemView).load(if(g.picUrl=="default") R.drawable.ic_person else g.picUrl).circleCrop().into(holder.iv)
+            
+            if (!g.isRead) {
+                holder.tvL.setTypeface(null, android.graphics.Typeface.BOLD)
+                holder.tvL.setTextColor(android.graphics.Color.WHITE)
+            } else {
+                holder.tvL.setTypeface(null, android.graphics.Typeface.NORMAL)
+                holder.tvL.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+            }
+
+            if (g.unreadCount > 0) {
+                holder.tvUnread.visibility = View.VISIBLE
+                holder.tvUnread.text = if (g.unreadCount > 99) "99+" else g.unreadCount.toString()
+            } else {
+                holder.tvUnread.visibility = View.GONE
+            }
+
+            val isDefault = g.picUrl == "default" || g.picUrl == "default_group" || g.picUrl.isNullOrEmpty()
+            if (isDefault) {
+                holder.iv.setImageResource(R.drawable.ic_person)
+                holder.iv.imageTintList = android.content.res.ColorStateList.valueOf(
+                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
+                )
+                holder.iv.colorFilter = null
+                val padding = (8 * holder.itemView.resources.displayMetrics.density).toInt()
+                holder.iv.setPadding(padding, padding, padding, padding)
+            } else {
+                holder.iv.imageTintList = null
+                holder.iv.colorFilter = null
+                holder.iv.setPadding(0, 0, 0, 0)
+                Glide.with(holder.iv.context)
+                    .load(g.picUrl)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(holder.iv)
+            }
             holder.itemView.setOnClickListener { onClick(g) }
         }
         override fun getItemCount() = list.size
@@ -246,62 +267,154 @@ class MessagesActivity : AppCompatActivity() {
     private fun loadChats() {
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
-            val myUsername = currentUser.username
+            val myUsername = currentUser.save_username.lowercase().trim()
+            val myUid = currentUser.uid
+            val myKey = myUid.ifEmpty { myUsername }
+            adapter.currentUsername = myUsername
+            adapter.currentUserUid = myKey
 
-            // 1. Load regular chats
-            val snapshot = db.collection("direct_chats").get().await()
-            val activeDocs = snapshot.documents.filter { it.id.contains(myUsername) }
-            val loadedSummaries = mutableListOf<DirectMessagesAdapter.DirectChatSummary>()
-            val handledUsers = mutableSetOf<String>()
+            // Alte Listener entfernen, falls vorhanden
+            chatListener?.remove()
 
-            for (doc in activeDocs) {
-                val chatId = doc.id
-                val otherUsername = chatId.split("_").firstOrNull { it != myUsername } ?: continue
-                
-                val lastMsgDoc = db.collection("direct_chats").document(chatId)
-                    .collection("messages")
-                    .orderBy("timestamp", Query.Direction.DESCENDING)
-                    .limit(1)
-                    .get().await()
-                
-                val lastMsgText = if (!lastMsgDoc.isEmpty) lastMsgDoc.documents[0].getString("text") ?: "Medien" else "Keine Nachrichten"
-                val timestamp = if (!lastMsgDoc.isEmpty) lastMsgDoc.documents[0].getLong("timestamp") ?: 0L else 0L
+            // 1. SnapshotListener für Echtzeit-Updates der Chat-Liste via UID
+            chatListener = db.collection("direct_chats")
+                .whereArrayContains("uids", myUid)
+                .addSnapshotListener { snapshot, e ->
+                    if (e != null || snapshot == null) return@addSnapshotListener
+                    
+                    lifecycleScope.launch {
+                        // 2. Lade alle akzeptierten Freundschaften via UID
+                        val friendshipSnap = db.collection("friendships")
+                            .whereArrayContains("uids", myUid)
+                            .whereEqualTo("status", "accepted")
+                            .get().await()
 
-                val otherProfileDoc = db.collection("users").document(otherUsername).get().await()
-                val isDeleted = !otherProfileDoc.exists()
-                
-                val profileName = if (isDeleted) "Konto gelöscht" else (otherProfileDoc.getString("profileName") ?: otherUsername)
-                val profilePic = if (isDeleted) "default" else (otherProfileDoc.getString("profilePicUrl") ?: "default")
-                val finalLastMsg = if (isDeleted) "" else lastMsgText
+                        val friendshipMap = friendshipSnap.documents.associate { doc ->
+                            val uids = doc.get("uids") as? List<String> ?: emptyList()
+                            val otherUid = uids.firstOrNull { it != myUid } ?: ""
+                            
+                            val users = doc.get("users") as? List<String> ?: emptyList()
+                            val otherName = users.firstOrNull { it.lowercase().trim() != myUsername } ?: ""
+                            
+                            otherUid to (doc.getLong("timestamp") ?: 0L)
+                        }
 
-                loadedSummaries.add(DirectMessagesAdapter.DirectChatSummary(
-                    chatId, otherUsername, profileName, profilePic, finalLastMsg, timestamp, isDeleted
-                ))
-                handledUsers.add(otherUsername)
-            }
+                        // 3. Profile laden
+                        val otherUids = snapshot.documents.mapNotNull { doc ->
+                            val uids = doc.get("uids") as? List<String> ?: return@mapNotNull null
+                            uids.firstOrNull { it != myUid }
+                        }.distinct()
 
-            // 2. Load Service Request (FitnessKing) if it exists
-            val serviceLastMsgDoc = db.collection("service_requests")
-                .document(myUsername)
-                .collection("messages")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .limit(1)
-                .get().await()
+                        val profileMap = mutableMapOf<String, UserProfile>()
+                        val allRelevantUids = (otherUids + friendshipMap.keys).distinct()
 
-            chatSummaries.clear()
-            if (!serviceLastMsgDoc.isEmpty) {
-                val serviceLastMsgText = serviceLastMsgDoc.documents[0].getString("text") ?: "Medien"
-                val serviceTimestamp = serviceLastMsgDoc.documents[0].getLong("timestamp") ?: 0L
+                        for (chunk in allRelevantUids.chunked(10)) {
+                            val snap = db.collection("users")
+                                .whereIn("uid", chunk)
+                                .get().await()
+                            
+                            for (uDoc in snap.documents) {
+                                val p = uDoc.toObject(UserProfile::class.java)
+                                if (p != null && p.uid.isNotEmpty()) {
+                                    profileMap[p.uid] = p
+                                }
+                            }
+                        }
+                        
+                        val finalSummariesMap = mutableMapOf<String, DirectMessagesAdapter.DirectChatSummary>()
 
-                val adminSummary = DirectMessagesAdapter.DirectChatSummary(
-                    "", "FitnessKing", "FitnessKing Admin", "default", serviceLastMsgText, serviceTimestamp, false
-                )
-                chatSummaries.add(adminSummary)
-            }
+                        for (doc in snapshot.documents) {
+                            val uids = doc.get("uids") as? List<String> ?: continue
+                            val otherUid = uids.firstOrNull { it != myUid } ?: continue
+                            
+                            val foundProfile = profileMap[otherUid]
+                            val isDeleted = foundProfile == null
+                            
+                            val otherProfile = foundProfile ?: UserProfile(
+                                uid = otherUid,
+                                view_username = "Konto gelöscht"
+                            )
 
-            chatSummaries.addAll(loadedSummaries.sortedByDescending { it.timestamp })
-            
-            adapter.notifyDataSetChanged()
+                            val friendshipTimestamp = friendshipMap[otherUid] ?: 0L
+                            val chatId = doc.id
+                            
+                            val cachedText = doc.getString("lastMessageText")
+                            val cachedSender = doc.getString("lastMessageSender")
+                            val cachedSenderUid = doc.getString("lastMessageSenderUid")
+                            val cachedTimestamp = doc.getLong("lastMessageTimestamp")
+                            
+                            val isReadByMe = doc.getBoolean("readBy_$myKey") ?: true
+                            val unreadCount = if (isReadByMe) 0 else (doc.getLong("unreadCount_$myKey")?.toInt() ?: 1)
+                            
+                            var sender = ""
+                            var content = ""
+                            var timestamp = 0L
+                            var hasMessages = false
+
+                            if (cachedTimestamp != null && cachedTimestamp > 0) {
+                                hasMessages = true
+                                timestamp = cachedTimestamp
+                                sender = cachedSenderUid ?: cachedSender ?: ""
+                                content = if (cachedText.isNullOrEmpty()) "Medien" else cachedText
+                            } else {
+                                // Fallback: Letzte Nachricht aus Subcollection laden
+                                val lastMsgDoc = db.collection("direct_chats").document(chatId)
+                                    .collection("messages")
+                                    .orderBy("timestamp", Query.Direction.DESCENDING)
+                                    .limit(1)
+                                    .get().await()
+                                
+                                hasMessages = !lastMsgDoc.isEmpty
+                                if (hasMessages) {
+                                    val docMsg = lastMsgDoc.documents[0]
+                                    sender = docMsg.getString("senderUid") ?: docMsg.getString("sender") ?: ""
+                                    val text = docMsg.getString("text")
+                                    content = if (text.isNullOrEmpty()) "Medien" else text
+                                    timestamp = docMsg.getLong("timestamp") ?: 0L
+                                }
+                            }
+                            
+                            if (!hasMessages && friendshipTimestamp == 0L) continue
+
+                            val finalLastMsgText = if (isDeleted) "Dieser Account wurde gelöscht." else if (!hasMessages && friendshipTimestamp > 0) "Jetzt Chat beginnen" else content
+                            val displayTimestamp = if (isDeleted || !hasMessages) 0L else timestamp
+
+                            finalSummariesMap[otherUid] = DirectMessagesAdapter.DirectChatSummary(
+                                chatId, otherProfile, finalLastMsgText, displayTimestamp, isDeleted, friendshipTimestamp, sender, isReadByMe, unreadCount
+                            )
+                        }
+
+                        // Freunde ohne Chat-Dokument hinzufügen
+                        for ((friendUid, fTimestamp) in friendshipMap) {
+                            if (!finalSummariesMap.containsKey(friendUid)) {
+                                val otherProfile = profileMap[friendUid] ?: UserProfile(
+                                    uid = friendUid,
+                                    view_username = "Nutzer"
+                                )
+                                val sortedUids = listOf(myUid, friendUid).sorted()
+                                val chatId = "${sortedUids[0]}_${sortedUids[1]}"
+
+                                finalSummariesMap[friendUid] = DirectMessagesAdapter.DirectChatSummary(
+                                    chatId, otherProfile, "Jetzt Chat beginnen", 0L, false, fTimestamp, "", true
+                                )
+                            }
+                        }
+
+                        chatSummaries.clear()
+                        chatSummaries.addAll(finalSummariesMap.values.sortedWith(
+                            compareByDescending<DirectMessagesAdapter.DirectChatSummary> { it.timestamp }
+                                .thenBy { it.friendshipTimestamp }
+                        ))
+                        
+                        adapter.notifyDataSetChanged()
+                        if (!isGroupsTab) updateChatVisibility()
+                    }
+                }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        chatListener?.remove()
     }
 }

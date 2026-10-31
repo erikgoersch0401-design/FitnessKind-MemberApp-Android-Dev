@@ -15,13 +15,13 @@ class DashboardActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_dashboard)
+        setContentView(R.layout.activity_login)
 
         supportActionBar?.hide()
 
-        val btnAnmelden = findViewById<Button>(R.id.btnAnmelden)
-        val btnRegistrieren = findViewById<Button>(R.id.btnRegistrieren)
-        val textHilfe = findViewById<TextView>(R.id.textHilfe)
+        val btnAnmelden = findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardAnmelden)
+        val btnRegistrieren = findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardRegistrieren)
+        val textHilfe = findViewById<TextView>(R.id.tvHilfe)
         val btnMenu = findViewById<ImageButton>(R.id.btnMenu)
 
         btnAnmelden.setOnClickListener {
@@ -40,9 +40,10 @@ class DashboardActivity : AppCompatActivity() {
             showGlobalMenu()
         }
 
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
+        // btnBack is not present in activity_login
+        // findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
+        //    onBackPressedDispatcher.onBackPressed()
+        // }
     }
 
     private fun showGlobalMenu() {

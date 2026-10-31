@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 58 , // Version erhöht für DirectMessageEntity
+    version = 62 , // Version erhöht für MuscleEntity studioName Erweiterung
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

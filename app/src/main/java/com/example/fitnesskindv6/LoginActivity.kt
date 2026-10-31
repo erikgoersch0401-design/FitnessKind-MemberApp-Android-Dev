@@ -97,9 +97,12 @@ class LoginActivity : AppCompatActivity() {
             db.userDao().deleteGuests()
             
             val guestUser = User(
-                username = "Gast_${System.currentTimeMillis()}",
-                displayName = "Gast",
+                uid = "T-Uid ${System.currentTimeMillis()}",
+                save_username = "gast_${System.currentTimeMillis()}",
+                view_username = "Gast",
                 isGuest = true,
+                isAdmin = false,
+                userLabel = "temporary User",
                 isCurrent = true,
                 isMember = false
             )

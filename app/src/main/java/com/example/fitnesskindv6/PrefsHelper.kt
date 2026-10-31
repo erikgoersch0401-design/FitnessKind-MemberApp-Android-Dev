@@ -39,6 +39,17 @@ object PrefsHelper {
         }
     }
 
+    fun clearAll(context: Context) {
+        // Clear encrypted prefs
+        getEncryptedPrefs(context).edit().clear().apply()
+        // Clear standard user data prefs
+        context.getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().clear().apply()
+        // Clear security prefs
+        context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        // Clear notification prefs
+        context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)

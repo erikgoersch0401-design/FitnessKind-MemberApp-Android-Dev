@@ -41,6 +41,9 @@
         <item name="inactive_red">@color/inactive_red</item>
         <item name="selected_red">@color/selected_red</item>
         <item name="button_grey">@color/button_grey</item>
+        <item name="indicator_red">#FF0000</item>
+        <item name="indicator_yellow">#FFC107</item>
+        <item name="indicator_blue">#2196F3</item>
 
         <!-- Component Styles -->
         <item name="materialButtonStyle">@style/AppButton.Standard</item>

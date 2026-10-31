@@ -15,6 +15,9 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 class SearchTrainingPlansActivity : AppCompatActivity() {
@@ -24,6 +27,9 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
     // Wir speichern den Modus: true = Übungen (Sätze), false = Muskeln
     private var isExerciseMode = true
 
+    private val searchQuery = MutableStateFlow("")
+    private val selectedCategory = MutableStateFlow<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
@@ -32,34 +38,6 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
         setupUI()
         lifecycleScope.launch { loadAllPlans() }
-        setupBottomNavigation()
-    }
-
-    private fun setupBottomNavigation() {
-        findViewById<android.view.View>(R.id.btnNavHome).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavTraining).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "TRAINING")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavCommunity).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "COMMUNITY")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.btnNavKiCoach).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
     }
 
     private fun setupUI() {
@@ -72,9 +50,18 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
         adapter = TrainingPlanAdapter(emptyList())
         rvPlans.adapter = adapter
 
-        etSearch.addTextChangedListener { performSearch(etSearch.text.toString(), getSelectedCategory()) }
+        etSearch.addTextChangedListener { 
+            val query = it?.toString() ?: ""
+            searchQuery.value = query
+        }
 
         cgCategories.setOnCheckedStateChangeListener { group, checkedIds ->
+            val checkedId = group.checkedChipId
+            val category = if (checkedId != View.NO_ID) {
+                findViewById<Chip>(checkedId).text.toString()
+            } else null
+            selectedCategory.value = category
+
             // Update Chip UI for bubble style
             for (i in 0 until group.childCount) {
                 val chip = group.getChildAt(i) as? Chip
@@ -88,15 +75,35 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
                     }
                 }
             }
-            performSearch(etSearch.text.toString(), getSelectedCategory())
+        }
+
+        // Start listening to DB changes and UI state for real-time combined filtering
+        lifecycleScope.launch {
+            combine(
+                db.trainingPlanDao().getAllPlansFlow(),
+                searchQuery,
+                selectedCategory
+            ) { plans, query, category ->
+                plans.filter { plan ->
+                    val matchesQuery = query.isEmpty() || 
+                                     plan.name.contains(query, ignoreCase = true) || 
+                                     plan.category.contains(query, ignoreCase = true) ||
+                                     plan.description.contains(query, ignoreCase = true)
+                    
+                    val matchesCategory = category == null || plan.category.equals(category, ignoreCase = true)
+                    matchesQuery && matchesCategory
+                }
+            }.collect { filteredPlans ->
+                adapter.updatePlans(filteredPlans)
+                
+                val tvNoResults = findViewById<TextView>(R.id.tvNoResults)
+                tvNoResults.visibility = if (filteredPlans.isEmpty()) View.VISIBLE else View.GONE
+            }
         }
     }
 
     private fun getSelectedCategory(): String? {
-        val cgCategories = findViewById<ChipGroup>(R.id.chipGroupCategories)
-        val checkedId = cgCategories.checkedChipId
-        if (checkedId == View.NO_ID) return null
-        return findViewById<Chip>(checkedId).text.toString()
+        return selectedCategory.value
     }
 
     // --- DAS DYNAMISCHE DETAIL-MENÜ ---
@@ -107,7 +114,7 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
             val tvCreatorInfo = view.findViewById<TextView>(R.id.tvCreatorInfo)
             val tvPublishDate = view.findViewById<TextView>(R.id.tvPublishDate)
             val tvDescription = view.findViewById<TextView>(R.id.tvDetailDescription)
-            val swSubscribe = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swSubscribeDetail)
+            val btnSubscribeAction = view.findViewById<ImageButton>(R.id.btnSubscribeAction)
 
             val btnTabExercises = view.findViewById<Button>(R.id.btnTabExercises)
             val btnTabMuscles = view.findViewById<Button>(R.id.btnTabMuscles)
@@ -123,26 +130,41 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
             tvDescription.text = plan.description
 
             // Abo-Schalter Logik
-            fun updateSwitchColor(active: Boolean) {
-                val color = if (active) {
-                    ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.active_green)
+            fun updateSubscribeIcon(active: Boolean) {
+                if (active) {
+                    btnSubscribeAction.setImageResource(R.drawable.ic_tick)
+                    btnSubscribeAction.imageTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.active_green)
+                    )
                 } else {
-                    ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.inactive_red)
+                    btnSubscribeAction.setImageResource(R.drawable.ic_plus)
+                    btnSubscribeAction.imageTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.selected_red)
+                    )
                 }
-                swSubscribe.thumbTintList = android.content.res.ColorStateList.valueOf(color)
-                swSubscribe.trackTintList = android.content.res.ColorStateList.valueOf(color).withAlpha(100)
             }
 
-            swSubscribe.isChecked = plan.isSubscribed
-            updateSwitchColor(plan.isSubscribed)
+            updateSubscribeIcon(plan.isSubscribed)
 
-            swSubscribe.setOnCheckedChangeListener { _, isChecked ->
-                updateSwitchColor(isChecked)
+            btnSubscribeAction.setOnClickListener {
                 lifecycleScope.launch {
-                    val updatedPlan = plan.copy(isSubscribed = isChecked)
+                    val newSubState = !plan.isSubscribed
+                    val updatedPlan = plan.copy(isSubscribed = newSubState)
                     db.trainingPlanDao().updatePlan(updatedPlan)
-                    // Optional: Liste im Hintergrund aktualisieren
+                    
+                    // Da plan ein val ist, rufen wir showPlanDetails erneut auf, um die UI konsistent zu halten,
+                    // oder wir togglen das Icon und verlassen uns darauf, dass der User bei erneutem Öffnen
+                    // den frischen State aus der DB sieht. 
+                    // Eine bessere Lösung: den Adapter benachrichtigen und Dialog offen halten.
+                    updateSubscribeIcon(newSubState)
                     loadAllPlans()
+                    
+                    // WICHTIG: Wenn wir den Dialog offen lassen, müssen wir sicherstellen,
+                    // dass das plan Objekt im Scope der nächsten Klicks "aktualisiert" ist.
+                    // Da wir es hier nicht einfach reassignen können, schließen wir den Dialog 
+                    // oder müssen eine veränderliche Referenz nutzen.
+                    // Quick-Fix: Wir schließen den Dialog, um Inkonsistenz zu vermeiden.
+                    dialog.dismiss()
                 }
             }
 
@@ -261,8 +283,8 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
     // --- STANDARD LOGIK ---
     private fun loadAllPlans() {
         lifecycleScope.launch {
-            val existing = db.trainingPlanDao().searchPlans("Ganzkörper Anfänger")
-            if (existing.isEmpty()) {
+            val count = db.trainingPlanDao().getAllPlans().size
+            if (count < 5) { // Seed if empty or only few plans
                 seedInitialPlans()
             }
             val plans = db.trainingPlanDao().getAllPlans()
@@ -271,47 +293,51 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
     }
 
     private suspend fun seedInitialPlans() {
-        val exercises = listOf(
-            "Beinstrecker|3 x 12 - 0kg",
-            "Beinbeuger|3 x 12 - 0kg",
-            "Rudern|3 x 12 - 0kg",
-            "sitzend enger Griff|3 x 12 - 0kg",
-            "Rückenstrecker|3 x 12 - 0kg",
-            "Brustpresse|3 x 12 - 0kg",
-            "Bauchmuskelmaschine|3 x 12 - 0kg"
-        ).joinToString(";") + ";"
+        val plans = mutableListOf<TrainingPlanEntity>()
 
-        val muscles = "Quads;Beinbeuger;Rücken;Rücken;Rücken;Brust;Bauch"
+        // Anfänger
+        plans.add(createPlan("Ganzkörper Start", "Anfänger", "Perfekt für den Einstieg. Fokus auf alle großen Muskelgruppen.", "Brust, Rücken, Beine", "Matrix G3 Brustpresse|3 x 12 - 0kg;Matrix G3 Latzug|3 x 12 - 0kg;Matrix G3 Beinpresse|3 x 12 - 0kg;Curls (Kurzhantel)|3 x 12 - 0kg;Plank|3 x 30s"))
+        plans.add(createPlan("Maschinen-Power", "Anfänger", "Sicheres Training an geführten Geräten.", "Ganzkörper", "Matrix G3 Brustpresse|3 x 15 - 0kg;Matrix G3 Latzug|3 x 15 - 0kg;Matrix G3 Beinstrecker|3 x 15 - 0kg;Matrix G3 Beinbeuger|3 x 15 - 0kg;Bauchmaschine|3 x 15 - 0kg"))
+        plans.add(createPlan("Rücken-Basis", "Anfänger", "Stärke deine Haltung und beuge Schmerzen vor.", "Rücken, Core", "Matrix G3 Latzug|3 x 12 - 0kg;Rudern am Gerät|3 x 12 - 0kg;Hyperextensions|3 x 15 - 0kg;Plank|3 x 45s;Facepulls|3 x 15 - 0kg"))
+        plans.add(createPlan("Beine & Po", "Anfänger", "Einfache Übungen für einen starken Unterkörper.", "Beine, Po", "Matrix G3 Beinpresse|3 x 15 - 0kg;Beinstrecker|3 x 15 - 0kg;Beinbeuger|3 x 15 - 0kg;Abduktoren|3 x 20 - 0kg;Wadenheben|3 x 15 - 0kg"))
+        plans.add(createPlan("Cardio & Kraft Mix", "Cardio", "Kombination aus Ausdauer und leichten Übungen.", "Cardio, Ganzkörper", "Laufband|15 Min;Matrix G3 Brustpresse|2 x 15 - 0kg;Matrix G3 Latzug|2 x 15 - 0kg;Kniebeugen (ohne Gewicht)|3 x 20;Crosstrainer|10 Min"))
 
-        val beginnerPlan = TrainingPlanEntity(
-            name = "Ganzkörper Anfänger",
-            category = "Anfänger",
-            description = "Ein solider Ganzkörperplan für den Einstieg in das Krafttraining. Fokus auf Grundbewegungen und Maschinenführung.",
-            creatorName = "System",
-            publishDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date()),
-            exercisesJson = exercises,
+        // Fortgeschrittene
+        plans.add(createPlan("Oberkörper Split", "Split", "Intensives Training für Brust, Rücken und Arme.", "Oberkörper", "Bankdrücken (Kurzhantel)|4 x 10 - 0kg;Klimmzüge|3 x max;Schulterdrücken|3 x 10 - 0kg;LH-Rudern|4 x 10 - 0kg;Trizepsdrücken|3 x 12 - 0kg"))
+        plans.add(createPlan("Unterkörper Split", "Split", "Fokus auf Kraft und Definition der Beine.", "Beine", "Kniebeugen (Langhantel)|4 x 8 - 0kg;Kreuzheben (gestreckt)|3 x 10 - 0kg;Ausfallschritte|3 x 12 - 0kg;Beinpresse|3 x 10 - 0kg;Wadenheben stehend|4 x 15 - 0kg"))
+        plans.add(createPlan("Push Day", "Split", "Alles was drückt: Brust, Schultern, Trizeps.", "Brust, Schultern, Trizeps", "Bankdrücken (Langhantel)|3 x 8 - 0kg;Dips|3 x 10;Military Press|3 x 10 - 0kg;Flyes (Kabel)|3 x 12 - 0kg;Seitheben|4 x 12 - 0kg"))
+        plans.add(createPlan("Pull Day", "Split", "Alles was zieht: Rücken, Bizeps.", "Rücken, Bizeps", "Kreuzheben|3 x 5 - 0kg;Klimmzüge (breit)|3 x 8;V-Bar Rudern|3 x 10 - 0kg;Facepulls|3 x 15 - 0kg;Hammercurls|3 x 12 - 0kg"))
+        plans.add(createPlan("Hypertrophie Mix", "Fortgeschrittene", "Optimiertes Volumen für maximalen Muskelaufbau.", "Ganzkörper", "Schrägbankdrücken|3 x 10 - 0kg;Latzug (eng)|3 x 10 - 0kg;Beinstrecker|3 x 12 - 0kg;Seitheben|3 x 15 - 0kg;SZ-Curls|3 x 10 - 0kg"))
+
+        // Profi
+        plans.add(createPlan("Maximum Strength", "Profi", "Niedrige Wiederholungen, maximale Gewichte.", "Ganzkörper", "Kniebeugen (Langhantel)|5 x 5 - 0kg;Bankdrücken (Langhantel)|5 x 5 - 0kg;Kreuzheben|5 x 3 - 0kg;Military Press|5 x 5 - 0kg;Klimmzüge (Zusatzgewicht)|3 x 5"))
+        plans.add(createPlan("Bodybuilding Peak", "Split", "Hohes Volumen und Isolationsübungen.", "Split", "Schrägbank KH|4 x 12 - 0kg;KH-Rudern|4 x 12 - 0kg;Seitheben Kabel|4 x 15 - 0kg;Beinbeuger liegend|4 x 12 - 0kg;Wadenheben sitzend|4 x 20 - 0kg"))
+        plans.add(createPlan("Powerlifting Basic", "Profi", "Fokus auf die großen Drei Übungen.", "Ganzkörper", "Squat|3 x 3 - 0kg;Bench Press|3 x 3 - 0kg;Deadlift|1 x 5 - 0kg;Pause Squats|3 x 8 - 0kg;Close Grip Bench|3 x 8 - 0kg"))
+        plans.add(createPlan("Hardcore HIIT", "Cardio", "Hochintensives Intervalltraining für Fettverbrennung.", "Ganzkörper", "Burpees|45s;Kettlebell Swing|45s;Box Jumps|45s;Thrusters|45s;Mountain Climbers|45s"))
+        plans.add(createPlan("V-Taper Spezial", "Split", "Maximaler Fokus auf breite Schultern und Lats.", "Oberkörper", "Latzug weit|4 x 12 - 0kg;Überzüge am Kabel|3 x 15 - 0kg;Seitheben|5 x 15 - 0kg;Frontdrücken|3 x 10 - 0kg;Facepulls|4 x 15 - 0kg"))
+
+        plans.forEach { db.trainingPlanDao().insertPlan(it) }
+    }
+
+    private fun createPlan(name: String, cat: String, desc: String, muscles: String, exJson: String): TrainingPlanEntity {
+        return TrainingPlanEntity(
+            name = name,
+            category = cat,
+            description = desc,
             musclesJson = muscles,
-            warmupMinutes = 10,
-            cooldownMinutes = 10,
+            exercisesJson = exJson,
+            warmupMinutes = 5,
+            restSeconds = if (cat == "Anfänger") 60 else if (cat == "Fortgeschrittene") 45 else 30,
             isSubscribed = false,
-            isCustom = false
+            isCustom = false,
+            creatorName = "System",
+            publishDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
         )
-        db.trainingPlanDao().insertPlan(beginnerPlan)
     }
 
     private fun performSearch(query: String, category: String? = null) {
-        lifecycleScope.launch {
-            val results = if (query.isEmpty() && category == null) {
-                db.trainingPlanDao().getAllPlans()
-            } else if (category != null && query.isEmpty()) {
-                db.trainingPlanDao().getPlansByCategory(category)
-            } else if (category != null && query.isNotEmpty()) {
-                db.trainingPlanDao().searchPlansByCategory("%$query%", category)
-            } else {
-                db.trainingPlanDao().searchPlans("%$query%")
-            }
-            adapter.updatePlans(results)
-        }
+        searchQuery.value = query
+        selectedCategory.value = category
     }
 
     inner class TrainingPlanAdapter(private var plans: List<TrainingPlanEntity>) : RecyclerView.Adapter<TrainingPlanAdapter.VH>() {
@@ -328,7 +354,26 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
         override fun onBindViewHolder(holder: VH, position: Int) {
             val plan = plans[position]
             holder.tvName.text = plan.name
-            holder.btnEdit.visibility = View.GONE // Stift-Button entfernen
+            
+            // Kategorie anzeigen
+            val tvCategory: TextView? = holder.itemView.findViewById(R.id.tvPlanCategory)
+            tvCategory?.text = plan.category
+
+            // Beschreibung anzeigen
+            val tvDescription: TextView? = holder.itemView.findViewById(R.id.tvPlanDescription)
+            tvDescription?.text = plan.description
+
+            // Visuelle Rückmeldung für abonniert Status
+            if (plan.isSubscribed) {
+                holder.itemView.alpha = 1.0f
+                holder.tvName.setTextColor(ContextCompat.getColor(holder.itemView.context, R.color.active_green))
+            } else {
+                holder.itemView.alpha = 0.9f
+                // Wir nutzen hier text_primary Attribut wenn möglich, oder einfach white
+                holder.tvName.setTextColor(Color.WHITE)
+            }
+
+            holder.btnEdit.visibility = View.GONE
             
             holder.btnView.setOnClickListener { showPlanDetails(plan) }
             holder.btnStart.setOnClickListener { startTraining(plan) }

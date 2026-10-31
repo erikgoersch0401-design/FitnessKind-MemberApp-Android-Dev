@@ -27,7 +27,8 @@ class ChatAdapter(
     private val messages: List<ChatMessage>,
     private val onOptionClick: (String) -> Unit,
     private val onLongClick: (ChatMessage) -> Unit,
-    var currentUsername: String = ""
+    var currentUsername: String = "",
+    var currentUserUid: String = ""
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val VIEW_TYPE_USER = 1
@@ -35,7 +36,9 @@ class ChatAdapter(
     
     override fun getItemViewType(position: Int): Int {
         val msg = messages[position]
-        val isMe = msg.isUser || (currentUsername.isNotEmpty() && msg.sender == currentUsername)
+        val isMe = msg.isUser || 
+                (currentUserUid.isNotEmpty() && msg.senderUid == currentUserUid) ||
+                (currentUsername.isNotEmpty() && msg.sender.lowercase().trim() == currentUsername.lowercase().trim())
         return if (isMe) VIEW_TYPE_USER else VIEW_TYPE_AI
     }
 
@@ -112,23 +115,30 @@ class ChatAdapter(
 
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))
             
-            when (message.status) {
-                1 -> { // Zugestellt (Grauer Haken)
-                    holder.ivStatus.visibility = View.VISIBLE
-                    holder.ivStatus.setImageResource(R.drawable.ic_tick)
-                    holder.ivStatus.setColorFilter(Color.GRAY, PorterDuff.Mode.SRC_IN)
+            val context = holder.itemView.context
+            if (context is DirectChatActivity) {
+                holder.ivStatus.visibility = View.VISIBLE
+                when (message.status) {
+                    2 -> { // Gelesen (Blauer Doppelhaken)
+                        holder.ivStatus.setImageResource(R.drawable.ic_msg_read)
+                    }
+                    1 -> { // Zugestellt (Grauer Doppelhaken)
+                        holder.ivStatus.setImageResource(R.drawable.ic_msg_delivered)
+                    }
+                    else -> { // Gesendet (Status 0 - ein Haken)
+                        holder.ivStatus.setImageResource(R.drawable.ic_tick)
+                    }
                 }
-                2 -> { // Gelesen (Zwei blaue Haken)
-                    holder.ivStatus.visibility = View.VISIBLE
-                    holder.ivStatus.setImageResource(R.drawable.ic_double_tick)
-                    holder.ivStatus.setColorFilter(Color.parseColor("#2196F3"), PorterDuff.Mode.SRC_IN)
+            } else if (context is GroupChatActivity) {
+                // In Gruppen zeigen wir den Status basierend auf den drei Stufen
+                holder.ivStatus.visibility = View.VISIBLE
+                when (message.status) {
+                    2 -> holder.ivStatus.setImageResource(R.drawable.ic_msg_read)
+                    1 -> holder.ivStatus.setImageResource(R.drawable.ic_msg_delivered)
+                    else -> holder.ivStatus.setImageResource(R.drawable.ic_tick)
                 }
-                else -> {
-                    // Auch für Status 0 (gesendet) einen Haken zeigen, damit es nicht leer aussieht
-                    holder.ivStatus.visibility = View.VISIBLE
-                    holder.ivStatus.setImageResource(R.drawable.ic_tick)
-                    holder.ivStatus.setColorFilter(Color.LTGRAY, PorterDuff.Mode.SRC_IN)
-                }
+            } else {
+                holder.ivStatus.visibility = View.GONE
             }
         } else if (holder is AiViewHolder) {
             holder.llAiContainer.setOnLongClickListener {
@@ -202,8 +212,13 @@ class ChatAdapter(
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))
             
             if (message.sender.isNotEmpty() && message.sender != "AI" && message.sender != "CrownBot") {
-                holder.tvSender?.visibility = View.VISIBLE
-                holder.tvSender?.text = message.sender
+                val context = holder.itemView.context
+                if (context is DirectChatActivity) {
+                    holder.tvSender?.visibility = View.GONE
+                } else {
+                    holder.tvSender?.visibility = View.VISIBLE
+                    holder.tvSender?.text = message.sender
+                }
             } else {
                 holder.tvSender?.visibility = View.GONE
             }
@@ -260,7 +275,6 @@ class ChatAdapter(
     }
 
     private fun playAudio(url: String, holder: RecyclerView.ViewHolder, btnPlay: ImageButton, seekBar: SeekBar) {
-        // Reset previous playing holder UI if exists
         resetPlayingUI()
 
         mediaPlayer?.stop()

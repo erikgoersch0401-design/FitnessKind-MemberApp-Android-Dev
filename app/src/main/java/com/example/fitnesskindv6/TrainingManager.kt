@@ -23,7 +23,8 @@ object TrainingManager {
 
     var planWarmup: Int = 5
     var planCooldown: Int = 5
-    var restSeconds: Int = 45
+    var restBasicSeconds: Int = 120
+    var restIsoSeconds: Int = 60
 
     fun reset() {
         isTrainingRunning = false

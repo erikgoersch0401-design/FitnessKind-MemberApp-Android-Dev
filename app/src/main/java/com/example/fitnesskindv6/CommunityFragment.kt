@@ -5,8 +5,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
 
 class CommunityFragment : Fragment() {
@@ -57,5 +60,67 @@ class CommunityFragment : Fragment() {
         }
 
         return view
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateMessengerCounter()
+        updateFriendRequestCounter()
+    }
+
+    private fun updateFriendRequestCounter() {
+        val tvCounter = view?.findViewById<TextView>(R.id.tvFriendsCounter) ?: return
+        val db = Firebase.firestore
+        val localDb = AppDatabase.getDatabase(requireContext())
+
+        lifecycleScope.launch {
+            val user = localDb.userDao().getCurrentUser() ?: return@launch
+            val myUid = user.uid
+            if (myUid.isEmpty()) return@launch
+
+            db.collection("friendships")
+                .whereEqualTo("toUid", myUid)
+                .whereEqualTo("status", "pending")
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot == null) return@addSnapshotListener
+                    val count = snapshot.size()
+                    if (count > 0) {
+                        tvCounter.visibility = View.VISIBLE
+                        tvCounter.text = if (count > 9) "9+" else count.toString()
+                    } else {
+                        tvCounter.visibility = View.GONE
+                    }
+                }
+        }
+    }
+
+    private fun updateMessengerCounter() {
+        val tvCounter = view?.findViewById<TextView>(R.id.tvMessageCounter) ?: return
+        val db = Firebase.firestore
+        val localDb = AppDatabase.getDatabase(requireContext())
+        
+        lifecycleScope.launch {
+            val user = localDb.userDao().getCurrentUser() ?: return@launch
+            val myUid = user.uid
+            if (myUid.isEmpty()) return@launch
+
+            db.collection("direct_chats")
+                .whereArrayContains("uids", myUid)
+                .addSnapshotListener { snapshot, _ ->
+                    if (snapshot == null) return@addSnapshotListener
+                    
+                    val count = snapshot.documents.count { doc ->
+                        val isReadByMe = doc.getBoolean("readBy_$myUid") ?: true
+                        !isReadByMe
+                    }
+
+                    if (count > 0) {
+                        tvCounter.visibility = View.VISIBLE
+                        tvCounter.text = if (count > 9) "9+" else count.toString()
+                    } else {
+                        tvCounter.visibility = View.GONE
+                    }
+                }
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.example.fitnesskindv6
 
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -20,10 +21,13 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.firebase.firestore.firestore
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.Firebase
 import com.google.firebase.storage.storage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.util.*
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMap
@@ -87,7 +91,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     private lateinit var rgGender: RadioGroup
     private lateinit var layoutGuardianGender: View
     private lateinit var rgGuardianGender: RadioGroup
-    private var selectedGender: String = "keine Angabe"
+    private var selectedGender: String = "" // Will be initialized in onCreate or on step change
 
     // Step 5: Adresse
     private lateinit var etCity: EditText
@@ -152,6 +156,8 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_join)
+
+        selectedGender = getString(R.string.join_gender_none)
 
         initViews()
         setupListeners()
@@ -265,7 +271,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             val root = card.findViewById<RelativeLayout>(R.id.bannerRoot)
             
             tvName.text = membership.name
-            tvDuration.text = "Laufzeit: ${membership.minDuration} Monate • ${String.format(Locale.GERMANY, "%.2f€", membership.price)}/Mt."
+            tvDuration.text = getString(R.string.join_membership_duration_price, membership.minDuration, String.format(Locale.GERMANY, "%.2f€", membership.price))
             
             // Show Services summary if available
             val tvServicesPreview = TextView(this).apply {
@@ -451,10 +457,10 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         // Step 4
         rgGender.setOnCheckedChangeListener { _, checkedId ->
             selectedGender = when(checkedId) {
-                R.id.rbMale -> "Männlich"
-                R.id.rbFemale -> "Weiblich"
-                R.id.rbDiverse -> "Divers"
-                else -> "keine Angabe"
+                R.id.rbMale -> getString(R.string.join_gender_male)
+                R.id.rbFemale -> getString(R.string.join_gender_female)
+                R.id.rbDiverse -> getString(R.string.join_gender_diverse)
+                else -> getString(R.string.join_gender_none)
             }
             validateStep()
         }
@@ -569,7 +575,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                 if (iban.length >= 2) {
                     val countryCode = iban.substring(0, 2)
                     if (countryCode.any { it !in 'A'..'Z' }) {
-                        tvIbanStatus.text = "Erste 2 Zeichen müssen Buchstaben sein"
+                        tvIbanStatus.text = getString(R.string.join_iban_invalid_start)
                         tvIbanStatus.visibility = View.VISIBLE
                         tvIbanStatus.setTextColor(Color.RED)
                     } else {
@@ -648,20 +654,23 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         tvTitle.text = membership.name
         
         val content = StringBuilder()
-        content.append("Service:\n")
+        content.append(getString(R.string.join_membership_services_label))
         content.append(membership.services).append("\n\n")
         
         if (membership.starterPackagePrice > 0) {
-            content.append("Einmaliges Starterpaket: ").append(String.format(Locale.GERMANY, "%.2f€", membership.starterPackagePrice)).append("\n")
+            content.append(getString(R.string.join_membership_starter_package, String.format(Locale.GERMANY, "%.2f€", membership.starterPackagePrice)))
         }
         
         if (membership.discountedMonthsCount > 0 && membership.discountedPrice > 0) {
-            val timing = if (membership.isDiscountAtStart) "die ersten" else "ab dem"
-            content.append("Aktion: Nur ").append(String.format(Locale.GERMANY, "%.2f€", membership.discountedPrice))
-                .append(" für $timing ${membership.discountedMonthsCount} Monate!\n")
-            content.append("Danach regulär: ").append(String.format(Locale.GERMANY, "%.2f€", membership.price)).append(" / Monat")
+            val timing = if (membership.isDiscountAtStart) getString(R.string.join_timing_start) else getString(R.string.join_timing_after)
+            content.append(getString(R.string.join_membership_discount_promo, 
+                String.format(Locale.GERMANY, "%.2f€", membership.discountedPrice),
+                timing,
+                membership.discountedMonthsCount))
+            content.append("\n")
+            content.append(getString(R.string.join_membership_regular_price, String.format(Locale.GERMANY, "%.2f€", membership.price)))
         } else {
-            content.append("Preis: ").append(String.format(Locale.GERMANY, "%.2f€", membership.price)).append(" / Monat")
+            content.append(getString(R.string.join_membership_price_label, String.format(Locale.GERMANY, "%.2f€", membership.price)))
         }
         
         tvContent.text = content.toString()
@@ -693,9 +702,35 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun isUsernameAvailable(name: String, onResult: (Boolean) -> Unit) {
-        firestore.collection("users").document(name).get().addOnSuccessListener { doc ->
-            onResult(!doc.exists())
-        }.addOnFailureListener { onResult(true) }
+        val normalized = name.lowercase().replace(" ", "")
+        firestore.collection("users")
+            .whereEqualTo("save_username", normalized)
+            .limit(1)
+            .get()
+            .addOnSuccessListener { query ->
+                onResult(query.isEmpty)
+            }
+            .addOnFailureListener { onResult(true) }
+    }
+
+    private suspend fun getNextSequentialUid(prefix: String, counterDoc: String): String {
+        val counterRef = firestore.collection("metadata").document(counterDoc)
+        return firestore.runTransaction { transaction ->
+            val snapshot = transaction.get(counterRef)
+            val currentMax = snapshot.getLong("currentMax") ?: 0L
+            val next = currentMax + 1
+            
+            transaction.set(counterRef, mapOf("currentMax" to next), SetOptions.merge())
+            
+            val fullUid = "$prefix$next"
+            val registryRef = firestore.collection("uid_registry").document(fullUid)
+            transaction.set(registryRef, mapOf(
+                "assignedAt" to FieldValue.serverTimestamp(),
+                "status" to "reserved"
+            ))
+
+            fullUid
+        }.await()
     }
 
     private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {
@@ -718,17 +753,17 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             isUsernameAvailable(user) { available ->
                 runOnUiThread {
                     if (!available) {
-                        tvUsernameStatus.text = "Username vergeben"
+                        tvUsernameStatus.text = getString(R.string.join_username_taken)
                         tvUsernameStatus.setTextColor(Color.RED)
                     } else {
-                        tvUsernameStatus.text = "Username verfügbar!"
+                        tvUsernameStatus.text = getString(R.string.join_username_available)
                         tvUsernameStatus.setTextColor(Color.GREEN)
                     }
                     validateStep()
                 }
             }
         } else {
-            tvUsernameStatus.text = "3-12 Zeichen, Min. 2: Klein, Groß, Zahlen"
+            tvUsernameStatus.text = getString(R.string.join_username_rules)
             validateStep()
         }
     }
@@ -737,7 +772,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         val p1 = etPassword.text.toString()
         val p2 = etPasswordAgain.text.toString()
         val lengthValid = p1.length in 4..24
-        tvPwCritLength.text = if (lengthValid) "[✓] 4 bis 24 Zeichen" else "[ ] 4 bis 24 Zeichen"
+        tvPwCritLength.text = if (lengthValid) getString(R.string.join_pw_crit_length_ok) else getString(R.string.join_pw_crit_length)
         tvPwCritLength.setTextColor(if (lengthValid) Color.GREEN else Color.RED)
         
         var cats = 0
@@ -746,11 +781,11 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         if (p1.any { it.isDigit() }) cats++
         if (p1.any { "!@#$%^&*()_+-=".contains(it) }) cats++
         val catsValid = cats >= 2
-        tvPwCritCats.text = if (catsValid) "[✓] Mind. 2 Kategorien" else "[ ] Mind. 2 Kategorien"
+        tvPwCritCats.text = if (catsValid) getString(R.string.join_pw_crit_cats_ok) else getString(R.string.join_pw_crit_cats)
         tvPwCritCats.setTextColor(if (catsValid) Color.GREEN else Color.RED)
         
         val matchValid = p1 == p2 && p1.isNotEmpty()
-        tvPwCritMatch.text = if (matchValid) "[✓] Passwort stimmt überein" else "[ ] Passwort stimmt überein"
+        tvPwCritMatch.text = if (matchValid) getString(R.string.join_pw_crit_match_ok) else getString(R.string.join_pw_crit_match)
         tvPwCritMatch.setTextColor(if (matchValid) Color.GREEN else Color.RED)
     }
 
@@ -787,13 +822,13 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         
         // Basic local check for immediate feedback
         if (zip.isNotEmpty() && zip.length < 5) {
-            tvAddressStatus.text = "PLZ unvollständig"
+            tvAddressStatus.text = getString(R.string.join_address_incomplete)
             tvAddressStatus.setTextColor(Color.YELLOW)
             return
         }
 
         if (zip.length == 5 && city.isNotEmpty() && street.isNotEmpty() && nr.isNotEmpty()) {
-            tvAddressStatus.text = "Adresse wird geprüft..."
+            tvAddressStatus.text = getString(R.string.join_address_verifying)
             tvAddressStatus.setTextColor(Color.GRAY)
             
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
@@ -817,38 +852,38 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                             val nrMatch = foundNr.isNotEmpty() && (foundNr.contains(nr, ignoreCase = true) || nr.contains(foundNr, ignoreCase = true))
 
                             if (!cityMatch) {
-                                tvAddressStatus.text = "Stadt '$city' nicht gefunden"
+                                tvAddressStatus.text = getString(R.string.join_address_city_not_found, city)
                                 tvAddressStatus.setTextColor(Color.RED)
                             } else if (!zipMatch && foundZip.isNotEmpty()) {
-                                tvAddressStatus.text = "Postleitzahl gehört nicht zu Stadt"
+                                tvAddressStatus.text = getString(R.string.join_address_zip_mismatch)
                                 tvAddressStatus.setTextColor(Color.RED)
                             } else if (!streetMatch && foundStreet.isNotEmpty()) {
-                                tvAddressStatus.text = "Straße in Stadt, nicht gefunden"
+                                tvAddressStatus.text = getString(R.string.join_address_street_not_found)
                                 tvAddressStatus.setTextColor(Color.RED)
                             } else if (!nrMatch && foundNr.isNotEmpty()) {
-                                tvAddressStatus.text = "Hausnummer in Straße, nicht gefunden"
+                                tvAddressStatus.text = getString(R.string.join_address_nr_not_found)
                                 tvAddressStatus.setTextColor(Color.YELLOW)
                             } else {
-                                tvAddressStatus.text = "✓ Adresse verifiziert"
+                                tvAddressStatus.text = getString(R.string.join_address_verified)
                                 tvAddressStatus.setTextColor(Color.GREEN)
                                 updateMapMarker(LatLng(addr.latitude, addr.longitude))
                             }
                         } else {
-                            tvAddressStatus.text = "Adresse konnte nicht gefunden werden"
+                            tvAddressStatus.text = getString(R.string.join_address_not_found)
                             tvAddressStatus.setTextColor(Color.RED)
                         }
                         validateStep()
                     }
                 } catch (e: Exception) {
                     runOnUiThread {
-                        tvAddressStatus.text = "Netzwerkfehler bei Prüfung"
+                        tvAddressStatus.text = getString(R.string.join_address_network_error)
                         tvAddressStatus.setTextColor(Color.GRAY)
                         validateStep()
                     }
                 }
             }
         } else {
-            tvAddressStatus.text = "Bitte vervollständige die Adresse"
+            tvAddressStatus.text = getString(R.string.join_address_fill_all)
             tvAddressStatus.setTextColor(Color.GRAY)
         }
     }
@@ -906,7 +941,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                 val technicalBase = "$firstName$lastName".filter { it.isLetter() }
                 
                 btnNext.isEnabled = false
-                tvUsernameStatus.text = "Username wird generiert..."
+                tvUsernameStatus.text = getString(R.string.join_username_generating)
                 tvUsernameStatus.setTextColor(Color.GRAY)
                 
                 findAvailableUsername(technicalBase, 1) { uniqueName ->
@@ -915,7 +950,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                         // Wenn eine Zahl angehängt wurde oder der Name angepasst werden musste,
                         // zeigen wir diesen direkt im Feld an, wie gewünscht.
                         etUsername.setText(uniqueName)
-                        tvUsernameStatus.text = "✓ Name verfügbar"
+                        tvUsernameStatus.text = getString(R.string.join_username_available)
                         tvUsernameStatus.setTextColor(Color.GREEN)
                         validateStep()
                     }
@@ -938,8 +973,8 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     private fun updateStepVisibility() {
         layouts.forEach { it.visibility = View.GONE }
         layouts[currentStep - 1].visibility = View.VISIBLE
-        tvStepTitle.text = "Schritt $currentStep / $totalSteps"
-        btnNext.text = if (currentStep == totalSteps) "Mitglied werden" else "Weiter"
+        tvStepTitle.text = getString(R.string.join_step_format, currentStep, totalSteps)
+        btnNext.text = if (currentStep == totalSteps) getString(R.string.join_btn_finish) else getString(R.string.join_btn_next)
         btnStepBack.visibility = if (currentStep == 1) View.INVISIBLE else View.VISIBLE
         validateStep()
     }
@@ -951,26 +986,26 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         val selectedEntity = allMemberships.find { it.name == selectedMembership }
 
         // Section: Membership (Step 1)
-        addSummarySection("Mitgliedschaft", "${selectedMembership ?: "Keine"}\n${selectedEntity?.minDuration} Monate • ${String.format(Locale.GERMANY, "%.2f€", selectedEntity?.price ?: 0.0)}/Mt.", 1)
+        addSummarySection(getString(R.string.join_summary_membership), getString(R.string.join_summary_item_membership_detail, selectedEntity?.minDuration ?: 0, String.format(Locale.GERMANY, "%.2f€", selectedEntity?.price ?: 0.0)), 1)
 
         // Section: Personal Data (Steps 2, 3, 4)
-        val personal = "${etFirstName.text} ${etLastName.text}\nGeboren: $selDay.${selMonth!! + 1}.$selYear\nGeschlecht: $selectedGender"
-        addSummarySection("Persönliche Daten", personal, 2)
+        val personal = getString(R.string.join_summary_personal_detail, etFirstName.text, etLastName.text, selDay, selMonth!! + 1, selYear, selectedGender)
+        addSummarySection(getString(R.string.join_summary_personal), personal, 2)
 
         // Section: Address (Step 5)
-        val address = "${etStreet.text} ${etHouseNumber.text}\n${etZipCode.text} ${etCity.text}"
-        addSummarySection("Anschrift", address, 5)
+        val address = getString(R.string.join_summary_address_detail, etStreet.text, etHouseNumber.text, etZipCode.text, etCity.text)
+        addSummarySection(getString(R.string.join_summary_address), address, 5)
 
         // Section: Contact (Step 6)
-        val contact = "E-Mail: ${etEmail.text}\nMobil: ${etPhoneMobile.text}"
-        addSummarySection("Kontakt", contact, 6)
+        val contact = getString(R.string.join_summary_contact_detail, etEmail.text, etPhoneMobile.text)
+        addSummarySection(getString(R.string.join_summary_contact), contact, 6)
 
         // Section: Payment (Step 7)
-        val bank = "Inhaber: ${etAccountHolder.text}\nIBAN: ${etIban.text}"
-        addSummarySection("Bankverbindung", bank, 7)
+        val bank = getString(R.string.join_summary_payment_detail, etAccountHolder.text, etIban.text)
+        addSummarySection(getString(R.string.join_summary_payment), bank, 7)
 
         // Section: Security (Step 9)
-        addSummarySection("Account", "Nutzername: ${etUsername.text}", 9)
+        addSummarySection(getString(R.string.join_summary_account), getString(R.string.join_summary_account_detail, etUsername.text), 9)
         
         layoutMinorConsent.visibility = if (isMinor) View.VISIBLE else View.GONE
     }
@@ -1043,7 +1078,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             val today = Calendar.getInstance()
             var age = today.get(Calendar.YEAR) - selYear!!
             if (today.get(Calendar.MONTH) < selMonth!! || (today.get(Calendar.MONTH) == selMonth!! && today.get(Calendar.DAY_OF_MONTH) < selDay!!)) age--
-            tvAgePreview.text = "Du bist: $age Jahre alt"
+            tvAgePreview.text = getString(R.string.join_age_preview, age)
             
             isMinor = age < 18
             layoutGuardianInfo.visibility = if (isMinor) View.VISIBLE else View.GONE
@@ -1095,79 +1130,90 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     private fun Int.toPx() = (this * resources.displayMetrics.density).toInt()
 
     private fun finalizeRegistration() {
-        Toast.makeText(this, "Digitaler Mitgliedsvertrag wird generiert und gespeichert...", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(R.string.join_pdf_generating), Toast.LENGTH_LONG).show()
         btnNext.isEnabled = false
-        btnNext.text = "Bitte warten..."
+        btnNext.text = getString(R.string.join_please_wait)
         
-        val chosenUsername = technicalUsername.trim()
-        val chosenProfileName = etDisplayName.text.toString().trim()
-        
-        val selectedEntity = allMemberships.find { it.name == selectedMembership }
-        
-        val profile = UserProfile(
-            username = chosenUsername, 
-            profileName = chosenProfileName,
-            firstName = etFirstName.text.toString().trim(),
-            lastName = etLastName.text.toString().trim(),
-            birthDate = "$selDay.${selMonth!! + 1}.$selYear",
-            isMinor = isMinor,
-            guardianFirstName = if (isMinor) etGuardianFirstName.text.toString().trim() else "",
-            guardianLastName = if (isMinor) etGuardianLastName.text.toString().trim() else "",
-            guardianGender = if (isMinor) {
-                when(rgGuardianGender.checkedRadioButtonId) {
-                    R.id.rbGuardianMale -> "Männlich"
-                    R.id.rbGuardianFemale -> "Weiblich"
-                    R.id.rbGuardianDiverse -> "Divers"
-                    else -> "keine Angabe"
-                }
-            } else "keine Angabe",
-            gender = when (rgGender.checkedRadioButtonId) {
-                R.id.rbMale -> "Männlich"
-                R.id.rbFemale -> "Weiblich"
-                R.id.rbDiverse -> "Divers"
-                else -> "keine Angabe"
-            },
-            city = etCity.text.toString().trim(),
-            zipCode = etZipCode.text.toString().trim(),
-            street = etStreet.text.toString().trim(),
-            houseNumber = etHouseNumber.text.toString().trim(),
-            email = etEmail.text.toString().trim(),
-            phoneMobile = etPhoneMobile.text.toString().trim(),
-            phoneLandline = etPhoneLandline.text.toString().trim(),
-            accountHolder = etAccountHolder.text.toString().trim(),
-            iban = etIban.text.toString().trim(),
-            bic = etBic.text.toString().trim(),
-            isMember = true,
-            membershipTier = selectedMembership ?: "",
-            membershipPrice = selectedMembershipPrice,
-            starterPackagePrice = selectedEntity?.starterPackagePrice ?: 0.0,
-            discountedMonthsCount = selectedEntity?.discountedMonthsCount ?: 0,
-            discountedPrice = selectedEntity?.discountedPrice ?: 0.0,
-            isDiscountAtStart = selectedEntity?.isDiscountAtStart ?: true,
-            membershipServices = selectedEntity?.services ?: "",
-            contractDurationMonths = selectedEntity?.minDuration,
-            contractAcceptedAt = System.currentTimeMillis()
-        )
+        lifecycleScope.launch {
+            try {
+                val nextUid = getNextSequentialUid("FS-UID ", "member_counter")
+                val chosenUsername = technicalUsername.trim().lowercase().replace(" ", "")
+                val chosenProfileName = etDisplayName.text.toString().trim()
+                
+                val selectedEntity = allMemberships.find { it.name == selectedMembership }
+                
+                val profile = UserProfile(
+                    uid = nextUid,
+                    save_username = chosenUsername,
+                    view_username = chosenProfileName,
+                    profileName = chosenProfileName,
+                    firstName = etFirstName.text.toString().trim(),
+                    lastName = etLastName.text.toString().trim(),
+                    birthDate = "$selDay.${selMonth!! + 1}.$selYear",
+                    isMinor = isMinor,
+                    guardianFirstName = if (isMinor) etGuardianFirstName.text.toString().trim() else "",
+                    guardianLastName = if (isMinor) etGuardianLastName.text.toString().trim() else "",
+                    guardianGender = if (isMinor) {
+                        when(rgGuardianGender.checkedRadioButtonId) {
+                            R.id.rbGuardianMale -> getString(R.string.join_gender_male)
+                            R.id.rbGuardianFemale -> getString(R.string.join_gender_female)
+                            R.id.rbGuardianDiverse -> getString(R.string.join_gender_diverse)
+                            else -> getString(R.string.join_gender_none)
+                        }
+                    } else getString(R.string.join_gender_none),
+                    gender = when (rgGender.checkedRadioButtonId) {
+                        R.id.rbMale -> getString(R.string.join_gender_male)
+                        R.id.rbFemale -> getString(R.string.join_gender_female)
+                        R.id.rbDiverse -> getString(R.string.join_gender_diverse)
+                        else -> getString(R.string.join_gender_none)
+                    },
+                    city = etCity.text.toString().trim(),
+                    zipCode = etZipCode.text.toString().trim(),
+                    street = etStreet.text.toString().trim(),
+                    houseNumber = etHouseNumber.text.toString().trim(),
+                    email = etEmail.text.toString().trim(),
+                    phoneMobile = etPhoneMobile.text.toString().trim(),
+                    phoneLandline = etPhoneLandline.text.toString().trim(),
+                    accountHolder = etAccountHolder.text.toString().trim(),
+                    iban = etIban.text.toString().trim(),
+                    bic = etBic.text.toString().trim(),
+                    isMember = true,
+                    userLabel = "First_Level User",
+                    membershipTier = selectedMembership ?: "",
+                    membershipPrice = selectedMembershipPrice,
+                    starterPackagePrice = selectedEntity?.starterPackagePrice ?: 0.0,
+                    discountedMonthsCount = selectedEntity?.discountedMonthsCount ?: 0,
+                    discountedPrice = selectedEntity?.discountedPrice ?: 0.0,
+                    isDiscountAtStart = selectedEntity?.isDiscountAtStart ?: true,
+                    membershipServices = selectedEntity?.services ?: "",
+                    contractDurationMonths = selectedEntity?.minDuration,
+                    contractAcceptedAt = System.currentTimeMillis(),
+                    password = SecurityHelper.hashPassword(etPassword.text.toString())
+                )
 
-        // Generate PDF locally
-        val contractFile = ContractGenerator.generateMembershipContract(this, profile)
-        if (contractFile != null) {
-            uploadContractAndProceed(profile, contractFile)
-        } else {
-            // Proceed anyway if PDF fails, but notify
-            Toast.makeText(this, "Vertrag konnte nicht als PDF gespeichert werden, fahre fort...", Toast.LENGTH_SHORT).show()
-            if (selectedImageUri != null) {
-                uploadImageAndFinish(profile)
-            } else {
-                saveToFirestore(profile)
+                // Generate PDF locally
+                val contractFile = ContractGenerator.generateMembershipContract(this@JoinActivity, profile)
+                if (contractFile != null) {
+                    uploadContractAndProceed(profile, contractFile)
+                } else {
+                    Toast.makeText(this@JoinActivity, "Vertrag konnte nicht als PDF gespeichert werden, fahre fort...", Toast.LENGTH_SHORT).show()
+                    if (selectedImageUri != null) {
+                        uploadImageAndFinish(profile)
+                    } else {
+                        saveToFirestore(profile)
+                    }
+                }
+            } catch (e: Exception) {
+                btnNext.isEnabled = true
+                btnNext.text = getString(R.string.join_btn_finish)
+                Toast.makeText(this@JoinActivity, getString(R.string.join_error_uid, e.message), Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     private fun uploadContractAndProceed(profile: UserProfile, file: File) {
-        val ref = storage.reference.child("contracts/${profile.username}_contract.pdf")
+        val ref = storage.reference.child("contracts/${profile.uid}_contract.pdf")
         ref.putFile(Uri.fromFile(file)).addOnCompleteListener {
-            // Regardless of success, continue with image upload or Firestore
             if (selectedImageUri != null) {
                 uploadImageAndFinish(profile)
             } else {
@@ -1177,7 +1223,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun uploadImageAndFinish(profile: UserProfile) {
-        val ref = storage.reference.child("users/${profile.username}/profile_pic.jpg")
+        val ref = storage.reference.child("profile_pics/${profile.uid}.jpg")
         selectedImageUri?.let { uri ->
             ref.putFile(uri).addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
@@ -1188,39 +1234,61 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun saveToFirestore(profile: UserProfile) {
-        firestore.collection("users").document(profile.username).set(profile).addOnSuccessListener {
+        firestore.collection("users").document(profile.uid).set(profile).addOnSuccessListener {
             saveLocallyAndFinish(profile)
         }.addOnFailureListener {
             btnNext.isEnabled = true
-            btnNext.text = "Mitglied werden"
-            Toast.makeText(this, "Fehler beim Speichern: ${it.message}", Toast.LENGTH_SHORT).show()
+            btnNext.text = getString(R.string.join_btn_finish)
+            Toast.makeText(this, getString(R.string.join_error_save, it.message), Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun saveLocallyAndFinish(profile: UserProfile) {
         val localDb = AppDatabase.getDatabase(this)
         lifecycleScope.launch {
+            val guestIdentifier = GuestManager.getOrCreateIdentifier(this@JoinActivity)
             val user = User(
-                username = profile.username,
-                displayName = profile.profileName,
+                uid = profile.uid,
+                save_username = profile.save_username,
+                view_username = profile.view_username,
                 profileImageUri = if (profile.profilePicUrl == "default") null else profile.profilePicUrl,
                 isCurrent = true,
                 isStayLoggedIn = true,
-                isMember = true,
+                isMember = profile.isMember,
+                isGuest = profile.isGuest,
+                isAdmin = profile.isAdmin,
                 gender = profile.gender,
-                userLabel = "Mitglied"
+                userLabel = "First_Level User"
             )
             localDb.userDao().resetCurrentUsers()
-            localDb.userDao().insertUser(user)
+            val newUserId = localDb.userDao().insertUser(user)
+            val newUserIdentifier = "user_$newUserId"
+            
+            if (guestIdentifier.startsWith("guest_")) {
+                localDb.contestDao().migrateGuestVouchers(guestIdentifier, newUserIdentifier)
+            }
 
             try {
                 PrefsHelper.getEncryptedPrefs(this@JoinActivity).edit().apply {
-                    putString("password_${profile.username}", etPassword.text.toString())
+                    putBoolean("stay_logged_in", true)
+                    putString("password_${profile.uid}", etPassword.text.toString())
                     apply()
                 }
-            } catch (e: Exception) {}
 
-            Toast.makeText(this@JoinActivity, "Willkommen als Mitglied!", Toast.LENGTH_LONG).show()
+                getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
+                    putString("uid", profile.uid)
+                    putString("save_username", profile.save_username)
+                    putString("view_username", profile.view_username)
+                    putString("display_name", profile.view_username)
+                    putString("profile_image_uri", if (profile.profilePicUrl == "default") null else profile.profilePicUrl)
+                    apply()
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("JoinActivity", "Prefs error", e)
+            }
+
+            FcmHelper.updateToken(profile.uid)
+            Toast.makeText(this@JoinActivity, getString(R.string.join_welcome_msg), Toast.LENGTH_LONG).show()
             startActivity(Intent(this@JoinActivity, ProfileActivity::class.java))
             finishAffinity()
         }

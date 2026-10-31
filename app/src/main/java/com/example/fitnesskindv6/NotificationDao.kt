@@ -5,8 +5,8 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NotificationDao {
-    @Query("SELECT * FROM notifications ORDER BY timestamp DESC")
-    fun getAllNotifications(): Flow<List<NotificationEntity>>
+    @Query("SELECT * FROM notifications WHERE userUid = :userUid ORDER BY timestamp DESC")
+    fun getAllNotifications(userUid: String): Flow<List<NotificationEntity>>
 
     @Insert
     suspend fun insert(notification: NotificationEntity)
@@ -17,14 +17,14 @@ interface NotificationDao {
     @Delete
     suspend fun delete(notification: NotificationEntity)
 
-    @Query("DELETE FROM notifications")
-    suspend fun deleteAll()
+    @Query("DELETE FROM notifications WHERE userUid = :userUid")
+    suspend fun deleteAll(userUid: String)
 
-    @Query("UPDATE notifications SET isRead = 1 WHERE isRead = 0")
-    suspend fun markAllAsRead()
+    @Query("UPDATE notifications SET isRead = 1 WHERE isRead = 0 AND userUid = :userUid")
+    suspend fun markAllAsRead(userUid: String)
 
-    @Query("DELETE FROM notifications WHERE isProtected = 0 AND timestamp < :threshold")
-    suspend fun deleteOldNotifications(threshold: Long)
+    @Query("DELETE FROM notifications WHERE isProtected = 0 AND timestamp < :threshold AND userUid = :userUid")
+    suspend fun deleteOldNotifications(threshold: Long, userUid: String)
 
     @Query("UPDATE notifications SET isProtected = :isProtected WHERE id = :id")
     suspend fun updateProtection(id: Int, isProtected: Boolean)

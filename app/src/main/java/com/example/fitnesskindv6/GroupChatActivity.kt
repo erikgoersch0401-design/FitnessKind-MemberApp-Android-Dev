@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -14,9 +17,12 @@ import com.bumptech.glide.Glide
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.storage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
 import java.util.*
 
 class GroupChatActivity : AppCompatActivity() {
@@ -28,6 +34,12 @@ class GroupChatActivity : AppCompatActivity() {
     private lateinit var groupId: String
     private lateinit var groupName: String
     private var myUsername: String = ""
+    private var myUid: String = ""
+    private var myKey: String = ""
+
+    private fun getSafeKey(uid: String, username: String): String {
+        return uid.ifEmpty { username.lowercase().trim() }
+    }
 
     private lateinit var rvMessages: RecyclerView
     private lateinit var etMessage: EditText
@@ -37,14 +49,24 @@ class GroupChatActivity : AppCompatActivity() {
     private lateinit var tvMembers: TextView
     private lateinit var ivAvatar: ImageView
     private lateinit var btnBack: ImageButton
+    private lateinit var btnGroupInfo: ImageButton
+
+    private var groupOwnerUid: String = ""
 
     private val messages = mutableListOf<ChatMessage>()
     private lateinit var adapter: ChatAdapter
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
+        if (result.resultCode == RESULT_OK) {
             val imageUri: Uri? = result.data?.data
             imageUri?.let { uploadImageMessage(it) }
+        }
+    }
+
+    private val pickGroupPicLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val imageUri: Uri? = result.data?.data
+            imageUri?.let { uploadGroupPicture(it) }
         }
     }
 
@@ -63,10 +85,19 @@ class GroupChatActivity : AppCompatActivity() {
         btnSend = findViewById(R.id.btnSendMessage)
         btnMedia = findViewById(R.id.btnMedia)
         btnBack = findViewById(R.id.btnBack)
+        btnGroupInfo = findViewById(R.id.btnGroupInfo)
 
         tvTitle.text = groupName
         
         btnBack.setOnClickListener { finish() }
+
+        findViewById<View>(R.id.layoutGroupHeader).setOnClickListener {
+            showGroupInfoMenu()
+        }
+
+        btnGroupInfo.setOnClickListener {
+            showGroupOptionsMenu()
+        }
 
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
@@ -78,9 +109,13 @@ class GroupChatActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser()
-            myUsername = currentUser?.username ?: ""
+            myUsername = currentUser?.save_username ?: ""
+            myUid = currentUser?.uid ?: ""
+            myKey = myUid
             adapter.currentUsername = myUsername
+            adapter.currentUserUid = myKey
             setupGroupChat()
+            markChatAsRead()
         }
 
         btnSend.setOnClickListener { sendMessage() }
@@ -92,15 +127,33 @@ class GroupChatActivity : AppCompatActivity() {
     }
 
     private fun setupGroupChat() {
-        db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
-            val members = doc.get("members") as? List<*>
+        db.collection("groups").document(groupId).addSnapshotListener { doc, _ ->
+            if (doc == null || !doc.exists()) return@addSnapshotListener
+            
+            groupName = doc.getString("name") ?: "Gruppe"
+            tvTitle.text = groupName
+            groupOwnerUid = doc.getString("createdByUid") ?: ""
+
+            val members = doc.get("memberUids") as? List<*>
             tvMembers.text = "${members?.size ?: 0} Mitglieder"
+            
             val picUrl = doc.getString("groupPicUrl") ?: "default_group"
-            Glide.with(this)
-                .load(if (picUrl == "default_group") R.drawable.ic_person else picUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(ivAvatar)
+            val isDefault = picUrl == "default_group" || picUrl == "default" || picUrl.isNullOrEmpty()
+            if (isDefault) {
+                ivAvatar.setImageResource(R.drawable.ic_person)
+                val padding = (10 * resources.displayMetrics.density).toInt()
+                ivAvatar.setPadding(padding, padding, padding, padding)
+                ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
+            } else {
+                ivAvatar.imageTintList = null
+                ivAvatar.colorFilter = null
+                ivAvatar.setPadding(0, 0, 0, 0)
+                Glide.with(this@GroupChatActivity)
+                    .load(picUrl)
+                    .placeholder(R.drawable.ic_person)
+                    .circleCrop()
+                    .into(ivAvatar)
+            }
         }
 
         db.collection("groups").document(groupId)
@@ -116,8 +169,18 @@ class GroupChatActivity : AppCompatActivity() {
                     }
                     adapter.notifyDataSetChanged()
                     rvMessages.scrollToPosition(messages.size - 1)
+                    markChatAsRead()
                 }
             }
+    }
+
+    private fun markChatAsRead() {
+        if (myKey.isEmpty() || groupId.isEmpty()) return
+        db.collection("groups").document(groupId)
+            .update(
+                "readBy_$myKey", true,
+                "unreadCount_$myKey", 0
+            )
     }
 
     private fun sendMessage() {
@@ -126,8 +189,10 @@ class GroupChatActivity : AppCompatActivity() {
 
         val msg = ChatMessage(
             sender = myUsername,
+            senderUid = myKey,
             text = text,
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            status = 0 // Sent
         )
 
         etMessage.setText("")
@@ -135,6 +200,38 @@ class GroupChatActivity : AppCompatActivity() {
         db.collection("groups").document(groupId)
             .collection("messages")
             .add(msg)
+            .addOnSuccessListener { docRef ->
+                // Optionally update status to 1 (Delivered) after Firestore success
+                docRef.update("status", 1)
+            }
+
+        updateGroupSummary(text, msg.timestamp)
+    }
+
+    private fun updateGroupSummary(text: String, timestamp: Long) {
+        db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
+            val members = doc.get("memberUids") as? List<*> ?: return@addOnSuccessListener
+            
+            val summaryData = mutableMapOf<String, Any>(
+                "lastUpdate" to FieldValue.serverTimestamp(),
+                "lastMessageText" to text,
+                "lastMessageSender" to myUsername,
+                "lastMessageSenderUid" to myKey,
+                "lastMessageTimestamp" to timestamp,
+                "readBy_$myKey" to true,
+                "unreadCount_$myKey" to 0
+            )
+
+            for (member in members) {
+                val memberKey = member?.toString() ?: continue
+                if (memberKey != myKey) {
+                    summaryData["readBy_$memberKey"] = false
+                    summaryData["unreadCount_$memberKey"] = FieldValue.increment(1)
+                }
+            }
+
+            db.collection("groups").document(groupId).set(summaryData, SetOptions.merge())
+        }
     }
 
     private fun uploadImageMessage(uri: Uri) {
@@ -157,13 +254,253 @@ class GroupChatActivity : AppCompatActivity() {
     private fun sendMediaMessage(url: String) {
         val msg = ChatMessage(
             sender = myUsername,
+            senderUid = myKey,
             text = "",
             mediaUrls = listOf(url),
-            timestamp = System.currentTimeMillis()
+            timestamp = System.currentTimeMillis(),
+            status = 0
         )
 
         db.collection("groups").document(groupId)
             .collection("messages")
             .add(msg)
+            .addOnSuccessListener { docRef ->
+                docRef.update("status", 1)
+            }
+        
+        updateGroupSummary("Medien", msg.timestamp)
+    }
+
+    private fun showGroupInfoMenu() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_group_profile) { view, dialog ->
+            val ivGroupPic = view.findViewById<ImageView>(R.id.ivGroupPic)
+            val tvGroupName = view.findViewById<TextView>(R.id.tvGroupName)
+            val tvGroupCreated = view.findViewById<TextView>(R.id.tvGroupCreated)
+            val rvParticipants = view.findViewById<RecyclerView>(R.id.rvGroupParticipants)
+            val btnLeave = view.findViewById<Button>(R.id.btnLeaveGroup)
+            val btnBackInfo = view.findViewById<ImageButton>(R.id.btnBackGroupInfo)
+
+            tvGroupName.text = groupName
+            btnBackInfo.setOnClickListener { dialog.dismiss() }
+
+            db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
+                val createdAt = doc.getLong("createdAt") ?: 0L
+                val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMAN)
+                tvGroupCreated.text = "Erstellt am ${sdf.format(Date(createdAt))}"
+                
+                val picUrl = doc.getString("groupPicUrl") ?: "default_group"
+                val isDefault = picUrl == "default_group" || picUrl == "default" || picUrl.isNullOrEmpty()
+                if (isDefault) {
+                    ivGroupPic.setImageResource(R.drawable.ic_community)
+                    val padding = (48 * resources.displayMetrics.density).toInt()
+                    ivGroupPic.setPadding(padding, padding, padding, padding)
+                    ivGroupPic.imageTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
+                } else {
+                    ivGroupPic.imageTintList = null
+                    ivGroupPic.colorFilter = null
+                    ivGroupPic.setPadding(0, 0, 0, 0)
+                    Glide.with(this@GroupChatActivity)
+                        .load(picUrl)
+                        .placeholder(R.drawable.ic_community)
+                        .into(ivGroupPic)
+                }
+
+                val memberUids = (doc.get("memberUids") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+                fetchAndDisplayParticipants(memberUids, rvParticipants)
+            }
+
+            btnLeave.setOnClickListener {
+                confirmLeaveGroup(dialog)
+            }
+        }.show()
+    }
+
+    private fun fetchAndDisplayParticipants(uids: List<String>, rv: RecyclerView) {
+        if (uids.isEmpty()) return
+        
+        lifecycleScope.launch {
+            val profiles = mutableListOf<UserProfile>()
+            val chunks = uids.chunked(10)
+            for (chunk in chunks) {
+                val snap = db.collection("users").whereIn("uid", chunk).get().await()
+                profiles.addAll(snap.toObjects(UserProfile::class.java))
+            }
+            rv.layoutManager = LinearLayoutManager(this@GroupChatActivity)
+            rv.adapter = GroupParticipantAdapter(profiles)
+        }
+    }
+
+    private fun confirmLeaveGroup(dialog: com.google.android.material.bottomsheet.BottomSheetDialog? = null) {
+        androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Gruppe verlassen")
+            .setMessage("Möchtest du diese Gruppe wirklich verlassen?")
+            .setPositiveButton("Verlassen") { _, _ ->
+                leaveGroup()
+                dialog?.dismiss()
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun leaveGroup() {
+        db.runTransaction { transaction ->
+            val docRef = db.collection("groups").document(groupId)
+            val snapshot = transaction.get(docRef)
+            
+            val members = (snapshot.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
+            val memberUids = (snapshot.get("memberUids") as? List<*>)?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
+            
+            members.remove(myUsername.lowercase().trim())
+            memberUids.remove(myUid)
+            
+            if (memberUids.isEmpty()) {
+                transaction.delete(docRef)
+            } else {
+                transaction.update(docRef, "members", members)
+                transaction.update(docRef, "memberUids", memberUids)
+            }
+            null
+        }.addOnSuccessListener {
+            Toast.makeText(this, "Gruppe verlassen", Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    private fun uploadGroupPicture(uri: Uri) {
+        val ref = storage.reference.child("group_profiles/$groupId/avatar.jpg")
+        Toast.makeText(this, "Profilbild wird aktualisiert...", Toast.LENGTH_SHORT).show()
+
+        ref.putFile(uri).addOnSuccessListener {
+            ref.downloadUrl.addOnSuccessListener { downloadUri ->
+                db.collection("groups").document(groupId)
+                    .update("groupPicUrl", downloadUri.toString())
+                    .addOnSuccessListener {
+                        Toast.makeText(this, "Gruppenbild aktualisiert", Toast.LENGTH_SHORT).show()
+                    }
+            }
+        }.addOnFailureListener {
+            Toast.makeText(this, "Upload fehlgeschlagen", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showGroupOptionsMenu() {
+        val options = if (myUid == groupOwnerUid) {
+            arrayOf("Name ändern", "Bild ändern", "Teilnehmer hinzufügen", "Gruppe löschen")
+        } else {
+            arrayOf("Gruppe verlassen")
+        }
+
+        androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Gruppen-Optionen")
+            .setItems(options) { _, which ->
+                when (options[which]) {
+                    "Name ändern" -> showEditNameDialog()
+                    "Bild ändern" -> {
+                        val intent = Intent(Intent.ACTION_PICK)
+                        intent.type = "image/*"
+                        pickGroupPicLauncher.launch(intent)
+                    }
+                    "Teilnehmer hinzufügen" -> showAddMembersDialog()
+                    "Gruppe löschen" -> confirmDeleteGroup()
+                    "Gruppe verlassen" -> confirmLeaveGroup()
+                }
+            }
+            .show()
+    }
+
+    private fun showAddMembersDialog() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_add_participants) { view, dialog ->
+            val etSearch = view.findViewById<EditText>(R.id.etSearchFriend)
+            val rvFriends = view.findViewById<RecyclerView>(R.id.rvFriendsToAdd)
+            val btnClose = view.findViewById<ImageButton>(R.id.btnCloseAdd)
+
+            btnClose.setOnClickListener { dialog.dismiss() }
+
+            rvFriends.layoutManager = LinearLayoutManager(this)
+            
+            val friendsList = mutableListOf<UserProfile>()
+            val searchAdapter = FriendSearchAdapter(friendsList) { selectedUser ->
+                addMemberToGroup(selectedUser, dialog)
+            }
+            rvFriends.adapter = searchAdapter
+
+            etSearch.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val q = s.toString()
+                    lifecycleScope.launch {
+                        val results = UserSearchManager.searchFriends(q, myUid)
+                        friendsList.clear()
+                        friendsList.addAll(results)
+                        searchAdapter.notifyDataSetChanged()
+                    }
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+
+            // Initial load
+            lifecycleScope.launch {
+                val results = UserSearchManager.searchFriends("", myUid)
+                friendsList.clear()
+                friendsList.addAll(results)
+                searchAdapter.notifyDataSetChanged()
+            }
+        }.show()
+    }
+
+    private fun addMemberToGroup(user: UserProfile, dialog: com.google.android.material.bottomsheet.BottomSheetDialog) {
+        val groupRef = db.collection("groups").document(groupId)
+        
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(groupRef)
+            val members = (snapshot.get("members") as? List<*>)?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
+            val memberUids = (snapshot.get("memberUids") as? List<*>)?.filterIsInstance<String>()?.toMutableList() ?: mutableListOf()
+
+            if (!memberUids.contains(user.uid)) {
+                memberUids.add(user.uid)
+                members.add(user.save_username.lowercase().trim())
+                transaction.update(groupRef, "members", members)
+                transaction.update(groupRef, "memberUids", memberUids)
+                
+                // Also initialize read/unread fields for the new member
+                transaction.update(groupRef, "readBy_${user.uid}", false)
+                transaction.update(groupRef, "unreadCount_${user.uid}", 0)
+            }
+            null
+        }.addOnSuccessListener {
+            Toast.makeText(this, "${user.view_username} hinzugefügt", Toast.LENGTH_SHORT).show()
+            dialog.dismiss()
+        }.addOnFailureListener {
+            Toast.makeText(this, "Fehler beim Hinzufügen", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showEditNameDialog() {
+        val et = EditText(this)
+        et.setText(groupName)
+        androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Gruppenname ändern")
+            .setView(et)
+            .setPositiveButton("Speichern") { _, _ ->
+                val newName = et.text.toString().trim()
+                if (newName.isNotEmpty()) {
+                    db.collection("groups").document(groupId).update("name", newName)
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun confirmDeleteGroup() {
+        androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Gruppe löschen")
+            .setMessage("Möchtest du diese Gruppe für alle löschen?")
+            .setPositiveButton("Löschen") { _, _ ->
+                db.collection("groups").document(groupId).delete().addOnSuccessListener {
+                    finish()
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
     }
 }

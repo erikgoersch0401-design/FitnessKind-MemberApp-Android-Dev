@@ -15,7 +15,7 @@
             android:id="@+id/viewIndicator"
             android:layout_width="4dp"
             android:layout_height="0dp"
-            android:background="@color/status_yellow"
+            android:background="?attr/selected_red"
             app:layout_constraintTop_toTopOf="parent"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"/>
@@ -41,14 +41,35 @@
             app:tint="?attr/text_secondary" />
 
         <TextView
+            android:id="@+id/tvExerciseTypeTag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:text="isolierteübung"
+            android:textColor="?attr/text_secondary"
+            android:textSize="10sp"
+            app:layout_constraintEnd_toStartOf="@id/viewRedEdge"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <View
+            android:id="@+id/viewRedEdge"
+            android:layout_width="2dp"
+            android:layout_height="12dp"
+            android:background="?attr/selected_red"
+            app:layout_constraintBottom_toBottomOf="@id/tvExerciseTypeTag"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/tvExerciseTypeTag" />
+
+        <TextView
             android:id="@+id/tvExerciseName"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
             android:textSize="16sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/tvExerciseTypeTag"
             app:layout_constraintStart_toEndOf="@id/cbExercise"
             app:layout_constraintTop_toTopOf="parent" />
 

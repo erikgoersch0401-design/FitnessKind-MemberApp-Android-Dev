@@ -15,17 +15,41 @@ object FcmNotificationSender {
     // ERIK: Füge hier deinen Schlüssel aus der Google Cloud Console (Schritt 2 oben) ein
     private const val SERVER_KEY = "AQ.Ab8RN6J-Ed9nRyY_AcmsjRkD-Pzepg0WMZduyqj-max5dmgyWw"
 
-    fun sendNotification(toUsername: String, type: String, senderName: String, extraData: Map<String, String> = emptyMap()) {
+    fun sendNotification(toUid: String, type: String, senderName: String, extraData: Map<String, String> = emptyMap()) {
+        if (toUid.isBlank()) {
+            Log.e(TAG, "Cannot send notification: target UID is blank")
+            return
+        }
+        val db = FirebaseFirestore.getInstance()
+        
+        db.collection("users").document(toUid).get()
+            .addOnSuccessListener { doc ->
+                val token = doc.getString("fcmToken")
+                val username = doc.getString("view_username") ?: doc.getString("username") ?: "Nutzer"
+                if (!token.isNullOrEmpty()) {
+                    sendToToken(token, type, senderName, username, extraData)
+                } else {
+                    Log.w(TAG, "Kein FCM Token für $toUid gefunden. Nutzer ist evtl. nicht eingeloggt.")
+                }
+            }
+            .addOnFailureListener { e ->
+                Log.e(TAG, "Fehler beim Abrufen des Ziel-Profils via UID", e)
+            }
+    }
+
+    @Deprecated("Use sendNotification(toUid, ...) instead", ReplaceWith("sendNotification(toUid, type, senderName, extraData)"))
+    fun sendNotificationByUsername(toUsername: String, type: String, senderName: String, extraData: Map<String, String> = emptyMap()) {
         val db = FirebaseFirestore.getInstance()
         val targetPath = toUsername.lowercase().trim()
         
-        db.collection("users").document(targetPath).get()
-            .addOnSuccessListener { doc ->
-                val token = doc.getString("fcmToken")
+        db.collection("users").whereEqualTo("usernameLower", targetPath).limit(1).get()
+            .addOnSuccessListener { snap ->
+                val doc = snap.documents.firstOrNull()
+                val token = doc?.getString("fcmToken")
                 if (!token.isNullOrEmpty()) {
                     sendToToken(token, type, senderName, targetPath, extraData)
                 } else {
-                    Log.w(TAG, "Kein FCM Token für $targetPath gefunden. Nutzer ist evtl. nicht eingeloggt.")
+                    Log.w(TAG, "Kein FCM Token für $targetPath gefunden.")
                 }
             }
             .addOnFailureListener { e ->

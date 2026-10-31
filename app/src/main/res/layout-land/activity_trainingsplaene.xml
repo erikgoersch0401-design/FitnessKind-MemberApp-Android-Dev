@@ -7,7 +7,7 @@
     android:background="?attr/app_bg"
     android:fitsSystemWindows="true">
 
-    <!-- Top Hotbar -->
+    <!-- ==================== Top Hotbar ==================== -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/topHotbar"
         android:layout_width="match_parent"
@@ -59,7 +59,7 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Left side: List -->
+    <!-- ==================== Content Area ==================== -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvSubscribedPlans"
         android:layout_width="0dp"
@@ -92,43 +92,64 @@
         android:orientation="vertical"
         app:layout_constraintGuide_percent="0.6" />
 
-    <!-- Right side: Actions -->
-    <LinearLayout
+    <!-- Dimmer und Optionen für Erstellen (Wheel-UI) -->
+    <View
+        android:id="@+id/optionsDimmer"
         android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#B3000000"
+        android:visibility="gone"
+        android:alpha="0"
+        android:elevation="9dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/optionsContainer"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:elevation="20dp"
+        android:visibility="gone"
+        android:alpha="0"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingStart="100dp"
+        android:paddingEnd="100dp"
+        app:layout_constraintEnd_toStartOf="@id/fabCreatePlanToggle"
+        app:layout_constraintStart_toEndOf="@id/guideline"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent" />
+
+    <!-- ==================== FABs ==================== -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabSearchPlans"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        android:src="@android:drawable/ic_menu_search"
+        app:backgroundTint="#1A1A1A"
+        app:elevation="12dp"
+        app:fabSize="normal"
+        app:layout_constraintBottom_toTopOf="@id/fabCreatePlanToggle"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:tint="#FFFFFF" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabCreatePlanToggle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="16dp"
+        android:src="@android:drawable/ic_menu_edit"
+        app:backgroundTint="#1A1A1A"
+        app:elevation="12dp"
+        app:fabSize="normal"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/guideline"
-        app:layout_constraintTop_toBottomOf="@id/topHotbar">
-
-        <Button
-            android:id="@+id/btnCreatePlan"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginBottom="12dp"
-            android:text="Erstellen"
-            android:textAllCaps="false" />
-
-        <Button
-            android:id="@+id/btnSearchPlans"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginBottom="12dp"
-            android:text="Suchen"
-            android:textAllCaps="false" />
-
-        <Button
-            android:id="@+id/btnCheckInHistory"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:text="Check-In Verlauf"
-            android:textAllCaps="false" />
-
-    </LinearLayout>
+        app:tint="#FFFFFF" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

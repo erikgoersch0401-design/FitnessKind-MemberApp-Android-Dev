@@ -68,6 +68,35 @@ class KiCoachFragment : Fragment() {
 
     private lateinit var crownBot: CrownbotClient
 
+    private val workspaceListener = object : CrownbotClient.WorkspaceListener {
+        override fun onStateUpdate(category: String, value: String) {
+            Log.d("Crownbot", "Workspace State Update: $category = $value")
+        }
+
+        override fun onStartStep(step: String) {
+            // Öffnet den Trainings-Assistenten an der passenden Stelle
+            val intent = Intent(requireContext(), TrainingPlanAssistantActivity::class.java).apply {
+                putExtra("START_STEP", step)
+            }
+            startActivity(intent)
+        }
+
+        override fun onCreatePlan(name: String, exercisesJson: String) {
+            Toast.makeText(requireContext(), "Plan '$name' wurde für dich erstellt!", Toast.LENGTH_LONG).show()
+        }
+
+        override fun onFinishAssistant(action: String) {
+            if (action == "SAVE") {
+                Toast.makeText(requireContext(), "Plan erfolgreich gespeichert. Viel Erfolg!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        override fun onSetOptions(options: List<String>) {
+            // Könnte hier UI-Buttons im Chat-Fragment triggern
+            Log.d("Crownbot", "Suggested Options: $options")
+        }
+    }
+
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -134,7 +163,9 @@ class KiCoachFragment : Fragment() {
         tvCurrentModelName = view.findViewById(R.id.tvCurrentModelName)
         
         val apiKey = getString(R.string.gemini_api_key)
-        crownBot = CrownbotClient(apiKey, db)
+        crownBot = CrownbotClient(apiKey, db).apply {
+            setWorkspaceListener(workspaceListener)
+        }
         lifecycleScope.launch { crownBot.refreshCloudConfig() }
 
         inputArea = view.findViewById(R.id.inputArea)
@@ -151,7 +182,7 @@ class KiCoachFragment : Fragment() {
         lifecycleScope.launch {
             currentUser = db.userDao().getCurrentUser()
             // NUTZE ANZEIGENAMEN FÜR BEGRÜSSUNG IM CROWNBOT
-            val name = currentUser?.displayName ?: "Sportler"
+            val name = currentUser?.view_username ?: "Sportler"
             view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name! Ich bin dein Crownbot."
 
             if (messages.isEmpty()) {
@@ -471,13 +502,13 @@ class KiCoachFragment : Fragment() {
             val cloudMsg = hashMapOf(
                 "text" to msg.text,
                 "isUser" to msg.isUser,
-                "sender" to if (msg.isUser) user.username else "CrownBot",
+                "sender" to if (msg.isUser) user.save_username else "CrownBot",
                 "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
                 "sessionId" to activeSessionId.toString()
             )
 
             firestore.collection("ai_chats")
-                .document(user.username)
+                .document(user.save_username)
                 .collection("history")
                 .add(cloudMsg)
                 .addOnFailureListener { e ->
@@ -493,14 +524,12 @@ class KiCoachFragment : Fragment() {
         }
         lifecycleScope.launch {
             try {
-                // Konvertiere die gesamte Historie für Gemini
                 val history = messages.dropLast(1).map { msg ->
                     com.google.ai.client.generativeai.type.content(if (msg.isUser) "user" else "model") {
                         text(msg.text)
                     }
                 }
 
-                // GPS Koordinaten abrufen
                 val location = getCurrentLocation()
                 val responseText = crownBot.sendMessage(
                     prompt = userInput,
@@ -510,37 +539,46 @@ class KiCoachFragment : Fragment() {
                 )
                 
                 val aiMsg = when (responseText) {
-                    "LIMIT_REACHED_ERROR" -> {
+                    "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR" -> {
                         NotificationHelper.showLimitReachedNotification(requireContext())
-                        ChatMessage("Weißt du, das Limit ist erschöpft aktuell. Tut mir leid. Komm morgen wieder, dann geht's weiter. Aber, gute Nachricht für dich! Es gibt paar Antworten die in meinen Code fest geschrieben sind. Frag mich einfach etwas, vielleicht hast du glück.", false)
-                    }
-                    "BILLING_DEPLETED_ERROR" -> {
-                        ChatMessage("Hoppla! Es scheint, als ob das Guthaben für meinen KI-Prozessor aufgebraucht ist. 💳 Bitte kontaktiere den Support oder versuche es später erneut. Ich stehe solange für Basis-Fragen bereit!", false)
-                    }
-                    "GENERATION_GENERAL_ERROR" -> {
-                        ChatMessage("ähhh, das sollte nicht passieren, aber ich verstehe deine Anfrage nicht. Bitte wiederhol dich.", false)
+                        ChatMessage(
+                            "☁️ **Lokaler Modus:** Mein Cloud-Limit ist erreicht.\n\nIch kann dich trotzdem bei deinem Plan unterstützen! Möchtest du Übungen wählen oder den Ort festlegen?",
+                            false,
+                            options = listOf("Muskeln wählen", "Ort festlegen", "Plan speichern")
+                        )
                     }
                     else -> {
+                        currentUser?.uid?.let { uid ->
+                            com.google.firebase.Firebase.firestore.collection("users").document(uid)
+                                .update("crownBotSessionsTotal", com.google.firebase.firestore.FieldValue.increment(1))
+                        }
+
                         if (responseText.contains("REGISTER_TRIGGER_KW_ANMELDEN")) {
                             val cleanText = responseText.replace("REGISTER_TRIGGER_KW_ANMELDEN", "").trim()
                             startActivity(Intent(requireContext(), JoinActivity::class.java))
                             ChatMessage(cleanText, false)
                         } else {
-                            ChatMessage(responseText, false)
+                            // Erkennt die KI eine Trainings-Absicht? Dann Antwortrad einblenden
+                            val dynamicOptions = mutableListOf<String>()
+                            if (responseText.contains("Training", true) || responseText.contains("Plan", true)) {
+                                dynamicOptions.add("Assistent starten")
+                                dynamicOptions.add("Übungen zeigen")
+                            }
+                            
+                            ChatMessage(responseText, false, options = dynamicOptions)
                         }
                     }
                 }
 
                 messages.add(aiMsg)
                 saveMessageToDb(aiMsg)
-
                 chatAdapter.notifyDataSetChanged()
                 rvChat.scrollToPosition(messages.size - 1)
             } catch (e: Exception) {
-                Toast.makeText(requireContext(), "Verbindungsfehler: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                messages.add(ChatMessage("🚨 Kritischer Fehler: ${e.localizedMessage}", false))
+                // Fallback bei Absturz
+                val errorMsg = ChatMessage("Ups, da ist was schiefgelaufen. Versuchen wir es lokal weiter?", false, options = listOf("Neu starten"))
+                messages.add(errorMsg)
                 chatAdapter.notifyDataSetChanged()
-                rvChat.scrollToPosition(messages.size - 1)
             }
         }
     }

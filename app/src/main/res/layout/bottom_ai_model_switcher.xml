@@ -55,7 +55,16 @@
                 android:layout_height="wrap_content"
                 android:buttonTint="?attr/selected_red"
                 android:padding="12dp"
-                android:text="Gemini 2.0 Flash - Ultraschnell"
+                android:text="Crownbot (Gemini 2.0) - Cloud"
+                android:textColor="?attr/text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbModelLocal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:buttonTint="?attr/selected_red"
+                android:padding="12dp"
+                android:text="LocalBrain (Offline) - Schnell &amp; Sicher"
                 android:textColor="?attr/text_primary" />
 
             <RadioButton
@@ -64,7 +73,7 @@
                 android:layout_height="wrap_content"
                 android:buttonTint="?attr/selected_red"
                 android:padding="12dp"
-                android:text="Gemini 2.0 Pro - Maximale Power"
+                android:text="Advanced Coach (Pro) - Expertenwissen"
                 android:textColor="?attr/text_primary" />
 
         </RadioGroup>

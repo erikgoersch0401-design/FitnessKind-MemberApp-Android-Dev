@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Bundle
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -164,9 +165,10 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                 try {
                     val currentUser = db.userDao().getCurrentUser()
                     if (currentUser != null) {
+                        val docId = currentUser.uid.ifEmpty { currentUser.username.lowercase().trim() }
                         FirebaseFirestore.getInstance()
                             .collection("users")
-                            .document(currentUser.username)
+                            .document(docId)
                             .update("lastCheckIn", now)
                     }
                 } catch (e: Exception) { }
@@ -267,6 +269,24 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                     latitude = gym.latLng.latitude,
                     longitude = gym.latLng.longitude
                 ))
+                
+                // Neue Logik: Übungen für dieses Studio laden
+                try {
+                    val studioMuscles = FirestoreSyncHelper.fetchMusclesForStudio(gym.name)
+                    if (studioMuscles.isNotEmpty()) {
+                        db.muscleDao().deleteMusclesByStudio(gym.name)
+                        db.muscleDao().insertMuscles(studioMuscles)
+                        Log.d("StudiosActivity", "Synced ${studioMuscles.size} exercises for ${gym.name}")
+                    } else if (gym.name == "Lohmar") {
+                        // Fallback/Initialisierung für Lohmar, falls Cloud noch leer
+                        val lohmar = StudioDataInitializer.getLohmarExercises()
+                        db.muscleDao().insertMuscles(lohmar)
+                        StudioDataInitializer.syncStudioDataToCloud("Lohmar")
+                    }
+                } catch (e: Exception) {
+                    Log.e("StudiosActivity", "Error syncing studio exercises: ${e.message}")
+                }
+
                 loadStudios()
             }
         }
@@ -344,9 +364,10 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                         try {
                             val currentUser = db.userDao().getCurrentUser()
                             if (currentUser != null) {
+                                val docId = currentUser.uid.ifEmpty { currentUser.username.lowercase().trim() }
                                 FirebaseFirestore.getInstance()
                                     .collection("users")
-                                    .document(currentUser.username)
+                                    .document(docId)
                                     .update("favoriteStudio", studio.name)
                             }
                         } catch (e: Exception) { }

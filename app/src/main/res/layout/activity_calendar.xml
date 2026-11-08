@@ -21,7 +21,7 @@
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_revert"
+            android:src="@drawable/ic_back"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -30,7 +30,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Trainingskalender"
+            android:text="Training Kalender"
             android:textColor="?attr/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -45,7 +45,7 @@
             android:layout_height="48dp"
             android:layout_marginEnd="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_menu"
+            android:src="@drawable/ic_filter"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -53,7 +53,7 @@
 
         <View
             android:layout_width="match_parent"
-            android:layout_height="@dimen/toolbar_divider_height"
+            android:layout_height="2dp"
             android:background="?attr/selected_red"
             app:layout_constraintBottom_toBottomOf="parent" />
 
@@ -71,11 +71,14 @@
 
         <ImageButton
             android:id="@+id/btnPrevWeek"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_media_previous"
-            app:tint="?attr/text_primary" />
+            style="@style/BitMeSelectionSquare"
+            android:layout_width="45dp"
+            android:layout_height="45dp"
+            android:src="@drawable/ic_arrow_back"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            app:tint="@color/white"
+            android:contentDescription="Vorherige Woche" />
 
         <TextView
             android:id="@+id/tvCurrentWeekRange"
@@ -90,11 +93,14 @@
 
         <ImageButton
             android:id="@+id/btnNextWeek"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_media_next"
-            app:tint="?attr/text_primary" />
+            style="@style/BitMeSelectionSquare"
+            android:layout_width="45dp"
+            android:layout_height="45dp"
+            android:src="@drawable/ic_arrow_forward"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            app:tint="@color/white"
+            android:contentDescription="Nächste Woche" />
 
     </LinearLayout>
 
@@ -102,6 +108,7 @@
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:fillViewport="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toBottomOf="@id/llWeekNav">
 
@@ -110,7 +117,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="16dp" />
+            android:paddingHorizontal="0dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="0dp" />
 
     </androidx.core.widget.NestedScrollView>
 

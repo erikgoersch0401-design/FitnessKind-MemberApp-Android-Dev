@@ -118,139 +118,147 @@
             </HorizontalScrollView>
         </LinearLayout>
 
-        <!-- WARM-UP -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="WARM-UP (MINUTEN)"
-            android:textColor="?attr/selected_red"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
+        <!-- Zeit-Einstellungen Container -->
         <LinearLayout
+            android:id="@+id/layoutTimeSettings"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
-            android:padding="8dp">
+            android:orientation="vertical">
 
-            <ImageButton
-                android:id="@+id/btnWarmMinus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Weniger"
-                android:src="@drawable/ic_minus"
-                app:tint="?attr/text_secondary" />
-
+            <!-- WARM-UP -->
             <TextView
-                android:id="@+id/tvWarmValue"
-                android:layout_width="80dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:gravity="center"
-                android:text="5"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
+                android:layout_marginTop="16dp"
+                android:text="WARM-UP (MINUTEN)"
+                android:textColor="?attr/selected_red"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <ImageButton
-                android:id="@+id/btnWarmPlus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Mehr"
-                android:src="@drawable/ic_plus"
-                app:tint="?attr/selected_red" />
-        </LinearLayout>
-
-        <!-- COOL-DOWN -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="COOL-DOWN (MINUTEN)"
-            android:textColor="?attr/selected_red"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:padding="8dp">
-
-            <ImageButton
-                android:id="@+id/btnCoolMinus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Weniger"
-                android:src="@drawable/ic_minus"
-                app:tint="?attr/text_secondary" />
-
-            <TextView
-                android:id="@+id/tvCoolValue"
-                android:layout_width="80dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="5"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
+                android:padding="8dp">
+
+                <ImageButton
+                    android:id="@+id/btnWarmMinus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Weniger"
+                    android:src="@drawable/ic_minus"
+                    app:tint="?attr/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvWarmValue"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="5"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btnWarmPlus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Mehr"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/selected_red" />
+            </LinearLayout>
+
+            <!-- COOL-DOWN -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="COOL-DOWN (MINUTEN)"
+                android:textColor="?attr/selected_red"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <ImageButton
-                android:id="@+id/btnCoolPlus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Mehr"
-                android:src="@drawable/ic_plus"
-                app:tint="?attr/selected_red" />
-        </LinearLayout>
-
-        <!-- SATZPAUSEN -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="SATZPAUSEN (SEKUNDEN)"
-            android:textColor="?attr/selected_red"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:padding="8dp">
-
-            <ImageButton
-                android:id="@+id/btnRestMinus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Weniger"
-                android:src="@drawable/ic_minus"
-                app:tint="?attr/text_secondary" />
-
-            <TextView
-                android:id="@+id/tvRestValue"
-                android:layout_width="80dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="45"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
+                android:padding="8dp">
+
+                <ImageButton
+                    android:id="@+id/btnCoolMinus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Weniger"
+                    android:src="@drawable/ic_minus"
+                    app:tint="?attr/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvCoolValue"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="5"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btnCoolPlus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Mehr"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/selected_red" />
+            </LinearLayout>
+
+            <!-- SATZPAUSEN -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="SATZPAUSEN (SEKUNDEN)"
+                android:textColor="?attr/selected_red"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
-            <ImageButton
-                android:id="@+id/btnRestPlus"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Mehr"
-                android:src="@drawable/ic_plus"
-                app:tint="?attr/selected_red" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:padding="8dp">
+
+                <ImageButton
+                    android:id="@+id/btnRestMinus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Weniger"
+                    android:src="@drawable/ic_minus"
+                    app:tint="?attr/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvRestValue"
+                    android:layout_width="80dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="45"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btnRestPlus"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Mehr"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/selected_red" />
+            </LinearLayout>
         </LinearLayout>
 
         <!-- Slider Sektion -->

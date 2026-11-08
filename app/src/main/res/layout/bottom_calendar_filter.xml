@@ -65,7 +65,7 @@
             android:id="@+id/cbTrainingsplaene"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:buttonTint="#6200EE"
+            app:buttonTint="#E53935"
             android:clickable="false"
             android:focusable="false"
             android:checked="true" />
@@ -97,7 +97,7 @@
             android:id="@+id/cbWettkaempfe"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:buttonTint="#6200EE"
+            app:buttonTint="#43A047"
             android:clickable="false"
             android:focusable="false"
             android:checked="true" />
@@ -129,7 +129,7 @@
             android:id="@+id/cbKurse"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            app:buttonTint="#6200EE"
+            app:buttonTint="#1E88E5"
             android:clickable="false"
             android:focusable="false"
             android:checked="true" />

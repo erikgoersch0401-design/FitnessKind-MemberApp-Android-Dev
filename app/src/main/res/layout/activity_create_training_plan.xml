@@ -86,11 +86,22 @@
                 app:layout_constraintEnd_toEndOf="parent"
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent">
-                <ImageView android:id="@+id/ivSearchIconMuscle" android:layout_width="24dp" android:layout_height="24dp" android:src="@android:drawable/ic_menu_search" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" app:tint="?attr/text_secondary" />
+                <ImageView android:id="@+id/ivSearchIconMuscle" android:layout_width="24dp" android:layout_height="24dp" android:src="@android:drawable/ic_menu_manage" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" app:tint="?attr/text_secondary" />
                 <EditText android:id="@+id/etSearchMuscle" android:layout_width="0dp" android:layout_height="match_parent" android:background="@android:color/transparent" android:hint="@string/create_plan_search_muscles_hint" android:textColor="?attr/text_primary" android:layout_marginStart="12dp" app:layout_constraintEnd_toStartOf="@+id/btnConfirmSearchMuscle" app:layout_constraintStart_toEndOf="@id/ivSearchIconMuscle" />
                 <ImageButton android:id="@+id/btnConfirmSearchMuscle" android:layout_width="40dp" android:layout_height="40dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@android:drawable/ic_media_play" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toTopOf="parent" app:tint="?attr/icon_tint" />
             </androidx.constraintlayout.widget.ConstraintLayout>
             <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvMuscleGrid" android:layout_width="match_parent" android:layout_height="0dp" android:paddingHorizontal="16dp" android:paddingBottom="16dp" app:layout_constraintTop_toBottomOf="@+id/searchContainerMuscle" app:layout_constraintBottom_toBottomOf="parent" />
+
+            <TextView
+                android:id="@+id/tvNoMuscleResults"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:textColor="?attr/text_secondary"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/searchContainerMuscle" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <!-- SCHRITT 3: ÜBUNGEN -->
@@ -112,6 +123,17 @@
                 app:layout_constraintStart_toStartOf="parent"
                 app:layout_constraintTop_toTopOf="parent" />
 
+            <TextView
+                android:id="@+id/tvExerciseCountSelection"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 Übungen"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                app:layout_constraintBottom_toBottomOf="@id/tvStep3Title"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tvStep3Title" />
+
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:id="@+id/searchContainerEx"
                 android:layout_width="match_parent"
@@ -126,7 +148,7 @@
                     android:id="@+id/ivSearchIconEx"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:src="@android:drawable/ic_menu_search"
+                    android:src="@android:drawable/ic_menu_manage"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
                     app:layout_constraintTop_toTopOf="parent"
@@ -163,6 +185,56 @@
                 android:layout_marginTop="16dp"
                 app:layout_constraintBottom_toBottomOf="parent"
                 app:layout_constraintTop_toBottomOf="@id/searchContainerEx" />
+
+            <TextView
+                android:id="@+id/tvNoExerciseResults"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:textColor="?attr/text_secondary"
+                android:visibility="gone"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/searchContainerEx" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- SCHRITT 3 EDIT: ÜBUNGEN ANPASSEN (Der "Stift" Screen) -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:id="@+id/layoutStep3EditSelected"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvStep3EditTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Ausgewählte Übungen"
+                android:textColor="?attr/text_primary"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvExerciseCountEdit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 Übungen"
+                android:textColor="?attr/text_secondary"
+                android:textSize="14sp"
+                app:layout_constraintBottom_toBottomOf="@id/tvStep3EditTitle"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="@id/tvStep3EditTitle" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvStep3EditSlider"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="16dp"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvStep3EditTitle" />
         </androidx.constraintlayout.widget.ConstraintLayout>
 
         <!-- SCHRITT 4: DETAILS -->
@@ -173,13 +245,33 @@
             android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="24dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/create_plan_step4_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-                <EditText android:id="@+id/etPlanName" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="20dp" android:background="@drawable/selector_status_input" android:hint="@string/create_plan_name_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="textCapSentences" />
+                <EditText
+                    android:id="@+id/etPlanName"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/selector_status_input"
+                    android:hint="@string/create_plan_name_hint"
+                    android:paddingHorizontal="16dp"
+                    android:textColor="?attr/text_primary"
+                    android:inputType="textCapSentences"
+                    android:maxLength="50" />
+                <TextView
+                    android:id="@+id/tvPlanNameSuggestionHint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/create_plan_suggestion_hint"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="10sp"
+                    android:layout_marginTop="4dp"
+                    android:visibility="gone" />
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/create_plan_difficulty_label" android:textColor="?attr/selected_red" android:textSize="12sp" android:textStyle="bold" />
                 <com.google.android.material.chip.ChipGroup android:id="@+id/cgPlanCategories" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:singleSelection="true">
                     <com.google.android.material.chip.Chip android:id="@+id/chipCatAnfaenger" style="@style/Widget.Material3.Chip.Filter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/create_plan_diff_beginner" android:checked="true" />
                     <com.google.android.material.chip.Chip android:id="@+id/chipCatFortgeschritten" style="@style/Widget.Material3.Chip.Filter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/create_plan_diff_advanced" />
                     <com.google.android.material.chip.Chip android:id="@+id/chipCatProfi" style="@style/Widget.Material3.Chip.Filter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/create_plan_diff_pro" />
                 </com.google.android.material.chip.ChipGroup>
+
 
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:text="@string/create_plan_warmup_minutes" android:textColor="?attr/selected_red" android:textSize="12sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="@drawable/bg_search_bar" android:padding="8dp">
@@ -229,6 +321,23 @@
                     </LinearLayout>
                 </androidx.cardview.widget.CardView>
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvPlanSummaryExercises" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:nestedScrollingEnabled="false" />
+
+                <LinearLayout
+                    android:id="@+id/layoutAutoAdvanceSettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:layout_marginTop="16dp"
+                    android:visibility="gone">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="AUTO-WEITER" android:textColor="?attr/selected_red" android:textSize="12sp" android:textStyle="bold" />
+                    <CheckBox
+                        android:id="@+id/cbAutoAdvance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Sätze automatisch nach Zeit beenden (Kalibrierung erforderlich)"
+                        android:textColor="?attr/text_primary" />
+                </LinearLayout>
+
                 <Button android:id="@+id/btnAddCreatedPlan" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginTop="32dp" android:text="@string/create_plan_submit" />
                 <CheckBox android:id="@+id/cbPublishPlan" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="@string/create_plan_publish" />
             </LinearLayout>
@@ -248,6 +357,36 @@
         android:paddingBottom="8dp"
         app:layout_constraintBottom_toBottomOf="parent">
         <ImageButton android:id="@+id/btnPrevStep" style="@style/BitMeSelectionSquare" android:layout_width="50dp" android:layout_height="50dp" android:src="@drawable/ic_arrow_back" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintStart_toStartOf="parent" app:layout_constraintTop_toTopOf="parent" app:tint="@color/white" />
+
+        <LinearLayout
+            android:id="@+id/layoutStep3Extras"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toEndOf="@id/btnPrevStep"
+            app:layout_constraintEnd_toStartOf="@id/btnNextStep">
+
+            <ImageButton
+                android:id="@+id/btnStep3Suggestions"
+                style="@style/BitMeSelectionSquare"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:src="@android:drawable/ic_menu_sort_by_size"
+                app:tint="@color/white" />
+
+            <ImageButton
+                android:id="@+id/btnStep3EditSelected"
+                style="@style/BitMeSelectionSquare"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
+                android:layout_marginStart="8dp"
+                android:src="@android:drawable/ic_menu_edit"
+                app:tint="@color/white" />
+        </LinearLayout>
+
         <ImageButton android:id="@+id/btnNextStep" style="@style/BitMeSelectionSquare" android:layout_width="50dp" android:layout_height="50dp" android:src="@drawable/ic_arrow_forward" app:layout_constraintBottom_toBottomOf="parent" app:layout_constraintEnd_toEndOf="parent" app:layout_constraintTop_toTopOf="parent" app:tint="@color/white" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 

@@ -10,6 +10,7 @@
     <color name="active_green">#4CAF50</color>
     <color name="status_yellow">#FFC107</color>
     <color name="inactive_red">#F44336</color>
+    <color name="rest_blue">#2196F3</color>
 
     <!-- Legacy/Other -->
     <color name="purple_200">#FFBB86FC</color>

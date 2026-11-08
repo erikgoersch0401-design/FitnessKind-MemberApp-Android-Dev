@@ -313,12 +313,22 @@ class WorkoutHistoryActivity : AppCompatActivity() {
                 // Extrahiere Maschineneinstellungen falls vorhanden
                 val settingsRegex = Regex("\\[(.*?)\\]")
                 val match = settingsRegex.find(stats)
-                val settings = match?.groupValues?.get(1)?.replace(":", ": ") ?: ""
+                val rawSettings = match?.groupValues?.get(1) ?: ""
+                
+                // Filtere leere Werte aus
+                val filteredSettings = rawSettings.split("|")
+                    .filter { 
+                        it.contains(":") && 
+                        it.split(":")[1].isNotBlank() && 
+                        it.split(":")[1] != "0" 
+                    }
+                    .joinToString(" | ") { it.replace(":", ": ") }
+                
                 val cleanStats = stats.replace(settingsRegex, "").trim()
                 
                 val result = StringBuilder("• ").append(name).append(": ").append(cleanStats)
-                if (settings.isNotEmpty()) {
-                    result.append("\n  ↳ ").append(settings)
+                if (filteredSettings.isNotEmpty()) {
+                    result.append("\n  ↳ ").append(filteredSettings)
                 }
                 result.toString()
             }

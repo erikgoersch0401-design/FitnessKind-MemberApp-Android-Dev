@@ -23,7 +23,7 @@
             android:layout_height="48dp"
             android:layout_marginStart="8dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_revert"
+            android:src="@drawable/ic_back"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
@@ -32,7 +32,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Trainingspläne"
+            android:text="@string/training_plans_title"
             android:textColor="?attr/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -56,7 +56,7 @@
         <View
             android:layout_width="0dp"
             android:layout_height="2dp"
-            android:background="?attr/selected_red"
+            android:background="?attr/text_secondary"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent" />
@@ -78,7 +78,7 @@
             android:id="@+id/tvYourPlansTitle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Deine Trainingspläne"
+            android:text="@string/your_training_plans_label"
             android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
@@ -105,7 +105,7 @@
             android:id="@+id/tvNoPlans"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Noch keine Pläne abonniert."
+            android:text="@string/no_plans_subscribed"
             android:textColor="?attr/text_secondary"
             android:textSize="16sp"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -155,7 +155,7 @@
         android:layout_marginStart="16dp"
         android:layout_marginBottom="86dp"
         android:src="@android:drawable/ic_menu_search"
-        app:backgroundTint="#1A1A1A"
+        app:backgroundTint="?attr/text_secondary"
         app:elevation="12dp"
         app:fabSize="normal"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -169,7 +169,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="86dp"
         android:src="@android:drawable/ic_menu_edit"
-        app:backgroundTint="#1A1A1A"
+        app:backgroundTint="?attr/text_secondary"
         app:elevation="12dp"
         app:fabSize="normal"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -189,7 +189,7 @@
         <View
             android:layout_width="0dp"
             android:layout_height="2dp"
-            android:background="?attr/selected_red"
+            android:background="?attr/text_secondary"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
@@ -223,7 +223,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Home"
+                    android:text="@string/nav_home"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -243,14 +243,14 @@
                     android:layout_width="24dp"
                     android:layout_height="24dp"
                     android:src="@drawable/ic_training"
-                    app:tint="?attr/selected_red" />
+                    app:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tvNavTraining"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Training"
-                    android:textColor="?attr/selected_red"
+                    android:text="@string/nav_training"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -274,7 +274,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Community"
+                    android:text="@string/nav_community"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -299,7 +299,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Crownbot"
+                    android:text="@string/nav_ki_coach"
                     android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

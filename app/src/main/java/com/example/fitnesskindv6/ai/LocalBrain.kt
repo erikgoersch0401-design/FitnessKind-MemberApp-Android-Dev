@@ -17,50 +17,105 @@ class LocalBrain(
         val patch = nlp.parse(input)
         val low = input.lowercase()
         
-        var reply = "Alles klar, ich habe das notiert."
         var action = Action.NONE
         val options = mutableListOf<String>()
 
-        when {
-            low.contains("hilfe") -> {
-                reply = "Ich bin dein lokaler Assistent. Du kannst mir sagen, was du trainieren willst (z.B. 'Brust und Rücken'), wo du bist ('im Gym') oder konkrete Übungen nennen. Ich achte auf Erholung und Biomechanik."
+        // 0. Ungenauigkeit/Uncertainty handling
+        val isPatchEmpty = patch.trainingType == null && 
+                           patch.muscles.isEmpty() && 
+                           patch.location == null && 
+                           patch.addExercises.isEmpty() && 
+                           patch.updateStats.isEmpty() &&
+                           patch.planName == null
+        
+        val isCommand = low.contains("bewertung") || low.contains("bewerte") || low.contains("check") ||
+                        low.contains("speichern") || low.contains("fertig") || 
+                        low.contains("reset") || low.contains("neu starten") ||
+                        low.contains("zusammenfassung") || low.contains("hilfe")
+
+        // 1. Spezielle Kommandos
+        if (low.contains("bewertung") || low.contains("bewerte") || low.contains("check")) {
+            val review = Critic.review(current.applying(patch))
+            return BrainResponse(review.message, patch, Action.REVIEW)
+        }
+        if (low.contains("speichern") || low.contains("fertig")) {
+            val next = current.applying(patch)
+            val review = Critic.review(next)
+            return if (review.score < 70) {
+                BrainResponse("Dein Plan ist noch nicht ganz rund: ${review.message}. Willst du trotzdem speichern?", patch, Action.NONE, listOf("Ja, trotzdem speichern", "Plan verbessern"))
+            } else {
+                BrainResponse("Hervorragend! Dein Plan ist vollständig und ausgewogen. Ich speichere ihn jetzt für dich.", patch, Action.SAVE)
             }
-            low.contains("bewertung") || low.contains("bewerte") || low.contains("check") -> {
-                val review = Critic.review(current)
-                reply = review.message
-                action = Action.REVIEW
+        }
+        if (low.contains("reset") || low.contains("neu starten")) {
+            return BrainResponse("Okay, wir fangen von vorne an. Wo möchtest du heute trainieren?", patch, Action.RESET)
+        }
+        if (low.contains("zusammenfassung")) {
+             return BrainResponse("Gerne! Hier ist der aktuelle Stand deines Plans.", patch, Action.SUMMARY)
+        }
+
+        // 2. Logik zur Gesprächsführung (Fragen stellen)
+        val reply = when {
+            // Wenn der Input gar nichts bewirkt hat und kein Kommando war
+            isPatchEmpty && !isCommand && low.length > 3 -> {
+                "Entschuldige, das habe ich nicht ganz verstanden. Möchtest du eine bestimmte Übung hinzufügen, Muskelgruppen wählen oder das Training am Ort (Gym/Home) festlegen?"
             }
-            low.contains("speichern") || low.contains("fertig") -> {
-                val review = Critic.review(current)
-                if (review.score < 50) {
-                    reply = "Dein Plan hat noch Schwächen: ${review.message}. Willst du trotzdem speichern?"
-                    options.add("Ja, trotzdem speichern")
-                    options.add("Plan verbessern")
-                } else {
-                    reply = "Super Plan! Ich speichere ihn für dich."
-                    action = Action.SAVE
-                }
-            }
-            low.contains("zusammenfassung") -> {
-                action = Action.SUMMARY
-            }
-            low.contains("reset") || low.contains("neu starten") -> {
-                action = Action.RESET
-                reply = "Okay, wir fangen von vorne an."
-            }
+
+            // Wenn gerade Übungen hinzugefügt wurden, frage nach Details
             patch.addExercises.isNotEmpty() -> {
-                reply = "Ich habe ${patch.addExercises.joinToString(", ")} hinzugefügt. Wie viele Sätze möchtest du machen?"
+                val ex = patch.addExercises.last()
+                "Ich habe $ex hinzugefügt. Wie viele Sätze und Wiederholungen hast du dafür geplant? (z.B. 3x12)"
             }
+            
+            // Wenn Muskelgruppen genannt wurden, schlage Übungen vor
             patch.muscles.isNotEmpty() -> {
                 val suggested = suggestForMuscles(patch.muscles, current.location)
                 if (suggested.isNotEmpty()) {
-                    reply = "Für ${patch.muscles.joinToString(", ")} empfehle ich: ${suggested.joinToString(", ")}. Soll ich diese Übungen hinzufügen?"
-                    options.add("Füge ${suggested.joinToString(", ")} hinzu")
-                    options.add("Nur ${suggested.first()} hinzufügen")
-                    options.add("Zeig mir andere Übungen für ${patch.muscles.first()}")
+                    options.add("Alle hinzufügen")
+                    options.add("Nur ${suggested.first()}")
+                    "Für ${patch.muscles.joinToString(", ")} empfehle ich: ${suggested.joinToString(", ")}. Sollen wir die in den Plan aufnehmen?"
                 } else {
-                    reply = "Ich habe leider keine passenden Übungen für ${patch.muscles.joinToString(", ")} in meiner Liste gefunden. Welche möchtest du stattdessen machen?"
+                    "Ich habe leider keine passenden Übungen für ${patch.muscles.joinToString(", ")} gefunden. Welche Übungen kennst du dafür?"
                 }
+            }
+
+            // Fehlende Basis-Infos abfragen
+            current.location.isEmpty() && patch.location == null -> {
+                options.addAll(listOf("Im Gym", "Zuhause", "Outdoor"))
+                "Freut mich! Wo möchtest du heute trainieren? (Gym, Zuhause oder Outdoor?)"
+            }
+            
+            current.muscles.isEmpty() && patch.muscles.isEmpty() -> {
+                "Alles klar. Worauf sollen wir uns heute konzentrieren? Welche Muskelgruppen willst du trainieren?"
+            }
+
+            current.exercises.isEmpty() && patch.addExercises.isEmpty() -> {
+                "Basis steht! Welche Übungen möchtest du machen? Ich kann dir auch Vorschläge passend zu deinen Zielen machen."
+            }
+
+            // Plan-Vervollständigung (Name fehlt)
+            current.planName.isEmpty() && patch.planName == null -> {
+                options.add("Ganzkörper Power")
+                options.add("Mein Workout")
+                "Wir sind fast fertig! Wie soll dein Trainingsplan heißen? Gib ihm einen motivierenden Namen."
+            }
+
+            // Metriken abfragen
+            current.restSeconds == null && patch.restSeconds == null -> {
+                options.addAll(listOf("60 Sek Pause", "90 Sek Pause", "2 Min Pause"))
+                "Wie viel Pause möchtest du zwischen den Sätzen machen?"
+            }
+
+            current.warmupMin == null && patch.warmupMin == null -> {
+                options.addAll(listOf("5 Min Warmup", "10 Min Warmup", "Kein Warmup"))
+                "Sollen wir ein Warmup (Aufwärmen) einplanen?"
+            }
+
+            // Standard-Bestätigung wenn alles okay ist
+            else -> {
+                options.add("Plan bewerten")
+                options.add("Zusammenfassung")
+                "Notiert! Hast du noch weitere Wünsche für deinen Plan, oder wollen wir ihn uns mal anschauen?"
             }
         }
 
@@ -68,10 +123,17 @@ class LocalBrain(
     }
 
     private fun suggestForMuscles(muscles: Set<String>, location: String): List<String> {
-        return catalog.allKnown.filter { ex ->
+        val previousExercises = stats.logs.flatMap { it.exercises }.toSet()
+        
+        val filtered = catalog.allKnown.filter { ex ->
             val m = catalog.getMuscle(ex)
             muscles.contains(m) && (location != "Home" || !ex.contains("Matrix"))
-        }.take(3)
+        }
+
+        // Favorisiere bereits durchgeführte Übungen
+        val (done, never) = filtered.partition { previousExercises.contains(it) }
+        
+        return (done.take(2) + never.take(3)).distinct().take(3)
     }
 }
 
@@ -84,6 +146,18 @@ object Critic {
 
         if (plan.exercises.isEmpty()) {
             return Review(0, "Dein Plan ist noch leer. Füge ein paar Übungen hinzu!")
+        }
+
+        // Plan-Completion Check
+        if (plan.planName.isEmpty()) {
+            score -= 10
+            issues.add("Dein Plan hat noch keinen Namen.")
+        }
+        
+        val missingStats = plan.exercises.filter { !plan.stats.containsKey(it) }
+        if (missingStats.isNotEmpty()) {
+            score -= 15 * missingStats.size
+            issues.add("Für ${missingStats.size} Übungen fehlen noch Details (Sätze/Reps).")
         }
 
         if (plan.exercises.size > 8 && plan.level == "Anfänger") {

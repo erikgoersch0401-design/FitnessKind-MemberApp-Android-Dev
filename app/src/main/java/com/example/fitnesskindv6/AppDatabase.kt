@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 62 , // Version erhöht für MuscleEntity studioName Erweiterung
+    version = 65, // Incrementing version to resolve schema conflict and trigger destructive migration
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -43,6 +43,28 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun courseDao(): CourseDao
     abstract fun membershipDao(): MembershipDao
     abstract fun newsDao(): NewsDao
+
+    @androidx.room.Dao
+    interface ExerciseDao {
+        @androidx.room.Query("SELECT exercises, name as muskelgruppe FROM muscles")
+        suspend fun getMusclesWithExercises(): List<MuscleExercises>
+    }
+
+    data class MuscleExercises(val exercises: String, val muskelgruppe: String)
+
+    suspend fun getExerciseDaoWorkaround(): List<Exercise> {
+        val all = muscleDao().getAllMuscles()
+        val result = mutableListOf<Exercise>()
+        all.forEach { muscle ->
+            val exList = muscle.exercises.split(",").map { it.trim() }
+            exList.forEach { exName ->
+                if (exName.isNotEmpty()) {
+                    result.add(Exercise(exName, muscle.name, muscle.category))
+                }
+            }
+        }
+        return result
+    }
 
     companion object {
         @Volatile

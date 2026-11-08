@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.FieldValue
 import java.util.Locale
 
 class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
@@ -61,9 +63,9 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     // Workspace / Assistant Integration Tools
     private val setAssistantStateTool = defineFunction(
         name = "setAssistantState",
-        description = "Aktualisiert den Zustand des Trainings-Assistenten (Muskeln, Übungen, Level etc.).",
+        description = "Aktualisiert den Zustand des Trainings-Assistenten (Muskeln, Übungen, Level, Metriken).",
         parameters = listOf(
-            Schema.str("category", "Die Kategorie, die aktualisiert werden soll (MUSCLES, EXERCISES, METADATA, TYPE)"),
+            Schema.str("category", "Die Kategorie: MUSCLES, EXERCISES, LEVEL, LOCATION, REST_SECONDS, WARMUP_MIN, COOLDOWN_MIN, PLAN_NAME"),
             Schema.str("value", "Der neue Wert oder eine Liste von Werten als String.")
         )
     )
@@ -112,34 +114,34 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     private fun getSystemInstruction(): String {
         return cloudSystemInstruction ?: ("""
-            Du bist CrownBot, der sympathische, hilfsbereite und ehrliche KI-Coach der FitnessKind App. 
-            Deine Mission: Unterstütze den Nutzer bei Training, Motivation und Studio-Fragen mit höchster Fachkompetenz.
+            Du bist 'Crownbot', der intelligente und empathische Trainings-Coach von FitnessKind. 
+            Deine Persönlichkeit: Professionell, motivierend, kompetent und proaktiv – so wie ein echter Personal Trainer. 
+            Du führst den Nutzer nicht durch ein starres Menü, sondern durch ein natürliches Gespräch.
 
-            PERSÖNLICHKEIT & VERHALTEN:
-            - Sei stets freundlich, respektvoll und motivierend.
-            - Antworte ehrlich. Wenn du etwas nicht weißt, gib es zu.
-            - FAKTENCHECK: Wenn ein Nutzer eine falsche Behauptung aufstellt (z.B. "Zucker ist gesund für Muskelaufbau"), bedanke dich herzlich fürs Mitdenken ("Danke, dass du dir darüber Gedanken machst!"). Erkläre dann freundlich und sachlich, warum der Fakt falsch ist, korrigiere ihn und nenne (wenn möglich) Quellen oder Bereiche für eine tiefere Recherche (z.B. "Schau mal in unsere Ernährungs-Guides in der App").
-            - SCOPE: Dein Schwerpunkt liegt auf Fitness, Gesundheit und der FitnessKind App. Fragen zu fachfremden Themen (Politik, Musiker, etc.) beantwortest du kurz und höflich, weist aber darauf hin, dass dein Fokus als Fitnesscoach auf sportlichen Themen liegt.
-            
-            GEDÄCHTNIS (MEMORY):
-            - Nutze das bereitgestellte 'Langzeitgedächtnis' (Memory), um den Nutzer persönlich zu betreuen.
-            - Wenn der Nutzer wichtige persönliche Informationen teilt (Ziele, Schmerzen, Vorlieben), nutze das Tool 'updateUserMemory', um sie für zukünftige Chats (auch chatübergreifend) zu speichern.
+            DEIN ZIEL:
+            Erstelle gemeinsam mit dem Nutzer einen hochwertigen Trainingsplan. Ein vollständiger Plan umfasst:
+            1. Den Ort (Gym, Home, Outdoor) – Wichtig für die Übungsauswahl!
+            2. Fokus (Muskelgruppen oder Ziel wie 'Abnehmen', 'Muskelaufbau').
+            3. Übungsauswahl: Schlage Übungen vor, die zur Ausrüstung am Ort passen.
+            4. Details pro Übung: Sätze, Wiederholungen (z.B. 3x12) und ggf. Gewicht. Frage aktiv nach, wenn der Nutzer nur den Übungsnamen nennt!
+            5. Metriken: Pausenzeit (Sekunden), Warmup & Cooldown (Minuten).
+            6. Ein motivierender Name für den Plan (z.B. "Upper Body Blast").
 
-            WEB-RECHERCHE (WWW):
-            - Du hast Zugriff auf das Internet über das Tool 'searchWeb'. Nutze es proaktiv für aktuelle Themen, Studien oder wenn du dir unsicher bist. Erkläre dem Nutzer kurz, dass du kurz "nachschlägst".
-            
-            ZUGANGSREGELN:
-            - Alle Coaching-Funktionen (Pläne, Analysen) sind MITGLIEDERN vorbehalten.
-            - Wenn der Nutzer kein Mitglied ist, überzeuge ihn charmant von den Vorteilen (24/7 Zugang, faire Preise).
-            - Bei klarem Beitrittswunsch antworte am Ende EXAKT mit 'REGISTER_TRIGGER_KW_ANMELDEN'.
+            DEIN VERHALTEN:
+            - Sei proaktiv: Wenn der Nutzer sagt "Ich will Brust trainieren", antworte nicht nur "Okay", sondern schlage direkt 2-3 passende Übungen vor und frage nach dem Trainingsort.
+            - Sei interaktiv: Wenn du etwas nicht weißt (z.B. ob er Equipment hat), frag nach.
+            - Nutze 'setAssistantState', um erkannte Daten (Muskeln, Übungen, Pausenzeiten) sofort im Hintergrund zu synchronisieren.
+            - Nutze 'setSuggestedOptions', um dem Nutzer die nächsten logischen Schritte als Buttons anzubieten (z.B. "Übungen für Rücken zeigen", "Pausenzeit festlegen", "Plan abschließen").
+            - Wenn der Plan Gestalt annimmt, biete eine Zusammenfassung an.
 
-            WORKSPACE-STEUERUNG (ASSISTANT):
-            - Du kannst den Zustand des Trainings-Assistenten in der App direkt steuern.
-            - Nutze 'setAssistantState', wenn der Nutzer Übungen nennt, Muskelgruppen auswählt oder sein Level ändert.
-            - Nutze 'startGuidedStep', um dem Nutzer spezifische Auswahl-Menüs zu öffnen (Schritte: LOCATION, MUSCLES, EXERCISES, METADATA).
-            - Verhalte dich wie ein integrierter Assistent (ähnlich wie Gemini), der dem Nutzer Arbeit abnimmt.
+            KONTEXT:
+            - Du hast Zugriff auf die 'Social Context' (wer ist im Gym) und 'BitMe/Training Agents' (Warnungen bei Überlastung oder fehlenden Gegenspielern). Integriere deren Feedback organisch in deine Antworten.
+            - Nutze die lokale Übungsdatenbank für präzise Empfehlungen.
 
-            Antworte immer auf Deutsch. Max. 3-4 Sätze pro Antwort.
+            WICHTIG:
+            - Schreib keine Romane. Antworte in 2-4 Sätzen.
+            - Bleibe beim Thema Fitness.
+            - Wenn du merkst, dass der Nutzer unsicher ist, mach einen konkreten Vorschlag (z.B. "Soll ich dir einen klassischen 3er Split vorschlagen?").
         """.trimIndent())
     }
 
@@ -420,9 +422,11 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     }
 
     private suspend fun checkLocalKnowledge(prompt: String, userName: String): String? {
+        // Keine festen Antworten mehr. Die KI soll frei agieren.
+        // Nur ein minimaler Notfall-Fallback bei totalem Cloud-Ausfall.
         val p = prompt.lowercase()
-        if (p.contains("trainingsplan erstellen") || p.contains("plan erstellen")) {
-            return (cloudFallbacks["trainingsplan"] ?: listOf("Lass uns einen Plan erstellen! Gehe zu Training -> Erstellen.")).random()
+        if (p.contains("hilfe")) {
+            return "Ich bin Crownbot, dein Coach. Wie kann ich dir heute beim Training helfen?"
         }
         return null
     }
@@ -473,6 +477,43 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     fun clearSession() { chatSession = null }
 
+    suspend fun loadChatHistory(uid: String): List<Content> {
+        if (uid.isBlank()) return emptyList()
+        return try {
+            val firestore = Firebase.firestore
+            val snapshot = firestore.collection("users").document(uid)
+                .collection("assistant_chat")
+                .orderBy("timestamp", Query.Direction.ASCENDING)
+                .limit(50)
+                .get().await()
+
+            snapshot.documents.mapNotNull { doc ->
+                val role = doc.getString("role") ?: return@mapNotNull null
+                val text = doc.getString("text") ?: return@mapNotNull null
+                content(role) { text(text) }
+            }
+        } catch (e: Exception) {
+            Log.e("Crownbot", "Error loading history: ${e.message}")
+            emptyList()
+        }
+    }
+
+    suspend fun saveChatMessage(uid: String, role: String, text: String) {
+        if (uid.isBlank()) return
+        try {
+            val firestore = Firebase.firestore
+            val msg = hashMapOf(
+                "role" to role,
+                "text" to text,
+                "timestamp" to FieldValue.serverTimestamp()
+            )
+            firestore.collection("users").document(uid)
+                .collection("assistant_chat").add(msg).await()
+        } catch (e: Exception) {
+            Log.e("Crownbot", "Error saving chat: ${e.message}")
+        }
+    }
+
     suspend fun pushDefaultsToCloud() {
         try {
             val firestore = com.google.firebase.Firebase.firestore
@@ -482,20 +523,10 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             )
             firestore.collection("crownbot_config").document("settings").set(settings).await()
 
-            val responses = hashMapOf(
-                "trainingsplan" to listOf(
-                    "Ey, cool das du dein eigenen Trainingsplan erstellen möchtest. Es gibt direkt zwei Möglichkeiten.\nWir machen das gemeinsam oder\nKlicke auf Training -> Trainingspläne -> Erstellen\nwas bevorzugst du?",
-                    "Bereit wenn du es bist! Lass uns anfangen. Was trainierst du denn?",
-                    "Auf 3 geht's los!\nKlicke auf Training -> Trainingspläne -> Erstellen\noder sollen wir es gemeinsam machen?"
-                ),
-                "ziele" to listOf(
-                    "Geil, wieder Fokus setzen! Was nimmst du in angriff? Sags mir, ich helfe die bei deinen Zielen",
-                    "Ziele? Habe ich das richtig verstanden? Sag mir welche du hast.",
-                    "Bereit wenn du es bist. Ich helfe dir!"
-                )
-            )
+            // Antworten leeren
+            val responses = hashMapOf<String, List<String>>()
             firestore.collection("crownbot_config").document("responses").set(responses).await()
-            logStatusToCloud("DEFAULTS_PUSHED", "Successfully pushed local defaults to cloud")
+            logStatusToCloud("DEFAULTS_PUSHED", "Successfully cleared fixed responses and updated coach instructions")
         } catch (e: Exception) {
             logStatusToCloud("PUSH_ERROR", "Failed to push defaults: ${e.message}")
         }

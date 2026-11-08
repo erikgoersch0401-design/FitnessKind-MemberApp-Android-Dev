@@ -5,8 +5,8 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "workout_logs")
 data class WorkoutLogEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val planId: Int,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val planId: Long,
     val planName: String,
     val date: Long, // Timestamp
     val durationMinutes: Int,

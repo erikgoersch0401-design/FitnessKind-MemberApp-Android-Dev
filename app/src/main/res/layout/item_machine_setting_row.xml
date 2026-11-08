@@ -16,36 +16,21 @@
         android:textColor="?attr/text_secondary"
         android:textSize="14sp" />
 
-    <TextView
-        android:id="@+id/tvSettingValue"
-        android:layout_width="60dp"
+    <EditText
+        android:id="@+id/etSettingValue"
+        android:layout_width="90dp"
         android:layout_height="wrap_content"
+        android:minHeight="48dp"
         android:gravity="center"
-        android:text="1"
+        android:inputType="text"
+        android:digits="-0123456789n. /V"
+        android:maxLength="7"
+        android:text="@string/machine_setting_not_available"
         android:textColor="?attr/text_primary"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:background="@drawable/bg_edittext_bordered"
+        android:padding="6dp" />
 
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
 
-        <ImageButton
-            android:id="@+id/btnSettingMinus"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_minus"
-            app:tint="?attr/text_secondary" />
-
-        <ImageButton
-            android:id="@+id/btnSettingPlus"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@drawable/ic_plus"
-            app:tint="?attr/selected_red" />
-
-    </LinearLayout>
 </LinearLayout>

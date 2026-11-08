@@ -64,7 +64,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="4dp"
                 android:layout_marginTop="8dp"
-                android:progress="0" />
+                android:progress="0"
+                android:progressTint="?attr/active_green" />
         </LinearLayout>
 
         <!-- Trennlinie 2 -->
@@ -73,7 +74,7 @@
             android:layout_height="match_parent"
             android:background="?attr/divider_color" />
 
-        <!-- Sektion 3: Aktionen (Info & Drag) -->
+        <!-- Sektion 3: Aktionen (Drag Handle) -->
         <LinearLayout
             android:layout_width="60dp"
             android:layout_height="match_parent"

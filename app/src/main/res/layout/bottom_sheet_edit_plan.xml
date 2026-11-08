@@ -1,69 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_bottom_sheet"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
-    <LinearLayout
+    <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:padding="24dp"
-        android:orientation="vertical">
+        android:paddingHorizontal="24dp"
+        android:paddingTop="24dp"
+        android:paddingBottom="16dp">
 
-        <RelativeLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
-                android:text="Plan bearbeiten"
-                android:textColor="?attr/text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
-
-            <ImageButton
-                android:id="@+id/btnCloseSheet"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_alignParentEnd="true"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@android:drawable/ic_menu_close_clear_cancel"
-                app:tint="?attr/text_secondary" />
-        </RelativeLayout>
-
-        <!-- Abo-Sektion -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvAboStatus"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Abonniert"
-                android:textColor="?attr/text_primary"
-                android:textStyle="bold" />
-
-            <com.google.android.material.materialswitch.MaterialSwitch
-                android:id="@+id/swSubscribe"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <!-- Planname Sektion -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="PLANNAME"
+            android:layout_centerVertical="true"
+            android:text="@string/plan_edit_title"
+            android:textColor="?attr/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnCloseSheet"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:layout_alignParentEnd="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:tint="?attr/text_secondary" />
+    </RelativeLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="24dp"
+            android:orientation="vertical">
+
+        <!-- Planname Sektion (immer sichtbar) -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/plan_name_label"
             android:textSize="12sp"
             android:textStyle="bold"
             android:textColor="?attr/selected_red"/>
@@ -73,153 +60,302 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
+            android:layout_marginBottom="16dp"
             android:background="@drawable/bg_input_bubble"
-            android:hint="Plan-Name"
+            android:hint="@string/plan_name_hint"
             android:inputType="text"
             android:padding="12dp"
             android:textColor="?attr/text_primary"
             android:textSize="16sp" />
 
-        <!-- Muskel-Sektion -->
-        <Button
-            android:id="@+id/btnEditTargetMuscles"
-            style="@style/Widget.Material3.Button.TonalButton"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center"
             android:layout_marginTop="8dp"
-            android:text="Ziel-Muskulatur bearbeiten" />
+            android:layout_marginBottom="16dp">
 
+            <FrameLayout
+                android:id="@+id/btnModeSettings"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_margin="4dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:id="@+id/ivIconSettings"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_nav_timer"
+                    app:tint="?attr/text_primary"/>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnModeExercises"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_margin="4dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:id="@+id/ivIconEx"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/download_contract"
+                    app:tint="?attr/text_primary"/>
+            </FrameLayout>
+
+        </LinearLayout>
+
+        <!-- Sektion Beschreibung (ähnlich wie Steckbrief) -->
         <LinearLayout
-            android:id="@+id/layoutMuscleEdit"
+            android:id="@+id/sectionDescription"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:visibility="gone">
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/cgEditSelectedMuscles"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/plan_description_label"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="?attr/selected_red"/>
+            <EditText
+                android:id="@+id/etPlanDescription"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp" />
-            <HorizontalScrollView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:scrollbars="none">
-                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
-                    <Button android:id="@+id/btnEditCatUpper" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Oberkörper" android:layout_margin="2dp"/>
-                    <Button android:id="@+id/btnEditCatLower" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Unterkörper" android:layout_margin="2dp"/>
-                    <Button android:id="@+id/btnEditCatArms" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Arme" android:layout_margin="2dp"/>
-                    <Button android:id="@+id/btnEditCatLegs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Beine" android:layout_margin="2dp"/>
-                    <Button android:id="@+id/btnEditCatAbs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Bauch" android:layout_margin="2dp"/>
-                </LinearLayout>
-            </HorizontalScrollView>
+                android:minHeight="120dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_status_input"
+                android:gravity="top|start"
+                android:hint="@string/plan_description_hint"
+                android:inputType="textMultiLine"
+                android:padding="12dp"
+                android:textColor="?attr/text_primary"
+                android:textSize="16sp" />
         </LinearLayout>
 
-        <!-- WARM-UP -->
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="WARM-UP (MINUTEN)" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
-            <ImageButton android:id="@+id/btnWarmMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
-            <TextView android:id="@+id/tvWarmValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="18sp" android:textStyle="bold"/>
-            <ImageButton android:id="@+id/btnWarmPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
-        </LinearLayout>
-
-        <!-- COOL-DOWN -->
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="COOL-DOWN (MINUTEN)" android:textSize="12sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
-            <ImageButton android:id="@+id/btnCoolMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
-            <TextView android:id="@+id/tvCoolValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="18sp" android:textStyle="bold"/>
-            <ImageButton android:id="@+id/btnCoolPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
-        </LinearLayout>
-
-        <!-- SATZPAUSEN GRUNDÜBUNGEN -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="@string/create_plan_rest_basic_seconds"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="?attr/selected_red"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
-            <ImageButton android:id="@+id/btnRestBasicMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
-            <TextView android:id="@+id/tvRestBasicValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="120" android:textSize="18sp" android:textStyle="bold"/>
-            <ImageButton android:id="@+id/btnRestBasicPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
-        </LinearLayout>
-
-        <!-- SATZPAUSEN ISOLATION -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/create_plan_rest_iso_seconds"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:textColor="?attr/selected_red"/>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="8dp">
-            <ImageButton android:id="@+id/btnRestIsoMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
-            <TextView android:id="@+id/tvRestIsoValue" android:layout_width="80dp" android:layout_height="wrap_content" android:gravity="center" android:text="60" android:textSize="18sp" android:textStyle="bold"/>
-            <ImageButton android:id="@+id/btnRestIsoPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
-        </LinearLayout>
-
-        <!-- Slider Sektion -->
-        <LinearLayout
+        <!-- Sektion Zeit-Einstellungen (Warm-up, Cool-down, Pausen) -->
+        <GridLayout
+            android:id="@+id/sectionTimeSettings"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:columnCount="2"
             android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginTop="16dp">
+            android:visibility="gone">
 
-            <TextView
+            <!-- WARM-UP -->
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="ÜBUNGEN ANPASSEN"
+                android:layout_columnWeight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/warmup_min_label" android:textSize="10sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+                    <ImageButton android:id="@+id/btnWarmMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+                    <TextView android:id="@+id/tvWarmValue" android:layout_width="30dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="16sp" android:textStyle="bold"/>
+                    <ImageButton android:id="@+id/btnWarmPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- COOL-DOWN -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_columnWeight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/cooldown_min_label" android:textSize="10sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+                    <ImageButton android:id="@+id/btnCoolMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+                    <TextView android:id="@+id/tvCoolValue" android:layout_width="30dp" android:layout_height="wrap_content" android:gravity="center" android:text="5" android:textSize="16sp" android:textStyle="bold"/>
+                    <ImageButton android:id="@+id/btnCoolPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- SATZPAUSEN GRUNDÜBUNGEN -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_columnWeight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rest_basic_sec_label" android:textSize="10sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+                    <ImageButton android:id="@+id/btnRestBasicMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+                    <TextView android:id="@+id/tvRestBasicValue" android:layout_width="40dp" android:layout_height="wrap_content" android:gravity="center" android:text="120" android:textSize="16sp" android:textStyle="bold"/>
+                    <ImageButton android:id="@+id/btnRestBasicPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- SATZPAUSEN ISOLATION -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_columnWeight="1"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="8dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rest_iso_sec_label" android:textSize="10sp" android:textStyle="bold" android:textColor="?attr/selected_red"/>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:orientation="horizontal">
+                    <ImageButton android:id="@+id/btnRestIsoMinus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_minus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/text_secondary"/>
+                    <TextView android:id="@+id/tvRestIsoValue" android:layout_width="40dp" android:layout_height="wrap_content" android:gravity="center" android:text="60" android:textSize="16sp" android:textStyle="bold"/>
+                    <ImageButton android:id="@+id/btnRestIsoPlus" android:layout_width="48dp" android:layout_height="48dp" android:src="@drawable/ic_plus" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/selected_red"/>
+                </LinearLayout>
+            </LinearLayout>
+        </GridLayout>
+
+        <!-- Sektion Übungen Anpassen -->
+        <LinearLayout
+            android:id="@+id/sectionExerciseEdit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="16dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/adjust_exercises_label"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/selected_red"/>
+
+                <TextView
+                    android:id="@+id/tvExerciseCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:text="0 Übungen"
+                    android:textSize="12sp"
+                    android:textColor="?attr/text_secondary"
+                    android:textStyle="bold" />
+
+                <ImageButton
+                    android:id="@+id/btnAddExercise"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:padding="12dp"
+                    android:scaleType="fitCenter"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/selected_red" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvExerciseSlider"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal"
+                app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
+        </LinearLayout>
+
+        <!-- Sektion Ziel-Metriken -->
+        <LinearLayout
+            android:id="@+id/sectionMetrics"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/target_metrics_label"
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:textColor="?attr/selected_red"/>
 
-            <TextView
-                android:id="@+id/tvExerciseCount"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:text="0 Übungen"
-                android:textSize="12sp"
-                android:textColor="?attr/text_secondary"
-                android:textStyle="bold" />
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_status_input"
+                android:orientation="vertical"
+                android:padding="16dp">
 
-            <ImageButton
-                android:id="@+id/btnAddExercise"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_plus"
-                app:tint="?attr/selected_red" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/target_metrics_description"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="14sp" />
+
+                <!-- Platzhalter für Metriken-Eingaben -->
+                <EditText
+                    android:id="@+id/etPlanMetrics"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_input_bubble"
+                    android:hint="@string/target_metrics_hint"
+                    android:inputType="text"
+                    android:padding="12dp"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="14sp" />
+
+            </LinearLayout>
         </LinearLayout>
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvExerciseSlider"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal"
-            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager" />
-
         <!-- Aktionen -->
-        <Button
-            android:id="@+id/btnReset"
-            style="@style/Widget.Material3.Button.TextButton"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Auf Standard zurücksetzen"
-            android:textColor="#F44336" />
+            android:layout_marginTop="24dp"
+            android:gravity="center"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnSaveEdits"
-            style="@style/AppButton.Standard"
-            android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="8dp"
-            android:text="Speichern" />
+            <FrameLayout
+                android:id="@+id/btnReset"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/outline_change_circle_24"
+                    app:tint="#F44336" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnSaveEdits"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="center"
+                    android:src="@android:drawable/ic_menu_save"
+                    app:tint="?attr/selected_red" />
+            </FrameLayout>
+
+        </LinearLayout>
     </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

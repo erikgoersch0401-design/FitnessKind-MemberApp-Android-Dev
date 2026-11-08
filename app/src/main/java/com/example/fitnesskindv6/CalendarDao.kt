@@ -15,4 +15,7 @@ interface CalendarDao {
 
     @Query("SELECT * FROM training_calendar WHERE dateString >= :today ORDER BY dateString ASC LIMIT 1")
     suspend fun getNextPlannedTraining(today: String): CalendarEntity?
+
+    @Query("DELETE FROM training_calendar WHERE planId = :planId AND dateString > :date AND strftime('%w', dateString) = strftime('%w', :date)")
+    suspend fun deleteFutureRepeats(planId: Long, date: String)
 }

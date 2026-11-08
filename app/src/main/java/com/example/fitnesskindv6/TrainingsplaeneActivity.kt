@@ -4,6 +4,8 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
@@ -17,10 +19,20 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import android.os.Handler
+import android.os.Looper
+import java.text.SimpleDateFormat
+import java.util.*
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.button.MaterialButton
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class TrainingsplaeneActivity : AppCompatActivity() {
@@ -32,8 +44,15 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         var reps: String,
         var weight: String,
         var time: String,
-        var machineSettings: String = ""
+        var machineSettings: String = "",
+        var note: String = ""
     )
+
+    private fun resolveColorAttr(attrId: Int): Int {
+        val typedValue = android.util.TypedValue()
+        theme.resolveAttribute(attrId, typedValue, true)
+        return typedValue.data
+    }
 
     private val machineConfigs = mapOf(
         "Beinstrecker" to mapOf("Rückenpolster" to (1..8), "Fußpolster" to (1..4)),
@@ -84,7 +103,13 @@ class TrainingsplaeneActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_trainingsplaene)
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            insets
+        }
         db = AppDatabase.getDatabase(this)
 
         val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)
@@ -93,6 +118,15 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         loadSubscribedPlans()
+        
+        val editPlanId = intent.getLongExtra("OPEN_EDIT_PLAN_ID", -1L)
+        if (editPlanId != -1L) {
+            lifecycleScope.launch {
+                val plan = db.trainingPlanDao().getPlanById(editPlanId)
+                plan?.let { showEditMenu(it) }
+            }
+        }
+
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
 
         findViewById<ImageButton>(R.id.btnCalendar).setOnClickListener {
@@ -174,21 +208,55 @@ class TrainingsplaeneActivity : AppCompatActivity() {
     // FEHLERBEHEBUNG: Diese Funktion hat komplett gefehlt!
     private fun parseExercises(json: String): MutableList<EditableExercise> {
         if (json.isBlank()) return mutableListOf()
+        
+        // Check if it's the old JSON format
+        if (json.startsWith("[") && json.endsWith("]")) {
+            try {
+                val listType = object : com.google.gson.reflect.TypeToken<List<ExerciseEntry>>() {}.type
+                val legacyList: List<ExerciseEntry> = com.google.gson.Gson().fromJson(json, listType)
+                return legacyList.map { 
+                    EditableExercise(
+                        originalName = it.name,
+                        sets = it.sets,
+                        reps = it.reps,
+                        weight = it.weight,
+                        time = it.time,
+                        machineSettings = it.machineSettings.replace("; ", "|"),
+                        note = it.note
+                    )
+                }.toMutableList()
+            } catch (e: Exception) {
+                // Fallback to normal parsing if JSON parsing fails
+            }
+        }
+
         return json.split(";").filter { it.isNotBlank() }.map { part ->
-            // Format: "Name|Sets x Reps - Weightkg[Key:Val|Key:Val]"
-            val name = part.substringBefore("|")
+            // Format: "Name|Sets x Reps - Weightkg[Key:Val|Key:Val]{Note}"
+            val name = part.substringBefore("|").trim()
             val rest = part.substringAfter("|", "")
 
-            val settingsMatch = Regex("\\[(.*?)\\]").find(rest)
+            val noteMatch = Regex("\\{(.*?)\\}").find(rest)
+            val note = noteMatch?.groupValues?.get(1) ?: ""
+            val restNoNote = rest.replace(Regex("\\{.*?\\}"), "")
+
+            val settingsMatch = Regex("\\[(.*?)\\]").find(restNoNote)
             val machineSettings = settingsMatch?.groupValues?.get(1) ?: ""
-            val statsPart = rest.replace("[$machineSettings]", "").trim()
+            val statsPart = restNoNote.replace(Regex("\\[.*?\\]"), "").trim()
 
             val sets = Regex("(\\d+)\\s*x").find(statsPart)?.groupValues?.get(1) ?: "3"
             val reps = Regex("x\\s*(\\d+)").find(statsPart)?.groupValues?.get(1) ?: "12"
             val weight = Regex("-\\s*([\\d.]+)\\s*kg").find(statsPart)?.groupValues?.get(1) ?: "0"
 
-            EditableExercise(name, sets, reps, weight, "60", machineSettings)
+            EditableExercise(name, sets, reps, weight, "60", machineSettings, note)
         }.toMutableList()
+    }
+
+    private fun serializeExercises(items: List<EditableExercise>): String {
+        return items.joinToString(";") { it ->
+            val settings = if (it.machineSettings.isNotEmpty()) "[${it.machineSettings}]" else ""
+            val note = if (it.note.isNotEmpty()) "{${it.note}}" else ""
+            "${it.originalName}|${it.sets} x ${it.reps} - ${it.weight}kg$settings$note"
+        }
     }
 
     private fun isIsolation(name: String): Boolean {
@@ -204,11 +272,41 @@ class TrainingsplaeneActivity : AppCompatActivity() {
     private fun showEditMenu(plan: TrainingPlanEntity) {
         MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_edit_plan) { view, dialog ->
 
-            // Nutze die Parse-Logik, statt einer leeren Liste
+            // 1. Grunddaten & Standard-Werte (für Reset-Vergleich)
             val exerciseList = parseExercises(plan.exercisesJson)
             val currentMuscles = plan.musclesJson.split(", ").filter { it.isNotBlank() }.toMutableList()
+            
+            val originalJson = plan.originalJson
+            var standardWarm = plan.warmupMinutes
+            var standardCool = plan.cooldownMinutes
+            var standardRestBasic = plan.restBasicSeconds
+            var standardRestIso = plan.restIsoSeconds
+            var standardDesc = plan.description
+            var standardExJson = plan.exercisesJson
+            var standardName = plan.name
 
-            // Warm up / Cool down / Satzpausen
+            if (!originalJson.isNullOrBlank()) {
+                try {
+                    val metaMatch = Regex("METADATA\\{(.*?)\\}").find(originalJson)
+                    val metaJson = metaMatch?.groupValues?.get(1) ?: ""
+                    if (metaJson.isNotEmpty()) {
+                        val meta = com.google.gson.Gson().fromJson(metaJson, Map::class.java)
+                        standardWarm = (meta["warmup"] as? Double)?.toInt() ?: standardWarm
+                        standardCool = (meta["cooldown"] as? Double)?.toInt() ?: standardCool
+                        standardRestBasic = (meta["restBasic"] as? Double)?.toInt() ?: standardRestBasic
+                        standardRestIso = (meta["restIso"] as? Double)?.toInt() ?: standardRestIso
+                        standardDesc = meta["description"] as? String ?: standardDesc
+                        standardName = meta["name"] as? String ?: standardName
+                    }
+                    val rawEx = originalJson.replace(Regex("METADATA\\{.*?\\}"), "").trim()
+                    standardExJson = serializeExercises(parseExercises(rawEx))
+                } catch (e: Exception) {}
+            } else {
+                // Wenn kein Original da ist, ist der Ausgangszustand beim Öffnen der Standard
+                standardExJson = serializeExercises(exerciseList)
+            }
+
+            // Zeit-Werte initialisieren
             var warmVal = plan.warmupMinutes
             var coolVal = plan.cooldownMinutes
             var restBasicVal = plan.restBasicSeconds
@@ -220,103 +318,118 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             val tvRestIso = view.findViewById<TextView>(R.id.tvRestIsoValue)
             val tvExCount = view.findViewById<TextView>(R.id.tvExerciseCount)
 
-            fun updateCount() {
-                tvExCount?.text = "${exerciseList.size} Übungen"
-            }
-            updateCount()
-            
+            // Initialwerte in UI setzen
             tvWarm?.text = warmVal.toString()
             tvCool?.text = coolVal.toString()
             tvRestBasic?.text = restBasicVal.toString()
             tvRestIso?.text = restIsoVal.toString()
 
-            view.findViewById<View>(R.id.btnWarmPlus)?.setOnClickListener { warmVal++; tvWarm?.text = warmVal.toString() }
-            view.findViewById<View>(R.id.btnWarmMinus)?.setOnClickListener { if(warmVal > 0) warmVal--; tvWarm?.text = warmVal.toString() }
-            view.findViewById<View>(R.id.btnCoolPlus)?.setOnClickListener { coolVal++; tvCool?.text = coolVal.toString() }
-            view.findViewById<View>(R.id.btnCoolMinus)?.setOnClickListener { if(coolVal > 0) coolVal--; tvCool?.text = coolVal.toString() }
+            fun updateCount() { tvExCount?.text = "${exerciseList.size} Übungen" }
+            updateCount()
             
-            view.findViewById<View>(R.id.btnRestBasicPlus)?.setOnClickListener { restBasicVal += 5; tvRestBasic?.text = restBasicVal.toString() }
-            view.findViewById<View>(R.id.btnRestBasicMinus)?.setOnClickListener { if(restBasicVal > 5) restBasicVal -= 5; tvRestBasic?.text = restBasicVal.toString() }
-            view.findViewById<View>(R.id.btnRestIsoPlus)?.setOnClickListener { restIsoVal += 5; tvRestIso?.text = restIsoVal.toString() }
-            view.findViewById<View>(R.id.btnRestIsoMinus)?.setOnClickListener { if(restIsoVal > 5) restIsoVal -= 5; tvRestIso?.text = restIsoVal.toString() }
-
-            // Abo-Status
-            val swSub = view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swSubscribe)
-            val tvAboStatus = view.findViewById<TextView>(R.id.tvAboStatus)
-
-            fun updateAboUI(isEnabled: Boolean) {
-                val color = if (isEnabled) {
-                    ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.active_green)
-                } else {
-                    ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.inactive_red)
-                }
-                tvAboStatus?.text = if (isEnabled) "Abonniert" else "Nicht abonniert"
-                tvAboStatus?.setTextColor(color)
-                swSub?.thumbTintList = ColorStateList.valueOf(color)
-                swSub?.trackTintList = ColorStateList.valueOf(color).withAlpha(100)
-            }
-            swSub?.isChecked = plan.isSubscribed
-            updateAboUI(plan.isSubscribed)
-            swSub?.setOnCheckedChangeListener { _, isChecked -> updateAboUI(isChecked) }
-
-            // Planname-Logik
-            val etPlanName = view.findViewById<EditText>(R.id.etPlanName)
-            etPlanName?.setText(plan.name)
-
-            // Muskel-Logik
-            val btnEditMuscles = view.findViewById<Button>(R.id.btnEditTargetMuscles)
-            val layoutMuscleEdit = view.findViewById<LinearLayout>(R.id.layoutMuscleEdit)
-            val cgSelected = view.findViewById<ChipGroup>(R.id.cgEditSelectedMuscles)
-
-            fun refreshChips() {
-                cgSelected?.removeAllViews()
-                currentMuscles.forEach { muscle ->
-                    val chip = Chip(view.context).apply {
-                        text = muscle
-                        isCloseIconVisible = true
-                        setOnCloseIconClickListener { currentMuscles.remove(muscle); refreshChips() }
-                    }
-                    cgSelected?.addView(chip)
-                }
-            }
-            refreshChips()
-            btnEditMuscles?.setOnClickListener { layoutMuscleEdit?.visibility = if(layoutMuscleEdit?.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-
-            val muscleBtnMap = mapOf(
-                R.id.btnEditCatUpper to "Oberkörper", R.id.btnEditCatLower to "Unterkörper",
-                R.id.btnEditCatArms to "Arme", R.id.btnEditCatLegs to "Beine", R.id.btnEditCatAbs to "Bauch"
-            )
-            muscleBtnMap.forEach { (id, group) ->
-                view.findViewById<Button>(id)?.setOnClickListener {
-                    muscleGroups[group]?.forEach { if(!currentMuscles.contains(it)) currentMuscles.add(it) }
-                    refreshChips()
-                }
-            }
-
-            // Slider
+            // Slider & Adapter
             val rvSlider = view.findViewById<RecyclerView>(R.id.rvExerciseSlider)
             rvSlider?.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
+            
+            var resetChecker: (() -> Unit)? = null
+
+            // Planname & UI Elemente
+            val etPlanName = view.findViewById<EditText>(R.id.etPlanName)
+            val btnSets = view.findViewById<View>(R.id.btnModeSettings)
+            val btnEx = view.findViewById<View>(R.id.btnModeExercises)
+            val btnReset = view.findViewById<View>(R.id.btnReset)
+
+            val secDesc = view.findViewById<View>(R.id.sectionDescription)
+            val secSets = view.findViewById<View>(R.id.sectionTimeSettings)
+            val secEx = view.findViewById<View>(R.id.sectionExerciseEdit)
+
+            val etPlanDesc = view.findViewById<EditText>(R.id.etPlanDescription)
+
+            // Reset-Check Logik
+            fun checkResetState() {
+                val currentExJson = (rvSlider?.adapter as? ExerciseSliderAdapter)?.getUpdatedJson()?.trim() ?: ""
+                
+                val isSetsModified = warmVal != standardWarm || coolVal != standardCool ||
+                        restBasicVal != standardRestBasic || restIsoVal != standardRestIso
+                
+                val isExModified = currentExJson != standardExJson.trim() ||
+                        etPlanDesc?.text?.toString() != standardDesc ||
+                        etPlanName?.text?.toString() != standardName
+
+                val isDifferent = isSetsModified || isExModified
+                
+                // Reset Button Logik: Jetzt immer aktiv wenn Änderungen vorliegen
+                val canReset = isDifferent
+                btnReset?.isEnabled = canReset
+                btnReset?.alpha = if (canReset) 1.0f else 0.4f
+
+                // UI Mode Icons aktualisieren (Farbindikator für Änderungen)
+                val activeColor = resolveColorAttr(R.attr.selected_red)
+                val normalColor = resolveColorAttr(R.attr.text_primary)
+
+                btnSets?.findViewById<ImageView>(R.id.ivIconSettings)?.setColorFilter(
+                    if (isSetsModified) activeColor else normalColor
+                )
+                btnEx?.findViewById<ImageView>(R.id.ivIconEx)?.setColorFilter(
+                    if (isExModified) activeColor else normalColor
+                )
+            }
+            resetChecker = ::checkResetState
+
+            // Sektions-Logik: Beschreibung (secDesc) jetzt bei Button 2 (Exercises)
+            fun updateModeUI(mode: Int) {
+                btnSets?.isSelected = (mode == 1)
+                btnEx?.isSelected = (mode == 2)
+
+                secSets?.visibility = if (mode == 1) View.VISIBLE else View.GONE
+                secEx?.visibility = if (mode == 2) View.VISIBLE else View.GONE
+                secDesc?.visibility = if (mode == 2) View.VISIBLE else View.GONE
+
+                checkResetState()
+            }
+
             val sliderAdapter = ExerciseSliderAdapter(exerciseList, currentMuscles) {
                 updateCount()
+                resetChecker.invoke()
             }
             rvSlider?.adapter = sliderAdapter
-            
-            // SnapHelper hinzufügen
-            val snapHelper = LinearSnapHelper()
-            snapHelper.attachToRecyclerView(rvSlider)
+            LinearSnapHelper().attachToRecyclerView(rvSlider)
 
-            // Plus Button für Übungen
+            etPlanName?.setText(plan.name)
+            etPlanDesc?.setText(plan.description)
+            checkResetState()
+
+            btnSets?.setOnClickListener { updateModeUI(1) }
+            btnEx?.setOnClickListener { updateModeUI(2) }
+
+            updateModeUI(1)
+
+            // Change-Listeners für Reset-Status
+            etPlanName?.addTextChangedListener(afterTextChanged = { checkResetState() })
+            etPlanDesc?.addTextChangedListener(afterTextChanged = { checkResetState() })
+
+            view.findViewById<View>(R.id.btnWarmPlus)?.setOnClickListener { warmVal++; tvWarm?.text = warmVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnWarmMinus)?.setOnClickListener { if(warmVal > 0) warmVal--; tvWarm?.text = warmVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnCoolPlus)?.setOnClickListener { coolVal++; tvCool?.text = coolVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnCoolMinus)?.setOnClickListener { if(coolVal > 0) coolVal--; tvCool?.text = coolVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnRestBasicPlus)?.setOnClickListener { restBasicVal += 5; tvRestBasic?.text = restBasicVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnRestBasicMinus)?.setOnClickListener { if(restBasicVal > 5) restBasicVal -= 5; tvRestBasic?.text = restBasicVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnRestIsoPlus)?.setOnClickListener { restIsoVal += 5; tvRestIso?.text = restIsoVal.toString(); checkResetState() }
+            view.findViewById<View>(R.id.btnRestIsoMinus)?.setOnClickListener { if(restIsoVal > 5) restIsoVal -= 5; tvRestIso?.text = restIsoVal.toString(); checkResetState() }
+
             view.findViewById<ImageButton>(R.id.btnAddExercise)?.setOnClickListener {
-                sliderAdapter.showSearchSheet {
+                sliderAdapter.showSearchSheet(rvSlider) {
                     updateCount()
+                    checkResetState()
                 }
             }
 
-            view.findViewById<Button>(R.id.btnSaveEdits)?.setOnClickListener {
+            // Save & Reset Actions
+            view.findViewById<View>(R.id.btnSaveEdits)?.setOnClickListener {
                 lifecycleScope.launch {
                     val updated = plan.copy(
                         name = etPlanName?.text?.toString() ?: plan.name,
-                        isSubscribed = swSub?.isChecked ?: true,
+                        description = etPlanDesc?.text?.toString() ?: plan.description,
                         warmupMinutes = warmVal,
                         cooldownMinutes = coolVal,
                         restBasicSeconds = restBasicVal,
@@ -330,26 +443,32 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 }
             }
 
-            view.findViewById<Button>(R.id.btnReset)?.setOnClickListener {
-                plan.originalJson?.let { original ->
-                    exerciseList.clear()
-                    exerciseList.addAll(parseExercises(original))
-                    sliderAdapter.notifyDataSetChanged()
-                    updateCount()
-                    
-                    warmVal = 5
-                    coolVal = 5
-                    restBasicVal = 120
-                    restIsoVal = 60
-                    tvWarm?.text = "5"
-                    tvCool?.text = "5"
-                    tvRestBasic?.text = "120"
-                    tvRestIso?.text = "60"
-                    
-                    Toast.makeText(this@TrainingsplaeneActivity, "Plan auf Standard zurückgesetzt", Toast.LENGTH_SHORT).show()
-                } ?: run {
-                    Toast.makeText(this@TrainingsplaeneActivity, "Keine Standardwerte verfügbar", Toast.LENGTH_SHORT).show()
-                }
+            btnReset?.setOnClickListener {
+                // Fokus entfernen um TextWatcher-Interferenzen zu verhindern (verhindert Cursor-Sprünge und Daten-Loops)
+                currentFocus?.clearFocus()
+
+                exerciseList.clear()
+                exerciseList.addAll(parseExercises(standardExJson))
+                sliderAdapter.notifyDataSetChanged()
+                updateCount()
+                
+                warmVal = standardWarm
+                coolVal = standardCool
+                restBasicVal = standardRestBasic
+                restIsoVal = standardRestIso
+                
+                // UI-Werte explizit aktualisieren
+                tvWarm?.text = warmVal.toString()
+                tvCool?.text = coolVal.toString()
+                tvRestBasic?.text = restBasicVal.toString()
+                tvRestIso?.text = restIsoVal.toString()
+
+                etPlanName?.setText(standardName)
+                etPlanDesc?.setText(standardDesc)
+                
+                checkResetState()
+                val msg = if (!originalJson.isNullOrBlank()) "Plan auf Standard zurückgesetzt" else "Änderungen verworfen"
+                Toast.makeText(this@TrainingsplaeneActivity, msg, Toast.LENGTH_SHORT).show()
             }
 
             view.findViewById<ImageButton>(R.id.btnCloseSheet)?.setOnClickListener { dialog.dismiss() }
@@ -365,18 +484,22 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             val tvDescription = view.findViewById<TextView>(R.id.tvDetailDescription)
             val btnSubscribeAction = view.findViewById<ImageButton>(R.id.btnSubscribeAction)
 
-            val btnTabExercises = view.findViewById<Button>(R.id.btnTabExercises)
-            val btnTabMuscles = view.findViewById<Button>(R.id.btnTabMuscles)
-            val llExercises = view.findViewById<LinearLayout>(R.id.llExercises)
+            val btnTabExercises = view.findViewById<View>(R.id.btnTabExercises)
+            val btnTabMuscles = view.findViewById<View>(R.id.btnTabMuscles)
 
-            val btnStartPlan = view.findViewById<Button>(R.id.btnStartPlan)
+            val btnStartPlan = view.findViewById<ImageButton>(R.id.btnStartPlanCompact)
+            val btnAddToCalendar = view.findViewById<ImageButton>(R.id.btnAddToCalendar)
             val btnCancelDetails = view.findViewById<ImageButton>(R.id.btnCancelDetails)
             val btnGeneratePdf = view.findViewById<ImageButton>(R.id.btnGeneratePdf)
 
             tvDetailName.text = plan.name
+            tvDetailName.isSelected = true 
             tvCreatorInfo.text = "Von: ${plan.creatorName}"
             tvPublishDate.text = "Veröffentlicht am: ${plan.publishDate}"
             tvDescription.text = plan.description
+
+            val info = PlanDetailInfoController(view, plan)
+            dialog.setOnDismissListener { info.stop() }
 
             // Abo-Logik mit Icon
             fun updateAboIcon(isSubscribed: Boolean) {
@@ -402,20 +525,21 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 }
             }
 
-            isExerciseMode = true
+            btnAddToCalendar.setOnClickListener {
+                showAddToCalendarDialog(plan)
+            }
+
             updateTabUI(btnTabExercises, btnTabMuscles)
-            updateDetailList(plan, llExercises)
+            info.setExerciseMode(true)
 
             btnTabExercises.setOnClickListener {
-                isExerciseMode = true
                 updateTabUI(btnTabExercises, btnTabMuscles)
-                updateDetailList(plan, llExercises)
+                info.setExerciseMode(true)
             }
 
             btnTabMuscles.setOnClickListener {
-                isExerciseMode = false
                 updateTabUI(btnTabMuscles, btnTabExercises)
-                updateDetailList(plan, llExercises)
+                info.setExerciseMode(false)
             }
 
             btnStartPlan.setOnClickListener {
@@ -451,6 +575,229 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         }.show()
     }
 
+
+    private fun showAddToCalendarDialog(plan: TrainingPlanEntity) {
+        val dbDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.GERMAN)
+        val dateFormat = SimpleDateFormat("dd. MMM", Locale.GERMAN)
+        val dayFormat = SimpleDateFormat("EEEE", Locale.GERMAN)
+
+        var currentWeekStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
+
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.time
+
+        MenuFactory.createStandardMenu(this, R.layout.layout_exercise_selection_full) { view, dialog ->
+            val tvTitleTop = view.findViewById<android.widget.TextView>(R.id.tvTitleTop)
+            val tvTitleBottom = view.findViewById<android.widget.TextView>(R.id.tvTitleSelectionBottom)
+            val btnPrev = view.findViewById<android.widget.ImageButton>(R.id.btnPrevWeekSelection)
+            val btnNext = view.findViewById<android.widget.ImageButton>(R.id.btnNextWeekSelection)
+            val rv = view.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rvExerciseSelectionInSheet)
+            val btnClose = view.findViewById<android.widget.ImageButton>(R.id.btnCloseSelection)
+            val weekNav = view.findViewById<android.view.View>(R.id.llWeekNavBottom)
+
+            tvTitleTop?.text = "Tag auswählen"
+            weekNav?.visibility = View.VISIBLE
+            
+            // RV Höhe auf ca. 5 Items begrenzen (5 * ~85dp)
+            val density = resources.displayMetrics.density
+            rv.layoutParams.height = (425 * density).toInt()
+
+            rv.layoutManager = LinearLayoutManager(this)
+            btnClose?.setOnClickListener { dialog.dismiss() }
+
+            fun updateWeekUI() {
+                val cal = Calendar.getInstance()
+                cal.time = currentWeekStart
+                val days = mutableListOf<Date>()
+                for (i in 0 until 7) {
+                    days.add(cal.time)
+                    cal.add(Calendar.DAY_OF_YEAR, 1)
+                }
+                cal.add(Calendar.DAY_OF_YEAR, -1)
+                val weekEnd = cal.time
+
+                tvTitleBottom?.text = "${dateFormat.format(currentWeekStart)} - ${dateFormat.format(weekEnd)}"
+                
+                btnPrev?.isEnabled = currentWeekStart.after(today) || 
+                                     SimpleDateFormat("yyyy-ww").format(currentWeekStart) != SimpleDateFormat("yyyy-ww").format(today)
+                btnPrev?.alpha = if (btnPrev?.isEnabled == true) 1.0f else 0.3f
+
+                rv.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                    inner class DayVH(v: View) : RecyclerView.ViewHolder(v) {
+                        val tvDayName = v.findViewById<TextView>(R.id.tvDayName)
+                        val tvDate = v.findViewById<TextView>(R.id.tvDate)
+                        val tvInfo = v.findViewById<TextView>(R.id.tvInfo)
+                        val ivStatus = v.findViewById<ImageView>(R.id.ivStatus)
+                        val toggleContainer = v.findViewById<LinearLayout>(R.id.llToggleContainer)
+                        val btnWeekly = v.findViewById<ImageButton>(R.id.btnToggleWeekly)
+                        val btnSingle = v.findViewById<ImageButton>(R.id.btnToggleSingle)
+                        val actionContainer = v.findViewById<View>(R.id.flActionContainer)
+                        val btnAction = v.findViewById<ImageButton>(R.id.btnAction)
+                        val llMain = v.findViewById<LinearLayout>(R.id.llMainContainer)
+                        val llMiddleBlock = v.findViewById<LinearLayout>(R.id.llMiddleBlock)
+
+                        var isWeekly = true
+                        
+                        init {
+                            v.findViewById<CheckBox>(R.id.cbDaySelection).visibility = View.GONE
+                            ivStatus.visibility = View.GONE // Keine Symbole vor den Items
+                            llMain.setBackgroundColor(Color.TRANSPARENT)
+                        }
+                    }
+
+                    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                        DayVH(LayoutInflater.from(parent.context).inflate(R.layout.item_calendar_day, parent, false))
+
+                    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                        val date = days[position]
+                        val dateStr = dbDateFormat.format(date)
+                        val todayStr = dbDateFormat.format(today)
+                        val dayVH = holder as DayVH
+                        
+                        dayVH.tvDayName.text = dayFormat.format(date)
+                        dayVH.tvDate.text = dateFormat.format(date)
+
+                        val borderColor = when {
+                            dateStr < todayStr -> Color.LTGRAY
+                            dateStr == todayStr -> Color.parseColor("#4CAF50")
+                            else -> Color.parseColor("#FF5252")
+                        }
+
+                        val drawable = ContextCompat.getDrawable(this@TrainingsplaeneActivity, R.drawable.border_calendar_middle)?.mutate() as? android.graphics.drawable.GradientDrawable
+                        drawable?.setStroke(4, borderColor)
+                        dayVH.llMiddleBlock.background = drawable
+
+                        lifecycleScope.launch {
+                            val existing = db.calendarDao().getPlanForDate(dateStr)
+                            runOnUiThread {
+                                dayVH.actionContainer.visibility = View.VISIBLE
+                                dayVH.btnAction.visibility = View.VISIBLE
+                                
+                                if (existing != null) {
+                                    dayVH.tvInfo.text = existing.planName
+                                    dayVH.toggleContainer.visibility = View.VISIBLE
+                                    dayVH.isWeekly = existing.isWeekly
+                                    updateToggleColors(dayVH)
+
+                                    // Single-Limit: 7 Tage ab heute
+                                    val diffDays = (date.time - today.time) / (1000 * 60 * 60 * 24)
+                                    val canSingle = diffDays <= 7
+                                    dayVH.btnSingle.isEnabled = canSingle
+                                    dayVH.btnSingle.alpha = if (canSingle) 1.0f else 0.3f
+
+                                    dayVH.btnAction.setImageResource(android.R.drawable.ic_menu_delete)
+                                    dayVH.btnAction.setColorFilter(Color.GRAY)
+                                    dayVH.btnAction.setOnClickListener {
+                                        lifecycleScope.launch {
+                                            db.calendarDao().deletePlanForDate(dateStr)
+                                            if (existing.isWeekly) {
+                                                db.calendarDao().deleteFutureRepeats(existing.planId, dateStr)
+                                            }
+                                            runOnUiThread { updateWeekUI() }
+                                        }
+                                    }
+
+                                    dayVH.btnWeekly.setOnClickListener {
+                                        if (!dayVH.isWeekly) {
+                                            savePlanToCalendar(dateStr, plan, true)
+                                            updateWeekUI()
+                                        }
+                                    }
+                                    dayVH.btnSingle.setOnClickListener {
+                                        if (dayVH.isWeekly) {
+                                            lifecycleScope.launch {
+                                                db.calendarDao().deleteFutureRepeats(plan.id, dateStr)
+                                                db.calendarDao().insertPlan(existing.copy(isWeekly = false))
+                                                runOnUiThread { updateWeekUI() }
+                                            }
+                                        }
+                                    }
+                                    dayVH.itemView.setOnClickListener(null) // Kein Menü öffnen
+                                } else {
+                                    dayVH.tvInfo.text = "Kein Training"
+                                    dayVH.toggleContainer.visibility = View.GONE
+                                    dayVH.btnAction.setImageResource(android.R.drawable.ic_input_add)
+                                    dayVH.btnAction.setColorFilter(ContextCompat.getColor(this@TrainingsplaeneActivity, R.color.active_green))
+                                    
+                                    dayVH.btnAction.setOnClickListener {
+                                        savePlanToCalendar(dateStr, plan, true) // Standard wöchentlich
+                                        updateWeekUI()
+                                    }
+                                    dayVH.itemView.setOnClickListener { dayVH.btnAction.performClick() }
+                                }
+                            }
+                        }
+                    }
+                    
+                    private fun updateToggleColors(vh: DayVH) {
+                        vh.btnWeekly.isSelected = vh.isWeekly
+                        vh.btnSingle.isSelected = !vh.isWeekly
+                    }
+
+                    override fun getItemCount() = 7
+                }
+            }
+
+            btnPrev?.setOnClickListener {
+                val cal = Calendar.getInstance()
+                cal.time = currentWeekStart
+                cal.add(Calendar.DAY_OF_YEAR, -7)
+                val nowCal = Calendar.getInstance().apply { time = today }
+                if (cal.get(Calendar.WEEK_OF_YEAR) >= nowCal.get(Calendar.WEEK_OF_YEAR) || cal.get(Calendar.YEAR) > nowCal.get(Calendar.YEAR)) {
+                    currentWeekStart = cal.time
+                    updateWeekUI()
+                }
+            }
+
+            btnNext?.setOnClickListener {
+                val cal = Calendar.getInstance()
+                cal.time = currentWeekStart
+                cal.add(Calendar.DAY_OF_YEAR, 7)
+                currentWeekStart = cal.time
+                updateWeekUI()
+            }
+
+            updateWeekUI()
+            view.findViewById<EditText>(R.id.etSearchExerciseInSheet)?.visibility = View.GONE
+        }.show()
+    }
+
+    private fun savePlanToCalendar(date: String, plan: TrainingPlanEntity, isWeekly: Boolean) {
+        val dbDateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.GERMAN)
+        lifecycleScope.launch {
+            if (isWeekly) {
+                val startCal = Calendar.getInstance()
+                startCal.time = dbDateFormat.parse(date) ?: Date()
+                for (i in 0 until 12) {
+                    val currentStr = dbDateFormat.format(startCal.time)
+                    val existing = db.calendarDao().getPlanForDate(currentStr)
+                    if (existing == null) {
+                        db.calendarDao().insertPlan(CalendarEntity(dateString = currentStr, planId = plan.id, planName = plan.name, isWeekly = true))
+                    } else if (i == 0) {
+                        // Überschreibe Tag 0 falls vorhanden (wurde ja bestätigt im Dialog)
+                        db.calendarDao().insertPlan(CalendarEntity(dateString = currentStr, planId = plan.id, planName = plan.name, isWeekly = true))
+                    }
+                    startCal.add(Calendar.DAY_OF_YEAR, 7)
+                }
+            } else {
+                db.calendarDao().insertPlan(CalendarEntity(dateString = date, planId = plan.id, planName = plan.name, isWeekly = false))
+            }
+            runOnUiThread {
+                Toast.makeText(this@TrainingsplaeneActivity, "Plan gespeichert!", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun startTraining(plan: TrainingPlanEntity) {
         val intent = android.content.Intent(this, ActiveTrainingActivity::class.java).apply {
             putExtra("PLAN_ID", plan.id)
@@ -459,59 +806,9 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         startActivity(intent)
     }
 
-    private fun updateDetailList(plan: TrainingPlanEntity, container: LinearLayout) {
-        container.removeAllViews()
-
-        val exercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }
-        
-        if (plan.warmupMinutes > 0) {
-            addInfoRow(container, "Warm-up", "${plan.warmupMinutes} Min", Color.parseColor("#4CAF50"))
-        }
-
-        exercises.forEach { exStr ->
-            val parts = exStr.split("|")
-            if (parts.size >= 2) {
-                val name = parts[0]
-                val stats = parts[1]
-                val color = Color.parseColor("#FFC107")
-                
-                val info = if (isExerciseMode) stats else {
-                     val muscles = plan.musclesJson.split(";").find { it.startsWith(name, true) }
-                        ?.substringAfter("|") ?: "Allgemeine Stärkung"
-                     muscles
-                }
-                
-                if (isExerciseMode) {
-                    addInfoRow(container, name, info, color)
-                } else {
-                    // In der Muskel-Übersicht: Muskeln zeigen, nicht Übungsnamen
-                    addInfoRow(container, info, name, color)
-                }
-            }
-        }
-
-        if (plan.cooldownMinutes > 0) {
-            addInfoRow(container, "Cool-down", "${plan.cooldownMinutes} Min", Color.parseColor("#F44336"))
-        }
-    }
-
-    private fun addInfoRow(container: LinearLayout, name: String, info: String, indicatorColor: Int) {
-        val exView = layoutInflater.inflate(R.layout.item_exercise_detail, container, false)
-        val tvName = exView.findViewById<TextView>(R.id.tvExerciseName)
-        val tvInfo = exView.findViewById<TextView>(R.id.tvExerciseStats)
-        val indicator = exView.findViewById<View>(R.id.viewIndicator)
-
-        tvName.text = name
-        tvInfo.text = info
-        indicator.setBackgroundColor(indicatorColor)
-        container.addView(exView)
-    }
-
-    private fun updateTabUI(active: Button, inactive: Button) {
-        active.setBackgroundColor(ContextCompat.getColor(this, R.color.selected_red))
-        active.setTextColor(Color.WHITE)
-        inactive.setBackgroundColor(Color.parseColor("#F2F2F2"))
-        inactive.setTextColor(Color.BLACK)
+    private fun updateTabUI(active: View, inactive: View) {
+        active.isSelected = true
+        inactive.isSelected = false
     }
 
     private fun showCreateOptions() {
@@ -663,9 +960,9 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 isAllCaps = false
                 textSize = 14f
                 cornerRadius = (24 * density).toInt()
-                setBackgroundColor(0xFF1A1A1A.toInt())
+                setBackgroundColor(0xFF888888.toInt())
                 setTextColor(Color.WHITE)
-                strokeColor = ColorStateList.valueOf(Color.RED)
+                strokeColor = ColorStateList.valueOf(Color.LTGRAY)
                 strokeWidth = (1 * density).toInt()
                 setPadding((24 * density).toInt(), 0, (24 * density).toInt(), 0)
             }
@@ -723,9 +1020,36 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 h.tvName.text = getString(R.string.create_plan_exercise_name_with_tag, item.originalName, tag)
                 h.tvName.setTextColor(color)
                 
-                h.tvSets.text = item.sets
-                h.tvReps.text = item.reps
-                h.tvWeight.text = getString(R.string.create_plan_kg_format, item.weight)
+                fun setupWatcher(et: EditText, type: Int, initialValue: String) {
+                    val old = et.tag as? TextWatcher
+                    if (old != null) et.removeTextChangedListener(old)
+                    
+                    if (!et.hasFocus() && et.text.toString() != initialValue) {
+                        et.setText(initialValue)
+                    }
+
+                    val watcher = object : TextWatcher {
+                        override fun afterTextChanged(s: Editable?) {
+                            val input = s?.toString() ?: ""
+                            if (input.isNotEmpty()) {
+                                when(type) {
+                                    0 -> item.sets = input
+                                    1 -> item.reps = input
+                                    2 -> item.weight = input.replace(",", ".")
+                                }
+                                onItemsChanged()
+                            }
+                        }
+                        override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                        override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                    }
+                    et.addTextChangedListener(watcher)
+                    et.tag = watcher
+                }
+
+                setupWatcher(h.tvSets, 0, item.sets)
+                setupWatcher(h.tvReps, 1, item.reps)
+                setupWatcher(h.tvWeight, 2, item.weight)
 
                 h.btnRemove.setOnClickListener {
                     items.removeAt(p)
@@ -733,44 +1057,107 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                     onItemsChanged()
                 }
 
-                // Umschalten zwischen Werte und Einstellungen
-                h.btnToggleValues.setOnClickListener {
-                    h.layoutValues.visibility = View.VISIBLE
-                    h.layoutSettings.visibility = View.GONE
-                    h.btnToggleValues.setTextColor(getColor(R.attr.selected_red))
-                    h.btnToggleSettings.setTextColor(getColor(R.attr.text_secondary))
-                }
-                h.btnToggleSettings.setOnClickListener {
-                    h.layoutValues.visibility = View.GONE
-                    h.layoutSettings.visibility = View.VISIBLE
-                    h.btnToggleValues.setTextColor(getColor(R.attr.text_secondary))
-                    h.btnToggleSettings.setTextColor(getColor(R.attr.selected_red))
-                    renderMachineSettings(h, item)
-                }
+                // Sektions-Logik (Quadratische Buttons)
+                fun showSection(mode: Int) {
+                    h.btnToggleValues.isSelected = (mode == 0)
+                    h.btnToggleSettings.isSelected = (mode == 1)
+                    h.btnToggleNote.isSelected = (mode == 2)
+                    
+                    h.layoutValues.visibility = if (mode == 0) View.VISIBLE else View.GONE
+                    h.layoutSettings.visibility = if (mode == 1) View.VISIBLE else View.GONE
+                    h.layoutNote.visibility = if (mode == 2) View.VISIBLE else View.GONE
+                    
+                    if (mode == 1) renderMachineSettings(h, item)
 
-                h.btnSPlus.setOnClickListener { item.sets = (item.sets.toInt() + 1).toString(); notifyItemChanged(p) }
-                h.btnSMinus.setOnClickListener { if(item.sets.toInt() > 1) { item.sets = (item.sets.toInt() - 1).toString(); notifyItemChanged(p) } }
-                h.btnRPlus.setOnClickListener { item.reps = (item.reps.toInt() + 1).toString(); notifyItemChanged(p) }
-                h.btnRMinus.setOnClickListener { if(item.reps.toInt() > 1) { item.reps = (item.reps.toInt() - 1).toString(); notifyItemChanged(p) } }
-                h.btnWPlus.setOnClickListener { item.weight = (item.weight.toDouble() + 2.5).toString(); notifyItemChanged(p) }
-                h.btnWMinus.setOnClickListener { if(item.weight.toDouble() >= 2.5) { item.weight = (item.weight.toDouble() - 2.5).toString(); notifyItemChanged(p) } }
+                    // Synchronize backgrounds with selection state if needed manually,
+                    // but bg_selection_square should handle it via .isSelected
+                }
+                showSection(0)
+
+                h.btnToggleNote.setOnClickListener { showSection(2) }
+
+                val oldNote = h.etNote.tag as? TextWatcher
+                if (oldNote != null) h.etNote.removeTextChangedListener(oldNote)
+                
+                if (!h.etNote.hasFocus() && h.etNote.text.toString() != item.note) {
+                    h.etNote.setText(item.note)
+                }
+                
+                val noteWatcher = object : TextWatcher {
+                    override fun afterTextChanged(s: Editable?) { 
+                        val input = s?.toString() ?: ""
+                        if (item.note != input) {
+                            item.note = input
+                            onItemsChanged()
+                        }
+                    }
+                    override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+                    override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+                }
+                h.etNote.addTextChangedListener(noteWatcher)
+                h.etNote.tag = noteWatcher
+
+                h.btnSPlus.setOnClickListener { 
+                    val newVal = (item.sets.toIntOrNull() ?: 0) + 1
+                    item.sets = newVal.toString()
+                    h.tvSets.setText(item.sets) 
+                    onItemsChanged() 
+                }
+                h.btnSMinus.setOnClickListener { 
+                    val current = item.sets.toIntOrNull() ?: 0
+                    if(current > 1) { 
+                        item.sets = (current - 1).toString()
+                        h.tvSets.setText(item.sets) 
+                        onItemsChanged() 
+                    } 
+                }
+                h.btnRPlus.setOnClickListener { 
+                    val newVal = (item.reps.toIntOrNull() ?: 0) + 1
+                    item.reps = newVal.toString()
+                    h.tvReps.setText(item.reps) 
+                    onItemsChanged() 
+                }
+                h.btnRMinus.setOnClickListener { 
+                    val current = item.reps.toIntOrNull() ?: 0
+                    if(current > 1) { 
+                        item.reps = (current - 1).toString()
+                        h.tvReps.setText(item.reps) 
+                        onItemsChanged() 
+                    } 
+                }
+                h.btnWPlus.setOnClickListener { 
+                    val newVal = (item.weight.toDoubleOrNull() ?: 0.0) + 2.5
+                    item.weight = newVal.toString()
+                    h.tvWeight.setText(item.weight) 
+                    onItemsChanged() 
+                }
+                h.btnWMinus.setOnClickListener { 
+                    val current = item.weight.toDoubleOrNull() ?: 0.0
+                    if(current >= 2.5) { 
+                        item.weight = (current - 2.5).toString()
+                        h.tvWeight.setText(item.weight) 
+                        onItemsChanged() 
+                    } 
+                }
             }
         }
 
         override fun getItemCount() = items.size
 
         private fun getColor(attrId: Int): Int {
-            val typedValue = android.util.TypedValue()
-            theme.resolveAttribute(attrId, typedValue, true)
-            return typedValue.data
+            return resolveColorAttr(attrId)
         }
 
         private fun renderMachineSettings(h: ExerciseVH, item: EditableExercise) {
             val container = h.containerSettings ?: return
             container.removeAllViews()
 
-            val config = machineConfigs[item.originalName]
-            if (config == null) {
+            // Unified 6-pad system for "Gerät" exercises
+            val isMachine = item.originalName.contains("Gerät", ignoreCase = true) || 
+                           item.originalName.contains("Geräte", ignoreCase = true) ||
+                           machineConfigs.containsKey(item.originalName)
+
+            if (!isMachine) {
                 val tv = TextView(this@TrainingsplaeneActivity)
                 tv.text = "Keine Einstellungen für diese Übung verfügbar."
                 tv.setTextColor(getColor(R.attr.text_secondary))
@@ -778,158 +1165,157 @@ class TrainingsplaeneActivity : AppCompatActivity() {
                 return
             }
 
+            val configLabels = listOf(
+                getString(R.string.machine_setting_back_pad),
+                getString(R.string.machine_setting_seat_pad),
+                getString(R.string.machine_setting_chest_pad),
+                getString(R.string.machine_setting_hip_pad),
+                getString(R.string.machine_setting_shoulder_pad),
+                getString(R.string.machine_setting_leg_pad)
+            )
+
             // Bestehende Settings parsen
             val currentSettingsMap = item.machineSettings.split("|")
                 .filter { it.contains(":") }
                 .associate { 
                     val parts = it.split(":")
-                    parts[0] to (parts[1].toIntOrNull() ?: 0)
+                    parts[0].trim() to parts[1].trim()
                 }.toMutableMap()
 
-            config.forEach { (label, range) ->
+            val placeholder = getString(R.string.machine_setting_not_available)
+            configLabels.forEach { label ->
                 val row = layoutInflater.inflate(R.layout.item_machine_setting_row, container, false)
                 val tvLabel = row.findViewById<TextView>(R.id.tvSettingLabel)
-                val tvValue = row.findViewById<TextView>(R.id.tvSettingValue)
-                val btnMinus = row.findViewById<View>(R.id.btnSettingMinus)
-                val btnPlus = row.findViewById<View>(R.id.btnSettingPlus)
+                val etValue = row.findViewById<EditText>(R.id.etSettingValue)
 
                 tvLabel.text = label
-                var currentVal = currentSettingsMap[label] ?: range.first
-                tvValue.text = currentVal.toString()
+                val currentVal = currentSettingsMap[label] ?: ""
+                etValue.setText(if (currentVal.isEmpty()) placeholder else currentVal)
 
-                btnMinus.setOnClickListener {
-                    val prev = if (range is IntProgression) {
-                        val list = range.toList()
-                        val idx = list.indexOf(currentVal)
-                        if (idx > 0) list[idx-1] else currentVal
+                etValue.setOnFocusChangeListener { _, hasFocus ->
+                    if (hasFocus) {
+                        etValue.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+                        etValue.filters = arrayOf(android.text.InputFilter.LengthFilter(3))
+                        if (etValue.text.toString() == placeholder) {
+                            etValue.setText("")
+                        }
                     } else {
-                        if (currentVal > range.first) currentVal - 1 else currentVal
-                    }
-                    if (prev != currentVal) {
-                        currentVal = prev
-                        tvValue.text = currentVal.toString()
-                        currentSettingsMap[label] = currentVal
-                        item.machineSettings = currentSettingsMap.entries.joinToString("|") { "${it.key}:${it.value}" }
+                        if (etValue.text.isEmpty()) {
+                            etValue.inputType = android.text.InputType.TYPE_CLASS_TEXT
+                            etValue.filters = arrayOf(android.text.InputFilter.LengthFilter(7))
+                            etValue.setText(placeholder)
+                        }
                     }
                 }
 
-                btnPlus.setOnClickListener {
-                    val next = if (range is IntProgression) {
-                        val list = range.toList()
-                        val idx = list.indexOf(currentVal)
-                        if (idx < list.size - 1) list[idx+1] else currentVal
-                    } else {
-                        if (currentVal < range.last) currentVal + 1 else currentVal
+                etValue.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                    override fun afterTextChanged(s: Editable?) {
+                        val input = s?.toString() ?: ""
+                        val v = if (input == placeholder || input.isEmpty()) "" else input
+                        if (currentSettingsMap[label] != v) {
+                            currentSettingsMap[label] = v
+                            updateSettingsString(item, currentSettingsMap)
+                            onItemsChanged()
+                        }
                     }
-                    if (next != currentVal) {
-                        currentVal = next
-                        tvValue.text = currentVal.toString()
-                        currentSettingsMap[label] = currentVal
-                        item.machineSettings = currentSettingsMap.entries.joinToString("|") { "${it.key}:${it.value}" }
-                    }
-                }
+                })
 
                 container.addView(row)
             }
         }
 
-        fun showSearchSheet(onChanged: () -> Unit = {}) {
+        private fun updateSettingsString(item: EditableExercise, map: Map<String, String>) {
+            val filtered = map.filter { it.value.isNotBlank() }
+            item.machineSettings = filtered.entries.joinToString("|") { "${it.key}:${it.value}" }
+        }
+
+        fun showSearchSheet(rvToScroll: RecyclerView? = null, onChanged: () -> Unit = {}) {
             val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this@TrainingsplaeneActivity, R.style.CustomBottomSheetDialogTheme)
             val v = layoutInflater.inflate(R.layout.layout_exercise_selection_full, null)
             val rv = v.findViewById<RecyclerView>(R.id.rvExerciseSelectionInSheet)
             val etSearch = v.findViewById<EditText>(R.id.etSearchExerciseInSheet)
+            val btnClose = v.findViewById<ImageButton>(R.id.btnCloseSelection)
 
             rv.layoutManager = LinearLayoutManager(this@TrainingsplaeneActivity)
-
-            // 1. Temporäre Liste für die Checkbox-Auswahl erstellen
+            
             val tempSelectedNames = items.map { it.originalName }.toMutableSet()
+            var currentExercises = listOf<String>()
+            
+            val searchAdapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+                inner class SearchVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
+                    val tvName = itemView.findViewById<TextView>(R.id.tvExerciseName)
+                    val cb = itemView.findViewById<CheckBox>(R.id.cbExercise)
+                }
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = SearchVH(LayoutInflater.from(parent.context).inflate(R.layout.item_exercise_selection, parent, false))
+                override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                    val name = currentExercises[position]
+                    val searchHolder = holder as SearchVH
+                    val isIso = isIsolation(name)
+                    val tag = if (isIso) getString(R.string.create_plan_exercise_tag_isolation) else getString(R.string.create_plan_exercise_tag_compound)
+                    searchHolder.tvName.text = getString(R.string.create_plan_exercise_name_with_tag, name, tag)
+                    searchHolder.cb.setOnCheckedChangeListener(null)
+                    searchHolder.cb.isChecked = tempSelectedNames.contains(name)
+                    searchHolder.itemView.setOnClickListener { searchHolder.cb.isChecked = !searchHolder.cb.isChecked }
+                    searchHolder.cb.setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked) {
+                            if (!tempSelectedNames.contains(name)) {
+                                tempSelectedNames.add(name)
+                                items.add(EditableExercise(name, "3", "12", "0", "60"))
+                                this@ExerciseSliderAdapter.notifyDataSetChanged()
+                                onChanged()
+                                rvToScroll?.smoothScrollToPosition(items.size - 1)
+                            }
+                        } else {
+                            if (tempSelectedNames.contains(name)) {
+                                tempSelectedNames.remove(name)
+                                items.removeAll { it.originalName == name }
+                                this@ExerciseSliderAdapter.notifyDataSetChanged()
+                                onChanged()
+                            }
+                        }
+                    }
+                }
+                override fun getItemCount() = currentExercises.size
+            }
+            rv.adapter = searchAdapter
 
+            var searchJob: Job? = null
             fun loadExercises(query: String = "") {
-                lifecycleScope.launch {
+                searchJob?.cancel()
+                searchJob = lifecycleScope.launch {
+                    if (query.isNotEmpty()) delay(300)
                     val exercises = if (query.isEmpty()) {
                         db.muscleDao().getExercisesForMuscles(activeMuscles).flatMap { it.split(",") }.map { it.trim() }.distinct()
                     } else {
                         db.muscleDao().searchMuscles(query).flatMap { it.exercises.split(",") }.map { it.trim() }.distinct()
                     }
-
-                    rv.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-                        inner class SearchVH(itemView: View) : RecyclerView.ViewHolder(itemView) {
-                            val tvName = itemView.findViewById<TextView>(R.id.tvExerciseName)
-                            val cb = itemView.findViewById<CheckBox>(R.id.cbExercise)
-                        }
-                        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = SearchVH(LayoutInflater.from(parent.context).inflate(R.layout.item_exercise_selection, parent, false))
-
-                        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-                            val name = exercises[position]
-                            val searchHolder = holder as SearchVH
-                            
-                            val isIso = isIsolation(name)
-                            val tag = if (isIso) getString(R.string.create_plan_exercise_tag_isolation) else getString(R.string.create_plan_exercise_tag_compound)
-                            searchHolder.tvName.text = getString(R.string.create_plan_exercise_name_with_tag, name, tag)
-
-                            // WICHTIG: Listener erst entfernen, dann Checkbox-Status setzen
-                            searchHolder.cb.setOnCheckedChangeListener(null)
-                            searchHolder.cb.isChecked = tempSelectedNames.contains(name)
-
-                            // Klick auf das ganze Item ändert die Checkbox
-                            searchHolder.itemView.setOnClickListener {
-                                searchHolder.cb.isChecked = !searchHolder.cb.isChecked
-                            }
-
-                            // Wenn die Checkbox ändert, speichern wir das in der temp-Liste
-                            searchHolder.cb.setOnCheckedChangeListener { _, isChecked ->
-                                if (isChecked) {
-                                    tempSelectedNames.add(name)
-                                } else {
-                                    tempSelectedNames.remove(name)
-                                }
-                            }
-                        }
-                        override fun getItemCount() = exercises.size
-                    }
+                    currentExercises = exercises
+                    searchAdapter.notifyDataSetChanged()
                 }
             }
 
             etSearch.addTextChangedListener { loadExercises(it.toString()) }
             loadExercises()
 
-            // 2. Den Button nutzen, um die Auswahl WIRKLICH zu speichern
+            btnClose?.setOnClickListener { sheet.dismiss() }
             val btnDone = v.findViewById<Button>(R.id.btnDoneSelection)
-            btnDone?.text = "Auswahl übernehmen" // Text dynamisch anpassen
-            btnDone?.setOnClickListener {
-                // A) Übungen entfernen, die abgewählt wurden
-                items.removeAll { it.originalName !in tempSelectedNames }
-
-                // B) Neue Übungen hinzufügen
-                val currentNames = items.map { it.originalName }.toSet()
-                tempSelectedNames.forEach { selectedName ->
-                    if (selectedName !in currentNames) {
-                        // Standardwerte für neue Übungen: 3 Sätze, 12 Reps, 0 kg
-                        items.add(EditableExercise(selectedName, "3", "12", "0", "60"))
-                    }
-                }
-
-                // C) WICHTIG: Den großen Slider-Adapter aktualisieren!
-                this@ExerciseSliderAdapter.notifyDataSetChanged()
-                onChanged()
-
-                sheet.dismiss()
-            }
+            btnDone?.visibility = View.VISIBLE
+            btnDone?.text = "Schließen" 
+            btnDone?.setOnClickListener { sheet.dismiss() }
 
             sheet.setContentView(v)
             sheet.show()
         }
 
-        fun getUpdatedJson() = items.joinToString(";") { 
-            val settings = if (it.machineSettings.isNotEmpty()) "[${it.machineSettings}]" else ""
-            "${it.originalName}|${it.sets} x ${it.reps} - ${it.weight}kg$settings" 
-        }
+        fun getUpdatedJson() = serializeExercises(items)
 
         inner class ExerciseVH(v: View) : RecyclerView.ViewHolder(v) {
             val tvName = v.findViewById<TextView>(R.id.tvExName)
-            val tvSets = v.findViewById<TextView>(R.id.tvSetsValue)
-            val tvReps = v.findViewById<TextView>(R.id.tvRepsValue)
-            val tvWeight = v.findViewById<TextView>(R.id.tvWeightValue)
+            val tvSets = v.findViewById<EditText>(R.id.tvSetsValue)
+            val tvReps = v.findViewById<EditText>(R.id.tvRepsValue)
+            val tvWeight = v.findViewById<EditText>(R.id.etWeightValue)
             val btnSPlus = v.findViewById<View>(R.id.btnSetsPlus)
             val btnSMinus = v.findViewById<View>(R.id.btnSetsMinus)
             val btnRPlus = v.findViewById<View>(R.id.btnRepsPlus)
@@ -937,10 +1323,13 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             val btnWPlus = v.findViewById<View>(R.id.btnWeightPlus)
             val btnWMinus = v.findViewById<View>(R.id.btnWeightMinus)
 
-            val btnToggleValues = v.findViewById<Button>(R.id.btnToggleValues)
-            val btnToggleSettings = v.findViewById<Button>(R.id.btnToggleSettings)
+            val btnToggleValues = v.findViewById<View>(R.id.btnToggleValues)
+            val btnToggleSettings = v.findViewById<View>(R.id.btnToggleSettings)
+            val btnToggleNote = v.findViewById<View>(R.id.btnToggleNote)
             val layoutValues = v.findViewById<View>(R.id.layoutValues)
             val layoutSettings = v.findViewById<View>(R.id.layoutMachineSettings)
+            val layoutNote = v.findViewById<View>(R.id.layoutExerciseNote)
+            val etNote = v.findViewById<EditText>(R.id.etExerciseNote)
             val containerSettings = v.findViewById<LinearLayout>(R.id.containerSettings)
             val btnRemove = v.findViewById<View>(R.id.btnRemoveExercise)
         }

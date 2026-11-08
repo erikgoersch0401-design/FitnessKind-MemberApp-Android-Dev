@@ -42,35 +42,59 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
+            android:orientation="horizontal"
+            android:gravity="center"
             android:layout_marginBottom="16dp">
 
-            <Button
+            <FrameLayout
                 android:id="@+id/btnToggleValues"
-                style="@style/AppButton.Standard"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginBottom="8dp"
-                android:text="@string/create_plan_edit_values"
-                android:textSize="14sp"
-                android:textColor="@color/white"
-                android:backgroundTint="?attr/selected_red"
-                app:icon="@drawable/ic_training"
-                app:iconGravity="textStart"
-                app:iconTint="@color/white" />
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_margin="4dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:text="123"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:textColor="?attr/text_primary"/>
+            </FrameLayout>
 
-            <Button
+            <FrameLayout
                 android:id="@+id/btnToggleSettings"
-                style="@style/AppButton.Standard"
-                android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:text="@string/create_plan_edit_machine"
-                android:textSize="14sp"
-                android:textColor="@color/white"
-                android:backgroundTint="?attr/button_grey"
-                app:icon="@android:drawable/ic_menu_preferences"
-                app:iconGravity="textStart"
-                app:iconTint="@color/white" />
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_margin="4dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_measuring_tape"
+                    app:tint="?attr/text_primary"/>
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/btnToggleNote"
+                android:layout_width="60dp"
+                android:layout_height="60dp"
+                android:layout_margin="4dp"
+                android:background="@drawable/bg_selection_square"
+                android:clickable="true"
+                android:focusable="true">
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/outline_clinical_notes_24"
+                    app:tint="?attr/text_primary"/>
+            </FrameLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -96,15 +120,19 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <TextView
+                <EditText
                     android:id="@+id/tvSetsValue"
-                    android:layout_width="60dp"
+                    android:layout_width="90dp"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:gravity="center"
                     android:text="3"
                     android:textColor="?attr/text_primary"
                     android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_edittext_bordered"
+                    android:padding="6dp"
+                    android:inputType="number" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -112,15 +140,19 @@
                     android:orientation="vertical">
                     <ImageButton
                         android:id="@+id/btnSetsPlus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_plus"
                         app:tint="?attr/selected_red" />
                     <ImageButton
                         android:id="@+id/btnSetsMinus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_minus"
                         app:tint="?attr/text_secondary" />
@@ -144,15 +176,19 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <TextView
+                <EditText
                     android:id="@+id/tvRepsValue"
-                    android:layout_width="60dp"
+                    android:layout_width="90dp"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:gravity="center"
                     android:text="12"
                     android:textColor="?attr/text_primary"
                     android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:background="@drawable/bg_edittext_bordered"
+                    android:padding="6dp"
+                    android:inputType="number" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -160,15 +196,19 @@
                     android:orientation="vertical">
                     <ImageButton
                         android:id="@+id/btnRepsPlus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_plus"
                         app:tint="?attr/selected_red" />
                     <ImageButton
                         android:id="@+id/btnRepsMinus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_minus"
                         app:tint="?attr/text_secondary" />
@@ -191,15 +231,19 @@
                     android:textSize="12sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tvWeightValue"
-                    android:layout_width="80dp"
+                <EditText
+                    android:id="@+id/etWeightValue"
+                    android:layout_width="90dp"
                     android:layout_height="wrap_content"
+                    android:minHeight="48dp"
                     android:gravity="center"
-                    android:text="60.0 kg"
+                    android:text="60.0"
                     android:textColor="?attr/text_primary"
                     android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:textStyle="bold"
+                    android:inputType="numberDecimal"
+                    android:background="@drawable/bg_edittext_bordered"
+                    android:padding="6dp" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -207,15 +251,19 @@
                     android:orientation="vertical">
                     <ImageButton
                         android:id="@+id/btnWeightPlus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_plus"
                         app:tint="?attr/selected_red" />
                     <ImageButton
                         android:id="@+id/btnWeightMinus"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:src="@drawable/ic_minus"
                         app:tint="?attr/text_secondary" />
@@ -251,6 +299,43 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
+        </LinearLayout>
+
+        <!-- ÜBUNGS-NOTIZ SECTION -->
+        <LinearLayout
+            android:id="@+id/layoutExerciseNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="?attr/divider_color"
+                android:layout_marginBottom="12dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="NOTIZ FÜR DIESE ÜBUNG"
+                android:textColor="?attr/selected_red"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <EditText
+                android:id="@+id/etExerciseNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="80dp"
+                android:background="@drawable/bg_status_input"
+                android:gravity="top|start"
+                android:hint="Optionale Notiz..."
+                android:inputType="textMultiLine"
+                android:padding="12dp"
+                android:textColor="?attr/text_primary"
+                android:textSize="14sp" />
         </LinearLayout>
 
     </LinearLayout>

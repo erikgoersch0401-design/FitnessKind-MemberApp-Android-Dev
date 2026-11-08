@@ -22,23 +22,12 @@
 
         <CheckBox
             android:id="@+id/cbExercise"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
             app:layout_constraintStart_toEndOf="@id/viewIndicator"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <ImageButton
-            android:id="@+id/btnEditStats"
-            android:layout_width="32dp"
-            android:layout_height="32dp"
-            android:layout_marginTop="4dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_edit"
-            android:visibility="visible"
-            app:layout_constraintEnd_toEndOf="@id/cbExercise"
-            app:layout_constraintStart_toStartOf="@id/cbExercise"
-            app:layout_constraintTop_toBottomOf="@id/cbExercise"
-            app:tint="?attr/text_secondary" />
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
         <TextView
             android:id="@+id/tvExerciseTypeTag"
@@ -50,6 +39,17 @@
             android:textSize="10sp"
             app:layout_constraintEnd_toStartOf="@id/viewRedEdge"
             app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/tvExerciseCategoryTag"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:text="Gerät"
+            android:textColor="?attr/text_secondary"
+            android:textSize="10sp"
+            app:layout_constraintEnd_toStartOf="@id/viewRedEdge"
+            app:layout_constraintTop_toBottomOf="@id/tvExerciseTypeTag" />
 
         <View
             android:id="@+id/viewRedEdge"
@@ -68,10 +68,40 @@
             android:layout_marginEnd="8dp"
             android:textSize="16sp"
             android:textStyle="bold"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/tvExerciseStats"
             app:layout_constraintEnd_toStartOf="@id/tvExerciseTypeTag"
             app:layout_constraintStart_toEndOf="@id/cbExercise"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintVertical_chainStyle="packed" />
+
+        <TextView
+            android:id="@+id/tvExerciseStats"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:text="@string/exercise_stats_placeholder"
+            android:textColor="?attr/text_secondary"
+            android:textSize="12sp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/tvExerciseCategoryTag"
+            app:layout_constraintStart_toEndOf="@id/cbExercise"
+            app:layout_constraintTop_toBottomOf="@id/tvExerciseName" />
+
+        <ImageButton
+            android:id="@+id/btnEditStats"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@android:drawable/ic_menu_edit"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/selected_red"
+            android:contentDescription="@string/plan_edit" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.cardview.widget.CardView>

@@ -9,6 +9,9 @@
         <item name="android:windowLightStatusBar">true</item>
 
         <!-- Standard Material 3 Colors -->
+        <item name="colorPrimary">?attr/accent_color</item>
+        <item name="colorSecondary">?attr/text_secondary</item>
+        <item name="colorTertiary">?attr/selected_red</item>
         <item name="android:windowBackground">?attr/app_bg</item>
         <item name="colorSurface">?attr/surface_bg</item>
         <item name="colorOnSurface">?attr/text_primary</item>

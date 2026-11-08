@@ -147,24 +147,36 @@ object TrainingPlanPdfGenerator {
         val rightBoxWidth = 210f
         val leftBoxWidth = contentWidth - rightBoxWidth - 6f // 6f Abstand zwischen den Boxen
 
-        // Übungsliste aus Entity parsen oder Standard-Vorlagen nutzen
+        // Übungsliste aus Entity parsen
         val rawExercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }
         val exerciseList = if (rawExercises.isNotEmpty()) {
             rawExercises.map { item ->
-                val parts = item.split("|")
-                val exName = parts.getOrNull(0) ?: "Übung"
-                val settings = parts.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "Sitz: Pos. 3, Rückenlehne: Stufe 2"
-                val sets = parts.getOrNull(2) ?: "3"
-                val reps = parts.getOrNull(3) ?: "10-12"
-                val weight = parts.getOrNull(4) ?: "45 kg"
-                Quadruple(exName, settings, sets, reps, weight)
+                val name = item.substringBefore("|").trim()
+                val rest = item.substringAfter("|", "")
+                
+                val noteMatch = Regex("\\{(.*?)\\}").find(rest)
+                val note = noteMatch?.groupValues?.get(1) ?: ""
+                val restNoNote = rest.replace("{$note}", "").trim()
+
+                val settingsMatch = Regex("\\[(.*?)\\]").find(restNoNote)
+                val settings = settingsMatch?.groupValues?.get(1)
+                    ?.replace("|", " | ")
+                    ?.replace(":", ": ") ?: "Keine Einstellungen"
+                val statsPart = restNoNote.replace("[$settings]", "").trim()
+
+                // Format: "3 x 12 - 50kg"
+                val sets = Regex("(\\d+)\\s*x").find(statsPart)?.groupValues?.get(1) ?: "-"
+                val reps = Regex("x\\s*(\\d+)").find(statsPart)?.groupValues?.get(1) ?: "-"
+                val weight = Regex("-\\s*([\\d.]+)\\s*kg").find(statsPart)?.groupValues?.get(1) ?: "-"
+                
+                ExercisePdfData(name, settings, sets, reps, weight, note)
             }
         } else {
             listOf(
-                Quadruple("1. Brustpresse (Gerät)", "Polstereinstellung: Sitz Stufe 4, Griffe auf Brusthöhe", "3", "10-12", "45 kg"),
-                Quadruple("2. Latzug sitzend", "Polstereinstellung: Beinfixierung Stufe 2", "4", "8-10", "50 kg"),
-                Quadruple("3. Beinstrecker (Gerät)", "Polstereinstellung: Rückenlehne Pos. 3, Rolle Schienbein", "3", "12-15", "40 kg"),
-                Quadruple("4. Rudern am Kabelzug", "Polstereinstellung: Bruststütze Stufe 2", "3", "10-12", "35 kg")
+                ExercisePdfData("1. Brustpresse (Gerät)", "Sitz: 4", "3", "10-12", "45", ""),
+                ExercisePdfData("2. Latzug sitzend", "Beinpolster: 2", "4", "8-10", "50", ""),
+                ExercisePdfData("3. Beinstrecker (Gerät)", "Rücken: 3 | Rolle: 2", "3", "12-15", "40", ""),
+                ExercisePdfData("4. Rudern am Kabelzug", "Bruststütze: 2", "3", "10-12", "35", "")
             )
         }
 
@@ -189,14 +201,16 @@ object TrainingPlanPdfGenerator {
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             paint.textSize = 8.5f
             paint.color = Color.BLACK
-            val displayName = if (item.first.startsWith("${index + 1}.")) item.first else "${index + 1}. ${item.first}"
+            val displayName = if (item.name.startsWith("${index + 1}.")) item.name else "${index + 1}. ${item.name}"
             canvas.drawText(displayName, leftBoxLeft + 8f, y + 16f, paint)
 
-            // Zeile 2: Polstereinstellungen
+            // Zeile 2: Polstereinstellungen / Notiz
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
             paint.textSize = 7.5f
             paint.color = Color.parseColor("#555555")
-            canvas.drawText(item.second, leftBoxLeft + 8f, y + 31f, paint)
+            val subText = if (item.note.isNotBlank()) "Notiz: ${item.note}" else "Einst.: ${item.settings}"
+            val displayedSubText = if (subText.length > 55) subText.take(52) + "..." else subText
+            canvas.drawText(displayedSubText, leftBoxLeft + 8f, y + 31f, paint)
 
             // --- Rechter Kasten (Sätze, Wiederholungen, Gewicht) ---
             paint.style = Paint.Style.FILL
@@ -218,7 +232,7 @@ object TrainingPlanPdfGenerator {
             canvas.drawText("Sätze: ", rightBoxLeft + 8f, y + 24f, paint)
             val saetzeWidth = paint.measureText("Sätze: ")
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            canvas.drawText(item.third, rightBoxLeft + 8f + saetzeWidth, y + 24f, paint)
+            canvas.drawText(item.sets, rightBoxLeft + 8f + saetzeWidth, y + 24f, paint)
 
             // Wiederholungen
             val repX = rightBoxLeft + 65f
@@ -226,7 +240,7 @@ object TrainingPlanPdfGenerator {
             canvas.drawText("Wdh: ", repX, y + 24f, paint)
             val wdhWidth = paint.measureText("Wdh: ")
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            canvas.drawText(item.fourth, repX + wdhWidth, y + 24f, paint)
+            canvas.drawText(item.reps, repX + wdhWidth, y + 24f, paint)
 
             // Gewicht
             val weightX = rightBoxLeft + 135f
@@ -234,7 +248,7 @@ object TrainingPlanPdfGenerator {
             canvas.drawText("Gewicht: ", weightX, y + 24f, paint)
             val gewichtWidth = paint.measureText("Gewicht: ")
             paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            canvas.drawText(item.fifth, weightX + gewichtWidth, y + 24f, paint)
+            canvas.drawText("${item.weight} kg", weightX + gewichtWidth, y + 24f, paint)
 
             y += exerciseRowHeight + 6f
         }
@@ -310,11 +324,12 @@ object TrainingPlanPdfGenerator {
     }
 
     // Hilfsdatenklasse für die Übungsauflistung
-    private data class Quadruple(
-        val first: String,
-        val second: String,
-        val third: String,
-        val fourth: String,
-        val fifth: String
+    private data class ExercisePdfData(
+        val name: String,
+        val settings: String,
+        val sets: String,
+        val reps: String,
+        val weight: String,
+        val note: String
     )
 }

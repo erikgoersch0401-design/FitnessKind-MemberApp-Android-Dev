@@ -1,16 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<rotate xmlns:android="http://schemas.android.com/apk/res/android"
-    android:fromDegrees="270"
-    android:toDegrees="270">
-    <shape
-        android:innerRadiusRatio="2.5"
-        android:shape="ring"
-        android:thicknessRatio="25.0"
-        android:useLevel="true">
-        <gradient
-            android:centerColor="?attr/selected_red"
-            android:endColor="?attr/selected_red"
-            android:startColor="?attr/selected_red"
-            android:type="sweep" />
-    </shape>
-</rotate>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Statischer grauer Hintergrundkreis -->
+    <item android:id="@android:id/background">
+        <shape
+            android:innerRadiusRatio="2.5"
+            android:shape="ring"
+            android:thicknessRatio="20.0"
+            android:useLevel="false">
+            <solid android:color="#44888888" />
+        </shape>
+    </item>
+
+    <!-- Aktiver Fortschrittskreis (Standard Rot, wird durch Activity getönt) -->
+    <item android:id="@android:id/progress">
+        <rotate
+            android:fromDegrees="270"
+            android:toDegrees="270">
+            <shape
+                android:innerRadiusRatio="2.5"
+                android:shape="ring"
+                android:thicknessRatio="20.0"
+                android:useLevel="true">
+                <solid android:color="#FF0000" />
+            </shape>
+        </rotate>
+    </item>
+</layer-list>

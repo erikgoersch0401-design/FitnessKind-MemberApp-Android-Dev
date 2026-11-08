@@ -185,7 +185,7 @@
                         <ImageView
                             android:layout_width="36dp"
                             android:layout_height="36dp"
-                            android:src="@android:drawable/ic_menu_mylocation"
+                            android:src="@android:drawable/ic_menu_my_calendar"
                             app:tint="?attr/text_secondary" />
 
                         <TextView

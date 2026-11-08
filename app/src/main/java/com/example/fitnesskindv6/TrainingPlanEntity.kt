@@ -5,13 +5,14 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "training_plans")
 data class TrainingPlanEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val category: String,
     val description: String = "",
     val creatorUid: String = "",
     val creatorName: String = "",
     val publishDate: String = "",
+    val location: String = "",
     val exercisesJson: String,
     val musclesJson: String = "",
     val warmupMinutes: Int = 5,
@@ -21,5 +22,9 @@ data class TrainingPlanEntity(
     val restSeconds: Int = 60,
     val originalJson: String? = null,
     val isSubscribed: Boolean = false,
-    val isCustom: Boolean = false
+    val isCustom: Boolean = false,
+    val metricsGoal: String = "",
+    val averageSetDurationMs: Long = 0L,
+    val autoAdvanceEnabled: Boolean = false,
+    val isAutoAdvanceCalibrationActive: Boolean = false
 )

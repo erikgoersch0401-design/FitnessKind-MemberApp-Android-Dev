@@ -15,7 +15,7 @@ interface TrainingPlanDao {
     suspend fun getSubscribedPlans(): List<TrainingPlanEntity>
 
     @Query("SELECT * FROM training_plans WHERE id = :id")
-    suspend fun getPlanById(id: Int): TrainingPlanEntity?
+    suspend fun getPlanById(id: Long): TrainingPlanEntity?
 
     @Query("SELECT * FROM training_plans WHERE name LIKE :query OR category LIKE :query")
     suspend fun searchPlans(query: String): List<TrainingPlanEntity>

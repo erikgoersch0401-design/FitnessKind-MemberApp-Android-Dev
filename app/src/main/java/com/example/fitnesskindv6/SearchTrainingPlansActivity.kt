@@ -1,7 +1,10 @@
 package com.example.fitnesskindv6
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -24,8 +27,6 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
     private val db by lazy { AppDatabase.getDatabase(this) }
     private lateinit var adapter: TrainingPlanAdapter
-    // Wir speichern den Modus: true = Übungen (Sätze), false = Muskeln
-    private var isExerciseMode = true
 
     private val searchQuery = MutableStateFlow("")
     private val selectedCategory = MutableStateFlow<String?>(null)
@@ -116,72 +117,56 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
             val tvDescription = view.findViewById<TextView>(R.id.tvDetailDescription)
             val btnSubscribeAction = view.findViewById<ImageButton>(R.id.btnSubscribeAction)
 
-            val btnTabExercises = view.findViewById<Button>(R.id.btnTabExercises)
-            val btnTabMuscles = view.findViewById<Button>(R.id.btnTabMuscles)
-            val llExercises = view.findViewById<LinearLayout>(R.id.llExercises)
+            val btnTabExercises = view.findViewById<View>(R.id.btnTabExercises)
+            val btnTabMuscles = view.findViewById<View>(R.id.btnTabMuscles)
 
-            val btnStartPlan = view.findViewById<Button>(R.id.btnStartPlan)
+            val btnStartPlan = view.findViewById<ImageButton>(R.id.btnStartPlanCompact)
             val btnCancelDetails = view.findViewById<ImageButton>(R.id.btnCancelDetails)
             val btnGeneratePdf = view.findViewById<ImageButton>(R.id.btnGeneratePdf)
 
             tvDetailName.text = plan.name
+            tvDetailName.isSelected = true 
             tvCreatorInfo.text = "Von: ${plan.creatorName}"
             tvPublishDate.text = "Veröffentlicht am: ${plan.publishDate}"
             tvDescription.text = plan.description
 
-            // Abo-Schalter Logik
-            fun updateSubscribeIcon(active: Boolean) {
-                if (active) {
-                    btnSubscribeAction.setImageResource(R.drawable.ic_tick)
-                    btnSubscribeAction.imageTintList = android.content.res.ColorStateList.valueOf(
-                        ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.active_green)
-                    )
+            val info = PlanDetailInfoController(view, plan)
+            dialog.setOnDismissListener { info.stop() }
+
+            fun updateAboIcon(isSubscribed: Boolean) {
+                if (isSubscribed) {
+                    btnSubscribeAction.setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
+                    btnSubscribeAction.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.inactive_red))
                 } else {
                     btnSubscribeAction.setImageResource(R.drawable.ic_plus)
-                    btnSubscribeAction.imageTintList = android.content.res.ColorStateList.valueOf(
-                        ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.selected_red)
-                    )
+                    btnSubscribeAction.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(this@SearchTrainingPlansActivity, R.color.active_green))
                 }
             }
 
-            updateSubscribeIcon(plan.isSubscribed)
+            var currentSubscribed = plan.isSubscribed
+            updateAboIcon(currentSubscribed)
 
             btnSubscribeAction.setOnClickListener {
+                currentSubscribed = !currentSubscribed
+                updateAboIcon(currentSubscribed)
                 lifecycleScope.launch {
-                    val newSubState = !plan.isSubscribed
-                    val updatedPlan = plan.copy(isSubscribed = newSubState)
+                    val updatedPlan = plan.copy(isSubscribed = currentSubscribed)
                     db.trainingPlanDao().updatePlan(updatedPlan)
-                    
-                    // Da plan ein val ist, rufen wir showPlanDetails erneut auf, um die UI konsistent zu halten,
-                    // oder wir togglen das Icon und verlassen uns darauf, dass der User bei erneutem Öffnen
-                    // den frischen State aus der DB sieht. 
-                    // Eine bessere Lösung: den Adapter benachrichtigen und Dialog offen halten.
-                    updateSubscribeIcon(newSubState)
                     loadAllPlans()
-                    
-                    // WICHTIG: Wenn wir den Dialog offen lassen, müssen wir sicherstellen,
-                    // dass das plan Objekt im Scope der nächsten Klicks "aktualisiert" ist.
-                    // Da wir es hier nicht einfach reassignen können, schließen wir den Dialog 
-                    // oder müssen eine veränderliche Referenz nutzen.
-                    // Quick-Fix: Wir schließen den Dialog, um Inkonsistenz zu vermeiden.
-                    dialog.dismiss()
                 }
             }
 
-            isExerciseMode = true
             updateTabUI(btnTabExercises, btnTabMuscles)
-            updateDetailList(plan, llExercises)
+            info.setExerciseMode(true)
 
             btnTabExercises.setOnClickListener {
-                isExerciseMode = true
                 updateTabUI(btnTabExercises, btnTabMuscles)
-                updateDetailList(plan, llExercises)
+                info.setExerciseMode(true)
             }
 
             btnTabMuscles.setOnClickListener {
-                isExerciseMode = false
                 updateTabUI(btnTabMuscles, btnTabExercises)
-                updateDetailList(plan, llExercises)
+                info.setExerciseMode(false)
             }
 
             btnStartPlan.setOnClickListener {
@@ -208,76 +193,26 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
                     try {
                         startActivity(intent)
                     } catch (e: Exception) {
-                        android.widget.Toast.makeText(this@SearchTrainingPlansActivity, "Keine PDF-App gefunden", android.widget.Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@SearchTrainingPlansActivity, "Keine PDF-App gefunden", Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    android.widget.Toast.makeText(this@SearchTrainingPlansActivity, "PDF konnte nicht erstellt werden", android.widget.Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SearchTrainingPlansActivity, "PDF konnte nicht erstellt werden", Toast.LENGTH_SHORT).show()
                 }
             }
         }.show()
     }
 
     private fun startTraining(plan: TrainingPlanEntity) {
-        // Hier wird das Training gestartet. Beispielhaft:
-        Toast.makeText(this, "Starte Training: ${plan.name}", Toast.LENGTH_SHORT).show()
-        // val intent = Intent(this, ActiveTrainingActivity::class.java)
-        // intent.putExtra("PLAN_ID", plan.id)
-        // startActivity(intent)
+        val intent = android.content.Intent(this, ActiveTrainingActivity::class.java).apply {
+            putExtra("PLAN_ID", plan.id)
+            putExtra("PLAN_NAME", plan.name)
+        }
+        startActivity(intent)
     }
 
-    private fun updateDetailList(plan: TrainingPlanEntity, container: LinearLayout) {
-        container.removeAllViews()
-
-        // Übungen parsen
-        val exercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }
-        
-        // Warm-up hinzufügen wenn vorhanden
-        if (plan.warmupMinutes > 0) {
-            addInfoRow(container, "Warm-up", "${plan.warmupMinutes} Min", Color.parseColor("#4CAF50"))
-        }
-
-        exercises.forEach { exStr ->
-            val parts = exStr.split("|")
-            if (parts.size >= 2) {
-                val name = parts[0]
-                val stats = parts[1]
-                val color = Color.parseColor("#FFC107")
-                
-                val info = if (isExerciseMode) stats else {
-                     plan.musclesJson.split(";").find { it.startsWith(name, true) }
-                        ?.substringAfter("|") ?: "Allgemeine Stärkung"
-                }
-                addInfoRow(container, name, info, color)
-            }
-        }
-
-        // Cool-down hinzufügen wenn vorhanden
-        if (plan.cooldownMinutes > 0) {
-            addInfoRow(container, "Cool-down", "${plan.cooldownMinutes} Min", Color.parseColor("#F44336"))
-        }
-    }
-
-    private fun addInfoRow(container: LinearLayout, name: String, info: String, indicatorColor: Int) {
-        val exView = layoutInflater.inflate(R.layout.item_exercise_detail, container, false)
-        val tvName = exView.findViewById<TextView>(R.id.tvExerciseName)
-        val tvInfo = exView.findViewById<TextView>(R.id.tvExerciseStats)
-        val indicator = exView.findViewById<View>(R.id.viewIndicator)
-
-        tvName.text = name
-        tvInfo.text = info
-        indicator.setBackgroundColor(indicatorColor)
-        container.addView(exView)
-    }
-
-    private fun updateTabUI(active: Button, inactive: Button) {
+    private fun updateTabUI(active: View, inactive: View) {
         active.isSelected = true
         inactive.isSelected = false
-
-        active.setTypeface(null, android.graphics.Typeface.BOLD)
-        inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
-
-        active.setTextColor(android.graphics.Color.WHITE)
-        inactive.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
     }
 
     // --- STANDARD LOGIK ---
@@ -296,30 +231,33 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
         val plans = mutableListOf<TrainingPlanEntity>()
 
         // Anfänger
-        plans.add(createPlan("Ganzkörper Start", "Anfänger", "Perfekt für den Einstieg. Fokus auf alle großen Muskelgruppen.", "Brust, Rücken, Beine", "Matrix G3 Brustpresse|3 x 12 - 0kg;Matrix G3 Latzug|3 x 12 - 0kg;Matrix G3 Beinpresse|3 x 12 - 0kg;Curls (Kurzhantel)|3 x 12 - 0kg;Plank|3 x 30s"))
-        plans.add(createPlan("Maschinen-Power", "Anfänger", "Sicheres Training an geführten Geräten.", "Ganzkörper", "Matrix G3 Brustpresse|3 x 15 - 0kg;Matrix G3 Latzug|3 x 15 - 0kg;Matrix G3 Beinstrecker|3 x 15 - 0kg;Matrix G3 Beinbeuger|3 x 15 - 0kg;Bauchmaschine|3 x 15 - 0kg"))
-        plans.add(createPlan("Rücken-Basis", "Anfänger", "Stärke deine Haltung und beuge Schmerzen vor.", "Rücken, Core", "Matrix G3 Latzug|3 x 12 - 0kg;Rudern am Gerät|3 x 12 - 0kg;Hyperextensions|3 x 15 - 0kg;Plank|3 x 45s;Facepulls|3 x 15 - 0kg"))
-        plans.add(createPlan("Beine & Po", "Anfänger", "Einfache Übungen für einen starken Unterkörper.", "Beine, Po", "Matrix G3 Beinpresse|3 x 15 - 0kg;Beinstrecker|3 x 15 - 0kg;Beinbeuger|3 x 15 - 0kg;Abduktoren|3 x 20 - 0kg;Wadenheben|3 x 15 - 0kg"))
-        plans.add(createPlan("Cardio & Kraft Mix", "Cardio", "Kombination aus Ausdauer und leichten Übungen.", "Cardio, Ganzkörper", "Laufband|15 Min;Matrix G3 Brustpresse|2 x 15 - 0kg;Matrix G3 Latzug|2 x 15 - 0kg;Kniebeugen (ohne Gewicht)|3 x 20;Crosstrainer|10 Min"))
+        plans.add(createPlan("Ganzkörper Start", "Anfänger", "Perfekt für den Einstieg. Fokus auf alle großen Muskelgruppen.", "Brust, Rücken, Beine", "Matrix G3 Brustpresse|3 x 12 - 0kg [S: 2, H: 4] {Langsam};Matrix G3 Latzug|3 x 12 - 0kg [S: 3, H: 2];Matrix G3 Beinpresse|3 x 12 - 0kg [S: 5];Curls (Kurzhantel)|3 x 12 - 0kg;Plank|3 x 30s"))
+        plans.add(createPlan("Maschinen-Power", "Anfänger", "Sicheres Training an geführten Geräten.", "Ganzkörper", "Matrix G3 Brustpresse|3 x 15 - 0kg [S: 2];Matrix G3 Latzug|3 x 15 - 0kg [S: 3];Matrix G3 Beinstrecker|3 x 15 - 0kg [S: 1];Matrix G3 Beinbeuger|3 x 15 - 0kg [S: 2];Bauchmaschine|3 x 15 - 0kg [S: 4]"))
+        plans.add(createPlan("Rücken-Basis", "Anfänger", "Stärke deine Haltung und beuge Schmerzen vor.", "Rücken, Core", "Matrix G3 Latzug|3 x 12 - 0kg [S: 3];Rudern am Gerät|3 x 12 - 0kg [S: 2, H: 1];Hyperextensions|3 x 15 - 0kg;Plank|3 x 45s;Facepulls|3 x 15 - 0kg"))
+        plans.add(createPlan("Beine & Po", "Anfänger", "Einfache Übungen für einen starken Unterkörper.", "Beine, Po", "Matrix G3 Beinpresse|3 x 15 - 0kg [S: 5];Beinstrecker|3 x 15 - 0kg [S: 1];Beinbeuger|3 x 15 - 0kg [S: 2];Abduktoren|3 x 20 - 0kg [S: 3];Wadenheben|3 x 15 - 0kg"))
+        plans.add(createPlan("Cardio & Kraft Mix", "Cardio", "Kombination aus Ausdauer und leichten Übungen.", "Cardio, Ganzkörper", "Laufband|15 Min;Matrix G3 Brustpresse|2 x 15 - 0kg [S: 2];Matrix G3 Latzug|2 x 15 - 0kg [S: 3];Kniebeugen (ohne Gewicht)|3 x 20;Crosstrainer|10 Min"))
 
         // Fortgeschrittene
         plans.add(createPlan("Oberkörper Split", "Split", "Intensives Training für Brust, Rücken und Arme.", "Oberkörper", "Bankdrücken (Kurzhantel)|4 x 10 - 0kg;Klimmzüge|3 x max;Schulterdrücken|3 x 10 - 0kg;LH-Rudern|4 x 10 - 0kg;Trizepsdrücken|3 x 12 - 0kg"))
-        plans.add(createPlan("Unterkörper Split", "Split", "Fokus auf Kraft und Definition der Beine.", "Beine", "Kniebeugen (Langhantel)|4 x 8 - 0kg;Kreuzheben (gestreckt)|3 x 10 - 0kg;Ausfallschritte|3 x 12 - 0kg;Beinpresse|3 x 10 - 0kg;Wadenheben stehend|4 x 15 - 0kg"))
+        plans.add(createPlan("Unterkörper Split", "Split", "Fokus auf Kraft und Definition der Beine.", "Beine", "Kniebeugen (Langhantel)|4 x 8 - 0kg;Kreuzheben (gestreckt)|3 x 10 - 0kg;Ausfallschritte|3 x 12 - 0kg;Beinpresse|3 x 10 - 0kg [S: 5];Wadenheben stehend|4 x 15 - 0kg"))
         plans.add(createPlan("Push Day", "Split", "Alles was drückt: Brust, Schultern, Trizeps.", "Brust, Schultern, Trizeps", "Bankdrücken (Langhantel)|3 x 8 - 0kg;Dips|3 x 10;Military Press|3 x 10 - 0kg;Flyes (Kabel)|3 x 12 - 0kg;Seitheben|4 x 12 - 0kg"))
         plans.add(createPlan("Pull Day", "Split", "Alles was zieht: Rücken, Bizeps.", "Rücken, Bizeps", "Kreuzheben|3 x 5 - 0kg;Klimmzüge (breit)|3 x 8;V-Bar Rudern|3 x 10 - 0kg;Facepulls|3 x 15 - 0kg;Hammercurls|3 x 12 - 0kg"))
-        plans.add(createPlan("Hypertrophie Mix", "Fortgeschrittene", "Optimiertes Volumen für maximalen Muskelaufbau.", "Ganzkörper", "Schrägbankdrücken|3 x 10 - 0kg;Latzug (eng)|3 x 10 - 0kg;Beinstrecker|3 x 12 - 0kg;Seitheben|3 x 15 - 0kg;SZ-Curls|3 x 10 - 0kg"))
+        plans.add(createPlan("Hypertrophie Mix", "Fortgeschrittene", "Optimiertes Volumen für maximalen Muskelaufbau.", "Ganzkörper", "Schrägbankdrücken|3 x 10 - 0kg;Latzug (eng)|3 x 10 - 0kg [S: 3];Beinstrecker|3 x 12 - 0kg [S: 1];Seitheben|3 x 15 - 0kg;SZ-Curls|3 x 10 - 0kg"))
 
         // Profi
         plans.add(createPlan("Maximum Strength", "Profi", "Niedrige Wiederholungen, maximale Gewichte.", "Ganzkörper", "Kniebeugen (Langhantel)|5 x 5 - 0kg;Bankdrücken (Langhantel)|5 x 5 - 0kg;Kreuzheben|5 x 3 - 0kg;Military Press|5 x 5 - 0kg;Klimmzüge (Zusatzgewicht)|3 x 5"))
-        plans.add(createPlan("Bodybuilding Peak", "Split", "Hohes Volumen und Isolationsübungen.", "Split", "Schrägbank KH|4 x 12 - 0kg;KH-Rudern|4 x 12 - 0kg;Seitheben Kabel|4 x 15 - 0kg;Beinbeuger liegend|4 x 12 - 0kg;Wadenheben sitzend|4 x 20 - 0kg"))
+        plans.add(createPlan("Bodybuilding Peak", "Split", "Hohes Volumen und Isolationsübungen.", "Split", "Schrägbank KH|4 x 12 - 0kg;KH-Rudern|4 x 12 - 0kg;Seitheben Kabel|4 x 15 - 0kg;Beinbeuger liegend|4 x 12 - 0kg [S: 2];Wadenheben sitzend|4 x 20 - 0kg"))
         plans.add(createPlan("Powerlifting Basic", "Profi", "Fokus auf die großen Drei Übungen.", "Ganzkörper", "Squat|3 x 3 - 0kg;Bench Press|3 x 3 - 0kg;Deadlift|1 x 5 - 0kg;Pause Squats|3 x 8 - 0kg;Close Grip Bench|3 x 8 - 0kg"))
         plans.add(createPlan("Hardcore HIIT", "Cardio", "Hochintensives Intervalltraining für Fettverbrennung.", "Ganzkörper", "Burpees|45s;Kettlebell Swing|45s;Box Jumps|45s;Thrusters|45s;Mountain Climbers|45s"))
-        plans.add(createPlan("V-Taper Spezial", "Split", "Maximaler Fokus auf breite Schultern und Lats.", "Oberkörper", "Latzug weit|4 x 12 - 0kg;Überzüge am Kabel|3 x 15 - 0kg;Seitheben|5 x 15 - 0kg;Frontdrücken|3 x 10 - 0kg;Facepulls|4 x 15 - 0kg"))
+        plans.add(createPlan("V-Taper Spezial", "Split", "Maximaler Fokus auf breite Schultern und Lats.", "Oberkörper", "Latzug weit|4 x 12 - 0kg [S: 3];Überzüge am Kabel|3 x 15 - 0kg;Seitheben|5 x 15 - 0kg;Frontdrücken|3 x 10 - 0kg;Facepulls|4 x 15 - 0kg"))
 
         plans.forEach { db.trainingPlanDao().insertPlan(it) }
     }
 
     private fun createPlan(name: String, cat: String, desc: String, muscles: String, exJson: String): TrainingPlanEntity {
+        val basicRest = if (cat == "Profi") 180 else 120
+        val isoRest = if (cat == "Anfänger") 60 else 45
+        
         return TrainingPlanEntity(
             name = name,
             category = cat,
@@ -327,6 +265,9 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
             musclesJson = muscles,
             exercisesJson = exJson,
             warmupMinutes = 5,
+            cooldownMinutes = 5,
+            restBasicSeconds = basicRest,
+            restIsoSeconds = isoRest,
             restSeconds = if (cat == "Anfänger") 60 else if (cat == "Fortgeschrittene") 45 else 30,
             isSubscribed = false,
             isCustom = false,
@@ -373,7 +314,17 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
                 holder.tvName.setTextColor(Color.WHITE)
             }
 
-            holder.btnEdit.visibility = View.GONE
+            if (plan.isSubscribed) {
+                holder.btnEdit.visibility = View.VISIBLE
+            } else {
+                holder.btnEdit.visibility = View.GONE
+            }
+
+            holder.btnEdit.setOnClickListener { 
+                val intent = android.content.Intent(this@SearchTrainingPlansActivity, TrainingsplaeneActivity::class.java)
+                intent.putExtra("OPEN_EDIT_PLAN_ID", plan.id)
+                startActivity(intent)
+            }
             
             holder.btnView.setOnClickListener { showPlanDetails(plan) }
             holder.btnStart.setOnClickListener { startTraining(plan) }

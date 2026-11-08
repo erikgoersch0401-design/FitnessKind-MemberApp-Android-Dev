@@ -90,29 +90,38 @@ class FitnessKindApp : Application() {
 
     fun scheduleMorningNotification() {
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val intent = Intent(this, MorningReceiver::class.java)
-        val pendingIntent = PendingIntent.getBroadcast(
-            this, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        
+        // 1. Reminder for 22:00 (Previous Night)
+        val nightIntent = Intent(this, MorningReceiver::class.java).apply {
+            putExtra("REMINDER_TYPE", "PREVIOUS_NIGHT")
+        }
+        val nightPending = PendingIntent.getBroadcast(
+            this, 1, nightIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val calendar = Calendar.getInstance().apply {
-            timeInMillis = System.currentTimeMillis()
-            set(Calendar.HOUR_OF_DAY, 8)
+        val nightCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 22)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
         }
+        if (nightCal.timeInMillis <= System.currentTimeMillis()) nightCal.add(Calendar.DAY_OF_YEAR, 1)
+        
+        alarmManager.setInexactRepeating(AlarmManager.RTC_WAKEUP, nightCal.timeInMillis, AlarmManager.INTERVAL_DAY, nightPending)
 
-        // Falls es schon nach 8 Uhr ist, für morgen planen
-        if (calendar.timeInMillis <= System.currentTimeMillis()) {
-            calendar.add(Calendar.DAY_OF_YEAR, 1)
+        // 2. Reminder for 06:00 (Morning Of)
+        val morningIntent = Intent(this, MorningReceiver::class.java).apply {
+            putExtra("REMINDER_TYPE", "MORNING")
         }
-
-        alarmManager.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP,
-            calendar.timeInMillis,
-            AlarmManager.INTERVAL_DAY,
-            pendingIntent
+        val morningPending = PendingIntent.getBroadcast(
+            this, 2, morningIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val morningCal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 6)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+        }
+        if (morningCal.timeInMillis <= System.currentTimeMillis()) morningCal.add(Calendar.DAY_OF_YEAR, 1)
+
+        alarmManager.setInexactRepeating(AlarmManager.RTC_WAKEUP, morningCal.timeInMillis, AlarmManager.INTERVAL_DAY, morningPending)
     }
 
     private suspend fun prepopulateMuscles(db: AppDatabase) {

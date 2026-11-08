@@ -5,26 +5,93 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_bottom_sheet"
-    android:padding="24dp">
+    android:paddingTop="32dp"
+    android:paddingHorizontal="24dp"
+    android:paddingBottom="24dp">
 
-    <!-- Header mit Titel -->
-    <TextView
-        android:id="@+id/tvTitleSelection"
+    <!-- Header mit Schließen-Button oben rechts -->
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:text="Übung hinzufügen"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:textColor="?attr/text_primary"
-        android:layout_marginBottom="24dp" />
+        android:layout_marginBottom="8dp">
 
-    <!-- Die Suchleiste (Identisch zu Schritt 3 der Erstellung) -->
+        <ImageButton
+            android:id="@+id/btnCloseSelection"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:padding="12dp"
+            android:scaleType="fitCenter"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_close"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_primary"
+            android:contentDescription="Schließen" />
+
+        <TextView
+            android:id="@+id/tvTitleTop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Übungen hinzufügen"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:textColor="?attr/text_primary"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintBottom_toBottomOf="parent"/>
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Wochen-Navigation (Standardmäßig ausgeblendet, wird nur bei Bedarf eingeblendet) -->
+    <LinearLayout
+        android:id="@+id/llWeekNavBottom"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:visibility="gone"
+        android:layout_marginBottom="16dp">
+
+        <ImageButton
+            android:id="@+id/btnPrevWeekSelection"
+            style="@style/BitMeSelectionSquare"
+            android:layout_width="45dp"
+            android:layout_height="45dp"
+            android:src="@drawable/ic_arrow_back"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            app:tint="@color/white"
+            android:contentDescription="Vorherige Woche" />
+
+        <TextView
+            android:id="@+id/tvTitleSelectionBottom"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:gravity="center"
+            android:text="..."
+            android:textSize="16sp"
+            android:textStyle="bold"
+            android:textColor="?attr/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnNextWeekSelection"
+            style="@style/BitMeSelectionSquare"
+            android:layout_width="45dp"
+            android:layout_height="45dp"
+            android:src="@drawable/ic_arrow_forward"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            app:tint="@color/white"
+            android:contentDescription="Nächste Woche" />
+    </LinearLayout>
+
+    <!-- Die Suchleiste -->
     <EditText
         android:id="@+id/etSearchExerciseInSheet"
         android:layout_width="match_parent"
         android:layout_height="50dp"
-        android:hint="Suche Übung oder Muskel..."
+        android:hint="Suche..."
         android:background="@drawable/search_edittext_bg"
         android:paddingHorizontal="16dp"
         android:drawableStart="@android:drawable/ic_menu_search"
@@ -33,45 +100,22 @@
         android:singleLine="true"
         android:textColor="?attr/text_primary" />
 
-    <!-- Die Liste der Übungen -->
+    <!-- Die Liste -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvExerciseSelectionInSheet"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingBottom="20dp" />
+        android:paddingBottom="8dp" />
 
-    <LinearLayout
-        android:id="@+id/llPermanentOption"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:padding="12dp"
-        android:visibility="gone">
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Wöchentlich wiederholen"
-            android:textColor="?attr/text_primary"
-            android:textSize="16sp" />
-
-        <com.google.android.material.switchmaterial.SwitchMaterial
-            android:id="@+id/switchPermanent"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:checked="true" />
-    </LinearLayout>
-
-    <!-- Button zum Abbrechen -->
+    <!-- Button für Bestätigung (Standardmäßig ausgeblendet) -->
     <Button
         android:id="@+id/btnDoneSelection"
         style="@style/AppButton.Standard"
         android:layout_width="match_parent"
         android:layout_height="60dp"
-        android:text="Abbrechen" />
+        android:text="Fertig"
+        android:visibility="gone" />
 
 </LinearLayout>

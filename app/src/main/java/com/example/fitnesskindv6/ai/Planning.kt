@@ -58,9 +58,9 @@ data class PlanDraft(
     val exercises: MutableList<String> = mutableListOf(),
     val stats: MutableMap<String, ExStats> = mutableMapOf(),
     var planName: String = "",
-    var restSeconds: Int = 60,
-    var warmupMin: Int = 5,
-    var cooldownMin: Int = 5
+    var restSeconds: Int? = null,
+    var warmupMin: Int? = null,
+    var cooldownMin: Int? = null
 ) {
     fun applying(patch: PlanPatch): PlanDraft {
         patch.trainingType?.let { trainingType = it }

@@ -8,7 +8,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -38,7 +37,7 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
 
     private var brain: LocalBrain? = null
     private var brainGoal: Goal? = null
-    private var useLocalBrain = true   // false = altes Crownbot/Gemini
+    private var useLocalBrain = false   // Cloud-Modus standardmäßig aktiv
 
     private lateinit var btnBack: ImageButton
     private lateinit var tvHeaderTitle: TextView
@@ -160,11 +159,29 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
             val bitMeReport = bitMe.analyze(ctx)
             val trainingReport = training.analyze(ctx)
 
+            val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
+            val uid = currentUser?.uid ?: ""
+
+            // 1. Save User Message to Cloud
+            if (uid.isNotEmpty()) {
+                client?.saveChatMessage(uid, "user", input)
+            }
+
             addMessage(ChatMessage(input, true)) // User Nachricht anzeigen
 
             val systemContext = """
-                Aktueller Kontext: Level=${ctx.userLevel}, Muskeln=${selectedMuscles.joinToString()}, Ort=${selectedLocation}
-                Feedback: BitMe='${bitMeReport.message}', Training='${trainingReport?.message ?: "OK"}'
+                Aktueller Plan-Status:
+                Name: $planName
+                Ort: $selectedLocation
+                Muskeln: ${selectedMuscles.joinToString()}
+                Übungen (${selectedExercises.size}): ${selectedExercises.joinToString { "$it (${exerciseStatsMap[it] ?: "Stats fehlen!"})" }}
+                Metriken: Pause=${restSeconds}s, Warmup=${warmupMinutes}m, Cooldown=${cooldownMinutes}m
+                
+                Feedback Agents:
+                BitMe: '${bitMeReport.message}'
+                Training: '${trainingReport?.message ?: "OK"}'
+                
+                ANWEISUNG: Wenn Stats (Sätze/Reps) für Übungen fehlen, frage den Nutzer gezielt danach!
             """.trimIndent()
 
             val rawResponse = if (forceLocalMode) {
@@ -178,17 +195,24 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
 
             val response = when (rawResponse) {
                 "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR", "OFFLINE_FALLBACK" -> {
-                    // Intelligenter lokaler Fallback, wenn die API streikt
+                    val patch = brain?.respond(input, PlanDraft())?.patch
+                    patch?.let { applyPatchToActivity(it) }
+                    
                     val localBrain = StringBuilder()
-                    localBrain.append("☁️ **Lokaler Modus:** Meine Cloud-Verbindung hat gerade Pause (Limit erreicht).\n\n")
+                    localBrain.append("☁️ **Lokaler Modus:** Meine Cloud-Verbindung hat gerade Pause.\n\n")
                     localBrain.append("${formatAgentMessage(bitMeReport)}\n\n")
                     trainingReport?.let { localBrain.append("${formatAgentMessage(it)}\n\n") }
-                    localBrain.append("Ich helfe dir lokal weiter. Was möchtest du als nächstes im Plan anpassen?")
+                    localBrain.append("Ich habe deine Eingabe lokal verarbeitet. Was möchtest du als nächstes tun?")
                     localBrain.toString()
                 }
                 else -> rawResponse
             }
             
+            // 2. Save Model Response to Cloud
+            if (uid.isNotEmpty() && rawResponse != "LIMIT_REACHED_ERROR" && rawResponse != "OFFLINE_FALLBACK") {
+                client?.saveChatMessage(uid, "model", response)
+            }
+
             if (rawResponse != "LIMIT_REACHED_ERROR") {
                 chatHistory.add(content("user") { text(input) })
                 chatHistory.add(content("model") { text(response) })
@@ -196,6 +220,18 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
 
             withContext(Dispatchers.Main) {
                 askAi(response, categoryOptions())
+            }
+        }
+
+        fun loadCloudHistory(uid: String) {
+            lifecycleScope.launch {
+                val history = client?.loadChatHistory(uid) ?: emptyList()
+                if (history.isNotEmpty()) {
+                    chatHistory.clear()
+                    chatHistory.addAll(history)
+                    // Optional: Show a message that history was loaded
+                    addMessage(ChatMessage("☁️ *Cloud-Gedächtnis synchronisiert*", false))
+                }
             }
         }
 
@@ -526,10 +562,9 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
                             val list = value.split(",").map { it.trim() }
                             selectedMuscles.clear()
                             selectedMuscles.addAll(list)
-                            addMessage(ChatMessage("Muskelgruppen aktualisiert: $value", false))
+                            addMessage(ChatMessage("Muskelgruppen auf '$value' gesetzt.", false))
                         }
                         "EXERCISES" -> {
-                            // Erwartet JSON oder Liste von Namen
                             if (value.startsWith("[")) {
                                 try {
                                     val listType = object : TypeToken<List<Map<String, Any>>>() {}.type
@@ -537,23 +572,49 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
                                     selectedExercises.clear()
                                     exercises.forEach { ex ->
                                         val name = ex["name"]?.toString() ?: "Übung"
-                                        selectedExercises.add(name)
+                                        if (!selectedExercises.contains(name)) {
+                                            selectedExercises.add(name)
+                                        }
                                         val sets = (ex["sets"] as? Number)?.toInt() ?: 3
                                         val reps = (ex["reps"] as? Number)?.toInt() ?: 12
-                                        exerciseStatsMap[name] = "$sets x $reps - 0kg"
+                                        val w = (ex["weight"] as? Number)?.toInt() ?: 0
+                                        exerciseStatsMap[name] = "$sets x $reps - ${w}kg"
                                     }
                                 } catch (e: Exception) {
                                     val names = value.removePrefix("[").removeSuffix("]").split(",")
-                                    selectedExercises.addAll(names.map { it.trim().removeSurrounding("\"") })
+                                    names.forEach { n ->
+                                        val name = n.trim().removeSurrounding("\"")
+                                        if (!selectedExercises.contains(name)) selectedExercises.add(name)
+                                    }
                                 }
                             } else {
-                                selectedExercises.add(value)
+                                if (!selectedExercises.contains(value)) selectedExercises.add(value)
                             }
-                            addMessage(ChatMessage("Übungen wurden zu deinem Plan hinzugefügt.", false))
+                            addMessage(ChatMessage("Übungsliste aktualisiert.", false))
                         }
                         "LEVEL" -> {
                             selectedCategory = value
-                            addMessage(ChatMessage("Level auf '$value' gesetzt.", false))
+                            addMessage(ChatMessage("Schwierigkeit: $value", false))
+                        }
+                        "LOCATION" -> {
+                            selectedLocation = value
+                            addMessage(ChatMessage("Trainingsort: $value", false))
+                        }
+                        "REST_SECONDS" -> {
+                            restSeconds = value.toIntOrNull() ?: 60
+                            addMessage(ChatMessage("Pause: ${restSeconds}s", false))
+                        }
+                        "WARMUP_MIN" -> {
+                            warmupMinutes = value.toIntOrNull() ?: 5
+                            addMessage(ChatMessage("Warmup: ${warmupMinutes}m", false))
+                        }
+                        "COOLDOWN_MIN" -> {
+                            cooldownMinutes = value.toIntOrNull() ?: 5
+                            addMessage(ChatMessage("Cooldown: ${cooldownMinutes}m", false))
+                        }
+                        "PLAN_NAME" -> {
+                            planName = value
+                            addMessage(ChatMessage("Plan-Name: $value", false))
                         }
                     }
                 }
@@ -571,30 +632,29 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
             }
 
             override fun onCreatePlan(name: String, exercisesJson: String) {
-                // Die Logik zum Speichern ist bereits im CrownbotClient handleCreateTrainingPlan,
-                // hier könnten wir UI-Feedback geben.
+                // Lokales Feedback via Crownbot inner class logik
+            }
+
+            override fun onFinishAssistant(action: String) {
                 runOnUiThread {
-                    addMessage(ChatMessage("KI hat den Plan '$name' für dich erstellt und gespeichert! ✨", false))
-                    rvChat.postDelayed({ finish() }, 2000)
+                    if (action.uppercase() == "SAVE") savePlan()
+                    else showFinalSummary()
                 }
             }
 
             override fun onSetOptions(options: List<String>) {
                 runOnUiThread {
-                    // Zeige dem Nutzer dynamische Antwort-Optionen
-                    showOptions(options.map { Option(it) {
-                        lifecycleScope.launch { crownbot.handleUserInput(it) }
-                    } })
-                }
-            }
-
-            override fun onFinishAssistant(summary: String) {
-                runOnUiThread {
-                    addMessage(ChatMessage(summary, false))
-                    showFinalSummary()
+                    showOptions(options.map { label ->
+                        Option(label) { lifecycleScope.launch { crownbot.handleUserInput(label) } }
+                    } + backOption { showMainMenu() })
                 }
             }
         })
+
+        lifecycleScope.launch {
+            val user = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
+            user?.uid?.let { crownbot.loadCloudHistory(it) }
+        }
 
         btnBack = findViewById(R.id.btnBack)
         tvHeaderTitle = findViewById(R.id.tvHeaderTitle)
@@ -640,11 +700,16 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
 
         updateGreeting()
         initMachineConfigs()
-        showMainMenu()
+        
+        // Initialer Start über die KI
+        lifecycleScope.launch {
+            if (useLocalBrain) handleLocal("Hallo")
+            else crownbot.handleUserInput("GREETING_TRIGGER_START_CONVERSATION")
+        }
     }
 
     private fun updateGreeting() {
-        tvAssistantGreeting.text = "Du befindest dich im BitMe Trainings-Assistenten. Mit Klick auf das Icon unten rechts mit dem 'A', werden die Antwortmöglichkeiten geöffnet. Mit erneutem Klick wieder geschlossen. Bitte wähle eine Option aus, um mit der Planung zu starten. Beantworte anschließend meine Fragen zu Muskelgruppen, Ort und Übungen. Wenn du fertig bist, kannst du dir über 'Fertig' eine Zusammenfassung anzeigen lassen oder den Plan direkt 'Speichern'."
+        tvAssistantGreeting.text = "Hey! Ich bin dein KI-Trainingscoach. Ich helfe dir, einen Plan zu erstellen, der wirklich zu dir passt. Sag mir einfach, was du heute vorhast, oder lass uns gemeinsam bei Null anfangen! 💪"
     }
 
     private fun resetAssistant() {
@@ -657,22 +722,63 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
         planName = ""
         exerciseStatsMap.clear()
         answersByCategory.clear()
+        
         assistantGreetingBox.isVisible = true
         rvChat.isVisible = false
         inputCard.isVisible = true
-        showMainMenu()
+        
+        // Statt dem starren Hauptmenü, lassen wir die KI begrüßen
+        lifecycleScope.launch {
+            if (useLocalBrain) {
+                handleLocal("Hallo! Lass uns einen Plan erstellen.")
+            } else {
+                crownbot.handleUserInput("GREETING_TRIGGER_START_CONVERSATION")
+            }
+        }
     }
 
     private fun initMachineConfigs() {
+        // Matrix G3 Specifics
         exerciseToConfigMap["Matrix G3 Brustpresse"] = mapOf("Sitzhöhe" to (1..10), "Startposition" to (1..4))
         exerciseToConfigMap["Matrix G3 Latzug"] = mapOf("Beinstütze" to (1..8))
         exerciseToConfigMap["Matrix G3 Beinpresse"] = mapOf("Sitzposition" to (1..15))
         exerciseToConfigMap["Matrix G3 Beinstrecker"] = mapOf("Rückenlehne" to (1..10), "Schienbeinpolster" to (1..8))
         exerciseToConfigMap["Matrix G3 Beinbeuger"] = mapOf("Rückenlehne" to (1..10), "Winkel" to (1..5))
         exerciseToConfigMap["Matrix G3 Schulterpresse"] = mapOf("Sitzhöhe" to (1..10))
+
+        // Generic / Fallback Configs (using strings where available for consistency)
+        val seatStr = getString(R.string.machine_setting_seat_pad)
+        val backStr = getString(R.string.machine_setting_back_pad)
+        val footStr = getString(R.string.machine_setting_foot_pad)
+        val legStr = getString(R.string.machine_setting_leg_pad)
+        val chestStr = getString(R.string.machine_setting_chest_pad)
+
+        exerciseToConfigMap["Beinstrecker"] = mapOf(backStr to (1..8), footStr to (1..4))
+        exerciseToConfigMap["Latzug"] = mapOf(legStr to (1..4))
+        exerciseToConfigMap["Beinbeuger"] = mapOf(footStr to (1..5), backStr to (1..10))
+        exerciseToConfigMap["Rückenstrecker"] = mapOf(legStr to (1..8), "Hüftradius" to (1..5))
+        exerciseToConfigMap["Butterfly"] = mapOf("Griffe" to (1..6), seatStr to (1..8))
+        exerciseToConfigMap["Rudern"] = mapOf(seatStr to (1..7), chestStr to (1..8))
+        exerciseToConfigMap["Brustpresse"] = mapOf(seatStr to (1..7))
+        exerciseToConfigMap["Bauchmuskelmaschine"] = mapOf(seatStr to (1..7))
+        exerciseToConfigMap["Wadenpresse"] = mapOf(seatStr to (1..8))
+        exerciseToConfigMap["Trizeps"] = mapOf(seatStr to (1..8))
+        exerciseToConfigMap["Bizeps"] = mapOf(seatStr to (1..8))
+        exerciseToConfigMap["Schulterpresse"] = mapOf(seatStr to (1..7))
+        exerciseToConfigMap["Schulterdrücken"] = mapOf(seatStr to (1..7))
     }
 
-    private fun getMachineConfig(exercise: String) = exerciseToConfigMap[exercise]
+    private fun getMachineConfig(exercise: String): Map<String, Iterable<Int>>? {
+        // 1. Exact match
+        exerciseToConfigMap[exercise]?.let { return it }
+
+        // 2. Fuzzy match: Check if any key is contained in the exercise name
+        // We look for the longest matching key to get the most specific config
+        return exerciseToConfigMap.keys
+            .filter { exercise.contains(it, ignoreCase = true) }
+            .maxByOrNull { it.length }
+            ?.let { exerciseToConfigMap[it] }
+    }
 
     // ---------------------------------------------------------------------
     // Hauptmenü & Ablaufsteuerung (BitMe Style)
@@ -1043,9 +1149,9 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
             nd.stats[ex]?.let { exerciseStatsMap[ex] = it.toApp(oldStat) }
         }
         planName = nd.planName
-        restSeconds = nd.restSeconds
-        warmupMinutes = nd.warmupMin
-        cooldownMinutes = nd.cooldownMin
+        restSeconds = nd.restSeconds ?: restSeconds
+        warmupMinutes = nd.warmupMin ?: warmupMinutes
+        cooldownMinutes = nd.cooldownMin ?: cooldownMinutes
     }
 
     private fun handleLocal(input: String) {
@@ -1197,15 +1303,19 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
         }
     }
 
-    private fun startMachineSettingsFlow(exercise: String, config: Map<String, Iterable<Int>>, index: Int) {
+        private fun startMachineSettingsFlow(exercise: String, config: Map<String, Iterable<Int>>, index: Int) {
         val steps = config.map { (name, range) ->
-            val options = range.map { if (name == "Winkel") "${it}°" else it.toString() }
+            val options = range.map { it.toString() }
             fixedStep(name, "Welche Einstellung für '$name'?", options)
         }
         val flow = Flow(steps) { answers ->
             val currentStats = exerciseStatsMap[exercise] ?: "3 x 12 - 0kg"
-            val settingsStr = " [" + answers.map { "${it.key}:${it.value}" }.joinToString("|") + "]"
-            exerciseStatsMap[exercise] = currentStats + settingsStr
+            // Filter zero/empty values
+            val filteredAnswers = answers.filter { it.value.isNotBlank() && it.value != "0" }
+            val settingsStr = if (filteredAnswers.isNotEmpty()) {
+                " [" + filteredAnswers.map { "${it.key}:${it.value}" }.joinToString("|") + "]"
+            } else ""
+            exerciseStatsMap[exercise] = currentStats.replace(Regex("\\[.*?\\]"), "").trim() + settingsStr
             addMessage(ChatMessage("Einstellungen für $exercise gespeichert.", false))
             startExerciseDetailsFlow(index + 1)
         }
@@ -1300,6 +1410,27 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
     }
 
     private fun savePlan() {
+        // Validation: Machine exercises need at least one setting
+        val invalidExercise = selectedExercises.find { exName ->
+            val config = getMachineConfig(exName)
+            if (config != null) {
+                val stats = exerciseStatsMap[exName] ?: ""
+                val hasSettings = stats.contains("[") && stats.contains("]")
+                if (!hasSettings) return@find true
+                
+                val settingsPart = stats.substringAfter("[").substringBefore("]")
+                val values = settingsPart.split("|").mapNotNull { it.split(":").getOrNull(1) }
+                values.isEmpty() || values.all { it.isBlank() || it == "0" }
+            } else false
+        }
+
+        if (invalidExercise != null) {
+            lifecycleScope.launch(Dispatchers.Main) {
+                addMessage(ChatMessage("Fehler: Für '$invalidExercise' muss mindestens eine Polster Einstellung gesetzt sein!", false))
+            }
+            return
+        }
+
         lifecycleScope.launch(Dispatchers.IO) {
             val exStr = selectedExercises.joinToString(";") { exName ->
                 val stats = exerciseStatsMap[exName] ?: "3 x 12 - 0kg"
@@ -1338,6 +1469,38 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
     }
 
     // --- Core Engine Helpers ---
+
+    private fun applyPatchToActivity(patch: PlanPatch) {
+        runOnUiThread {
+            patch.planName?.let { planName = it }
+            if (patch.muscles.isNotEmpty()) {
+                selectedMuscles.clear()
+                selectedMuscles.addAll(patch.muscles)
+            }
+            patch.location?.let { selectedLocation = it }
+            patch.level?.let { selectedCategory = it }
+            patch.restSeconds?.let { restSeconds = it }
+            patch.warmupMin?.let { warmupMinutes = it }
+            patch.cooldownMin?.let { cooldownMinutes = it }
+            
+            patch.addExercises.forEach { ex ->
+                if (!selectedExercises.contains(ex)) {
+                    selectedExercises.add(ex)
+                    val s = patch.updateStats[ex] ?: ExStats()
+                    exerciseStatsMap[ex] = s.toApp(null)
+                }
+            }
+            
+            patch.removeExercises.forEach { ex ->
+                selectedExercises.remove(ex)
+                exerciseStatsMap.remove(ex)
+            }
+            
+            patch.updateStats.forEach { (ex, s) ->
+                exerciseStatsMap[ex] = s.toApp(exerciseStatsMap[ex])
+            }
+        }
+    }
 
     private fun askAi(text: String, options: List<Option>) {
         addMessage(ChatMessage(text, false))

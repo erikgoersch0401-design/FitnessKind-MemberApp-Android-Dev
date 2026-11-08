@@ -27,15 +27,32 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="40dp"
             android:layout_marginEnd="40dp"
+            android:ellipsize="marquee"
+            android:focusable="true"
+            android:focusableInTouchMode="true"
             android:gravity="center"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:scrollHorizontally="true"
+            android:singleLine="true"
             android:text="Übungsname"
             android:textColor="?attr/text_primary"
             android:textSize="22sp"
             android:textStyle="bold"
-            app:layout_constraintBottom_toBottomOf="@+id/btnCloseBottomSheet"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent" />
+
+        <TextView
+            android:id="@+id/tvBottomSheetSubtitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Modus: Sätze &amp; Gewichte"
+            android:textColor="?attr/text_secondary"
+            android:textSize="14sp"
+            app:layout_constraintEnd_toEndOf="@id/tvBottomSheetName"
+            app:layout_constraintStart_toStartOf="@id/tvBottomSheetName"
+            app:layout_constraintTop_toBottomOf="@id/tvBottomSheetName" />
 
         <ImageButton
             android:id="@+id/btnCloseBottomSheet"
@@ -50,41 +67,41 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <View
+    <!-- Main Content Area for switching info -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/nsvBottomSheetContent"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="?attr/divider_color" />
+        android:layout_height="180dp"
+        android:layout_marginTop="8dp"
+        android:fillViewport="true">
 
-    <!-- 3D / Compose Ansicht -->
-    <androidx.compose.ui.platform.ComposeView
-        android:id="@+id/composeView"
-        android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:layout_marginTop="20dp" />
+        <FrameLayout
+            android:id="@+id/flBottomSheetContent"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-    <!-- Übungsbeschreibung -->
+            <TextView
+                android:id="@+id/tvBottomSheetMainInfo"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:text="Stats"
+                android:textColor="?attr/text_primary"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+        </FrameLayout>
+    </androidx.core.widget.NestedScrollView>
+
     <TextView
-        android:id="@+id/tvBottomSheetDescription"
+        android:id="@+id/tvBottomSheetExtraInfo"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
-        android:lineSpacingExtra="4dp"
-        android:text="Hier steht die Beschreibung der Übung und wie sie korrekt ausgeführt wird."
-        android:textColor="?attr/text_primary"
+        android:gravity="center"
+        android:layout_marginTop="16dp"
+        android:text="Pause: 60s"
+        android:textColor="?attr/text_secondary"
         android:textSize="16sp" />
-
-    <!-- Maschineneinstellungen -->
-    <TextView
-        android:id="@+id/tvMachineSettings"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:background="@drawable/bg_stat_bubble"
-        android:padding="12dp"
-        android:text="Einstellungen: Sitz: 3 | Polster: 2"
-        android:textColor="?attr/active_green"
-        android:textSize="14sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
 
 </LinearLayout>

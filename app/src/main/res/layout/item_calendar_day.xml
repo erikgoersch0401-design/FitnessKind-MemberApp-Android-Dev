@@ -15,30 +15,25 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:baselineAligned="false"
-        android:background="#F5F5F5">
+        android:background="?attr/selectableItemBackground"
+        android:paddingVertical="4dp">
 
-        <!-- Linker Block: Erledigt/Nicht erledigt -->
-        <LinearLayout
-            android:id="@+id/llStatusBlock"
-            android:layout_width="50dp"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:padding="4dp">
+        <CheckBox
+            android:id="@+id/cbDaySelection"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="12dp"
+            android:visibility="gone" />
 
-            <ImageView
-                android:id="@+id/ivStatus"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:src="@android:drawable/ic_menu_close_clear_cancel"
-                app:tint="@android:color/darker_gray" />
-        </LinearLayout>
-
-        <!-- Trennlinie 1 -->
-        <View
-            android:id="@+id/divider1"
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="#33000000" />
+        <ImageView
+            android:id="@+id/ivStatus"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="12dp"
+            android:visibility="gone"
+            android:contentDescription="" />
 
         <!-- Mittiger Block: Wochentag, Datum, Plan -->
         <LinearLayout
@@ -75,6 +70,53 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/llTagsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tagPlan"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Trainingsplan"
+                    android:textSize="10sp"
+                    android:textColor="@color/white"
+                    android:background="@drawable/bg_tag_red"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:layout_marginEnd="4dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tagCourse"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Kurs"
+                    android:textSize="10sp"
+                    android:textColor="@color/white"
+                    android:background="@drawable/bg_tag_blue"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:layout_marginEnd="4dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tagContest"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Wettkampf"
+                    android:textSize="10sp"
+                    android:textColor="@color/white"
+                    android:background="@drawable/bg_tag_green"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="2dp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/tvInfo"
                 android:layout_width="match_parent"
@@ -85,28 +127,55 @@
                 android:textSize="14sp" />
         </LinearLayout>
 
-        <!-- Trennlinie 2 -->
-        <View
-            android:id="@+id/divider2"
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="#33000000" />
-
-        <!-- Rechter Block: Plus Symbol -->
+        <!-- Rechter Block: Aktionen (Vertikaler Toggle für Wöchentlich/Einmalig) -->
         <LinearLayout
-            android:id="@+id/llActionBlock"
-            android:layout_width="50dp"
+            android:id="@+id/llToggleContainer"
+            android:layout_width="wrap_content"
             android:layout_height="match_parent"
-            android:gravity="center">
+            android:orientation="horizontal"
+            android:visibility="gone"
+            android:gravity="center"
+            android:paddingHorizontal="4dp">
 
             <ImageButton
-                android:id="@+id/btnAddTrainingToDay"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:id="@+id/btnToggleWeekly"
+                style="@style/BitMeSelectionSquare"
+                android:layout_width="45dp"
+                android:layout_height="45dp"
+                android:src="@drawable/ic_repeat_weekly"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                app:tint="@color/white"
+                android:contentDescription="Wöchentlich wiederholen" />
+
+            <ImageButton
+                android:id="@+id/btnToggleSingle"
+                style="@style/BitMeSelectionSquare"
+                android:layout_width="45dp"
+                android:layout_height="45dp"
+                android:src="@drawable/ic_once"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                app:tint="@color/white"
+                android:contentDescription="Nur an diesem Tag" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/flActionContainer"
+            android:layout_width="50dp"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+
+            <ImageButton
+                android:id="@+id/btnAction"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:src="@android:drawable/ic_input_add"
-                app:tint="?attr/selected_red" />
-        </LinearLayout>
+                app:tint="?attr/active_green"
+                android:visibility="gone"
+                android:contentDescription="Hinzufügen" />
+        </FrameLayout>
 
     </LinearLayout>
 </androidx.cardview.widget.CardView>

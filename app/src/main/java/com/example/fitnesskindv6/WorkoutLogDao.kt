@@ -17,7 +17,7 @@ interface WorkoutLogDao {
 
     // Holt Logs für einen spezifischen Plan (für Statistiken)
     @Query("SELECT * FROM workout_logs WHERE planId = :planId")
-    suspend fun getLogsForPlan(planId: Int): List<WorkoutLogEntity>
+    suspend fun getLogsForPlan(planId: Long): List<WorkoutLogEntity>
 
     // Optional: Löschen der gesamten Historie
     @Query("DELETE FROM workout_logs")

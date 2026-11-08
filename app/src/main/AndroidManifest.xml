@@ -86,11 +86,11 @@
         <activity android:name=".StudiosActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".OtherUserStudiosActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CheckInHistoryActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".CreateTrainingPlanActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".SearchTrainingPlansActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".WettkampfActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".WettkampfSearchActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".TrainingsplaeneActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".CreateTrainingPlanActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustPan" />
+        <activity android:name=".SearchTrainingPlansActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".WettkampfActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".WettkampfSearchActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".TrainingsplaeneActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".NewsDetailActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".OwnMembershipDetailsActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ChatImageViewerActivity" android:exported="false" android:screenOrientation="portrait" />
@@ -121,7 +121,7 @@
         <activity android:name=".BitMeChatAssistantActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".BitMe3DActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".BitMePhotoActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".TrainingPlanAssistantActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".TrainingPlanAssistantActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MessagesActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".DirectChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".GroupChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />

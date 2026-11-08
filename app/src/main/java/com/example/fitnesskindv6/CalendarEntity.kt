@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "training_calendar")
 data class CalendarEntity(
     @PrimaryKey val dateString: String, // Format: yyyy-MM-dd
-    val planId: Int,
-    val planName: String
+    val planId: Long,
+    val planName: String,
+    val isWeekly: Boolean = false
 )

@@ -68,6 +68,7 @@
         android:id="@+id/contentArea"
         android:layout_width="0dp"
         android:layout_height="0dp"
+        android:background="?attr/surface_bg"
         android:padding="20dp"
         app:layout_constraintBottom_toTopOf="@id/bottomHotbar"
         app:layout_constraintEnd_toEndOf="parent"

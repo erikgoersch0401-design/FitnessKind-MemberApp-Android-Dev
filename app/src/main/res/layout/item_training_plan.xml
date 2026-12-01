@@ -4,10 +4,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="8dp"
-    app:cardBackgroundColor="#E0E0E0"
+    app:cardBackgroundColor="?attr/card_bg"
     app:cardCornerRadius="12dp"
     app:cardElevation="2dp"
-    app:strokeWidth="0dp">
+    app:strokeWidth="2dp"
+    app:strokeColor="@color/selected_red">
 
     <LinearLayout
         android:id="@+id/llMainContainer"
@@ -67,7 +68,7 @@
         <View
             android:layout_width="1dp"
             android:layout_height="match_parent"
-            android:background="?attr/divider_color" />
+            android:background="#D3D3D3" />
 
         <!-- Rechter Block: Action (VERTIKAL und mit STIFT) -->
         <LinearLayout

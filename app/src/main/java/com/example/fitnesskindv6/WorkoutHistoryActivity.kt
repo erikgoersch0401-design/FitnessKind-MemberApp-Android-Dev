@@ -98,6 +98,7 @@ class WorkoutHistoryActivity : AppCompatActivity() {
         }
 
         loadCheckInHistory()
+        NavigationHelper.setupBottomNavigation(this)
     }
 
     private fun switchTab(isCheckIn: Boolean) {

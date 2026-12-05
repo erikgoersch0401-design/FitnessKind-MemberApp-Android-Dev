@@ -83,6 +83,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
     private lateinit var adapter: TrainingPlanAdapter
     private var isExerciseMode = true
 
+
     // Wheel-UI für Erstellen
     private lateinit var optionsContainer: RecyclerView
     private lateinit var optionsDimmer: View
@@ -153,8 +154,6 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             }
         }
 
-        // Bottom Navigation Logik
-        setupBottomNavigation()
     }
 
     override fun onResume() {
@@ -162,29 +161,6 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         loadSubscribedPlans()
     }
 
-    private fun setupBottomNavigation() {
-        findViewById<LinearLayout>(R.id.navHome).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<LinearLayout>(R.id.navTraining).setOnClickListener {
-            // Bereits hier
-        }
-        findViewById<LinearLayout>(R.id.navCommunity).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "COMMUNITY")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<LinearLayout>(R.id.navCrownbot).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-    }
 
     private fun loadSubscribedPlans() {
         lifecycleScope.launch {

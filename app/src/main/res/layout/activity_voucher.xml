@@ -124,7 +124,7 @@
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
         android:padding="16dp"
-        app:layout_constraintBottom_toTopOf="@id/navDivider"
+        app:layout_constraintBottom_toTopOf="@id/includeNavBar"
         app:layout_constraintTop_toBottomOf="@id/tabContainer" />
 
     <TextView
@@ -134,54 +134,16 @@
         android:text="Du hast noch keine Gutscheine."
         android:textColor="?attr/text_secondary"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/navDivider"
+        app:layout_constraintBottom_toTopOf="@id/includeNavBar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/tabContainer" />
 
-    <View
-        android:id="@+id/navDivider"
+    <include
+        android:id="@+id/includeNavBar"
+        layout="@layout/layout_navigation_bar"
         android:layout_width="match_parent"
-        android:layout_height="2dp"
-        android:background="?attr/selected_red"
-        app:layout_constraintBottom_toTopOf="@id/bottomNavigation" />
-
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/bottomNavigation"
-        android:layout_width="match_parent"
-        android:layout_height="70dp"
-        android:background="?attr/hotbar_bg"
-        app:layout_constraintBottom_toBottomOf="parent">
-
-        <TextView
-            android:id="@+id/tvUserStatus"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="8dp"
-            android:text="Identität: Gast"
-            android:textColor="?attr/text_secondary"
-            android:textSize="12sp"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@id/btnBottomLogin"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <Button
-            android:id="@+id/btnBottomLogin"
-            android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginEnd="16dp"
-            android:background="@drawable/bg_tab_bubble"
-            android:text="Anmelden"
-            android:textAllCaps="false"
-            android:textColor="@android:color/white"
-            android:textSize="12sp"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
-
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        android:layout_height="65dp"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

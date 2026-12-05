@@ -214,7 +214,7 @@
             android:layout_marginTop="8dp"
             android:paddingHorizontal="8dp"
             android:clipToPadding="false"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/includeNavBar"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
 
         <TextView
@@ -224,12 +224,17 @@
             android:text="Keine Pläne gefunden."
             android:textColor="?attr/text_secondary"
             android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintBottom_toTopOf="@id/includeNavBar"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
 
-        <!-- Bottom Navigation entfernt -->
+        <include
+            android:id="@+id/includeNavBar"
+            layout="@layout/layout_navigation_bar"
+            android:layout_width="match_parent"
+            android:layout_height="65dp"
+            app:layout_constraintBottom_toBottomOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

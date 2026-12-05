@@ -98,7 +98,15 @@ object NotificationHelper {
     fun showFriendAcceptedNotification(context: Context, friendName: String, userUid: String = "") {
         val title = context.getString(R.string.notification_friend_accepted_title)
         val message = context.getString(R.string.notification_friend_accepted_body, friendName)
-        showNotification(context, title, message, System.currentTimeMillis().toInt(), userUid = userUid)
+        showNotification(
+            context,
+            title,
+            message,
+            System.currentTimeMillis().toInt(),
+            type = "friend_accepted",
+            extras = mapOf("SENDER_USERNAME" to friendName),
+            userUid = userUid
+        )
     }
 
     fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO", extras: Map<String, String>? = null, userUid: String = "") {

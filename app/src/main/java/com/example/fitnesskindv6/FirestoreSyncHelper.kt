@@ -100,4 +100,36 @@ object FirestoreSyncHelper {
             Log.e(TAG, "Error syncing training plans: ${e.message}")
         }
     }
+
+    suspend fun syncContestEntry(entry: ContestEntry) {
+        try {
+            val firestore = getDb()
+            val docId = if (entry.identifier.startsWith("user_")) {
+                "member_${entry.identifier}_${entry.timestamp}"
+            } else {
+                "guest_${entry.identifier}_${entry.timestamp}"
+            }
+            
+            val data = hashMapOf(
+                "name" to entry.name,
+                "email" to entry.email,
+                "phone" to entry.phone,
+                "luckyNumber" to entry.luckyNumber,
+                "winningNumber" to entry.winningNumber,
+                "prizeName" to entry.prizeName,
+                "identifier" to entry.identifier,
+                "prizeCategory" to entry.prizeCategory,
+                "timestamp" to entry.timestamp,
+                "isWinner" to entry.isWinner,
+                "whatsappConsent" to entry.whatsappConsent,
+                "smsConsent" to entry.smsConsent,
+                "syncedAt" to com.google.firebase.Timestamp.now()
+            )
+
+            firestore.collection("contest_entries").document(docId).set(data).await()
+            Log.d(TAG, "Successfully synced contest entry for ${entry.name} to Firestore")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error syncing contest entry: ${e.message}")
+        }
+    }
 }

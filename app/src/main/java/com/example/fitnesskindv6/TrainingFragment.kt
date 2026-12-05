@@ -89,6 +89,7 @@ class TrainingFragment : Fragment() {
         }
 
         val btnVital = view.findViewById<View>(R.id.btnVitalwerte)
+        // Klick-Listener ist bereits oben gesetzt, wir entfernen das doppelte Setzen oder stellen sicher, dass es konsistent ist.
         btnVital.setOnClickListener {
             showVitalwerteDialog()
         }
@@ -106,8 +107,9 @@ class TrainingFragment : Fragment() {
                 } else if (!user.isMember) {
                     btnHistory.isEnabled = false
                     btnHistory.alpha = 0.5f
-                    btnVital.isEnabled = false
-                    btnVital.alpha = 0.5f
+                    // Vitalwerte-Sperre entfernt, damit der Screen sich ohne Störung öffnen lässt
+                    btnVital.isEnabled = true
+                    btnVital.alpha = 1.0f
                 }
             }
         }
@@ -149,7 +151,7 @@ class TrainingFragment : Fragment() {
             }
         }
 
-        view.findViewById<Button>(R.id.btnCloseVitalwerte).setOnClickListener { dialog.dismiss() }
+        view.findViewById<View>(R.id.btnCloseVitalwerte).setOnClickListener { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }
@@ -205,7 +207,7 @@ class TrainingFragment : Fragment() {
             showDeviceManagerDialog()
         }
 
-        view.findViewById<Button>(R.id.btnCloseLegend).setOnClickListener { dialog.dismiss() }
+        view.findViewById<ImageButton>(R.id.btnCloseLegend).setOnClickListener { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }
@@ -234,7 +236,7 @@ class TrainingFragment : Fragment() {
             showScanPermissionDialog(dialog)
         }
 
-        view.findViewById<Button>(R.id.btnCloseDeviceManager).setOnClickListener { dialog.dismiss() }
+        view.findViewById<ImageButton>(R.id.btnCloseDeviceManager).setOnClickListener { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }
@@ -286,7 +288,7 @@ class TrainingFragment : Fragment() {
         val pm = requireContext().packageManager
         val installedPackages = pm.getInstalledPackages(0).map { it.packageName }
         return list.map { app ->
-            val isInstalled = installedPackages.contains(app.packageName) || pm.getLaunchIntentForPackage(app.packageName) != null
+            val isInstalled = installedPackages.contains(app.packageName)
             app.copy(isInstalled = isInstalled)
         }
     }
@@ -329,6 +331,7 @@ class TrainingFragment : Fragment() {
         val slider = view.findViewById<Slider>(R.id.sliderTarget)
         val rgWeightMode = view.findViewById<RadioGroup>(R.id.rgWeightMode)
         val llWeightMode = view.findViewById<LinearLayout>(R.id.llWeightMode)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseDetailSheet)
 
         tvTitle.text = title
 
@@ -339,8 +342,10 @@ class TrainingFragment : Fragment() {
                 textSize = 12f
                 setPadding(0, 0, 0, 16)
             }
-            (view as LinearLayout).addView(tvSourceHint, 2)
+            view.findViewById<LinearLayout>(R.id.llDetailContainer).addView(tvSourceHint, 2)
         }
+
+        btnClose.setOnClickListener { dialog.dismiss() }
 
         if (title == "Gewicht") {
             llWeightMode.visibility = View.VISIBLE
@@ -408,7 +413,10 @@ class TrainingFragment : Fragment() {
             if (element.unit == "kg") continue
             val animator = ValueAnimator.ofInt(0, 70)
             animator.duration = 1000
-            animator.addUpdateListener { element.progress.progress = it.animatedValue as Int }
+            animator.addUpdateListener { 
+                val value = it.animatedValue as Int
+                element.progress.progress = value 
+            }
             animator.start()
         }
     }

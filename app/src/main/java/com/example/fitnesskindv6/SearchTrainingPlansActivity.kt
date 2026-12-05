@@ -38,6 +38,7 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
         supportActionBar?.hide()
 
         setupUI()
+        NavigationHelper.setupBottomNavigation(this)
         lifecycleScope.launch { loadAllPlans() }
     }
 

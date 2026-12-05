@@ -62,120 +62,15 @@
         android:id="@+id/fragment_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        app:layout_constraintBottom_toTopOf="@id/bottomHotbar"
-        app:layout_constraintTop_toBottomOf="@id/topHotbar" />
+        app:layout_constraintTop_toBottomOf="@id/topHotbar"
+        app:layout_constraintBottom_toTopOf="@id/bottomNavigationInclude" />
 
-    <!-- Bottom Hotbar -->
-    <androidx.constraintlayout.widget.ConstraintLayout
-        android:id="@+id/bottomHotbar"
+    <!-- Navigation Bar -->
+    <include
+        android:id="@+id/bottomNavigationInclude"
+        layout="@layout/layout_navigation_bar"
         android:layout_width="match_parent"
-        android:layout_height="70dp"
-        android:background="?attr/hotbar_bg"
-        app:layout_constraintBottom_toBottomOf="parent">
-
-        <!-- Rote Linie am oberen Ende der Bottom Hotbar -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/toolbar_divider_height"
-            android:background="?attr/selected_red"
-            app:layout_constraintTop_toTopOf="parent" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="horizontal">
-
-            <LinearLayout
-                android:id="@+id/btnNavHome"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-                <ImageView
-                    android:id="@+id/ivNavHome"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_home"
-                    app:tint="?attr/selected_red" />
-                <TextView
-                    android:id="@+id/tvNavHome"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/nav_home"
-                    android:textColor="?attr/selected_red"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnNavTraining"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-                <ImageView
-                    android:id="@+id/ivNavTraining"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_training"
-                    app:tint="?attr/text_secondary" />
-                <TextView
-                    android:id="@+id/tvNavTraining"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/nav_training"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnNavCommunity"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-                <ImageView
-                    android:id="@+id/ivNavCommunity"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_community"
-                    app:tint="?attr/text_secondary" />
-                <TextView
-                    android:id="@+id/tvNavCommunity"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/nav_community"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/btnNavKiCoach"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="vertical">
-                <ImageView
-                    android:id="@+id/ivNavKiCoach"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:src="@drawable/ic_crownbot"
-                    app:tint="?attr/text_secondary" />
-                <TextView
-                    android:id="@+id/tvNavKiCoach"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/nav_ki_coach"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
-        </LinearLayout>
-
-    </androidx.constraintlayout.widget.ConstraintLayout>
-
+        android:layout_height="65dp"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

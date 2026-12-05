@@ -56,7 +56,6 @@ class WettkampfSearchActivity : AppCompatActivity() {
 
         // Initiale Last
         loadData()
-        setupBottomNavigation()
     }
 
     private fun updateTabUI(active: Button, inactive: Button) {
@@ -73,32 +72,6 @@ class WettkampfSearchActivity : AppCompatActivity() {
         inactive.alpha = 1.0f
     }
 
-    private fun setupBottomNavigation() {
-        findViewById<View>(R.id.btnNavHome).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<View>(R.id.btnNavTraining).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "TRAINING")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<View>(R.id.btnNavCommunity).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "COMMUNITY")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<View>(R.id.btnNavKiCoach).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-    }
 
     private fun loadData() {
         lifecycleScope.launch {

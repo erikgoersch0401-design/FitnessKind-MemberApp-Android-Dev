@@ -55,8 +55,6 @@ class WettkampfActivity : AppCompatActivity() {
             val intent = android.content.Intent(this, WettkampfSearchActivity::class.java)
             startActivity(intent)
         }
-
-        setupBottomNavigation()
     }
 
     override fun onResume() {
@@ -105,27 +103,4 @@ class WettkampfActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupBottomNavigation() {
-        findViewById<android.view.View>(R.id.navHome).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.navTraining).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "TRAINING")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<android.view.View>(R.id.navCommunity).setOnClickListener {
-            // Bereits hier
-        }
-        findViewById<android.view.View>(R.id.navCrownbot).setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-    }
 }

@@ -20,13 +20,16 @@ class ContestActivity : AppCompatActivity() {
     private var currentStep = 0
     private var luckyNumber: Int? = null
     private var userIdentifier: String = ""
+    private var isMember = false
+    private var currentUser: User? = null
 
     private lateinit var tvStepTitle: TextView
     private lateinit var layoutStep0: View
     private lateinit var layoutStep1: View
     private lateinit var layoutStep2: View
     private lateinit var layoutStep3: View
-    private lateinit var layoutStep4: View
+    private lateinit var layoutConfirmAction: View
+    private lateinit var layoutWheelArea: View
 
     private lateinit var etLuckyNumber: EditText
     private lateinit var etName: EditText
@@ -50,10 +53,13 @@ class ContestActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (currentStep > 1 && currentStep < 4) {
+                if (layoutWheelArea.visibility == View.VISIBLE) {
+                    // Do nothing, back navigation disabled during wheel spin
+                    return
+                }
+
+                if (currentStep > 1) {
                     goToPrevStep()
-                } else if (currentStep == 4) {
-                    // Do nothing, back navigation disabled in Step 4
                 } else {
                     finish()
                 }
@@ -63,8 +69,20 @@ class ContestActivity : AppCompatActivity() {
 
     private fun checkParticipation() {
         lifecycleScope.launch {
-            userIdentifier = GuestManager.getOrCreateIdentifier(this@ContestActivity)
-            // No longer blocking participation
+            val db = AppDatabase.getDatabase(this@ContestActivity)
+            currentUser = db.userDao().getCurrentUser()
+            
+            if (currentUser != null) {
+                isMember = true
+                userIdentifier = "user_${currentUser!!.id}"
+                etName.setText(currentUser!!.view_username)
+                // Member automatically skip step 0 (Guest vs Profile choice)
+                currentStep = 1
+                updateStepUI()
+            } else {
+                isMember = false
+                userIdentifier = GuestManager.getOrCreateIdentifier(this@ContestActivity)
+            }
         }
     }
 
@@ -74,7 +92,9 @@ class ContestActivity : AppCompatActivity() {
         layoutStep1 = findViewById(R.id.layoutStep1)
         layoutStep2 = findViewById(R.id.layoutStep2)
         layoutStep3 = findViewById(R.id.layoutStep3)
-        layoutStep4 = findViewById(R.id.layoutStep4)
+
+        layoutConfirmAction = findViewById(R.id.layoutConfirmAction)
+        layoutWheelArea = findViewById(R.id.layoutWheelArea)
 
         etLuckyNumber = findViewById(R.id.etLuckyNumber)
         etName = findViewById(R.id.etName)
@@ -113,7 +133,11 @@ class ContestActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnFinalConfirm).setOnClickListener {
-            goToNextStep()
+            layoutConfirmAction.visibility = View.GONE
+            layoutWheelArea.visibility = View.VISIBLE
+            // Disable back button and navigation once wheel starts
+            btnPrevStep.visibility = View.GONE
+            startWheelSpin()
         }
 
         btnNextStep.setOnClickListener {
@@ -185,40 +209,66 @@ class ContestActivity : AppCompatActivity() {
     }
 
     private fun goToNextStep() {
-        if (currentStep < 4) {
+        if (currentStep < 3) {
             currentStep++
-            updateStepUI()
-            if (currentStep == 4) {
-                startWheelSpin()
+            
+            // Member skips Step 2 (Contact Info) because we already have their data
+            if (isMember && currentStep == 2) {
+                currentStep++
             }
+            
+            updateStepUI()
         }
     }
 
     private fun goToPrevStep() {
         if (currentStep > 1) {
             currentStep--
+            
+            // Member skips Step 2 (Contact Info) backwards
+            if (isMember && currentStep == 2) {
+                currentStep--
+            }
+            
+            // Member cannot go back to Step 0
+            if (isMember && currentStep == 0) {
+                currentStep = 1
+            }
+
             updateStepUI()
         }
     }
 
     private fun updateStepUI() {
+        val totalSteps = if (isMember) 2 else 3
+        val displayStep = if (isMember) {
+            if (currentStep == 3) 2 else 1
+        } else {
+            currentStep
+        }
+
         if (currentStep == 0) {
             tvStepTitle.text = "Gewinnspiel"
         } else {
-            tvStepTitle.text = "Schritt $currentStep / 4"
+            tvStepTitle.text = "Schritt $displayStep / $totalSteps"
         }
 
         layoutStep0.visibility = if (currentStep == 0) View.VISIBLE else View.GONE
         layoutStep1.visibility = if (currentStep == 1) View.VISIBLE else View.GONE
         layoutStep2.visibility = if (currentStep == 2) View.VISIBLE else View.GONE
         layoutStep3.visibility = if (currentStep == 3) View.VISIBLE else View.GONE
-        layoutStep4.visibility = if (currentStep == 4) View.VISIBLE else View.GONE
+
+        // When entering Step 3, show confirm action first
+        if (currentStep == 3) {
+            layoutConfirmAction.visibility = View.VISIBLE
+            layoutWheelArea.visibility = View.GONE
+        }
 
         btnPrevStep.visibility = if (currentStep in 1..3) View.VISIBLE else View.GONE
         btnNextStep.visibility = if (currentStep == 2) View.VISIBLE else View.GONE // Step 1 uses specific button
         
-        // Hide bottom controls in Step 0 and 4
-        if (currentStep == 0 || currentStep == 4) {
+        // Hide bottom controls in Step 0
+        if (currentStep == 0) {
             findViewById<View>(R.id.bottomControl).visibility = View.GONE
         } else {
             findViewById<View>(R.id.bottomControl).visibility = View.VISIBLE
@@ -264,9 +314,12 @@ class ContestActivity : AppCompatActivity() {
                     lifecycleScope.launch {
                         val db = AppDatabase.getDatabase(this@ContestActivity)
                         
+                        val finalName = if (isMember) currentUser?.view_username ?: "Member" else etName.text.toString().trim()
+                        val finalEmail = if (isMember) currentUser?.save_username ?: "" else etEmail.text.toString().trim()
+
                         val entry = ContestEntry(
-                            name = etName.text.toString().trim(),
-                            email = etEmail.text.toString().trim().ifEmpty { etName.text.toString().trim() },
+                            name = finalName,
+                            email = finalEmail.ifEmpty { finalName },
                             phone = etPhone.text.toString().trim(),
                             luckyNumber = luckyNumber ?: 0,
                             winningNumber = finalNumber,
@@ -278,6 +331,7 @@ class ContestActivity : AppCompatActivity() {
                             smsConsent = cbSms.isChecked
                         )
                         db.contestDao().insertEntry(entry)
+                        FirestoreSyncHelper.syncContestEntry(entry)
 
                         layoutResult.visibility = View.VISIBLE
                         if (finalNumber == luckyNumber) {

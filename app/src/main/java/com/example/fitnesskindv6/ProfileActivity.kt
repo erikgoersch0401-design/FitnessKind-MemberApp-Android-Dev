@@ -28,7 +28,14 @@ import java.util.Calendar
 
 class ProfileActivity : AppCompatActivity() {
 
-    private var currentActiveTabId: Int = R.id.btnNavHome
+    companion object {
+        const val TAB_HOME = 0
+        const val TAB_TRAINING = 1
+        const val TAB_COMMUNITY = 2
+        const val TAB_KICOACH = 3
+    }
+
+    private var currentActiveTabId: Int = TAB_HOME
     private lateinit var btnProfileUser: ImageButton
     private val db by lazy { AppDatabase.getDatabase(this) }
     private var accountListener: com.google.firebase.firestore.ListenerRegistration? = null
@@ -60,7 +67,8 @@ class ProfileActivity : AppCompatActivity() {
         setContentView(R.layout.activity_profile)
 
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
-        if (notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
+        if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
+            notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
             showNotificationsBottomSheet()
         }
 
@@ -82,8 +90,8 @@ class ProfileActivity : AppCompatActivity() {
 
         updateGreeting()
         setDefaultTopBarIcon()
-        setupNavigation()
         setupTopHotbar()
+        setupBottomNavigation()
         syncCheckInHistory()
         listenForAccountDeletion()
 
@@ -92,8 +100,8 @@ class ProfileActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (currentActiveTabId != R.id.btnNavHome) {
-                    replaceFragment(HomeFragment(), R.id.btnNavHome)
+                if (currentActiveTabId != TAB_HOME) {
+                    replaceFragment(HomeFragment(), TAB_HOME)
                 } else {
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
@@ -103,7 +111,7 @@ class ProfileActivity : AppCompatActivity() {
         })
 
         if (savedInstanceState == null) {
-            replaceFragment(HomeFragment(), R.id.btnNavHome)
+            replaceFragment(HomeFragment(), TAB_HOME)
         }
 
         // Remove the listener that causes infinite recursion
@@ -143,6 +151,50 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         btnProfileUser.setOnClickListener { showProfileSettingsDialog() }
+    }
+
+    private fun setupBottomNavigation() {
+        val navHome = findViewById<View>(R.id.navHome)
+        val navTraining = findViewById<View>(R.id.navTraining)
+        val navCommunity = findViewById<View>(R.id.navCommunity)
+        val navKiCoach = findViewById<View>(R.id.navKiCoach)
+
+        navHome?.setOnClickListener {
+            if (currentActiveTabId != TAB_HOME) replaceFragment(HomeFragment(), TAB_HOME)
+        }
+        navTraining?.setOnClickListener {
+            if (currentActiveTabId != TAB_TRAINING) replaceFragment(TrainingFragment(), TAB_TRAINING)
+        }
+        navCommunity?.setOnClickListener {
+            if (currentActiveTabId != TAB_COMMUNITY) replaceFragment(CommunityFragment(), TAB_COMMUNITY)
+        }
+        navKiCoach?.setOnClickListener {
+            if (currentActiveTabId != TAB_KICOACH) replaceFragment(KiCoachFragment(), TAB_KICOACH)
+        }
+
+        updateNavUI()
+    }
+
+    private fun updateNavUI() {
+        val navItems = listOf(
+            Triple(R.id.ivNavHome, R.id.tvNavHome, TAB_HOME),
+            Triple(R.id.ivNavTraining, R.id.tvNavTraining, TAB_TRAINING),
+            Triple(R.id.ivNavCommunity, R.id.tvNavCommunity, TAB_COMMUNITY),
+            Triple(R.id.ivNavKiCoach, R.id.tvNavKiCoach, TAB_KICOACH)
+        )
+
+        val selectedColor = ThemeHelper.getColorFromAttr(this, R.attr.selected_red)
+        val unselectedColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+
+        for ((ivId, tvId, tabId) in navItems) {
+            val iv = findViewById<ImageView>(ivId)
+            val tv = findViewById<TextView>(tvId)
+            val isSelected = (tabId == currentActiveTabId)
+
+            val color = if (isSelected) selectedColor else unselectedColor
+            iv?.setColorFilter(color)
+            tv?.setTextColor(color)
+        }
     }
 
 
@@ -303,52 +355,10 @@ class ProfileActivity : AppCompatActivity() {
         btnProfileUser.scaleType = ImageView.ScaleType.FIT_CENTER
     }
 
-    private fun setupNavigation() {
-        findViewById<LinearLayout>(R.id.btnNavHome).setOnClickListener { 
-            if (currentActiveTabId != R.id.btnNavHome) {
-                replaceFragment(HomeFragment(), R.id.btnNavHome)
-            }
-        }
-        findViewById<LinearLayout>(R.id.btnNavTraining).setOnClickListener { 
-            if (currentActiveTabId != R.id.btnNavTraining) {
-                replaceFragment(TrainingFragment(), R.id.btnNavTraining)
-            }
-        }
-        findViewById<LinearLayout>(R.id.btnNavCommunity).setOnClickListener { 
-            if (currentActiveTabId != R.id.btnNavCommunity) {
-                replaceFragment(CommunityFragment(), R.id.btnNavCommunity)
-            }
-        }
-        findViewById<LinearLayout>(R.id.btnNavKiCoach).setOnClickListener { 
-            if (currentActiveTabId != R.id.btnNavKiCoach) {
-                replaceFragment(KiCoachFragment(), R.id.btnNavKiCoach)
-            }
-        }
-    }
-
     private fun replaceFragment(fragment: Fragment, tabId: Int) {
         currentActiveTabId = tabId
-        updateBottomNavigationUI()
         supportFragmentManager.beginTransaction().replace(R.id.fragment_container, fragment).commit()
-    }
-
-    private fun updateBottomNavigationUI() {
-        val tabs = listOf(
-            Triple(R.id.btnNavHome, R.id.ivNavHome, R.id.tvNavHome),
-            Triple(R.id.btnNavTraining, R.id.ivNavTraining, R.id.tvNavTraining),
-            Triple(R.id.btnNavCommunity, R.id.ivNavCommunity, R.id.tvNavCommunity),
-            Triple(R.id.btnNavKiCoach, R.id.ivNavKiCoach, R.id.tvNavKiCoach)
-        )
-        val activeColor = ThemeHelper.getColorFromAttr(this, R.attr.selected_red)
-        val inactiveColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
-
-        for (tab in tabs) {
-            val iconView = findViewById<ImageView>(tab.second)
-            val textView = findViewById<TextView>(tab.third)
-            val color = if (tab.first == currentActiveTabId) activeColor else inactiveColor
-            iconView.setColorFilter(color)
-            textView.setTextColor(color)
-        }
+        updateNavUI()
     }
 
     private fun showDeleteProfileConfirmation() {
@@ -426,7 +436,8 @@ class ProfileActivity : AppCompatActivity() {
         val target = intent?.getStringExtra("NAVIGATE_TO")
         val notificationType = intent?.getStringExtra("NOTIFICATION_TYPE")
 
-        if (notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
+        if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
+            notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
             showNotificationsBottomSheet()
         } else if (notificationType == "message_friend" || notificationType == "message_non_friend") {
             val senderUsername = intent?.getStringExtra("SENDER_USERNAME")
@@ -464,10 +475,10 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         when (target) {
-            "HOME" -> replaceFragment(HomeFragment(), R.id.btnNavHome)
-            "TRAINING" -> replaceFragment(TrainingFragment(), R.id.btnNavTraining)
-            "COMMUNITY" -> replaceFragment(CommunityFragment(), R.id.btnNavCommunity)
-            "CROWNBOT" -> replaceFragment(KiCoachFragment(), R.id.btnNavKiCoach)
+            "HOME" -> replaceFragment(HomeFragment(), TAB_HOME)
+            "TRAINING" -> replaceFragment(TrainingFragment(), TAB_TRAINING)
+            "COMMUNITY" -> replaceFragment(CommunityFragment(), TAB_COMMUNITY)
+            "CROWNBOT" -> replaceFragment(KiCoachFragment(), TAB_KICOACH)
         }
     }
 

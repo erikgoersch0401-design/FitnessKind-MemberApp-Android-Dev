@@ -16,8 +16,7 @@ class VoucherActivity : AppCompatActivity() {
 
     private lateinit var btnTabValid: Button
     private lateinit var btnTabExpired: Button
-    private lateinit var tvUserStatus: TextView
-    private lateinit var btnBottomLogin: Button
+    private lateinit var btnHeaderLogin: Button
     private lateinit var btnHome: ImageButton
     private var showExpired = false
     private val db by lazy { AppDatabase.getDatabase(this) }
@@ -28,6 +27,7 @@ class VoucherActivity : AppCompatActivity() {
 
         initViews()
         setupListeners()
+        NavigationHelper.setupBottomNavigation(this)
     }
 
     override fun onResume() {
@@ -39,10 +39,9 @@ class VoucherActivity : AppCompatActivity() {
     private fun initViews() {
         btnTabValid = findViewById(R.id.btnTabValid)
         btnTabExpired = findViewById(R.id.btnTabExpired)
-        tvUserStatus = findViewById(R.id.tvUserStatus)
-        btnBottomLogin = findViewById(R.id.btnBottomLogin)
+        btnHeaderLogin = findViewById(R.id.btnHeaderLogin)
         btnHome = findViewById(R.id.btnHome)
-        
+
         updateTabStates()
     }
 
@@ -50,13 +49,11 @@ class VoucherActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
-                tvUserStatus.text = "Identität: ${user.username}"
-                btnBottomLogin.visibility = View.GONE
+                btnHeaderLogin.visibility = View.GONE
                 btnHome.visibility = View.VISIBLE
                 findViewById<View>(R.id.my_afflicationcode).visibility = View.VISIBLE
             } else {
-                tvUserStatus.text = "Identität: Gast"
-                btnBottomLogin.visibility = View.VISIBLE
+                btnHeaderLogin.visibility = View.VISIBLE
                 btnHome.visibility = View.GONE
                 findViewById<View>(R.id.my_afflicationcode).visibility = View.GONE
             }
@@ -72,7 +69,7 @@ class VoucherActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        btnBottomLogin.setOnClickListener {
+        btnHeaderLogin.setOnClickListener {
             val intent = android.content.Intent(this, LoginFormActivity::class.java)
             intent.putExtra("FROM_VOUCHER", true)
             startActivity(intent)

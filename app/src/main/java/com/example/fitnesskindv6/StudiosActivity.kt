@@ -98,39 +98,7 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
 
         btnCheckInAction.setOnClickListener { handleCheckInAction() }
         checkActiveCheckIn()
-
-        setupBottomNavigation()
-    }
-
-    private fun setupBottomNavigation() {
-        findViewById<View>(R.id.navHome).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "HOME")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<View>(R.id.navTraining).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "TRAINING")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-        findViewById<View>(R.id.navCommunity).setOnClickListener {
-            // Bereits hier
-        }
-        findViewById<View>(R.id.navCrownbot).setOnClickListener {
-            val intent = Intent(this, ProfileActivity::class.java)
-            intent.putExtra("NAVIGATE_TO", "CROWNBOT")
-            intent.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-    }
-
-    private fun checkActiveCheckIn() {
-        lifecycleScope.launch {
-            activeCheckIn = db.checkInDao().getActiveCheckIn()
-            updateCheckInUI()
-        }
+        NavigationHelper.setupBottomNavigation(this)
     }
 
     private fun updateCheckInUI() {
@@ -140,6 +108,13 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         } else {
             tvCheckInStatus.text = "Nicht im Gym"
             btnCheckInAction.text = "Einchecken"
+        }
+    }
+
+    private fun checkActiveCheckIn() {
+        lifecycleScope.launch {
+            activeCheckIn = db.checkInDao().getActiveCheckIn()
+            updateCheckInUI()
         }
     }
 

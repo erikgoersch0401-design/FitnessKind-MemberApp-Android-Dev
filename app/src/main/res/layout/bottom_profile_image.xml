@@ -43,13 +43,15 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Runder Bildcontainer -->
-    <androidx.cardview.widget.CardView
+    <!-- Runder Bildcontainer mit grauem Rahmen -->
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="200dp"
         android:layout_height="200dp"
-        android:backgroundTint="?attr/surface_bg"
+        app:cardBackgroundColor="?attr/surface_bg"
         app:cardCornerRadius="100dp"
-        app:cardElevation="0dp">
+        app:cardElevation="0dp"
+        app:strokeColor="#808080"
+        app:strokeWidth="3dp">
 
         <ImageView
             android:id="@+id/ivFullProfilePic"
@@ -58,7 +60,7 @@
             android:importantForAccessibility="no"
             android:scaleType="centerCrop"
             android:src="@drawable/ic_person" />
-    </androidx.cardview.widget.CardView>
+    </com.google.android.material.card.MaterialCardView>
 
     <!-- Primärer Aktions-Button -->
     <Button

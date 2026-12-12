@@ -24,8 +24,8 @@ data class ParsedExercise(
 }
 
 object ExerciseParser {
-    private val settingsRegex = Regex("\\[(.*?)]")
-    private val noteRegex = Regex("\\{(.*?)}")
+    private val settingsRegex = Regex("\\[(.*?)\\]")
+    private val noteRegex = Regex("\\{(.*?)\\}")
 
     fun parse(raw: String): ParsedExercise {
         val name = raw.substringBefore("|").trim()

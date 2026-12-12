@@ -1,5 +1,6 @@
 package com.example.fitnesskindv6
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -8,6 +9,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -30,6 +32,7 @@ class LoginActivity : AppCompatActivity() {
 
     // private lateinit var btnQuickLogin: Button // Nicht mehr benötigt da CardView
     private val db by lazy { AppDatabase.getDatabase(this) }
+    private var giveawayAnimator: ValueAnimator? = null
 
     private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
     private val mapPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
@@ -76,8 +79,64 @@ class LoginActivity : AppCompatActivity() {
             handleGuestLogin()
         }
 
+        findViewById<View>(R.id.cardGewinnspiel).setOnClickListener {
+            startActivity(Intent(this, ContestActivity::class.java))
+        }
+
         tvHilfe.setOnClickListener { showHelpBottomSheet() }
         btnMenu.setOnClickListener { showGlobalMenu() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkContestParticipation()
+    }
+
+    private fun checkContestParticipation() {
+        lifecycleScope.launch {
+            val db = AppDatabase.getDatabase(this@LoginActivity)
+            
+            // 1. Android ID (Gast-ID) prüfen
+            val androidId = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+            val guestIdentifier = "guest_$androidId"
+            
+            // 2. Aktuellen User prüfen
+            val currentUser = db.userDao().getCurrentUser()
+            val userIdentifier = currentUser?.uid
+            
+            // Prüfen ob mit dieser Android ID ODER diesem User bereits teilgenommen wurde
+            val guestEntry = db.contestDao().getEntryByIdentifierAndCategory(guestIdentifier, "Your Luckynumber-Voucher")
+            val userEntry = if (userIdentifier != null) {
+                db.contestDao().getEntryByIdentifierAndCategory(userIdentifier, "Your Luckynumber-Voucher")
+            } else null
+            
+            if (guestEntry != null || userEntry != null) {
+                // Animation stoppen falls sie läuft
+                giveawayAnimator?.cancel()
+                giveawayAnimator = null
+                
+                // Giveaway Circle ausblenden
+                findViewById<View>(R.id.cardGewinnspiel).visibility = View.GONE
+                
+                // Positionen der anderen Karten zurücksetzen
+                val cards = listOf(
+                    R.id.cardAnmelden, R.id.cardQuickLogin, 
+                    R.id.cardRegistrieren, R.id.cardJoin
+                )
+                cards.forEach { id ->
+                    val view = findViewById<View>(id)
+                    view.translationX = 0f
+                    view.translationY = 0f
+                    view.scaleX = 1f
+                    view.scaleY = 1f
+                }
+            } else {
+                findViewById<View>(R.id.cardGewinnspiel).visibility = View.VISIBLE
+                if (giveawayAnimator == null) {
+                    startGiveawayPulseAnimation()
+                }
+            }
+        }
     }
 
     private fun setupAppVersionInfo(textView: TextView) {
@@ -137,6 +196,68 @@ class LoginActivity : AppCompatActivity() {
 
     private fun showGlobalMenu() {
         MenuHelper.showSettingsMenu(this, locationPermissionLauncher, mapPermissionLauncher)
+    }
+
+    private fun startGiveawayPulseAnimation() {
+        val cardAnmelden = findViewById<View>(R.id.cardAnmelden)
+        val cardQuickLogin = findViewById<View>(R.id.cardQuickLogin)
+        val cardRegistrieren = findViewById<View>(R.id.cardRegistrieren)
+        val cardJoin = findViewById<View>(R.id.cardJoin)
+        val cardGewinnspiel = findViewById<View>(R.id.cardGewinnspiel)
+
+        // Maximaler Ausweich-Weg der 4 Kacheln in Pixeln (entspricht ca. 6dp)
+        val maxPushPx = 6f * resources.displayMetrics.density
+
+        giveawayAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1200L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+
+            addUpdateListener { animator ->
+                val progress = animator.animatedValue as Float // 0.0 -> 1.0
+
+                // 1. Mitte pulsiert von 1.0 auf 1.25 + leichte Rotation
+                val centerScale = 1.0f + (0.25f * progress)
+                cardGewinnspiel.scaleX = centerScale
+                cardGewinnspiel.scaleY = centerScale
+                cardGewinnspiel.rotation = (progress * 10f) - 5f // Rotiert zwischen -5 und +5 Grad
+
+                // 2. Äußere 4 Karten weichen diagonal nach außen aus & federn minimal mit
+                val push = maxPushPx * progress
+                val cardScale = 1.0f - (0.025f * progress)
+
+                // Oben Links (-X, -Y)
+                cardAnmelden.translationX = -push
+                cardAnmelden.translationY = -push
+                cardAnmelden.scaleX = cardScale
+                cardAnmelden.scaleY = cardScale
+
+                // Oben Rechts (+X, -Y)
+                cardQuickLogin.translationX = push
+                cardQuickLogin.translationY = -push
+                cardQuickLogin.scaleX = cardScale
+                cardQuickLogin.scaleY = cardScale
+
+                // Unten Links (-X, +Y)
+                cardRegistrieren.translationX = -push
+                cardRegistrieren.translationY = push
+                cardRegistrieren.scaleX = cardScale
+                cardRegistrieren.scaleY = cardScale
+
+                // Unten Rechts (+X, +Y)
+                cardJoin.translationX = push
+                cardJoin.translationY = push
+                cardJoin.scaleX = cardScale
+                cardJoin.scaleY = cardScale
+            }
+            start()
+        }
+    }
+
+    override fun onDestroy() {
+        giveawayAnimator?.cancel()
+        super.onDestroy()
     }
 
 

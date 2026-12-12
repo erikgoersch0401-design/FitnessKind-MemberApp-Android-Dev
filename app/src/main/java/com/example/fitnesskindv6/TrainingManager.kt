@@ -6,7 +6,7 @@ import android.os.Looper
 object TrainingManager {
     var isTrainingRunning = false
     var isPaused = false
-    var planId: Int = -1
+    var planId: Long = -1L
     var planName: String = ""
     
     var allExercises = mutableListOf<ActiveExerciseAdapter.ActiveExercise>()
@@ -29,7 +29,7 @@ object TrainingManager {
     fun reset() {
         isTrainingRunning = false
         isPaused = false
-        planId = -1
+        planId = -1L
         planName = ""
         allExercises.clear()
         currentExerciseIndex = -1

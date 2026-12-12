@@ -684,10 +684,19 @@ class RegisterActivity : AppCompatActivity() {
             )
             localDb.userDao().resetCurrentUsers()
             val newUserId = localDb.userDao().insertUser(user)
-            val newUserIdentifier = "user_$newUserId"
+            val newUserIdentifier = profile.uid // Use the permanent UID instead of local primary key
+
+            // Migration entfernt für strikte Trennung zwischen Gast und Profil
+            /*
             if (guestIdentifier.startsWith("guest_")) {
                 localDb.contestDao().migrateGuestVouchers(guestIdentifier, newUserIdentifier)
+                // Sync migrated entries to Firestore
+                val migratedEntries = localDb.contestDao().getAllEntries().filter { it.identifier == newUserIdentifier }
+                migratedEntries.forEach { entry ->
+                    FirestoreSyncHelper.syncContestEntry(entry)
+                }
             }
+            */
             try {
                 PrefsHelper.getEncryptedPrefs(this@RegisterActivity).edit().apply {
                     putBoolean("stay_logged_in", true)

@@ -8,50 +8,56 @@
 
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:fitsSystemWindows="true">
+        android:layout_height="match_parent">
 
         <!-- Top Hotbar -->
-        <androidx.constraintlayout.widget.ConstraintLayout
+        <LinearLayout
             android:id="@+id/topHotbar"
             android:layout_width="match_parent"
-            android:layout_height="60dp"
+            android:layout_height="wrap_content"
             android:background="?attr/hotbar_bg"
+            android:orientation="vertical"
             app:layout_constraintTop_toTopOf="parent">
 
-            <ImageButton
-                android:id="@+id/btnBack"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginStart="8dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:src="@drawable/ic_back"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:tint="?attr/text_primary" />
-
-            <TextView
-                android:id="@+id/tvTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Trainingspläne suchen"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent" />
-
-            <!-- Rote Linie am unteren Ende der Top Hotbar -->
-            <View
+            <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
-                android:layout_height="2dp"
-                android:background="?attr/selected_red"
-                app:layout_constraintBottom_toBottomOf="parent" />
+                android:layout_height="64dp">
 
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                <ImageButton
+                    android:id="@+id/btnBack"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="16dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:src="@drawable/ic_back"
+                    android:padding="8dp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:tint="?attr/text_primary" />
+
+                <TextView
+                    android:id="@+id/tvTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Trainingspläne suchen"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
+
+                <!-- Rote Linie am unteren Ende der Top Hotbar -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="?attr/selected_red"
+                    app:layout_constraintBottom_toBottomOf="parent" />
+
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
 
         <!-- Search Bar -->
         <androidx.constraintlayout.widget.ConstraintLayout
@@ -113,85 +119,84 @@
             android:clipToPadding="false"
             app:layout_constraintTop_toBottomOf="@id/searchContainer">
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/chipGroupCategories"
+            <LinearLayout
+                android:id="@+id/llCategories"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                app:singleLine="true"
-                app:selectionRequired="false"
-                app:singleSelection="true">
+                android:orientation="horizontal"
+                android:paddingVertical="12dp">
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipBeginner"
-                    style="@style/Widget.Material3.Chip.Filter"
+                <Button
+                    android:id="@+id/btnCatBeginner"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_tab_bubble_grey"
                     android:text="Anfänger"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
+                    android:textAllCaps="false"
+                    android:textColor="?attr/text_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    app:backgroundTint="@null" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipAdvanced"
-                    style="@style/Widget.Material3.Chip.Filter"
+                <Button
+                    android:id="@+id/btnCatAdvanced"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_tab_bubble_grey"
                     android:text="Fortgeschrittene"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
+                    android:textAllCaps="false"
+                    android:textColor="?attr/text_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    app:backgroundTint="@null" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipPro"
-                    style="@style/Widget.Material3.Chip.Filter"
+                <Button
+                    android:id="@+id/btnCatPro"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_tab_bubble_grey"
                     android:text="Profi"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
+                    android:textAllCaps="false"
+                    android:textColor="?attr/text_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    app:backgroundTint="@null" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSplit"
-                    style="@style/Widget.Material3.Chip.Filter"
+                <Button
+                    android:id="@+id/btnCatSplit"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_tab_bubble_grey"
                     android:text="Split"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
+                    android:textAllCaps="false"
+                    android:textColor="?attr/text_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    app:backgroundTint="@null" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipCardio"
-                    style="@style/Widget.Material3.Chip.Filter"
+                <Button
+                    android:id="@+id/btnCatCardio"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="@drawable/bg_tab_bubble_grey"
-                    app:chipBackgroundColor="@null"
-                    app:chipStrokeColor="@null"
-                    app:chipStrokeWidth="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="16dp"
+                    android:background="@drawable/bg_tab_bubble_grey"
                     android:text="Cardio"
-                    android:textColor="@color/white"
-                    app:chipIconVisible="false"
-                    app:closeIconVisible="false" />
+                    android:textAllCaps="false"
+                    android:textColor="?attr/text_secondary"
+                    android:paddingHorizontal="16dp"
+                    android:minWidth="0dp"
+                    android:minHeight="0dp"
+                    app:backgroundTint="@null" />
 
-            </com.google.android.material.chip.ChipGroup>
+            </LinearLayout>
         </HorizontalScrollView>
 
         <TextView
@@ -213,8 +218,9 @@
             android:layout_height="0dp"
             android:layout_marginTop="8dp"
             android:paddingHorizontal="8dp"
+            android:paddingBottom="100dp"
             android:clipToPadding="false"
-            app:layout_constraintBottom_toTopOf="@id/includeNavBar"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
 
         <TextView
@@ -224,17 +230,10 @@
             android:text="Keine Pläne gefunden."
             android:textColor="?attr/text_secondary"
             android:visibility="gone"
-            app:layout_constraintBottom_toTopOf="@id/includeNavBar"
+            app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/tvHeaderResults" />
-
-        <include
-            android:id="@+id/includeNavBar"
-            layout="@layout/layout_navigation_bar"
-            android:layout_width="match_parent"
-            android:layout_height="65dp"
-            app:layout_constraintBottom_toBottomOf="parent" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 

@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 65, // Incrementing version to resolve schema conflict and trigger destructive migration
+    version = 71, // Version 71: isVitalSynced in User added
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

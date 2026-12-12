@@ -121,4 +121,71 @@
         android:textColor="?attr/text_primary"
         android:textSize="18sp" />
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- 5. Referral -->
+    <TextView
+        android:id="@+id/menu_referral_entry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="@string/login_menu_referral"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- NEU: Ich wurde geworben Kategorie -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="4dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="8dp"
+        android:text="@string/settings_referral_category"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:textAllCaps="true" />
+
+    <TextView
+        android:id="@+id/menu_settings_contest"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="@string/settings_contest"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <TextView
+        android:id="@+id/menu_settings_voucher"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="@string/settings_vouchers"
+        android:textColor="?attr/text_primary"
+        android:textSize="18sp" />
+
 </LinearLayout>

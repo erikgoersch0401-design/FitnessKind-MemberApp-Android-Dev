@@ -16,8 +16,9 @@ object GuestManager {
         val db = AppDatabase.getDatabase(context)
         val currentUser = db.userDao().getCurrentUser()
         
-        if (currentUser != null) {
-            return "user_${currentUser.id}"
+        // Use real UID only for authenticated Members
+        if (currentUser != null && !currentUser.isGuest) {
+            return currentUser.uid
         }
 
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -453,8 +453,7 @@ object MenuHelper {
             val etOldPassword = view.findViewById<EditText>(R.id.etOldPassword)
             val etNewPassword = view.findViewById<EditText>(R.id.etNewPassword)
             val btnUpdatePassword = view.findViewById<Button>(R.id.btnUpdatePassword)
-            val switchFingerprint = view.findViewById<SwitchCompat>(R.id.switchFingerprint)
-            val switchFaceId = view.findViewById<SwitchCompat>(R.id.switchFaceId)
+            val switchBiometric = view.findViewById<SwitchCompat>(R.id.switchBiometric)
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseAuthSettings)
             val btnOpenAgilea = view.findViewById<LinearLayout>(R.id.btnOpenAgilea)
             val btnAgileaInfo = view.findViewById<ImageButton>(R.id.btnAgileaInfo)
@@ -470,16 +469,21 @@ object MenuHelper {
 
             val encPrefs = PrefsHelper.getEncryptedPrefs(activity)
             val sharedPref = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
+            val uid = sharedPref.getString("uid", "") ?: ""
             val username = sharedPref.getString("save_username", "") ?: ""
 
             btnUpdatePassword.setOnClickListener {
                 val oldPw = etOldPassword.text.toString()
                 val newPw = etNewPassword.text.toString()
-                val savedPw = encPrefs.getString("password_$username", "")
+                // Versuche Passwort-Abgleich primär über UID, sekundär über Username für Migration
+                var savedPw = encPrefs.getString("password_$uid", null)
+                if (savedPw == null) {
+                    savedPw = encPrefs.getString("password_$username", "")
+                }
 
                 if (oldPw == savedPw) {
                     if (newPw.length >= 4) {
-                        encPrefs.edit().putString("password_$username", newPw).apply()
+                        encPrefs.edit().putString("password_$uid", newPw).apply()
                         Toast.makeText(activity, "Passwort erfolgreich aktualisiert", Toast.LENGTH_SHORT).show()
                         etOldPassword.text.clear()
                         etNewPassword.text.clear()
@@ -495,8 +499,7 @@ object MenuHelper {
             val canAuthenticate = biometricManager.canAuthenticate(BIOMETRIC_STRONG)
             val isSupported = canAuthenticate == BiometricManager.BIOMETRIC_SUCCESS
 
-            switchFingerprint.isEnabled = isSupported
-            switchFaceId.isEnabled = isSupported
+            switchBiometric.isEnabled = isSupported
 
             if (!isSupported) {
                 val msg = when (canAuthenticate) {
@@ -505,44 +508,23 @@ object MenuHelper {
                     BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "Keine Biometrie hinterlegt"
                     else -> "Nicht unterstützt"
                 }
-                switchFingerprint.hint = msg
-                switchFaceId.hint = msg
+                switchBiometric.hint = msg
             }
 
-            switchFingerprint.isChecked = encPrefs.getBoolean("use_fingerprint_$username", false)
-            switchFaceId.isChecked = encPrefs.getBoolean("use_faceid_$username", false)
+            switchBiometric.isChecked = encPrefs.getBoolean("use_biometric_$uid", false)
 
-            switchFingerprint.setOnClickListener {
-                val isChecked = switchFingerprint.isChecked
+            switchBiometric.setOnClickListener {
+                val isChecked = switchBiometric.isChecked
                 if (isChecked) {
                     showBiometricPrompt(activity) { success ->
                         if (success) {
-                            encPrefs.edit().putBoolean("use_fingerprint_$username", true).apply()
-                            updateBiometricGlobalFlag(encPrefs, username)
+                            encPrefs.edit().putBoolean("use_biometric_$uid", true).apply()
                         } else {
-                            switchFingerprint.isChecked = false
+                            switchBiometric.isChecked = false
                         }
                     }
                 } else {
-                    encPrefs.edit().putBoolean("use_fingerprint_$username", false).apply()
-                    updateBiometricGlobalFlag(encPrefs, username)
-                }
-            }
-
-            switchFaceId.setOnClickListener {
-                val isChecked = switchFaceId.isChecked
-                if (isChecked) {
-                    showBiometricPrompt(activity) { success ->
-                        if (success) {
-                            encPrefs.edit().putBoolean("use_faceid_$username", true).apply()
-                            updateBiometricGlobalFlag(encPrefs, username)
-                        } else {
-                            switchFaceId.isChecked = false
-                        }
-                    }
-                } else {
-                    encPrefs.edit().putBoolean("use_faceid_$username", false).apply()
-                    updateBiometricGlobalFlag(encPrefs, username)
+                    encPrefs.edit().putBoolean("use_biometric_$uid", false).apply()
                 }
             }
 
@@ -590,11 +572,6 @@ object MenuHelper {
             .build()
 
         biometricPrompt.authenticate(promptInfo)
-    }
-
-    private fun updateBiometricGlobalFlag(prefs: android.content.SharedPreferences, username: String) {
-        val useBio = prefs.getBoolean("use_fingerprint_$username", false) || prefs.getBoolean("use_faceid_$username", false)
-        prefs.edit().putBoolean("use_biometric_$username", useBio).apply()
     }
 
     fun showFriendsMenu(context: Context, lifecycleOwner: LifecycleOwner) {
@@ -1201,6 +1178,27 @@ object MenuHelper {
             val menuCommunication = view.findViewById<TextView>(R.id.menu_communication)
             val menuSystemData = view.findViewById<TextView>(R.id.menu_system_data)
             val menuInfoSupport = view.findViewById<TextView>(R.id.menu_info_support)
+            val menuReferral = view.findViewById<TextView>(R.id.menu_referral_entry)
+            val menuContest = view.findViewById<TextView>(R.id.menu_settings_contest)
+            val menuVoucher = view.findViewById<TextView>(R.id.menu_settings_voucher)
+
+            activity.lifecycleScope.launch {
+                val db = AppDatabase.getDatabase(activity)
+                val identifier = GuestManager.getOrCreateIdentifier(activity)
+                val hasParticipated = db.contestDao().getEntryByIdentifierAndCategory(identifier, "Your Luckynumber-Voucher") != null
+
+                if (hasParticipated) {
+                    menuContest?.alpha = 0.5f
+                    menuContest?.setOnClickListener {
+                        Toast.makeText(activity, "Bereits Teilgenommen, warte auf das nächste Gewinnspiel", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    menuContest?.setOnClickListener {
+                        activity.startActivity(Intent(activity, ContestActivity::class.java))
+                        dialog.dismiss()
+                    }
+                }
+            }
 
             menuAppearance?.setOnClickListener { showAppearanceDialog(activity) }
             menuCommunication?.setOnClickListener { showCommunicationDialog(activity) }
@@ -1208,9 +1206,77 @@ object MenuHelper {
                 showSystemDataDialog(activity, locationPermissionLauncher)
             }
             menuInfoSupport?.setOnClickListener { showInfoSupportDialog(activity) }
+            menuReferral?.setOnClickListener {
+                showReferralCodeDialog(activity)
+            }
+            menuVoucher?.setOnClickListener {
+                activity.startActivity(Intent(activity, VoucherActivity::class.java))
+                dialog.dismiss()
+            }
 
             btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()
+    }
+
+    private fun showReferralCodeDialog(activity: AppCompatActivity) {
+        val builder = AlertDialog.Builder(activity, R.style.CustomAlertDialog)
+        val view = activity.layoutInflater.inflate(R.layout.dialog_referral_code, null)
+        val etCode = view.findViewById<EditText>(R.id.etReferralCode)
+        val btnSubmit = view.findViewById<Button>(R.id.btnSubmitReferral)
+
+        builder.setView(view)
+        val dialog = builder.create()
+
+        btnSubmit.setOnClickListener {
+            val code = etCode.text.toString().trim()
+            if (code.length >= 4) {
+                activity.lifecycleScope.launch {
+                    try {
+                        val db = Firebase.firestore
+                        val localDb = AppDatabase.getDatabase(activity)
+                        val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
+
+                        // First check if user already has a referrer
+                        if (!currentUser.referredBy.isNullOrEmpty()) {
+                            Toast.makeText(activity, "Du hast bereits einen Referral-Code eingelöst.", Toast.LENGTH_SHORT).show()
+                            dialog.dismiss()
+                            return@launch
+                        }
+
+                        // Validate against Firestore - find user who owns this referralCode
+                        val query = db.collection("users")
+                            .whereEqualTo("referralCode", code)
+                            .limit(1)
+                            .get()
+                            .await()
+
+                        if (!query.isEmpty) {
+                            val referrerProfile = query.documents[0].toObject(UserProfile::class.java)
+                            if (referrerProfile != null && referrerProfile.uid != currentUser.uid) {
+                                // Valid referral! Update both locally and in Firestore
+                                val updates = mapOf("referredBy" to referrerProfile.uid)
+                                db.collection("users").document(currentUser.uid).update(updates).await()
+
+                                val updatedUser = currentUser.copy(referredBy = referrerProfile.uid)
+                                localDb.userDao().updateUser(updatedUser)
+
+                                Toast.makeText(activity, "Referral-Code erfolgreich eingelöst! Danke an @${referrerProfile.save_username}", Toast.LENGTH_LONG).show()
+                                dialog.dismiss()
+                            } else {
+                                Toast.makeText(activity, "Ungültiger Code oder eigener Code verwendet.", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            Toast.makeText(activity, "Referral-Code nicht gefunden.", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        Toast.makeText(activity, "Fehler: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                Toast.makeText(activity, "Bitte einen gültigen Code eingeben", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
     }
 
     fun showMainMenu(
@@ -1235,28 +1301,37 @@ object MenuHelper {
             activity.lifecycleScope.launch {
                 val user = db.userDao().getCurrentUser()
                 val isGuest = user?.isGuest ?: (sharedPrefs.getString("save_username", "")?.startsWith("Gast_") == true)
+                val identifier = GuestManager.getOrCreateIdentifier(activity)
+                val hasParticipated = db.contestDao().getEntryByIdentifierAndCategory(identifier, "Your Luckynumber-Voucher") != null
 
                 if (isGuest) {
                     layoutReferral?.visibility = View.GONE
-
-                    listOf(menuCommunication, menuContest, menuVoucher).forEach { tv ->
-                        tv?.isEnabled = false
-                        tv?.alpha = 0.5f
-                        tv?.setOnClickListener {
-                            Toast.makeText(activity, "Diese Funktion ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
-                        }
+                    menuCommunication?.isEnabled = false
+                    menuCommunication?.alpha = 0.5f
+                    menuCommunication?.setOnClickListener {
+                        Toast.makeText(activity, "Diese Funktion ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     menuCommunication?.setOnClickListener { showCommunicationDialog(activity) }
+                }
+
+                // Contest Logic for both Guest and Member
+                if (hasParticipated) {
+                    menuContest?.alpha = 0.5f
+                    menuContest?.setOnClickListener {
+                        Toast.makeText(activity, "Bereits Teilgenommen, warte auf das nächste Gewinnspiel", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
                     menuContest?.setOnClickListener {
                         activity.startActivity(Intent(activity, ContestActivity::class.java))
                         dialog.dismiss()
                     }
+                }
 
-                    menuVoucher?.setOnClickListener {
-                        activity.startActivity(Intent(activity, VoucherActivity::class.java))
-                        dialog.dismiss()
-                    }
+                // Voucher Logic (always accessible now)
+                menuVoucher?.setOnClickListener {
+                    activity.startActivity(Intent(activity, VoucherActivity::class.java))
+                    dialog.dismiss()
                 }
 
                 menuAppearance?.setOnClickListener { showAppearanceDialog(activity) }

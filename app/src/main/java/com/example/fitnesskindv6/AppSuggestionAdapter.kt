@@ -9,9 +9,14 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 
 class AppSuggestionAdapter(
-    private val apps: List<AppSuggestion>,
+    private var apps: List<AppSuggestion>,
     private val onConnectClick: (AppSuggestion) -> Unit
 ) : RecyclerView.Adapter<AppSuggestionAdapter.ViewHolder>() {
+
+    fun updateList(newItems: List<AppSuggestion>) {
+        apps = newItems
+        notifyDataSetChanged()
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_app_suggestion, parent, false)

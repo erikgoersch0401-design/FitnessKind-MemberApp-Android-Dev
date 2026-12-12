@@ -9,8 +9,11 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
+import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -18,6 +21,8 @@ import com.bumptech.glide.Glide
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -36,6 +41,7 @@ class MessagesActivity : AppCompatActivity() {
     private lateinit var btnNewChat: ImageButton
     private lateinit var btnBack: ImageButton
     
+    private val selectedTab = MutableStateFlow("Chats")
     private var chatListener: com.google.firebase.firestore.ListenerRegistration? = null
     private val chatSummaries = mutableListOf<DirectMessagesAdapter.DirectChatSummary>()
     private lateinit var adapter: DirectMessagesAdapter
@@ -54,8 +60,20 @@ class MessagesActivity : AppCompatActivity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_messages)
+
+        val topHotbar = findViewById<View>(R.id.topHotbar)
+        ViewCompat.setOnApplyWindowInsetsListener(topHotbar) { v, insets ->
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, systemBars.top, v.paddingRight, v.paddingBottom)
+            val lp = v.layoutParams
+            lp.height = (64 * resources.displayMetrics.density).toInt() + systemBars.top
+            v.layoutParams = lp
+            insets
+        }
 
         rvMessages = findViewById(R.id.rvMessages)
         tvEmptyGroups = findViewById(R.id.tvEmptyGroups)
@@ -105,11 +123,32 @@ class MessagesActivity : AppCompatActivity() {
         rvMessages.layoutManager = LinearLayoutManager(this)
         rvMessages.adapter = adapter
 
-        btnTabChats.setOnClickListener { switchTab(false) }
-        btnTabGroups.setOnClickListener { switchTab(true) }
+        btnTabChats.setOnClickListener { selectedTab.value = "Chats" }
+        btnTabGroups.setOnClickListener { selectedTab.value = "Gruppen" }
         
-        // Initialer Zustand
-        btnTabChats.isSelected = true
+        lifecycleScope.launch {
+            selectedTab.collect { tab ->
+                val isGroups = tab == "Gruppen"
+                isGroupsTab = isGroups
+                
+                val tabs = listOf(btnTabChats, btnTabGroups)
+                tabs.forEach { btn ->
+                    val isSelected = btn.text.toString() == tab
+                    btn.isSelected = isSelected
+                    btn.setTextColor(android.graphics.Color.WHITE)
+                    btn.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                }
+
+                if (isGroupsTab) {
+                    rvMessages.adapter = groupAdapter
+                    updateGroupVisibility()
+                } else {
+                    rvMessages.adapter = adapter
+                    updateChatVisibility()
+                    loadChats()
+                }
+            }
+        }
 
         btnNewChat.setOnClickListener {
             MenuHelper.showNewChatMenu(this@MessagesActivity)
@@ -117,34 +156,6 @@ class MessagesActivity : AppCompatActivity() {
 
         loadChats()
         loadGroups()
-    }
-
-    private fun switchTab(groups: Boolean) {
-        isGroupsTab = groups
-        if (groups) {
-            btnTabGroups.isSelected = true
-            btnTabGroups.setTextColor(android.graphics.Color.WHITE)
-            btnTabGroups.setTypeface(null, android.graphics.Typeface.BOLD)
-
-            btnTabChats.isSelected = false
-            btnTabChats.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
-            btnTabChats.setTypeface(null, android.graphics.Typeface.NORMAL)
-
-            rvMessages.adapter = groupAdapter
-            updateGroupVisibility()
-        } else {
-            btnTabChats.isSelected = true
-            btnTabChats.setTextColor(android.graphics.Color.WHITE)
-            btnTabChats.setTypeface(null, android.graphics.Typeface.BOLD)
-
-            btnTabGroups.isSelected = false
-            btnTabGroups.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
-            btnTabGroups.setTypeface(null, android.graphics.Typeface.NORMAL)
-
-            rvMessages.adapter = adapter
-            updateChatVisibility()
-            loadChats()
-        }
     }
 
     private fun updateGroupVisibility() {

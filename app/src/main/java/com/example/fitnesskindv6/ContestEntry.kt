@@ -5,17 +5,18 @@ import androidx.room.PrimaryKey
 
 @Entity(tableName = "contest_entries")
 data class ContestEntry(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val name: String,
-    val email: String,
-    val phone: String,
-    val luckyNumber: Int,
-    val winningNumber: Int,
-    val prizeName: String,
-    val identifier: String, // Guest ID or User ID
-    val prizeCategory: String, // Category for "one prize per category" rule
-    val timestamp: Long = System.currentTimeMillis(),
-    val isWinner: Boolean = true,
-    val whatsappConsent: Boolean = false,
-    val smsConsent: Boolean = false
+    @PrimaryKey(autoGenerate = true) var id: Int = 0,
+    var name: String = "",
+    var email: String = "",
+    var phone: String = "",
+    var luckyNumber: Int = 0,
+    var winningNumber: Int = 0,
+    var prizeName: String = "",
+    var identifier: String = "", // Guest ID or User ID
+    var prizeCategory: String = "", // Category for "one prize per category" rule
+    var timestamp: Long = System.currentTimeMillis(),
+    var isWinner: Boolean = true,
+    var whatsappConsent: Boolean = false,
+    var smsConsent: Boolean = false,
+    var isV2: Boolean = false
 )

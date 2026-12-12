@@ -241,99 +241,106 @@ class ProfileActivity : AppCompatActivity() {
 
     // --- PROFIL-EINSTELLUNGEN ÜBER MENU-WÄCHTER ---
     fun showProfileSettingsDialog() {
-        MenuFactory.createStandardMenu(this, R.layout.bottom_profile_settings_menu) { view, dialog ->
-            val switchStayIn = view.findViewById<SwitchCompat>(R.id.switchStayLoggedIn)
-            val tvUsernameDisplay = view.findViewById<TextView>(R.id.tvCurrentProfileName)
-            val tvDisplayName = view.findViewById<TextView>(R.id.tvCurrentDisplayName)
-
-            switchStayIn?.setOnCheckedChangeListener(null)
-
-            lifecycleScope.launch {
-                val currentUser = db.userDao().getCurrentUser()
-                if (currentUser != null) {
-                    tvUsernameDisplay?.text = "@${currentUser.save_username}"
-                    tvDisplayName?.text = currentUser.view_username
-                    switchStayIn?.isChecked = currentUser.isStayLoggedIn
-
-                    if (currentUser.isGuest) {
-                        switchStayIn?.isEnabled = false
-                        switchStayIn?.alpha = 0.5f
-                        
-                        val restrictedOptions = listOf(
-                            R.id.profOptionAuth, R.id.profOptionBitMe, R.id.profOptionSecuritySettings,
-                            R.id.profOptionName, R.id.profOptionSteckbrief, R.id.profOptionPicture,
-                            R.id.profOptionMembership, R.id.profOptionDelete
-                        )
-                        restrictedOptions.forEach { id ->
-                            view.findViewById<View>(id)?.let { optView ->
-                                optView.alpha = 0.5f
-                                optView.setOnClickListener {
-                                    Toast.makeText(this@ProfileActivity, "Diese Option ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    } else {
-                        switchStayIn?.setOnCheckedChangeListener { _, isChecked ->
-                            lifecycleScope.launch {
-                                val user = db.userDao().getCurrentUser()
-                                if (user != null) {
-                                    val updatedUser = user.copy(isStayLoggedIn = isChecked)
-                                    db.userDao().updateUser(updatedUser)
-                                    
-                                    // Update globally relevant preference for next startup check
-                                    PrefsHelper.getEncryptedPrefs(this@ProfileActivity).edit()
-                                        .putBoolean("stay_logged_in", isChecked)
-                                        .apply()
-
-                                    val status = if (isChecked) "aktiviert" else "deaktiviert"
-                                    Toast.makeText(this@ProfileActivity, "Automatisch anmelden $status", Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-
-                        view.findViewById<TextView>(R.id.profOptionAuth).setOnClickListener {
-                            MenuHelper.showAuthSettings(this@ProfileActivity)
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionBitMe).setOnClickListener {
-                            startActivity(Intent(this@ProfileActivity, BitMeChatAssistantActivity::class.java))
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionSecuritySettings).setOnClickListener {
-                            showSecuritySettingsDialog()
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionName).setOnClickListener {
-                            MenuHelper.showNameChangeMenu(this@ProfileActivity)
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionSteckbrief).setOnClickListener {
-                            MenuHelper.showSteckbriefMenu(this@ProfileActivity)
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionPicture).setOnClickListener {
-                            MenuHelper.showImageMenu(this@ProfileActivity, pickMedia)
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionMembership).setOnClickListener {
-                            startActivity(Intent(this@ProfileActivity, OwnMembershipDetailsActivity::class.java))
-                            dialog.dismiss()
-                        }
-                        view.findViewById<TextView>(R.id.profOptionDelete).setOnClickListener {
-                            showDeleteProfileConfirmation()
-                            dialog.dismiss()
-                        }
-                    }
-                }
+        MenuFactory.createStandardMenu(this, R.layout.bottom_profile_settings_hub) { view, dialog ->
+            
+            view.findViewById<LinearLayout>(R.id.btnMenuPersonalInfo).setOnClickListener {
+                showPersonalInfoDialog()
+                dialog.dismiss()
             }
 
-            view.findViewById<TextView>(R.id.profOptionLogout).setOnClickListener {
+            view.findViewById<LinearLayout>(R.id.btnMenuAccountSecurity).setOnClickListener {
+                showAccountSecurityDialog()
+                dialog.dismiss()
+            }
+
+            view.findViewById<LinearLayout>(R.id.btnMenuMembership).setOnClickListener {
+                startActivity(Intent(this@ProfileActivity, OwnMembershipDetailsActivity::class.java))
+                dialog.dismiss()
+            }
+
+            view.findViewById<Button>(R.id.btnLogoutHub).setOnClickListener {
                 showLogoutConfirmationDialog()
                 dialog.dismiss()
             }
-            view.findViewById<ImageButton>(R.id.btnCloseProfSettingsSheet).setOnClickListener {
+
+            view.findViewById<ImageButton>(R.id.btnCloseProfHub).setOnClickListener {
                 dialog.dismiss()
             }
+        }.show()
+    }
+
+    private fun showPersonalInfoDialog() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_profile_personal_info) { view, dialog ->
+            lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser() ?: return@launch
+                if (user.isGuest) {
+                    val opts = listOf(R.id.profOptionPicture, R.id.profOptionName, R.id.profOptionSteckbrief, R.id.profOptionBitMe)
+                    opts.forEach { id ->
+                        view.findViewById<View>(id)?.alpha = 0.5f
+                        view.findViewById<View>(id)?.setOnClickListener {
+                            Toast.makeText(this@ProfileActivity, "Für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } else {
+                    view.findViewById<View>(R.id.profOptionPicture).setOnClickListener {
+                        MenuHelper.showImageMenu(this@ProfileActivity, pickMedia)
+                        dialog.dismiss()
+                    }
+                    view.findViewById<View>(R.id.profOptionName).setOnClickListener {
+                        MenuHelper.showNameChangeMenu(this@ProfileActivity)
+                        dialog.dismiss()
+                    }
+                    view.findViewById<View>(R.id.profOptionSteckbrief).setOnClickListener {
+                        MenuHelper.showSteckbriefMenu(this@ProfileActivity)
+                        dialog.dismiss()
+                    }
+                    view.findViewById<View>(R.id.profOptionBitMe).setOnClickListener {
+                        startActivity(Intent(this@ProfileActivity, BitMeChatAssistantActivity::class.java))
+                        dialog.dismiss()
+                    }
+                }
+            }
+            view.findViewById<ImageButton>(R.id.btnClosePersonalInfo).setOnClickListener { dialog.dismiss() }
+            view.findViewById<Button>(R.id.btnDonePersonalInfo).setOnClickListener { dialog.dismiss() }
+        }.show()
+    }
+
+    private fun showAccountSecurityDialog() {
+        MenuFactory.createStandardMenu(this, R.layout.bottom_profile_security_hub) { view, dialog ->
+            val switchStayIn = view.findViewById<SwitchCompat>(R.id.switchStayLoggedIn)
+            
+            lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser() ?: return@launch
+                switchStayIn.isChecked = user.isStayLoggedIn
+                
+                if (user.isGuest) {
+                    switchStayIn.isEnabled = false
+                    view.findViewById<View>(R.id.profOptionAuth).alpha = 0.5f
+                    view.findViewById<View>(R.id.profOptionDelete).alpha = 0.5f
+                } else {
+                    switchStayIn.setOnCheckedChangeListener { _, isChecked ->
+                        lifecycleScope.launch {
+                            val u = db.userDao().getCurrentUser() ?: return@launch
+                            db.userDao().updateUser(u.copy(isStayLoggedIn = isChecked))
+                            PrefsHelper.getEncryptedPrefs(this@ProfileActivity).edit().putBoolean("stay_logged_in", isChecked).apply()
+                        }
+                    }
+                    view.findViewById<View>(R.id.profOptionAuth).setOnClickListener {
+                        MenuHelper.showAuthSettings(this@ProfileActivity)
+                        dialog.dismiss()
+                    }
+                    view.findViewById<View>(R.id.profOptionDelete).setOnClickListener {
+                        showDeleteProfileConfirmation()
+                        dialog.dismiss()
+                    }
+                }
+                view.findViewById<View>(R.id.profOptionSecuritySettings).setOnClickListener {
+                    showSecuritySettingsDialog()
+                    dialog.dismiss()
+                }
+            }
+            view.findViewById<ImageButton>(R.id.btnCloseSecurityHub).setOnClickListener { dialog.dismiss() }
+            view.findViewById<Button>(R.id.btnDoneSecurityHub).setOnClickListener { dialog.dismiss() }
         }.show()
     }
 
@@ -404,7 +411,7 @@ class ProfileActivity : AppCompatActivity() {
                 Toast.makeText(this@ProfileActivity, "Dein Account wurde erfolgreich gelöscht.", Toast.LENGTH_SHORT).show()
                 
                 // Session bereinigen
-                PrefsHelper.clearAll(this@ProfileActivity)
+                PrefsHelper.logout(this@ProfileActivity)
 
                 startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
                 finishAffinity()
@@ -498,7 +505,7 @@ class ProfileActivity : AppCompatActivity() {
                     }
                     
                     // Session vollständig bereinigen
-                    PrefsHelper.clearAll(this@ProfileActivity)
+                    PrefsHelper.logout(this@ProfileActivity)
 
                     startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
                     finishAffinity()
@@ -724,7 +731,7 @@ class ProfileActivity : AppCompatActivity() {
                 db.userDao().deleteUser(user)
             }
             // Session bereinigen
-            PrefsHelper.clearAll(this@ProfileActivity)
+            PrefsHelper.logout(this@ProfileActivity)
 
             AlertDialog.Builder(this@ProfileActivity)
                 .setTitle("Account gelöscht")

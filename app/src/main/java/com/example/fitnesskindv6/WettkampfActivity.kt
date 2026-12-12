@@ -70,7 +70,7 @@ class WettkampfActivity : AppCompatActivity() {
         inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
         
         active.setTextColor(android.graphics.Color.WHITE)
-        inactive.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
+        inactive.setTextColor(android.graphics.Color.WHITE)
     }
 
     private fun loadSubscribedData() {

@@ -164,34 +164,12 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Fingerabdruck nutzen"
+                android:text="Biometrisches Login nutzen"
                 android:textColor="?attr/text_primary"
                 android:textSize="18sp" />
 
             <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchFingerprint"
-                style="@style/AppSwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="12dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Face-ID nutzen"
-                android:textColor="?attr/text_primary"
-                android:textSize="18sp" />
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchFaceId"
+                android:id="@+id/switchBiometric"
                 style="@style/AppSwitch"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content" />

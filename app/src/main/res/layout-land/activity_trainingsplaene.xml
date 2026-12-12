@@ -4,16 +4,20 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/app_bg"
-    android:fitsSystemWindows="true">
+    android:background="?attr/app_bg">
 
     <!-- ==================== Top Hotbar ==================== -->
-    <androidx.constraintlayout.widget.ConstraintLayout
+    <LinearLayout
         android:id="@+id/topHotbar"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="wrap_content"
         android:background="?attr/hotbar_bg"
+        android:orientation="vertical"
         app:layout_constraintTop_toTopOf="parent">
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="60dp">
 
         <ImageButton
             android:id="@+id/btnBack"
@@ -51,20 +55,23 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_primary" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:background="?attr/selected_red"
-            app:layout_constraintBottom_toBottomOf="parent" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="2dp"
+                android:background="?attr/selected_red"
+                app:layout_constraintBottom_toBottomOf="parent" />
 
-    </androidx.constraintlayout.widget.ConstraintLayout>
+        </androidx.constraintlayout.widget.ConstraintLayout>
+    </LinearLayout>
 
     <!-- ==================== Content Area ==================== -->
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvSubscribedPlans"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:padding="8dp"
+        android:paddingHorizontal="8dp"
+        android:paddingBottom="48dp"
+        android:clipToPadding="false"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/guideline"
@@ -131,7 +138,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         android:src="@android:drawable/ic_menu_search"
-        app:backgroundTint="#1A1A1A"
+        app:backgroundTint="?attr/text_secondary"
         app:elevation="12dp"
         app:fabSize="normal"
         app:layout_constraintBottom_toTopOf="@id/fabCreatePlanToggle"
@@ -145,7 +152,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="16dp"
         android:src="@android:drawable/ic_menu_edit"
-        app:backgroundTint="#1A1A1A"
+        app:backgroundTint="?attr/text_secondary"
         app:elevation="12dp"
         app:fabSize="normal"
         app:layout_constraintBottom_toBottomOf="parent"

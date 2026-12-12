@@ -50,6 +50,29 @@ object PrefsHelper {
         context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE).edit().clear().apply()
     }
 
+    /**
+     * Clears session data but preserves biometric settings for faster re-login.
+     */
+    fun logout(context: Context) {
+        val encPrefs = getEncryptedPrefs(context)
+        val allEntries = encPrefs.all
+        val editor = encPrefs.edit()
+
+        for (entry in allEntries) {
+            val key = entry.key
+            // Behalte nur die Biometrie-Einstellungen
+            if (!key.startsWith("use_biometric_")) {
+                editor.remove(key)
+            }
+        }
+        editor.apply()
+
+        // Andere Prefs können komplett geleert werden
+        context.getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+    }
+
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         val masterKey = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)

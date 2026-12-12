@@ -1261,12 +1261,15 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                 userLabel = "First_Level User"
             )
             localDb.userDao().resetCurrentUsers()
-            val newUserId = localDb.userDao().insertUser(user)
-            val newUserIdentifier = "user_$newUserId"
+            localDb.userDao().insertUser(user)
+            val newUserIdentifier = profile.uid
             
+            // Migration entfernt für strikte Trennung zwischen Gast und Profil
+            /*
             if (guestIdentifier.startsWith("guest_")) {
                 localDb.contestDao().migrateGuestVouchers(guestIdentifier, newUserIdentifier)
             }
+            */
 
             try {
                 PrefsHelper.getEncryptedPrefs(this@JoinActivity).edit().apply {

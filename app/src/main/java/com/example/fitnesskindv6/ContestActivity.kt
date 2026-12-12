@@ -41,6 +41,8 @@ class ContestActivity : AppCompatActivity() {
 
     private lateinit var btnNextStep: Button
     private lateinit var btnPrevStep: Button
+    private lateinit var btnBack: ImageButton
+    private lateinit var btnCancel: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,18 +50,29 @@ class ContestActivity : AppCompatActivity() {
 
         initViews()
         setupListeners()
-        checkParticipation()
         updateStepUI()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (layoutWheelArea.visibility == View.VISIBLE) {
-                    // Do nothing, back navigation disabled during wheel spin
+                if (layoutWheelArea.visibility == View.VISIBLE && !btnBack.isEnabled) {
+                    // Während der Generierung (Rad dreht sich) ist Zurück gesperrt
+                    return
+                }
+
+                if (layoutWheelArea.visibility == View.VISIBLE && btnBack.isEnabled) {
+                    // Nach der Generierung, aber vor dem Einlösen, darf man zurück/abbrechen
+                    // (Teilnahme wird dann nicht gewertet)
+                    finish()
                     return
                 }
 
                 if (currentStep > 1) {
                     goToPrevStep()
+                } else if (currentStep == 1 && isMember) {
+                    finish()
+                } else if (currentStep == 1) {
+                    currentStep = 0
+                    updateStepUI()
                 } else {
                     finish()
                 }
@@ -67,26 +80,43 @@ class ContestActivity : AppCompatActivity() {
         })
     }
 
+    override fun onResume() {
+        super.onResume()
+        checkParticipation()
+    }
+
     private fun checkParticipation() {
         lifecycleScope.launch {
             val db = AppDatabase.getDatabase(this@ContestActivity)
             currentUser = db.userDao().getCurrentUser()
             
-            if (currentUser != null) {
+            if (currentUser != null && !currentUser!!.isGuest) {
                 isMember = true
-                userIdentifier = "user_${currentUser!!.id}"
+                userIdentifier = currentUser!!.uid
                 etName.setText(currentUser!!.view_username)
-                // Member automatically skip step 0 (Guest vs Profile choice)
-                currentStep = 1
-                updateStepUI()
+                if (currentStep == 0) {
+                    currentStep = 1
+                }
             } else {
                 isMember = false
                 userIdentifier = GuestManager.getOrCreateIdentifier(this@ContestActivity)
             }
+
+            // Check if already participated in the current contest
+            val existingEntry = db.contestDao().getEntryByIdentifierAndCategory(userIdentifier, "Your Luckynumber-Voucher")
+            if (existingEntry != null) {
+                Toast.makeText(this@ContestActivity, "Bereits Teilgenommen, warte auf das nächste Gewinnspiel", Toast.LENGTH_LONG).show()
+                finish()
+                return@launch
+            }
+
+            updateStepUI()
         }
     }
 
     private fun initViews() {
+        btnBack = findViewById(R.id.btnBack)
+        btnCancel = findViewById(R.id.btnCancel)
         tvStepTitle = findViewById(R.id.tvStepTitle)
         layoutStep0 = findViewById(R.id.layoutStep0)
         layoutStep1 = findViewById(R.id.layoutStep1)
@@ -109,14 +139,19 @@ class ContestActivity : AppCompatActivity() {
     }
 
     private fun setupListeners() {
-        findViewById<View>(R.id.btnBack).setOnClickListener { 
+        btnBack.setOnClickListener { 
             if (currentStep > 1) {
                 goToPrevStep()
+            } else if (currentStep == 1 && isMember) {
+                finish()
+            } else if (currentStep == 1) {
+                currentStep = 0
+                updateStepUI()
             } else {
                 finish()
             }
         }
-        findViewById<View>(R.id.btnCancel).setOnClickListener { finish() }
+        btnCancel.setOnClickListener { finish() }
 
         findViewById<Button>(R.id.btnConfirmLuckyNumber).setOnClickListener {
             validateLuckyNumber()
@@ -124,7 +159,7 @@ class ContestActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnHasProfile).setOnClickListener {
             val intent = Intent(this, LoginFormActivity::class.java)
-            // We could pass a flag to return here after login, but for now simple redirect
+            intent.putExtra("FROM_CONTEST", true)
             startActivity(intent)
         }
 
@@ -231,7 +266,7 @@ class ContestActivity : AppCompatActivity() {
             }
             
             // Member cannot go back to Step 0
-            if (isMember && currentStep == 0) {
+            if (isMember && currentStep <= 0) {
                 currentStep = 1
             }
 
@@ -276,6 +311,11 @@ class ContestActivity : AppCompatActivity() {
     }
 
     private fun startWheelSpin() {
+        btnBack.isEnabled = false
+        btnBack.alpha = 0.5f
+        btnCancel.isEnabled = false
+        btnCancel.alpha = 0.5f
+
         val tvWheelNumber = findViewById<TextView>(R.id.tvWheelNumber)
         val tvWheelStatus = findViewById<TextView>(R.id.tvWheelStatus)
         val pbWheel = findViewById<ProgressBar>(R.id.pbWheel)
@@ -311,46 +351,54 @@ class ContestActivity : AppCompatActivity() {
                         else -> "1 Woche gratis Training"
                     }
 
-                    lifecycleScope.launch {
-                        val db = AppDatabase.getDatabase(this@ContestActivity)
-                        
-                        val finalName = if (isMember) currentUser?.view_username ?: "Member" else etName.text.toString().trim()
-                        val finalEmail = if (isMember) currentUser?.save_username ?: "" else etEmail.text.toString().trim()
+                    layoutResult.visibility = View.VISIBLE
+                    if (finalNumber == luckyNumber) {
+                        tvResultMessage.text = "GEWONNEN! Deine Glückszahl $finalNumber wurde getroffen.\nGewinn: $prizeName!"
+                    } else {
+                        tvResultMessage.text = "Leider kein Treffer. Die Zahl ist $finalNumber.\nDeine Glückszahl war $luckyNumber.\nDu erhälst dennoch einen Trostpreis: $prizeName!"
+                    }
+                    btnRedeem.visibility = View.VISIBLE
 
-                        val entry = ContestEntry(
-                            name = finalName,
-                            email = finalEmail.ifEmpty { finalName },
-                            phone = etPhone.text.toString().trim(),
-                            luckyNumber = luckyNumber ?: 0,
-                            winningNumber = finalNumber,
-                            prizeName = prizeName,
-                            identifier = userIdentifier,
-                            prizeCategory = "training_voucher",
-                            isWinner = (finalNumber == luckyNumber),
-                            whatsappConsent = cbWhatsapp.isChecked,
-                            smsConsent = cbSms.isChecked
-                        )
-                        db.contestDao().insertEntry(entry)
-                        FirestoreSyncHelper.syncContestEntry(entry)
+                    // Buttons wieder aktivieren, falls der User doch abbrechen will (Teilnahme dann nicht gewertet)
+                    btnBack.isEnabled = true
+                    btnBack.alpha = 1.0f
+                    btnCancel.isEnabled = true
+                    btnCancel.alpha = 1.0f
 
-                        layoutResult.visibility = View.VISIBLE
-                        if (finalNumber == luckyNumber) {
-                            tvResultMessage.text = "GEWONNEN! Deine Glückszahl $finalNumber wurde getroffen.\nGewinn: $prizeName!"
-                            btnRedeem.visibility = View.VISIBLE
-                        } else {
-                            tvResultMessage.text = "Leider kein Treffer. Die Zahl ist $finalNumber.\nDeine Glückszahl war $luckyNumber.\nDu erhälst dennoch einen Trostpreis: $prizeName!"
-                            btnRedeem.visibility = View.VISIBLE
+                    btnRedeem.setOnClickListener {
+                        lifecycleScope.launch {
+                            val db = AppDatabase.getDatabase(this@ContestActivity)
+                            
+                            val finalName = if (isMember) currentUser?.view_username ?: "Member" else etName.text.toString().trim()
+                            val finalEmail = if (isMember) currentUser?.save_username ?: "" else etEmail.text.toString().trim()
+
+                            val definitiveIdentifier = GuestManager.getOrCreateIdentifier(this@ContestActivity)
+
+                            val entry = ContestEntry(
+                                name = finalName,
+                                email = finalEmail.ifEmpty { finalName },
+                                phone = etPhone.text.toString().trim(),
+                                luckyNumber = luckyNumber ?: 0,
+                                winningNumber = finalNumber,
+                                prizeName = prizeName,
+                                identifier = definitiveIdentifier,
+                                prizeCategory = "Your Luckynumber-Voucher",
+                                isWinner = true,
+                                whatsappConsent = cbWhatsapp.isChecked,
+                                smsConsent = cbSms.isChecked,
+                                isV2 = true
+                            )
+                            db.contestDao().insertEntry(entry)
+                            FirestoreSyncHelper.syncContestEntry(entry)
+
+                            val intent = Intent(this@ContestActivity, VoucherActivity::class.java)
+                            startActivity(intent)
+                            finish()
                         }
                     }
                 }
             }
         }
         handler.post(runnable)
-
-        btnRedeem.setOnClickListener {
-            val intent = Intent(this, VoucherActivity::class.java)
-            startActivity(intent)
-            finish()
-        }
     }
 }

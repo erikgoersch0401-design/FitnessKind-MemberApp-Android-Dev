@@ -78,8 +78,16 @@ class AdminMembershipActivity : AppCompatActivity() {
         btnTabActive.isSelected = showActive
         btnTabInactive.isSelected = !showActive
 
-        btnTabActive.setTextColor(if (showActive) android.graphics.Color.WHITE else ThemeHelper.getColorFromAttr(this, com.google.android.material.R.attr.colorOnSurface))
-        btnTabInactive.setTextColor(if (!showActive) android.graphics.Color.WHITE else ThemeHelper.getColorFromAttr(this, com.google.android.material.R.attr.colorOnSurface))
+        btnTabActive.setTextColor(android.graphics.Color.WHITE)
+        btnTabInactive.setTextColor(android.graphics.Color.WHITE)
+
+        if (showActive) {
+            btnTabActive.paint.isFakeBoldText = true
+            btnTabInactive.paint.isFakeBoldText = false
+        } else {
+            btnTabInactive.paint.isFakeBoldText = true
+            btnTabActive.paint.isFakeBoldText = false
+        }
     }
 
     private fun observeMemberships() {

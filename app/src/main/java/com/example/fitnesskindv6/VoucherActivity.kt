@@ -1,25 +1,30 @@
 package com.example.fitnesskindv6
 
+import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import android.view.View
 import android.widget.Button
-import android.widget.ImageButton
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.*
 
 class VoucherActivity : AppCompatActivity() {
 
     private lateinit var btnTabValid: Button
     private lateinit var btnTabExpired: Button
-    private lateinit var btnHeaderLogin: Button
-    private lateinit var btnHome: ImageButton
     private var showExpired = false
     private val db by lazy { AppDatabase.getDatabase(this) }
+    private val TAG = "VoucherActivity"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -27,64 +32,47 @@ class VoucherActivity : AppCompatActivity() {
 
         initViews()
         setupListeners()
-        NavigationHelper.setupBottomNavigation(this)
     }
 
     override fun onResume() {
         super.onResume()
-        updateStatus()
-        setupRecyclerView()
+        loadVouchers()
     }
 
     private fun initViews() {
         btnTabValid = findViewById(R.id.btnTabValid)
         btnTabExpired = findViewById(R.id.btnTabExpired)
-        btnHeaderLogin = findViewById(R.id.btnHeaderLogin)
-        btnHome = findViewById(R.id.btnHome)
-
         updateTabStates()
     }
 
-    private fun updateStatus() {
-        lifecycleScope.launch {
-            val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                btnHeaderLogin.visibility = View.GONE
-                btnHome.visibility = View.VISIBLE
-                findViewById<View>(R.id.my_afflicationcode).visibility = View.VISIBLE
-            } else {
-                btnHeaderLogin.visibility = View.VISIBLE
-                btnHome.visibility = View.GONE
-                findViewById<View>(R.id.my_afflicationcode).visibility = View.GONE
-            }
-        }
-    }
-
     private fun setupListeners() {
-        findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
-
-        btnHome.setOnClickListener {
-            val intent = android.content.Intent(this, ProfileActivity::class.java)
-            intent.flags = android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            startActivity(intent)
-        }
-
-        btnHeaderLogin.setOnClickListener {
-            val intent = android.content.Intent(this, LoginFormActivity::class.java)
-            intent.putExtra("FROM_VOUCHER", true)
-            startActivity(intent)
+        findViewById<View>(R.id.btnBack).setOnClickListener {
+            lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser()
+                if (user == null || user.isGuest) {
+                    val intent = Intent(this@VoucherActivity, LoginActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    startActivity(intent)
+                    finish()
+                } else {
+                    val intent = Intent(this@VoucherActivity, ProfileActivity::class.java)
+                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    startActivity(intent)
+                    finish()
+                }
+            }
         }
 
         btnTabValid.setOnClickListener {
             showExpired = false
             updateTabStates()
-            setupRecyclerView()
+            loadVouchers()
         }
 
         btnTabExpired.setOnClickListener {
             showExpired = true
             updateTabStates()
-            setupRecyclerView()
+            loadVouchers()
         }
     }
 
@@ -92,44 +80,148 @@ class VoucherActivity : AppCompatActivity() {
         btnTabValid.isSelected = !showExpired
         btnTabExpired.isSelected = showExpired
 
-        val activeColor = ContextCompat.getColor(this, android.R.color.white)
-        val inactiveColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+        val activeColor = android.graphics.Color.WHITE
+        val inactiveColor = android.graphics.Color.WHITE
 
-        btnTabValid.setTextColor(if (!showExpired) activeColor else inactiveColor)
-        btnTabExpired.setTextColor(if (showExpired) activeColor else inactiveColor)
+        btnTabValid.setTextColor(activeColor)
+        btnTabValid.setTypeface(null, if (!showExpired) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+        
+        btnTabExpired.setTextColor(activeColor)
+        btnTabExpired.setTypeface(null, if (showExpired) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
 
-    private fun setupRecyclerView() {
+    private fun loadVouchers() {
         val rvVouchers = findViewById<RecyclerView>(R.id.rvVouchers)
         val tvNoVouchers = findViewById<TextView>(R.id.tvNoVouchers)
         
         rvVouchers.layoutManager = LinearLayoutManager(this)
         
         lifecycleScope.launch {
-            // Wir holen den aktuell eingeloggten User (oder null falls Gast)
-            val user = db.userDao().getCurrentUser()
-            val userIdentifier = if (user != null) "user_${user.id}" else GuestManager.getOrCreateIdentifier(this@VoucherActivity)
-            
-            val isGuest = userIdentifier.startsWith("guest_")
-            val sixtyDaysMillis = 60L * 24 * 60 * 60 * 1000
-            val now = System.currentTimeMillis()
+            val userIdentifier = GuestManager.getOrCreateIdentifier(this@VoucherActivity)
+            val currentUser = db.userDao().getCurrentUser()
 
-            // Lade nur Gutscheine die zum aktuellen User/Gast gehören
-            val allWinners = db.contestDao().getWinnersByIdentifier(userIdentifier)
+            // 1. Load local winners immediately
+            val allLocal = db.contestDao().getAllEntries()
+            Log.d(TAG, "All local entries: ${allLocal.size}")
             
-            val filteredWinners = allWinners.filter { entry ->
-                val isEntryGuest = entry.identifier.startsWith("guest_")
-                val isExpired = isEntryGuest && (now - entry.timestamp > sixtyDaysMillis)
-                if (showExpired) isExpired else !isExpired
+            // Retroactive fix: Mark all entries as winners so they appear in the list
+            val winnersToFix = allLocal.filter { !it.isWinner }
+            winnersToFix.forEach { 
+                it.isWinner = true
+                db.contestDao().deleteEntry(it) // Re-insert with same ID doesn't work well without @Update, so we replace
+                db.contestDao().insertEntry(it) 
             }
+
+            var winners = db.contestDao().getWinnersByIdentifier(userIdentifier)
+            Log.d(TAG, "Winners for $userIdentifier: ${winners.size}")
+            updateUI(winners, rvVouchers, tvNoVouchers)
+
+            // 2. Cloud Sync for logged in Users
+            if (currentUser != null && !currentUser.isGuest) {
+                try {
+                    val snapshot = Firebase.firestore
+                        .collection("contest_entries")
+                        .whereEqualTo("identifier", currentUser.uid)
+                        .get()
+                        .await()
+                    
+                    if (!snapshot.isEmpty) {
+                        var hasNew = false
+                        for (doc in snapshot.documents) {
+                            try {
+                                val remote = doc.toObject(ContestEntry::class.java)
+                                if (remote != null) {
+                                    // Match by timestamp AND identifier (since identifier might have changed during migration)
+                                    // or just rely on Firestore doc structure
+                                    val exists = winners.any { 
+                                        it.timestamp == remote.timestamp && it.prizeName == remote.prizeName 
+                                    }
+                                    if (!exists) {
+                                        // Ensure isWinner is set if it came from Firestore winners collection
+                                        remote.isWinner = true
+                                        db.contestDao().insertEntry(remote)
+                                        hasNew = true
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Error parsing remote entry: ${e.message}")
+                            }
+                        }
+                        if (hasNew) {
+                            winners = db.contestDao().getWinnersByIdentifier(userIdentifier)
+                            updateUI(winners, rvVouchers, tvNoVouchers)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Cloud sync failed: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun updateUI(allWinners: List<ContestEntry>, rv: RecyclerView, tvEmpty: TextView) {
+        val now = System.currentTimeMillis()
+        val sixtyDaysMillis = 60L * 24 * 60 * 60 * 1000
+
+        // Delete logic for non-V2 expired vouchers (triggered when viewing expired tab)
+        if (showExpired) {
+            val toDelete = allWinners.filter { entry ->
+                val isExpired = (now - entry.timestamp > sixtyDaysMillis)
+                isExpired && !entry.isV2
+            }
+            if (toDelete.isNotEmpty()) {
+                lifecycleScope.launch {
+                    toDelete.forEach { db.contestDao().deleteEntry(it) }
+                }
+            }
+        }
+
+        val filtered = allWinners.filter { entry ->
+            val isGuest = entry.identifier.startsWith("guest_")
+            val sixtyDaysMillis = 60L * 24 * 60 * 60 * 1000
+            val isExpired = isGuest && (now - entry.timestamp > sixtyDaysMillis)
             
-            if (filteredWinners.isEmpty()) {
-                tvNoVouchers.visibility = View.VISIBLE
-                rvVouchers.visibility = View.GONE
+            if (showExpired) {
+                // In History, we show expired Guest vouchers (V2 only) 
+                // Members don't have expired vouchers in this logic
+                isExpired && entry.isV2
             } else {
-                tvNoVouchers.visibility = View.GONE
-                rvVouchers.visibility = View.VISIBLE
-                rvVouchers.adapter = VoucherAdapter(filteredWinners)
+                // In Valid, we show all non-expired vouchers (all Member vouchers + fresh Guest ones)
+                !isExpired
+            }
+        }
+
+        if (filtered.isEmpty()) {
+            tvEmpty.visibility = View.VISIBLE
+            rv.visibility = View.GONE
+        } else {
+            tvEmpty.visibility = View.GONE
+            rv.visibility = View.VISIBLE
+            rv.adapter = VoucherAdapter(filtered) { entry ->
+                val intent = Intent(this, NewsDetailActivity::class.java).apply {
+                    putExtra("title", entry.prizeName)
+                    val sdf = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault())
+                    val dateStr = sdf.format(Date(entry.timestamp))
+                    
+                    val content = StringBuilder()
+                    content.append("Herzlichen Glückwunsch!\n\n")
+                    content.append("Du hast am $dateStr folgenden Gutschein erhalten:\n\n")
+                    content.append("${entry.prizeName}\n\n")
+                    
+                    if (entry.identifier.startsWith("guest_")) {
+                        val sixtyDaysMillis = 60L * 24 * 60 * 60 * 1000
+                        val expiryDate = sdf.format(Date(entry.timestamp + sixtyDaysMillis))
+                        content.append("Gültig bis: $expiryDate (Gast-Status)\n\n")
+                    } else {
+                        content.append("Status: Member (Unlimitiert gültig)\n\n")
+                    }
+                    
+                    content.append("Zeige diesen Screen beim Einlösen im Studio vor.")
+                    
+                    putExtra("content", content.toString())
+                    // Optional: set a specific banner for vouchers if needed
+                }
+                startActivity(intent)
             }
         }
     }

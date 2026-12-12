@@ -106,11 +106,34 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_trainingsplaene)
+        
+        val topHotbar = findViewById<View>(R.id.topHotbar)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
             val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(systemBars.left, 0, systemBars.right, systemBars.bottom)
+            topHotbar.setPadding(topHotbar.paddingLeft, systemBars.top, topHotbar.paddingRight, topHotbar.paddingBottom)
+            val baseHeight = (64 * resources.displayMetrics.density).toInt()
+            val lp = topHotbar.layoutParams
+            lp.height = baseHeight + systemBars.top
+            topHotbar.layoutParams = lp
+            
+            // Padding für den Bottom-Bereich (FABs)
+            val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)
+            rv.setPadding(rv.paddingLeft, rv.paddingTop, rv.paddingRight, (100 * resources.displayMetrics.density).toInt() + systemBars.bottom)
+            
+            findViewById<FloatingActionButton>(R.id.fabSearchPlans).let {
+                val marginLp = it.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+                marginLp.bottomMargin = (48 * resources.displayMetrics.density).toInt() + systemBars.bottom
+                it.layoutParams = marginLp
+            }
+            findViewById<FloatingActionButton>(R.id.fabCreatePlanToggle).let {
+                val marginLp = it.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+                marginLp.bottomMargin = (48 * resources.displayMetrics.density).toInt() + systemBars.bottom
+                it.layoutParams = marginLp
+            }
+
             insets
         }
+
         db = AppDatabase.getDatabase(this)
 
         val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)

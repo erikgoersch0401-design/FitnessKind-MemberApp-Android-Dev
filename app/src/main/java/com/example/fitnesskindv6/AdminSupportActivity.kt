@@ -87,16 +87,17 @@ class AdminSupportActivity : AppCompatActivity() {
         btnTabMembers.isSelected = !isInteressenten
         btnTabInteressenten.isSelected = isInteressenten
 
+        btnTabMembers.setTextColor(android.graphics.Color.WHITE)
+        btnTabInteressenten.setTextColor(android.graphics.Color.WHITE)
+        btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+        btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+
         if (isInteressenten) {
-            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble)
-            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
+            btnTabInteressenten.paint.isFakeBoldText = true
+            btnTabMembers.paint.isFakeBoldText = false
         } else {
-            btnTabMembers.setTextColor(ContextCompat.getColor(this, android.R.color.white))
             btnTabMembers.paint.isFakeBoldText = true
-            btnTabInteressenten.setTextColor(ContextCompat.getColor(this, android.R.color.darker_gray))
             btnTabInteressenten.paint.isFakeBoldText = false
-            btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble)
-            btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
         }
         
         loadChats()

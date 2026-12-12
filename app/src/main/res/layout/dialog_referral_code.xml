@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp"
+    android:background="?attr/card_bg">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Referral-Code eingeben"
+        android:textColor="?attr/text_primary"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_marginBottom="8dp"/>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Hast du einen Einladungscode von einem Freund erhalten? Gib ihn hier ein."
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        android:gravity="center"
+        android:layout_marginBottom="24dp"/>
+
+    <EditText
+        android:id="@+id/etReferralCode"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="CODE123"
+        android:textAllCaps="true"
+        android:gravity="center"
+        android:inputType="textCapCharacters"
+        android:padding="12dp"
+        android:background="@drawable/bg_status_input"
+        android:textColor="?attr/text_primary"
+        android:layout_marginBottom="24dp"/>
+
+    <Button
+        android:id="@+id/btnSubmitReferral"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Code bestätigen"
+        android:backgroundTint="?attr/colorPrimary"
+        android:textColor="@android:color/white"/>
+
+</LinearLayout>

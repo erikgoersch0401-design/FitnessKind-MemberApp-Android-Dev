@@ -45,6 +45,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
     private val selectedMuscles = mutableListOf<String>()
     private val selectedExercises = mutableListOf<String>()
     private var selectedLocation = ""
+    private val selectedWeekdays = mutableSetOf<Int>() // 0=Mon, 1=Tue, ..., 6=Sun
 
     private val exerciseStatsMap = mutableMapOf<String, EditableExercise>()
     private val muscleToExercisesMap = mutableMapOf<String, List<String>>()
@@ -99,6 +100,43 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         setupCounter(R.id.btnCoolPlus, R.id.btnCoolMinus, R.id.tvCoolValue, 5)
         setupCounter(R.id.btnRestBasicPlus, R.id.btnRestBasicMinus, R.id.tvRestBasicValue, 120, 10)
         setupCounter(R.id.btnRestIsoPlus, R.id.btnRestIsoMinus, R.id.tvRestIsoValue, 60, 10)
+        setupWeekdaySelection()
+    }
+
+    private fun setupWeekdaySelection() {
+        val days = listOf(
+            findViewById<TextView>(R.id.tvDayMon) to 0,
+            findViewById<TextView>(R.id.tvDayTue) to 1,
+            findViewById<TextView>(R.id.tvDayWed) to 2,
+            findViewById<TextView>(R.id.tvDayThu) to 3,
+            findViewById<TextView>(R.id.tvDayFri) to 4,
+            findViewById<TextView>(R.id.tvDaySat) to 5,
+            findViewById<TextView>(R.id.tvDaySun) to 6
+        )
+
+        for ((view, dayIndex) in days) {
+            view.setOnClickListener {
+                if (selectedWeekdays.contains(dayIndex)) {
+                    selectedWeekdays.remove(dayIndex)
+                    view.backgroundTintList = ColorStateList.valueOf(
+                        ContextCompat.getColor(this, android.R.color.transparent)
+                    )
+                    view.setBackgroundResource(R.drawable.bg_selection_square)
+                    view.backgroundTintList = ColorStateList.valueOf(
+                        resources.getColor(R.color.button_grey, theme)
+                    )
+                } else {
+                    selectedWeekdays.add(dayIndex)
+                    view.backgroundTintList = ColorStateList.valueOf(
+                        resources.getColor(R.color.active_green, theme)
+                    )
+                }
+            }
+            // Init colors
+            view.backgroundTintList = ColorStateList.valueOf(
+                resources.getColor(R.color.button_grey, theme)
+            )
+        }
     }
 
     private fun setupCounter(plusId: Int, minusId: Int, tvId: Int, initial: Int, step: Int = 1) {
@@ -434,6 +472,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             val restBasic = findViewById<TextView>(R.id.tvRestBasicValue).text.toString().toIntOrNull() ?: 120
             val restIso = findViewById<TextView>(R.id.tvRestIsoValue).text.toString().toIntOrNull() ?: 60
             val autoAdvance = findViewById<CheckBox>(R.id.cbAutoAdvance).isChecked
+            val weekdaysJson = Gson().toJson(selectedWeekdays.toList())
 
             // Fetch user metadata for "Deine TP" visibility and creator info
             val sharedPref = getSharedPreferences("user_data", android.content.Context.MODE_PRIVATE)
@@ -473,7 +512,8 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                 restBasicSeconds = restBasic,
                 restIsoSeconds = restIso,
                 restSeconds = restBasic,
-                autoAdvanceEnabled = autoAdvance
+                autoAdvanceEnabled = autoAdvance,
+                weekdaysJson = weekdaysJson
             )
             
             db.trainingPlanDao().insertPlan(newPlan)

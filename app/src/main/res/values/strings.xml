@@ -441,6 +441,14 @@
     <string name="create_plan_nav_exercises">Übungen</string>
     <string name="create_plan_submit">Plan erstellen</string>
     <string name="create_plan_publish">Plan veröffentlichen (für andere sichtbar)</string>
+    <string name="create_plan_weekdays_label">TRAININGSTAGE</string>
+    <string name="weekday_mon_short">M</string>
+    <string name="weekday_tue_short">D</string>
+    <string name="weekday_wed_short">M</string>
+    <string name="weekday_thu_short">D</string>
+    <string name="weekday_fri_short">F</string>
+    <string name="weekday_sat_short">S</string>
+    <string name="weekday_sun_short">S</string>
 
     <string name="create_plan_stats_default">3 x 12 - 0kg</string>
     <string name="create_plan_stats_format">%1$s x %2$s - %3$skg%4$s</string>
@@ -510,4 +518,13 @@
     <string name="create_plan_no_results">Kein Ergebnis für \"%1$s\" gefunden</string>
     <string name="create_plan_summary_location">Ort: %1$s</string>
     <string name="create_plan_summary_muscles_label">Muskelgruppen: %1$s</string>
+    <string name="login_giveaway_label">Jetzt Gewinne sichern</string>
+    <string name="login_menu_referral">Ich wurde geworben</string>
+    <string name="settings_referral_category">Ich wurde geworben</string>
+    <string name="settings_contest">Gewinnspiel</string>
+    <string name="settings_vouchers">Meine Gutscheine</string>
+
+    <!-- Health Connect Rationale & Privacy -->
+    <string name="health_connect_privacy_url">https://fitnesskind.app/privacy</string>
+    <string name="health_connect_rationale_description">FitnessKind benötigt Zugriff auf deine Gesundheitsdaten, um deine Vitalwerte und Fortschritte automatisch zu synchronisieren.</string>
 </resources>

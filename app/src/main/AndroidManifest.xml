@@ -2,13 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -17,15 +18,30 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
+    <!-- Health Connect Permissions (Android 14+) -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_HYDRATION" />
+    <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+
+    <!-- Legacy Health Connect Permissions -->
+    <uses-permission android:name="androidx.health.permission.Steps.READ" />
+    <uses-permission android:name="androidx.health.permission.HeartRate.READ" />
+    <uses-permission android:name="androidx.health.permission.TotalCaloriesBurned.READ" />
+    <uses-permission android:name="androidx.health.permission.ActiveCaloriesBurned.READ" />
+    <uses-permission android:name="androidx.health.permission.BasalMetabolicRate.READ" />
+    <uses-permission android:name="androidx.health.permission.SleepSession.READ" />
+    <uses-permission android:name="androidx.health.permission.Hydration.READ" />
+    <uses-permission android:name="androidx.health.permission.Weight.READ" />
 
     <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+        <package android:name="com.google.android.healthconnect.controller" />
         <package android:name="com.samsung.android.shealth" />
         <package android:name="com.sec.android.app.shealth" />
         <package android:name="com.google.android.apps.fitness" />
@@ -33,25 +49,8 @@
         <package android:name="com.strava" />
         <package android:name="com.garmin.android.apps.connectmobile" />
 
-        <!-- Social Media Apps -->
-        <package android:name="com.instagram.android" />
-        <package android:name="com.zhiliaoapp.musically" />
-        <package android:name="com.snapchat.android" />
-        <package android:name="com.twitter.android" />
-        <package android:name="com.bereal.ft" />
-
         <intent>
             <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_VIEW" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="http" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="https" />
         </intent>
     </queries>
 
@@ -67,6 +66,15 @@
         android:theme="@style/Theme.FitnessKindV6"
         tools:targetApi="31">
 
+        <!-- Global Health Connect Discovery -->
+        <meta-data
+            android:name="androidx.health.connect.client.privacy_policy_url"
+            android:value="@string/health_connect_privacy_url" />
+
+        <property
+            android:name="android.health.PROPERTY_HEALTH_CONNECT_PERMISSION_RATIONALE"
+            android:value=".VitalwerteActivity" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -77,12 +85,35 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Rationale Activity for Health Connect -->
+        <activity
+            android:name=".VitalwerteActivity"
+            android:exported="true"
+            android:label="FitnessKind"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="androidx.health.connect.client.privacy_policy_url"
+                android:value="@string/health_connect_privacy_url" />
+        </activity>
+
+        <activity-alias
+            android:name="com.example.fitnesskindv6.HealthConnectRationaleActivity"
+            android:exported="true"
+            android:targetActivity=".VitalwerteActivity"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
         <activity android:name=".WorkoutHistoryActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".TrainingCalendarActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".ActiveTrainingActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".ActiveTrainingActivity" android:exported="false" android:screenOrientation="portrait" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
         <activity android:name=".StudiosActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".OtherUserStudiosActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CheckInHistoryActivity" android:exported="false" android:screenOrientation="portrait" />
@@ -96,11 +127,7 @@
         <activity android:name=".ChatImageViewerActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CommunityMapActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".StudioMapActivity" android:exported="false" android:screenOrientation="portrait" />
-        <activity android:name=".ProfileActivity"
-            android:exported="false"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize"
-            android:launchMode="singleTop" />
+        <activity android:name=".ProfileActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:launchMode="singleTop" />
         <activity android:name=".OtherUserProfileActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".LoginFormActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".MigrationActivity" android:exported="false" android:screenOrientation="portrait" />
@@ -129,6 +156,7 @@
         <activity android:name=".MessagesActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".DirectChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".GroupChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
+
         <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -136,50 +164,22 @@
             </intent-filter>
         </activity>
 
-        <service
-            android:name=".GpsWelcomeService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
-        <service
-            android:name=".TrainingService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="specialUse"
-            tools:ignore="ForegroundServiceType" />
-
-        <receiver
-            android:name=".CheckInReceiver"
-            android:enabled="true"
-            android:exported="false" />
-
-        <receiver
-            android:name=".MorningReceiver"
-            android:enabled="true"
-            android:exported="false" />
-
-        <receiver
-            android:name=".BootReceiver"
-            android:enabled="true"
-            android:exported="false">
+        <service android:name=".GpsWelcomeService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".TrainingService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse" tools:ignore="ForegroundServiceType" />
+        <receiver android:name=".CheckInReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".MorningReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".BootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name=".FitnessKindMessagingService"
-            android:exported="false">
+        <service android:name=".FitnessKindMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
 
-        <!-- WICHTIG: Ersetze DEIN_GOOGLE_MAPS_API_KEY_HIER durch einen gültigen Maps SDK Key -->
-        <meta-data
-            android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyAD_pm1IeX0rs8SXYlJLFbKsCpQnQM0XhI" />
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSyAD_pm1IeX0rs8SXYlJLFbKsCpQnQM0XhI" />
     </application>
 
 </manifest>

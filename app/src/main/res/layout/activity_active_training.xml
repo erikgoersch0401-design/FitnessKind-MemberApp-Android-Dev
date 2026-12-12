@@ -23,7 +23,7 @@
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:id="@+id/topHotbar"
                 android:layout_width="match_parent"
-                android:layout_height="60dp"
+                android:layout_height="64dp"
                 android:background="?attr/hotbar_bg"
                 app:layout_scrollFlags="noScroll">
 
@@ -31,7 +31,7 @@
                     android:id="@+id/btnBack"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="16dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:src="@drawable/ic_back"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -223,9 +223,9 @@
                 <View
                     android:id="@+id/redDivider"
                     android:layout_width="match_parent"
-                    android:layout_height="2dp"
+                    android:layout_height="1dp"
                     android:layout_marginTop="4dp"
-                    android:background="#E53935" />
+                    android:background="?attr/selected_red" />
 
             </LinearLayout>
         </com.google.android.material.appbar.AppBarLayout>

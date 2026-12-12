@@ -9,9 +9,12 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
+import androidx.activity.enableEdgeToEdge
 import androidx.core.content.ContextCompat
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.addTextChangedListener
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -34,18 +37,60 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_search_training_plans)
         supportActionBar?.hide()
 
+        val topHotbar = findViewById<View>(R.id.topHotbar)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(topHotbar) { v, insets ->
+            val systemBars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, systemBars.top, v.paddingRight, v.paddingBottom)
+            val lp = v.layoutParams
+            lp.height = (64 * resources.displayMetrics.density).toInt() + systemBars.top
+            v.layoutParams = lp
+            insets
+        }
+
         setupUI()
-        NavigationHelper.setupBottomNavigation(this)
         lifecycleScope.launch { loadAllPlans() }
     }
 
     private fun setupUI() {
         val etSearch = findViewById<EditText>(R.id.etSearchPlan)
         val rvPlans = findViewById<RecyclerView>(R.id.rvPlans)
-        val cgCategories = findViewById<ChipGroup>(R.id.chipGroupCategories)
+        val btnCatBeginner = findViewById<Button>(R.id.btnCatBeginner)
+        val btnCatAdvanced = findViewById<Button>(R.id.btnCatAdvanced)
+        val btnCatPro = findViewById<Button>(R.id.btnCatPro)
+        val btnCatSplit = findViewById<Button>(R.id.btnCatSplit)
+        val btnCatCardio = findViewById<Button>(R.id.btnCatCardio)
+
+        val categoryButtons = listOf(btnCatBeginner, btnCatAdvanced, btnCatPro, btnCatSplit, btnCatCardio)
+
+        categoryButtons.forEach { btn ->
+            btn.setOnClickListener {
+                val category = btn.text.toString()
+                if (selectedCategory.value == category) {
+                    selectedCategory.value = null
+                } else {
+                    selectedCategory.value = category
+                }
+            }
+        }
+
+        lifecycleScope.launch {
+            selectedCategory.collect { selected ->
+                categoryButtons.forEach { btn ->
+                    val isSelected = btn.text.toString() == selected
+                    btn.isSelected = isSelected
+                    btn.setTextColor(android.graphics.Color.WHITE)
+                    if (isSelected) {
+                        btn.setTypeface(null, android.graphics.Typeface.BOLD)
+                    } else {
+                        btn.setTypeface(null, android.graphics.Typeface.NORMAL)
+                    }
+                }
+            }
+        }
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         rvPlans.layoutManager = LinearLayoutManager(this)
@@ -55,28 +100,6 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
         etSearch.addTextChangedListener { 
             val query = it?.toString() ?: ""
             searchQuery.value = query
-        }
-
-        cgCategories.setOnCheckedStateChangeListener { group, checkedIds ->
-            val checkedId = group.checkedChipId
-            val category = if (checkedId != View.NO_ID) {
-                findViewById<Chip>(checkedId).text.toString()
-            } else null
-            selectedCategory.value = category
-
-            // Update Chip UI for bubble style
-            for (i in 0 until group.childCount) {
-                val chip = group.getChildAt(i) as? Chip
-                chip?.let {
-                    if (it.id in checkedIds) {
-                        it.setTypeface(null, android.graphics.Typeface.BOLD)
-                        it.setTextColor(android.graphics.Color.WHITE)
-                    } else {
-                        it.setTypeface(null, android.graphics.Typeface.NORMAL)
-                        it.setTextColor(android.graphics.Color.parseColor("#AAAAAA"))
-                    }
-                }
-            }
         }
 
         // Start listening to DB changes and UI state for real-time combined filtering

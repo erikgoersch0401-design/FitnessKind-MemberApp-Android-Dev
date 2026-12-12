@@ -12,7 +12,7 @@ interface ContestDao {
     @Query("SELECT * FROM contest_entries ORDER BY timestamp DESC")
     suspend fun getAllEntries(): List<ContestEntry>
 
-    @Query("SELECT * FROM contest_entries WHERE isWinner = 1 AND identifier = :identifier")
+    @Query("SELECT * FROM contest_entries WHERE identifier = :identifier AND isWinner = 1 ORDER BY timestamp DESC")
     suspend fun getWinnersByIdentifier(identifier: String): List<ContestEntry>
 
     @Query("SELECT COUNT(*) FROM contest_entries")
@@ -23,4 +23,7 @@ interface ContestDao {
 
     @Query("UPDATE contest_entries SET identifier = :newUserIdentifier WHERE identifier = :oldGuestIdentifier")
     suspend fun migrateGuestVouchers(oldGuestIdentifier: String, newUserIdentifier: String)
+
+    @androidx.room.Delete
+    suspend fun deleteEntry(entry: ContestEntry)
 }

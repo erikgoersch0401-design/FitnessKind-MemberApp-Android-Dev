@@ -105,17 +105,8 @@ class WorkoutHistoryActivity : AppCompatActivity() {
         btnTabCheckIn.isSelected = isCheckIn
         btnTabTraining.isSelected = !isCheckIn
 
-        // Update colors and styles to match messages screen
-        val context = this
-        val typedValue = android.util.TypedValue()
-        val theme = context.theme
-        theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurface, typedValue, true)
-        val textPrimary = typedValue.data
-        theme.resolveAttribute(R.attr.text_secondary, typedValue, true)
-        val textSecondary = typedValue.data
-
-        btnTabCheckIn.setTextColor(if (isCheckIn) android.graphics.Color.WHITE else textSecondary)
-        btnTabTraining.setTextColor(if (!isCheckIn) android.graphics.Color.WHITE else textSecondary)
+        btnTabCheckIn.setTextColor(android.graphics.Color.WHITE)
+        btnTabTraining.setTextColor(android.graphics.Color.WHITE)
 
         btnTabCheckIn.setTypeface(null, if (isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         btnTabTraining.setTypeface(null, if (!isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)

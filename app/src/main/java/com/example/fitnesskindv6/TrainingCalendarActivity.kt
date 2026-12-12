@@ -1,6 +1,7 @@
 package com.example.fitnesskindv6
 
 import androidx.core.content.ContextCompat
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
@@ -13,9 +14,12 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.*
+import java.time.ZonedDateTime
 
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -26,6 +30,7 @@ class TrainingCalendarActivity : AppCompatActivity() {
     private lateinit var tvWeekRange: TextView
     private lateinit var daysContainer: LinearLayout
     private lateinit var db: AppDatabase
+    private lateinit var healthConnectManager: HealthConnectManager
     private var currentWeekOffset = 0 // 0 is current week
     private val maxWeekOffset = 6
 
@@ -47,6 +52,7 @@ class TrainingCalendarActivity : AppCompatActivity() {
             insets
         }
         db = AppDatabase.getDatabase(this)
+        healthConnectManager = HealthConnectManager(this)
 
         tvWeekRange = findViewById(R.id.tvCurrentWeekRange)
         daysContainer = findViewById(R.id.llDaysContainer)
@@ -147,10 +153,16 @@ class TrainingCalendarActivity : AppCompatActivity() {
         view.findViewById<View>(R.id.llToggleContainer).visibility = View.GONE
         view.findViewById<View>(R.id.flActionContainer).visibility = View.GONE
         
+        // Navigation zu VitalwerteActivity bei Klick auf das Item
+        view.setOnClickListener {
+            val intent = Intent(this, VitalwerteActivity::class.java)
+            intent.putExtra("selected_timestamp", date.time)
+            startActivity(intent)
+        }
+        view.isClickable = true
+        
         // Remove selection background and clickability for overview mode
         view.findViewById<View>(R.id.llMainContainer).background = null
-        view.setOnClickListener(null)
-        view.isClickable = false
 
         val llMiddleBlock = view.findViewById<LinearLayout>(R.id.llMiddleBlock)
         val tvDayName = view.findViewById<TextView>(R.id.tvDayName)
@@ -186,6 +198,11 @@ class TrainingCalendarActivity : AppCompatActivity() {
                 contestDate == dateString 
             } else emptyList()
 
+            // Fetch Health Connect Data
+            val zonedDateTime = ZonedDateTime.ofInstant(date.toInstant(), java.time.ZoneId.systemDefault())
+            val steps = if (healthConnectManager.hasAllPermissions()) healthConnectManager.getStepsForDay(zonedDateTime) else 0L
+            val calories = if (healthConnectManager.hasAllPermissions()) healthConnectManager.getCaloriesForDay(zonedDateTime) else 0
+
             runOnUiThread {
                 val infoLines = mutableListOf<String>()
                 
@@ -193,6 +210,18 @@ class TrainingCalendarActivity : AppCompatActivity() {
                 val tagPlan = view.findViewById<TextView>(R.id.tagPlan)
                 val tagCourse = view.findViewById<TextView>(R.id.tagCourse)
                 val tagContest = view.findViewById<TextView>(R.id.tagContest)
+
+                val llVitalsContainer = view.findViewById<LinearLayout>(R.id.llVitalsContainer)
+                val tvVitalsSteps = view.findViewById<TextView>(R.id.tvVitalsSteps)
+                val tvVitalsCalories = view.findViewById<TextView>(R.id.tvVitalsCalories)
+                
+                if (steps > 0 || calories > 0) {
+                    llVitalsContainer.visibility = View.VISIBLE
+                    tvVitalsSteps.text = "$steps Schritte"
+                    tvVitalsCalories.text = "$calories kcal"
+                } else {
+                    llVitalsContainer.visibility = View.GONE
+                }
                 
                 var hasAnyData = false
 
@@ -454,19 +483,57 @@ class TrainingCalendarActivity : AppCompatActivity() {
 
     private suspend fun savePlanToCalendarSync(date: String, plan: TrainingPlanEntity, isPermanent: Boolean) {
         if (isPermanent) {
-            // Consistency: If we set a plan to weekly, clear its potential single-mode future entries
-            // to ensure they all become uniform weekly entries.
             db.calendarDao().deleteFutureRepeats(plan.id, date)
+            val dateObj = dbDateFormat.parse(date) ?: Date()
 
-            val startCal = Calendar.getInstance()
-            startCal.time = dbDateFormat.parse(date) ?: Date()
-            for (i in 0 until 12) {
-                val currentStr = dbDateFormat.format(startCal.time)
-                val existing = db.calendarDao().getPlanForDate(currentStr)
-                if (existing == null || i == 0) {
-                    db.calendarDao().insertPlan(CalendarEntity(dateString = currentStr, planId = plan.id, planName = plan.name, isWeekly = true))
+            val weekdays: List<Int>? = try {
+                Gson().fromJson(plan.weekdaysJson, object : TypeToken<List<Int>>() {}.type)
+            } catch (e: Exception) {
+                null
+            }
+
+            if (weekdays.isNullOrEmpty()) {
+                val startCal = Calendar.getInstance()
+                startCal.time = dateObj
+                for (i in 0 until 12) {
+                    val currentStr = dbDateFormat.format(startCal.time)
+                    val existing = db.calendarDao().getPlanForDate(currentStr)
+                    if (existing == null || i == 0) {
+                        db.calendarDao().insertPlan(CalendarEntity(dateString = currentStr, planId = plan.id, planName = plan.name, isWeekly = true))
+                    }
+                    startCal.add(Calendar.DAY_OF_YEAR, 7)
                 }
-                startCal.add(Calendar.DAY_OF_YEAR, 7)
+            } else {
+                val cal = Calendar.getInstance()
+                cal.time = dateObj
+                cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                
+                val startWeek = Calendar.getInstance().apply { time = dateObj }.get(Calendar.WEEK_OF_YEAR)
+                val startYear = Calendar.getInstance().apply { time = dateObj }.get(Calendar.YEAR)
+                cal.set(Calendar.YEAR, startYear)
+                cal.set(Calendar.WEEK_OF_YEAR, startWeek)
+
+                for (w in 0 until 12) {
+                    for (dayIdx in weekdays) {
+                        val calendarDay = when (dayIdx) {
+                            0 -> Calendar.MONDAY
+                            1 -> Calendar.TUESDAY
+                            2 -> Calendar.WEDNESDAY
+                            3 -> Calendar.THURSDAY
+                            4 -> Calendar.FRIDAY
+                            5 -> Calendar.SATURDAY
+                            6 -> Calendar.SUNDAY
+                            else -> Calendar.MONDAY
+                        }
+                        cal.set(Calendar.DAY_OF_WEEK, calendarDay)
+                        val currentStr = dbDateFormat.format(cal.time)
+                        if (!cal.time.before(dateObj)) {
+                            db.calendarDao().deletePlanForDate(currentStr)
+                            db.calendarDao().insertPlan(CalendarEntity(currentStr, plan.id, plan.name, true))
+                        }
+                    }
+                    cal.add(Calendar.WEEK_OF_YEAR, 1)
+                }
             }
         } else {
             db.calendarDao().insertPlan(CalendarEntity(dateString = date, planId = plan.id, planName = plan.name, isWeekly = false))

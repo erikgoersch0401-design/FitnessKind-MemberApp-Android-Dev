@@ -112,7 +112,9 @@ data class UserProfile(
     val friendCount: Int = 0,
     val friendRequestsReceivedCount: Int = 0,
     val friendRequestsPendingCount: Int = 0,
-    val friendRequestsRejectedCount: Int = 0
+    val friendRequestsRejectedCount: Int = 0,
+    val referralCode: String = "",
+    val referredBy: String? = null
 ) : Serializable
 
 val UserProfile.username: String get() = save_username

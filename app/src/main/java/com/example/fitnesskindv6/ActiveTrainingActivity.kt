@@ -157,11 +157,78 @@ class ActiveTrainingActivity : AppCompatActivity() {
             testModeActive = true
         }
 
-        lifecycleScope.launch {
-            checkFirstTimeAndLoadPlan()
+        if (TrainingManager.isTrainingRunning && TrainingManager.planId == planId) {
+            restoreTrainingState()
+        } else {
+            TrainingManager.reset()
+            TrainingManager.planId = planId
+            TrainingManager.planName = planName
+            lifecycleScope.launch {
+                checkFirstTimeAndLoadPlan()
+            }
         }
         setupDragAndDrop(rv)
         setupTotalTimer()
+    }
+
+    private fun restoreTrainingState() {
+        allExercises.clear()
+        allExercises.addAll(TrainingManager.allExercises)
+        isTrainingRunning = TrainingManager.isTrainingRunning
+        totalStartTime = TrainingManager.totalStartTime
+        
+        filterExercises()
+        
+        if (TrainingManager.currentExerciseIndex != -1) {
+            val currentExercise = allExercises.getOrNull(TrainingManager.currentExerciseIndex)
+            if (currentExercise != null) {
+                currentExerciseIndex = displayedExercises.indexOf(currentExercise)
+                if (currentExerciseIndex != -1) {
+                    // Update UI for current exercise but don't restart logic
+                    updateUIForExercise(currentExerciseIndex)
+                    
+                    // Restore timer if it was running
+                    if (TrainingManager.currentSectionStartTime > 0) {
+                        val elapsed = (System.currentTimeMillis() - TrainingManager.currentSectionStartTime)
+                        val remaining = TrainingManager.currentSectionDurationMillis - elapsed
+                        if (remaining > 0) {
+                            startCountDown(remaining) {
+                                moveToNextExerciseOrSet()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        
+        if (isTrainingRunning) {
+            totalTimerHandler.post(totalTimerRunnable)
+            if (slides.size > 1) switcher.start()
+        }
+    }
+
+    private fun updateUIForExercise(index: Int) {
+        val exercise = displayedExercises[index]
+        val resolvedColor = ContextCompat.getColor(this, when (exercise.type) {
+            ActiveExerciseAdapter.Type.WARM_UP -> R.color.active_green
+            ActiveExerciseAdapter.Type.EXERCISE -> R.color.status_yellow
+            ActiveExerciseAdapter.Type.COOL_DOWN -> R.color.inactive_red
+            ActiveExerciseAdapter.Type.REST -> R.color.rest_blue
+        })
+        pbExerciseTimer.progressTintList = android.content.res.ColorStateList.valueOf(resolvedColor)
+        tvExerciseCountdown.setTextColor(resolvedColor)
+
+        if (exercise.type == ActiveExerciseAdapter.Type.EXERCISE) {
+            tvTimerLabel.text = "Satz ${exercise.currentSet}"
+            tvStartNextLabel.text = "Satz beenden"
+        } else if (exercise.type == ActiveExerciseAdapter.Type.REST) {
+            tvTimerLabel.text = "Satzpause"
+            tvStartNextLabel.text = "Überspringen"
+        } else {
+            tvTimerLabel.text = exercise.name
+            tvStartNextLabel.text = "Abschließen"
+        }
+        adapter.notifyDataSetChanged()
     }
 
     private fun calculateDelay(slideIndex: Int): Long {

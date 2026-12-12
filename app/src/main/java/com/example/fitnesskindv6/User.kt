@@ -33,7 +33,11 @@ data class User(
     val lastActive: Long = 0L,
     val lastUsernameChange: Long = 0L,
     val lastDisplayNameChange: Long = 0L,
-    val account_since_date: Long = 0L
+    val account_since_date: Long = 0L,
+    val referralCode: String = "",
+    val referredBy: String? = null,
+    val isVitalSynced: Boolean = false,
+    val vitalSyncedApp: String? = null
 )
 
 val User.username: String get() = save_username

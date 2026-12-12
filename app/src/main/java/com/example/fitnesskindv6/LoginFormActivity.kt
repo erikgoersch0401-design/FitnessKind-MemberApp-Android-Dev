@@ -76,70 +76,98 @@ class LoginFormActivity : AppCompatActivity() {
             val inputUser = etUsername.text.toString().replace(" ", "").lowercase()
             val inputPass = etPassword.text.toString().trim()
 
-            setLoading(true)
-
             lifecycleScope.launch {
-                // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage
-                try {
-                    val querySnapshot = Firebase.firestore.collection("users")
-                        .whereEqualTo("save_username", inputUser)
-                        .limit(1)
-                        .get()
-                        .await()
-                    
-                    if (!querySnapshot.isEmpty) {
-                        val userDoc = querySnapshot.documents[0]
-                        val remoteProfile = userDoc.toObject(UserProfile::class.java)
-                        val hashedInput = SecurityHelper.hashPassword(inputPass)
-                        if (remoteProfile != null && remoteProfile.password == hashedInput) {
-                            val userUid = if (remoteProfile.uid.isEmpty()) userDoc.id else remoteProfile.uid
-                            val existingUser = db.userDao().getUserByUid(userUid)
+                val localUser = db.userDao().getUserByUsername(inputUser)
+                val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
+                val useBio = localUser != null && (encPrefs.getBoolean("use_biometric_${localUser.uid}", false) || 
+                             encPrefs.getBoolean("use_biometric_${localUser.save_username}", false))
 
-                            // Cloud-Daten in lokale DB synchronisieren mit Absicherung gegen Statusverlust
-                            val newUser = User(
-                                id = existingUser?.id ?: 0,
-                                uid = userUid,
-                                save_username = remoteProfile.save_username,
-                                view_username = remoteProfile.view_username,
-                                profileImageUri = remoteProfile.profilePicUrl,
-                                isCurrent = true,
-                                isStayLoggedIn = true,
-                                // isAdmin: Vorrang für Cloud-Rollen, Fallback auf lokalen Admin-Status nur wenn Cloud-Feld fehlt
-                                isAdmin = if (userDoc.contains("rolesList") || userDoc.contains("isAdmin")) {
-                                    remoteProfile.rolesList.contains("admin") || remoteProfile.isAdmin || remoteProfile.save_username.lowercase() == "admin"
-                                } else {
-                                    existingUser?.isAdmin ?: (remoteProfile.save_username.lowercase() == "admin")
-                                },
-                                // isMember: Absicherung gegen Fehlen des Feldes in Firestore (Migration alter Accounts)
-                                isMember = if (userDoc.contains("isMember")) {
-                                    remoteProfile.isMember
-                                } else {
-                                    existingUser?.isMember ?: false
-                                },
-                                isGuest = false, // Wer sich manuell einloggt, ist kein Gast
-                                userLabel = remoteProfile.userLabel,
-                                isVerified = remoteProfile.isVerified,
-                                gender = remoteProfile.gender,
-                                favoriteStudio = remoteProfile.favoriteStudio,
-                                account_since_date = remoteProfile.account_since_date
-                            )
-                            val newId = db.userDao().insertUser(newUser)
-                            
-                            // Passwort verschlüsselt speichern (lokal verschlüsselt, Cloud gehasht)
-                            val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
-                            encPrefs.edit().putString("password_$userUid", hashedInput).apply()
-                            
-                            performLogin(newUser.copy(id = newId.toInt()))
-                            return@launch
+                if (useBio && inputPass.isEmpty()) {
+                    checkBiometricAndLogin(localUser!!) {
+                        val savedHash = encPrefs.getString("password_${localUser.uid}", 
+                                        encPrefs.getString("password_${localUser.save_username}", ""))
+                        if (!savedHash.isNullOrEmpty()) {
+                            performManualLogin(localUser.save_username, savedHash, isAlreadyHashed = true)
+                        } else {
+                            etPassword.requestFocus()
+                            Toast.makeText(this@LoginFormActivity, "Biometrie aktiv, aber Passwort erforderlich", Toast.LENGTH_SHORT).show()
                         }
                     }
-                } catch (e: Exception) {
-                    // Bei manueller Eingabe kein lokaler Fallback erwünscht (nur Cloud)
+                } else {
+                    performManualLogin(inputUser, inputPass, isAlreadyHashed = false)
                 }
-
-                setLoading(false)
-                showErrorDialog()
             }
+        }
+    }
+
+    private fun performManualLogin(inputUser: String, inputPass: String, isAlreadyHashed: Boolean = false) {
+        if (inputUser.isEmpty() || (!isAlreadyHashed && inputPass.isEmpty())) {
+            showErrorDialog()
+            return
+        }
+        
+        setLoading(true)
+
+        lifecycleScope.launch {
+            // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage
+            try {
+                val querySnapshot = Firebase.firestore.collection("users")
+                    .whereEqualTo("save_username", inputUser)
+                    .limit(1)
+                    .get()
+                    .await()
+                
+                if (!querySnapshot.isEmpty) {
+                    val userDoc = querySnapshot.documents[0]
+                    val remoteProfile = userDoc.toObject(UserProfile::class.java)
+                    val hashedInput = if (isAlreadyHashed) inputPass else SecurityHelper.hashPassword(inputPass)
+                    
+                    if (remoteProfile != null && remoteProfile.password == hashedInput) {
+                        val userUid = if (remoteProfile.uid.isEmpty()) userDoc.id else remoteProfile.uid
+                        val existingUser = db.userDao().getUserByUid(userUid)
+
+                        // Cloud-Daten in lokale DB synchronisieren mit Absicherung gegen Statusverlust
+                        val newUser = User(
+                            id = existingUser?.id ?: 0,
+                            uid = userUid,
+                            save_username = remoteProfile.save_username,
+                            view_username = remoteProfile.view_username,
+                            profileImageUri = remoteProfile.profilePicUrl,
+                            isCurrent = true,
+                            isStayLoggedIn = true,
+                            isAdmin = if (userDoc.contains("rolesList") || userDoc.contains("isAdmin")) {
+                                remoteProfile.rolesList.contains("admin") || remoteProfile.isAdmin || remoteProfile.save_username.lowercase() == "admin"
+                            } else {
+                                existingUser?.isAdmin ?: (remoteProfile.save_username.lowercase() == "admin")
+                            },
+                            isMember = if (userDoc.contains("isMember")) {
+                                remoteProfile.isMember
+                            } else {
+                                existingUser?.isMember ?: false
+                            },
+                            isGuest = false,
+                            userLabel = remoteProfile.userLabel,
+                            isVerified = remoteProfile.isVerified,
+                            gender = remoteProfile.gender,
+                            favoriteStudio = remoteProfile.favoriteStudio,
+                            account_since_date = remoteProfile.account_since_date
+                        )
+                        val newId = db.userDao().insertUser(newUser)
+                        
+                        // Passwort verschlüsselt speichern (lokal verschlüsselt, Cloud gehasht)
+                        val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
+                        encPrefs.edit().putString("password_$userUid", hashedInput).apply()
+                        
+                        performLogin(newUser.copy(id = newId.toInt()))
+                        return@launch
+                    }
+                }
+            } catch (e: Exception) {
+                // Bei manueller Eingabe kein lokaler Fallback erwünscht
+            }
+
+            setLoading(false)
+            showErrorDialog()
         }
     }
 
@@ -181,47 +209,52 @@ class LoginFormActivity : AppCompatActivity() {
                 rvSavedProfiles.layoutManager = LinearLayoutManager(this@LoginFormActivity, LinearLayoutManager.HORIZONTAL, false)
                 rvSavedProfiles.adapter = SavedProfileAdapter(users) { user ->
                     checkBiometricAndLogin(user) {
-                        // Zuerst Online-Check, dann Fallback auf lokal für gespeicherte Profile
-                        lifecycleScope.launch {
-                            setLoading(true)
-                            try {
-                                val doc = Firebase.firestore.collection("users").document(user.uid).get().await()
-                                if (doc.exists()) {
-                                    val remote = doc.toObject(UserProfile::class.java)
-                                    if (remote != null) {
-                                        val finalUid = if (remote.uid.isEmpty()) doc.id else remote.uid
-                                        // Lokal synchronisieren mit Absicherung gegen Statusverlust
-                                        val updatedUser = user.copy(
-                                            uid = finalUid,
-                                            view_username = remote.view_username,
-                                            save_username = remote.save_username,
-                                            profileImageUri = remote.profilePicUrl,
-                                            isAdmin = if (doc.contains("rolesList") || doc.contains("isAdmin")) {
-                                                remote.rolesList.contains("admin") || remote.isAdmin || remote.save_username.lowercase() == "admin"
-                                            } else {
-                                                user.isAdmin
-                                            },
-                                            isMember = if (doc.contains("isMember")) {
-                                                remote.isMember
-                                            } else {
-                                                user.isMember
-                                            },
-                                            isGuest = false,
-                                            userLabel = remote.userLabel,
-                                            isVerified = remote.isVerified,
-                                            gender = remote.gender,
-                                            favoriteStudio = remote.favoriteStudio,
-                                            account_since_date = remote.account_since_date
-                                        )
-                                        db.userDao().insertUser(updatedUser)
-                                        performLogin(updatedUser)
-                                        return@launch
+                        val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
+                        val savedHash = encPrefs.getString("password_${user.uid}", 
+                                        encPrefs.getString("password_${user.save_username}", ""))
+                        
+                        if (!savedHash.isNullOrEmpty()) {
+                            performManualLogin(user.save_username, savedHash, isAlreadyHashed = true)
+                        } else {
+                            // Fallback auf doc-get falls kein Hash da
+                            lifecycleScope.launch {
+                                setLoading(true)
+                                try {
+                                    val doc = Firebase.firestore.collection("users").document(user.uid).get().await()
+                                    if (doc.exists()) {
+                                        val remote = doc.toObject(UserProfile::class.java)
+                                        if (remote != null) {
+                                            val finalUid = if (remote.uid.isEmpty()) doc.id else remote.uid
+                                            val updatedUser = user.copy(
+                                                uid = finalUid,
+                                                view_username = remote.view_username,
+                                                save_username = remote.save_username,
+                                                profileImageUri = remote.profilePicUrl,
+                                                isAdmin = if (doc.contains("rolesList") || doc.contains("isAdmin")) {
+                                                    remote.rolesList.contains("admin") || remote.isAdmin || remote.save_username.lowercase() == "admin"
+                                                } else {
+                                                    user.isAdmin
+                                                },
+                                                isMember = if (doc.contains("isMember")) {
+                                                    remote.isMember
+                                                } else {
+                                                    user.isMember
+                                                },
+                                                isGuest = false,
+                                                userLabel = remote.userLabel,
+                                                isVerified = remote.isVerified,
+                                                gender = remote.gender,
+                                                favoriteStudio = remote.favoriteStudio,
+                                                account_since_date = remote.account_since_date
+                                            )
+                                            db.userDao().insertUser(updatedUser)
+                                            performLogin(updatedUser)
+                                            return@launch
+                                        }
                                     }
-                                }
-                            } catch (e: Exception) {
-                                // Fallback auf lokale Daten erlaubt für gespeicherte Profile
+                                } catch (e: Exception) {}
+                                performLogin(user)
                             }
-                            performLogin(user)
                         }
                     }
                 }
@@ -231,7 +264,9 @@ class LoginFormActivity : AppCompatActivity() {
 
     private fun checkBiometricAndLogin(user: User, onAuthenticated: () -> Unit) {
         val encPrefs = PrefsHelper.getEncryptedPrefs(this)
-        val useBiometric = encPrefs.getBoolean("use_biometric_${user.uid}", false)
+        // Prüfe primär UID-basierten Key, Fallback auf Username-basierten Key für Alt-Daten
+        val useBiometric = encPrefs.getBoolean("use_biometric_${user.uid}", 
+                           encPrefs.getBoolean("use_biometric_${user.save_username}", false))
 
         if (useBiometric) {
             val executor = ContextCompat.getMainExecutor(this)
@@ -239,11 +274,19 @@ class LoginFormActivity : AppCompatActivity() {
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         super.onAuthenticationSucceeded(result)
+                        // Wenn erfolgreich und noch alter Key genutzt wird, auf UID migrieren
+                        if (!encPrefs.contains("use_biometric_${user.uid}") && encPrefs.contains("use_biometric_${user.save_username}")) {
+                            encPrefs.edit()
+                                .putBoolean("use_biometric_${user.uid}", true)
+                                .remove("use_biometric_${user.save_username}")
+                                .apply()
+                        }
                         onAuthenticated()
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
+                        // Bei Abbruch Felder füllen für manuellen Login
                         fillUserFields(user)
                     }
                 })
@@ -269,11 +312,14 @@ class LoginFormActivity : AppCompatActivity() {
     private fun performLogin(user: User) {
         lifecycleScope.launch {
             val guestIdentifier = GuestManager.getOrCreateIdentifier(this@LoginFormActivity)
-            val newUserIdentifier = "user_${user.id}"
+            val newUserIdentifier = user.uid
             
+            // Migration entfernt für strikte Trennung zwischen Gast und Profil
+            /*
             if (guestIdentifier.startsWith("guest_")) {
                 db.contestDao().migrateGuestVouchers(guestIdentifier, newUserIdentifier)
             }
+            */
 
             val updatedUser = user.copy(isCurrent = true, isStayLoggedIn = true)
             db.userDao().setCurrentUser(updatedUser)
@@ -291,7 +337,7 @@ class LoginFormActivity : AppCompatActivity() {
 
             FcmHelper.updateToken(user.uid)
 
-            if (intent.getBooleanExtra("FROM_VOUCHER", false)) {
+            if (intent.getBooleanExtra("FROM_VOUCHER", false) || intent.getBooleanExtra("FROM_CONTEST", false)) {
                 finish()
             } else {
                 val intent = Intent(this@LoginFormActivity, ProfileActivity::class.java)

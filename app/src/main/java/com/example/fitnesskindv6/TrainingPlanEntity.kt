@@ -26,5 +26,6 @@ data class TrainingPlanEntity(
     val metricsGoal: String = "",
     val averageSetDurationMs: Long = 0L,
     val autoAdvanceEnabled: Boolean = false,
-    val isAutoAdvanceCalibrationActive: Boolean = false
+    val isAutoAdvanceCalibrationActive: Boolean = false,
+    val weekdaysJson: String = "[]"
 )

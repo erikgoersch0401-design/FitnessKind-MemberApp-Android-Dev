@@ -8,12 +8,12 @@ plugins {
 
 android {
     namespace = "com.example.fitnesskindv6"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.example.fitnesskindv6"
         minSdk = 29
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "Alpha / 1.0 /"
 
@@ -130,6 +130,9 @@ dependencies {
 
     // Media
     implementation(libs.androidx.media)
+
+    // Health Connect
+    implementation(libs.androidx.health.connect)
 
     // Image Loading
     implementation("com.github.bumptech.glide:glide:4.16.0")

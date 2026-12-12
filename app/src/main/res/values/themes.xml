@@ -15,6 +15,7 @@
         <item name="android:windowBackground">?attr/app_bg</item>
         <item name="colorSurface">?attr/surface_bg</item>
         <item name="colorOnSurface">?attr/text_primary</item>
+        <item name="colorSurfaceContainer">?attr/hotbar_bg</item>
 
         <!-- Custom Attributes Default (Light Mode Regel: Primär Hell) -->
         <item name="app_bg">@color/white</item>
@@ -148,5 +149,6 @@
         <item name="android:windowBackground">@drawable/bg_bottom_sheet</item>
         <item name="colorSurface">?attr/surface_bg</item>
         <item name="colorOnSurface">?attr/text_primary</item>
+        <item name="colorSurfaceContainer">?attr/hotbar_bg</item>
     </style>
 </resources>

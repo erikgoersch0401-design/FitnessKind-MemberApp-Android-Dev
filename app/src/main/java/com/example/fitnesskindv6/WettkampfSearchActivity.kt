@@ -66,7 +66,7 @@ class WettkampfSearchActivity : AppCompatActivity() {
         inactive.setTypeface(null, Typeface.NORMAL)
         
         active.setTextColor(Color.WHITE)
-        inactive.setTextColor(Color.parseColor("#AAAAAA"))
+        inactive.setTextColor(Color.WHITE)
         
         active.alpha = 1.0f
         inactive.alpha = 1.0f

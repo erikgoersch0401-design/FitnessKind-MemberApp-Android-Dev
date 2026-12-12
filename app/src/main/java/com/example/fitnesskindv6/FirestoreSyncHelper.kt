@@ -104,10 +104,10 @@ object FirestoreSyncHelper {
     suspend fun syncContestEntry(entry: ContestEntry) {
         try {
             val firestore = getDb()
-            val docId = if (entry.identifier.startsWith("user_")) {
-                "member_${entry.identifier}_${entry.timestamp}"
-            } else {
+            val docId = if (entry.identifier.startsWith("guest_")) {
                 "guest_${entry.identifier}_${entry.timestamp}"
+            } else {
+                "member_${entry.identifier}_${entry.timestamp}"
             }
             
             val data = hashMapOf(
@@ -123,6 +123,7 @@ object FirestoreSyncHelper {
                 "isWinner" to entry.isWinner,
                 "whatsappConsent" to entry.whatsappConsent,
                 "smsConsent" to entry.smsConsent,
+                "isV2" to entry.isV2,
                 "syncedAt" to com.google.firebase.Timestamp.now()
             )
 

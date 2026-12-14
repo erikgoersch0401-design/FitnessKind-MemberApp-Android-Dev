@@ -236,14 +236,19 @@ object CloudMediaLoader {
     private fun isNetworkConnected(context: Context): Boolean {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-            if (cm == null) false
-            else {
-                val activeNetwork = cm.activeNetwork ?: return false
-                val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
-                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            }
+            if (cm == null) return true
+            val activeNetwork = cm.activeNetwork ?: return false
+            val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
+            capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
         } catch (_: Exception) {
-            true
+            try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                @Suppress("DEPRECATION")
+                val ni = cm?.activeNetworkInfo
+                ni != null && ni.isConnected
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 
@@ -257,6 +262,15 @@ object CloudMediaLoader {
     ) {
         if (isContextDestroyed(imageView.context)) return
         try {
+            val hasNet = isNetworkConnected(imageView.context)
+            if (!isStartupBanner && !hasNet) {
+                imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
+                imageView.setImageResource(R.drawable.ic_no_internet)
+                return
+            }
+
+            imageView.scaleType = if (centerCrop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+
             var request = Glide.with(imageView)
                 .load(model)
                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
@@ -267,9 +281,8 @@ object CloudMediaLoader {
                 request = request.fitCenter()
             }
 
-            val hasNet = isNetworkConnected(imageView.context)
-            if (!isStartupBanner && !hasNet) {
-                request = request.placeholder(R.drawable.ic_no_internet).error(R.drawable.ic_no_internet)
+            if (!isStartupBanner) {
+                request = request.error(R.drawable.ic_no_internet)
             } else if (fallbackDrawableRes != null) {
                 request = request.placeholder(fallbackDrawableRes).error(fallbackDrawableRes)
             } else if (!fallbackColorHex.isNullOrBlank()) {
@@ -306,6 +319,7 @@ object CloudMediaLoader {
             val hasNet = isNetworkConnected(imageView.context)
             if (!hasNet) {
                 // NUR anzeigen, wenn tatsächlich keine Internetverbindung besteht
+                imageView.scaleType = ImageView.ScaleType.CENTER_INSIDE
                 imageView.setImageResource(R.drawable.ic_no_internet)
             } else if (fallbackDrawableRes != null) {
                 imageView.setImageResource(fallbackDrawableRes)

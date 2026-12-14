@@ -267,9 +267,9 @@ object CloudMediaLoader {
                 request = request.fitCenter()
             }
 
-            if (!isStartupBanner) {
-                val errorDrawableRes = fallbackDrawableRes ?: R.drawable.ic_no_internet
-                request = request.placeholder(errorDrawableRes).error(errorDrawableRes)
+            val hasNet = isNetworkConnected(imageView.context)
+            if (!isStartupBanner && !hasNet) {
+                request = request.placeholder(R.drawable.ic_no_internet).error(R.drawable.ic_no_internet)
             } else if (fallbackDrawableRes != null) {
                 request = request.placeholder(fallbackDrawableRes).error(fallbackDrawableRes)
             } else if (!fallbackColorHex.isNullOrBlank()) {
@@ -300,12 +300,21 @@ object CloudMediaLoader {
         }
 
         if (isStartupBanner) {
-            // Neustart-Banner bleibt bei fehlender Internetverbindung leer
+            // Neustart-Banner bleibt bei fehlender Internetverbindung oder Fehler leer
             imageView.setImageDrawable(null)
         } else {
-            // Alle anderen Banner zeigen das Offline-Icon für fehlende Internetverbindung
-            val res = fallbackDrawableRes ?: R.drawable.ic_no_internet
-            imageView.setImageResource(res)
+            val hasNet = isNetworkConnected(imageView.context)
+            if (!hasNet) {
+                // NUR anzeigen, wenn tatsächlich keine Internetverbindung besteht
+                imageView.setImageResource(R.drawable.ic_no_internet)
+            } else if (fallbackDrawableRes != null) {
+                imageView.setImageResource(fallbackDrawableRes)
+            } else if (!fallbackColorHex.isNullOrBlank()) {
+                val color = parseColorSafe(fallbackColorHex) ?: Color.parseColor("#1A1A1A")
+                imageView.setImageDrawable(ColorDrawable(color))
+            } else {
+                imageView.setImageDrawable(null)
+            }
         }
         onFallbackApplied?.invoke()
     }

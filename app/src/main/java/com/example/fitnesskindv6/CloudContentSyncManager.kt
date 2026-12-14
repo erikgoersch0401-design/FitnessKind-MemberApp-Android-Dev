@@ -37,6 +37,8 @@ data class GlobalDashboardConfig(
     val loginBannerActive: Boolean = true,
     val startupBannerUrl: String = "",
     val startupBannerActive: Boolean = true,
+    val startupBannerFit: String = "fit",
+    val startupBannerBgColor: String = "#000000",
     val startupDurationMs: Long = 1500L,
     val contentVersion: Long = 0L,
     val updatedAt: Long = 0L,
@@ -173,6 +175,8 @@ object CloudContentSyncManager {
         val cachedTop = prefs.getString("topHotbarBannerUrl", "") ?: ""
         val cachedLogin = prefs.getString("loginBannerUrl", "") ?: ""
         val cachedStartup = prefs.getString("startupBannerUrl", "") ?: ""
+        val cachedStartupFit = prefs.getString("startupBannerFit", "fit") ?: "fit"
+        val cachedStartupBg = prefs.getString("startupBannerBgColor", "#000000") ?: "#000000"
         if (cachedTop.isNotEmpty() || cachedLogin.isNotEmpty() || cachedStartup.isNotEmpty()) {
             _dashboardConfig.value = _dashboardConfig.value.copy(
                 topHotbarBannerUrl = cachedTop,
@@ -181,6 +185,8 @@ object CloudContentSyncManager {
                 loginBannerActive = prefs.getBoolean("loginBannerActive", true),
                 startupBannerUrl = cachedStartup,
                 startupBannerActive = prefs.getBoolean("startupBannerActive", true),
+                startupBannerFit = cachedStartupFit,
+                startupBannerBgColor = cachedStartupBg,
                 startupDurationMs = prefs.getLong("startupDurationMs", 1500L).coerceIn(800L, 5000L)
             )
         }
@@ -204,6 +210,8 @@ object CloudContentSyncManager {
                 val loginActive = doc.getBoolFlex("loginBannerActive", true)
                 val startupUrl = doc.getStringFlex("startupBannerUrl")
                 val startupActive = doc.getBoolFlex("startupBannerActive", true)
+                val startupFit = doc.getStringFlex("startupBannerFit", "fit").ifEmpty { "fit" }
+                val startupBgColor = doc.getStringFlex("startupBannerBgColor", "#000000").ifEmpty { "#000000" }
                 val startupDuration = doc.getLongFlex("startupDurationMs", 1500L).coerceIn(800L, 5000L)
 
                 val config = GlobalDashboardConfig(
@@ -230,6 +238,8 @@ object CloudContentSyncManager {
                     loginBannerActive = loginActive,
                     startupBannerUrl = startupUrl,
                     startupBannerActive = startupActive,
+                    startupBannerFit = startupFit,
+                    startupBannerBgColor = startupBgColor,
                     startupDurationMs = startupDuration,
                     contentVersion = doc.getLongFlex("contentVersion", 0L),
                     updatedAt = doc.getLongFlex("updatedAt", 0L),
@@ -245,6 +255,8 @@ object CloudContentSyncManager {
                     .putBoolean("loginBannerActive", loginActive)
                     .putString("startupBannerUrl", startupUrl)
                     .putBoolean("startupBannerActive", startupActive)
+                    .putString("startupBannerFit", startupFit)
+                    .putString("startupBannerBgColor", startupBgColor)
                     .putLong("startupDurationMs", startupDuration)
                     .apply()
 

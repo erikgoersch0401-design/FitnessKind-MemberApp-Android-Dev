@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.View
 import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -39,14 +40,27 @@ class MainActivity : AppCompatActivity() {
         ivStartupBanner.alpha = 0f
         ivStartupBanner.animate().alpha(1f).setDuration(300L).start()
 
+        val startupRoot = findViewById<View>(R.id.startupRoot)
+
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 if (config.startupBannerActive && config.startupBannerUrl.isNotBlank()) {
                     ivStartupBanner.visibility = View.VISIBLE
+
+                    val isFill = config.startupBannerFit.equals("fill", ignoreCase = true) || config.startupBannerFit.equals("crop", ignoreCase = true)
+                    ivStartupBanner.scaleType = if (isFill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+
+                    val bgHex = config.startupBannerBgColor.ifBlank { "#000000" }
+                    runCatching {
+                        startupRoot.setBackgroundColor(bgHex.toColorInt())
+                    }.onFailure {
+                        startupRoot.setBackgroundColor(android.graphics.Color.BLACK)
+                    }
+
                     CloudMediaLoader.loadBanner(
                         imageView = ivStartupBanner,
                         rawUrl = config.startupBannerUrl,
-                        centerCrop = true
+                        centerCrop = isFill
                     )
                 } else {
                     ivStartupBanner.setImageDrawable(null)

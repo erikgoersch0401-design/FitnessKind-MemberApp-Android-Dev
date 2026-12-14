@@ -237,6 +237,8 @@ object CloudMediaLoader {
 
             if (centerCrop) {
                 request = request.centerCrop()
+            } else {
+                request = request.fitCenter()
             }
 
             if (fallbackDrawableRes != null) {

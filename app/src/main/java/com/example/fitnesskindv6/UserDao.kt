@@ -53,6 +53,6 @@ interface UserDao {
     @Query("DELETE FROM users")
     suspend fun deleteAllUsers()
 
-    @Query("DELETE FROM users WHERE isGuest = 1")
+    @Query("DELETE FROM users WHERE accountStatus = 'guest' OR isGuest = 1")
     suspend fun deleteGuests()
 }

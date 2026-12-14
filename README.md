@@ -207,6 +207,19 @@ Die bisherigen statischen Fotos/Logos wurden in Android **entfernt** und durch *
 
 ---
 
+## 👤 Nutzerstatus (`accountStatus`) – Verbindliche Regel
+
+> Der Status eines Nutzers steht ausschließlich im Feld `accountStatus`
+> seines Dokuments `users/{uid}` in Firestore. Erlaubte Werte:
+> `"member"` (Mitglied), `"prospect"` (Interessent), `"guest"` (Gast).
+> Jedes Programm liest nur dieses Feld. Kein Programm leitet den Status aus
+> UID-Präfixen, Tier, Vertrag, Label oder alten Booleans ab. Kein Login
+> schreibt einen Status. Statusänderungen passieren nur an den unten
+> definierten Stellen und werden mit `accountStatusUpdatedAt` und
+> `accountStatusUpdatedBy` protokolliert.
+
+---
+
 ## 📝 GitHub Pull Request / Release Notes Summary
 
 ```markdown

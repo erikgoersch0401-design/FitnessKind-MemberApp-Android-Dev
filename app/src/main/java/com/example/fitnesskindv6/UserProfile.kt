@@ -48,6 +48,9 @@ data class UserProfile(
     val accountHolder: String = "",
     val iban: String = "",
     val bic: String = "",
+    val accountStatus: String = AccountStatus.PROSPECT,
+    val accountStatusUpdatedAt: Long = 0L,
+    val accountStatusUpdatedBy: String = "",
     val isMember: Boolean = false,
     val isGuest: Boolean = false,
     val isAdmin: Boolean = false,
@@ -127,4 +130,8 @@ data class UserProfile(
 ) : Serializable
 
 val UserProfile.username: String get() = save_username
+val UserProfile.effectiveAccountStatus: String get() = AccountStatus.normalize(accountStatus)
+val UserProfile.isMemberAccount: Boolean get() = AccountStatus.isMember(accountStatus)
+val UserProfile.isGuestAccount: Boolean get() = AccountStatus.isGuest(accountStatus)
+val UserProfile.isProspectAccount: Boolean get() = AccountStatus.isProspect(accountStatus)
 

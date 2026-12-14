@@ -588,6 +588,7 @@ class RegisterActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val nextUid = getNextSequentialUid("SeS UID ", "second_stage_counter")
+                val now = System.currentTimeMillis()
                 val profile = UserProfile(
                     uid = nextUid,
                     save_username = technicalUsername.lowercase().replace(" ", ""),
@@ -600,11 +601,15 @@ class RegisterActivity : AppCompatActivity() {
                     gender = selectedGender,
                     email = etEmail.text.toString().trim(),
                     phoneMobile = etPhoneMobile.text.toString().trim(),
+                    accountStatus = AccountStatus.PROSPECT,
+                    accountStatusUpdatedAt = now,
+                    accountStatusUpdatedBy = "app_register",
                     isMember = false,
+                    isGuest = false,
                     userLabel = "Second_Stage User",
                     password = SecurityHelper.hashPassword(etPassword.text.toString()),
-                    createdAt = System.currentTimeMillis(),
-                    account_since_date = System.currentTimeMillis(),
+                    createdAt = now,
+                    account_since_date = now,
                     isDiscoverable = true,
                     showStatus = false
                 )
@@ -676,11 +681,13 @@ class RegisterActivity : AppCompatActivity() {
                 profileImageUri = if (profile.profilePicUrl == "default") null else profile.profilePicUrl,
                 isCurrent = true,
                 isStayLoggedIn = true,
-                isMember = profile.isMember,
-                isGuest = profile.isGuest,
+                accountStatus = AccountStatus.PROSPECT,
+                isMember = false,
+                isGuest = false,
                 isAdmin = profile.isAdmin,
                 gender = profile.gender,
-                userLabel = "Second_Stage User"
+                userLabel = "Second_Stage User",
+                account_since_date = profile.account_since_date
             )
             localDb.userDao().resetCurrentUsers()
             val newUserId = localDb.userDao().insertUser(user)

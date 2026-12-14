@@ -114,13 +114,13 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
         // Lädt und beobachtet die Profildaten live aus der Cloud (Echtzeit-Sync mit WebTool FK)
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                attachProfileListener(user.username, fallbackUid = user.uid)
+            if (user != null && !user.isGuestAccount) {
+                attachProfileListener(user.uid.ifBlank { user.username }, fallbackDocId = user.username)
             }
         }
     }
 
-    private fun attachProfileListener(primaryDocId: String, fallbackUid: String) {
+    private fun attachProfileListener(primaryDocId: String, fallbackDocId: String) {
         if (primaryDocId.isBlank()) return
         profileListener?.remove()
         profileListener = FirebaseFirestore.getInstance()
@@ -135,11 +135,32 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
                         if (cloudDuration != null && cloudDuration > 0) {
                             profile = profile.copy(contractDurationMonths = cloudDuration)
                         }
+                        val cloudStatus = AccountStatus.fromFirestoreDocument(document)
+                        profile = profile.copy(
+                            accountStatus = cloudStatus,
+                            isMember = cloudStatus == AccountStatus.MEMBER,
+                            isGuest = cloudStatus == AccountStatus.GUEST
+                        )
                         currentProfile = profile
                         updateUI(profile)
+
+                        // Lokalen Room-Nutzer ebenfalls synchron halten
+                        lifecycleScope.launch {
+                            val localUser = db.userDao().getCurrentUser() ?: return@launch
+                            if (localUser.uid == primaryDocId || localUser.uid == profile.uid) {
+                                val updated = localUser.copy(
+                                    accountStatus = cloudStatus,
+                                    isMember = cloudStatus == AccountStatus.MEMBER,
+                                    isGuest = cloudStatus == AccountStatus.GUEST
+                                )
+                                if (updated != localUser) {
+                                    db.userDao().updateUser(updated)
+                                }
+                            }
+                        }
                     }
-                } else if (fallbackUid.isNotBlank() && fallbackUid != primaryDocId) {
-                    attachProfileListener(fallbackUid, "")
+                } else if (fallbackDocId.isNotBlank() && fallbackDocId != primaryDocId) {
+                    attachProfileListener(fallbackDocId, "")
                 }
             }
     }
@@ -648,10 +669,16 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
     private fun updateUI(profile: UserProfile) {
         val sdfMember = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
 
-        findViewById<TextView>(R.id.tvMemberSince).text = "Mitglied seit:\n${sdfMember.format(Date(profile.createdAt))}"
-        
-        val durationText = if (profile.contractDurationMonths != null) " (${profile.contractDurationMonths} Monate)" else ""
-        findViewById<TextView>(R.id.tvContractInfo).text = "Vertrag:\n${profile.membershipTier}$durationText"
+        if (profile.isMemberAccount) {
+            findViewById<TextView>(R.id.tvMemberSince).text = "Mitglied seit:\n${sdfMember.format(Date(profile.createdAt))}"
+            val durationText = if (profile.contractDurationMonths != null) " (${profile.contractDurationMonths} Monate)" else ""
+            val tierText = profile.membershipTier.ifBlank { "Mitgliedschaft aktiv" }
+            findViewById<TextView>(R.id.tvContractInfo).text = "Vertrag:\n$tierText$durationText"
+        } else {
+            val statusLabel = if (profile.isGuestAccount) "Gast" else "Interessent"
+            findViewById<TextView>(R.id.tvMemberSince).text = "Status:\n$statusLabel"
+            findViewById<TextView>(R.id.tvContractInfo).text = "Vertrag:\nKein aktiver Vertrag"
+        }
 
         val tvGender = findViewById<TextView>(R.id.tvDataGender)
         tvGender.text = profile.gender

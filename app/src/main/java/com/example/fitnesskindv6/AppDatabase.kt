@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -24,7 +26,7 @@ import androidx.room.RoomDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 72, // Version 72: Cloud Sync fields (cloudId, occupancy, studio, bgColor, theme, etc.)
+    version = 73, // Version 73: accountStatus Single Source of Truth (verlustfreie Migration 72 -> 73)
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -70,6 +72,24 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        val MIGRATION_72_73 = object : Migration(72, 73) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE users ADD COLUMN accountStatus TEXT NOT NULL DEFAULT 'prospect'"
+                )
+                db.execSQL(
+                    """
+                    UPDATE users
+                    SET accountStatus = CASE
+                        WHEN isGuest = 1 THEN 'guest'
+                        WHEN isMember = 1 THEN 'member'
+                        ELSE 'prospect'
+                    END
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -77,7 +97,8 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "fitness_kind_database"
                 )
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(MIGRATION_72_73)
+                    .fallbackToDestructiveMigrationFrom(*(1..71).toList().toIntArray())
                     .build()
                 INSTANCE = instance
                 instance

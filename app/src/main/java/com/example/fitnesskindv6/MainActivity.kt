@@ -93,27 +93,32 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Cloud Sync & Status Update
-            if (currentUser != null && currentUser!!.uid.isNotBlank()) {
+            // Cloud Sync & Status Update (Gäste haben kein Cloud-Dokument; Offline-Fallback behält lokalen accountStatus)
+            if (currentUser != null && !currentUser!!.isGuestAccount && currentUser!!.uid.isNotBlank()) {
                 val user = currentUser!!
                 try {
                     val userDoc = firestore.collection("users").document(user.uid).get().await()
                     if (userDoc.exists()) {
                         val remoteProfile = userDoc.toObject<UserProfile>()
                         if (remoteProfile != null) {
-                            // Sync local DB with Cloud Truth
+                            val cloudAccountStatus = AccountStatus.fromFirestoreDocument(userDoc)
+                            // Sync local DB with Cloud Truth (Status ausschließlich aus accountStatus)
                             val syncedUser = user.copy(
                                 save_username = remoteProfile.save_username,
                                 view_username = remoteProfile.view_username,
                                 profileImageUri = remoteProfile.profilePicUrl,
-                                isAdmin = remoteProfile.rolesList.contains("admin") || remoteProfile.save_username.lowercase() == "admin"
+                                accountStatus = cloudAccountStatus,
+                                isMember = cloudAccountStatus == AccountStatus.MEMBER,
+                                isGuest = cloudAccountStatus == AccountStatus.GUEST,
+                                isAdmin = remoteProfile.rolesList.contains("admin") || remoteProfile.isAdmin || remoteProfile.save_username.lowercase() == "admin"
                             )
                             db.userDao().updateUser(syncedUser)
                             currentUser = syncedUser
                         }
                     }
                 } catch (e: Exception) {
-                    Log.e("MainActivity", "Cloud sync failed", e)
+                    // Offline-Fallback: letzten bekannten accountStatus unverändert beibehalten
+                    Log.e("MainActivity", "Cloud sync failed, keeping local accountStatus", e)
                 }
 
                 // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)

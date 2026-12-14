@@ -1097,14 +1097,18 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         
         lifecycleScope.launch {
             try {
-                val nextUid = getNextSequentialUid("FS-UID ", "member_counter")
+                // Bestehende UID erhalten, wenn ein angemeldeter Nicht-Gast (z.B. Interessent) beitritt
+                val existingLocalUser = roomDb.userDao().getCurrentUser()
+                    ?.takeIf { !it.isGuestAccount && it.uid.isNotBlank() }
+                val targetUid = existingLocalUser?.uid ?: getNextSequentialUid("FS-UID ", "member_counter")
                 val chosenUsername = technicalUsername.trim().lowercase().replace(" ", "")
                 val chosenProfileName = etDisplayName.text.toString().trim()
+                val now = System.currentTimeMillis()
                 
                 val selectedEntity = allMemberships.find { it.name == selectedMembership }
                 
                 val profile = UserProfile(
-                    uid = nextUid,
+                    uid = targetUid,
                     save_username = chosenUsername,
                     view_username = chosenProfileName,
                     profileName = chosenProfileName,
@@ -1138,7 +1142,11 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                     accountHolder = etAccountHolder.text.toString().trim(),
                     iban = etIban.text.toString().trim(),
                     bic = etBic.text.toString().trim(),
+                    accountStatus = AccountStatus.MEMBER,
+                    accountStatusUpdatedAt = now,
+                    accountStatusUpdatedBy = "app_join",
                     isMember = true,
+                    isGuest = false,
                     userLabel = "First_Level User",
                     membershipTier = selectedMembership ?: "",
                     membershipPrice = selectedMembershipPrice,
@@ -1148,20 +1156,20 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                     isDiscountAtStart = selectedEntity?.isDiscountAtStart ?: true,
                     membershipServices = selectedEntity?.services ?: "",
                     contractDurationMonths = selectedEntity?.minDuration,
-                    contractAcceptedAt = System.currentTimeMillis(),
+                    contractAcceptedAt = now,
                     password = SecurityHelper.hashPassword(etPassword.text.toString())
                 )
 
                 // Generate PDF locally
                 val contractFile = ContractGenerator.generateMembershipContract(this@JoinActivity, profile)
                 if (contractFile != null) {
-                    uploadContractAndProceed(profile, contractFile)
+                    uploadContractAndProceed(profile, contractFile, existingLocalUser)
                 } else {
                     Toast.makeText(this@JoinActivity, "Vertrag konnte nicht als PDF gespeichert werden, fahre fort...", Toast.LENGTH_SHORT).show()
                     if (selectedImageUri != null) {
-                        uploadImageAndFinish(profile)
+                        uploadImageAndFinish(profile, existingLocalUser)
                     } else {
-                        saveToFirestore(profile)
+                        saveToFirestore(profile, existingLocalUser)
                     }
                 }
             } catch (e: Exception) {
@@ -1172,31 +1180,83 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         }
     }
 
-    private fun uploadContractAndProceed(profile: UserProfile, file: File) {
+    private fun uploadContractAndProceed(profile: UserProfile, file: File, existingLocalUser: User?) {
         val ref = storage.reference.child("contracts/${profile.uid}_contract.pdf")
         ref.putFile(Uri.fromFile(file)).addOnCompleteListener {
             if (selectedImageUri != null) {
-                uploadImageAndFinish(profile)
+                uploadImageAndFinish(profile, existingLocalUser)
             } else {
-                saveToFirestore(profile)
+                saveToFirestore(profile, existingLocalUser)
             }
         }
     }
 
-    private fun uploadImageAndFinish(profile: UserProfile) {
+    private fun uploadImageAndFinish(profile: UserProfile, existingLocalUser: User?) {
         val ref = storage.reference.child("profile_pics/${profile.uid}.jpg")
         selectedImageUri?.let { uri ->
             ref.putFile(uri).addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    saveToFirestore(profile.copy(profilePicUrl = downloadUri.toString()))
-                }.addOnFailureListener { saveToFirestore(profile) }
-            }.addOnFailureListener { saveToFirestore(profile) }
+                    saveToFirestore(profile.copy(profilePicUrl = downloadUri.toString()), existingLocalUser)
+                }.addOnFailureListener { saveToFirestore(profile, existingLocalUser) }
+            }.addOnFailureListener { saveToFirestore(profile, existingLocalUser) }
         }
     }
 
-    private fun saveToFirestore(profile: UserProfile) {
-        firestore.collection("users").document(profile.uid).set(profile).addOnSuccessListener {
-            saveLocallyAndFinish(profile)
+    private fun saveToFirestore(profile: UserProfile, existingLocalUser: User?) {
+        val userRef = firestore.collection("users").document(profile.uid)
+        // Vertrag + Statusänderung atomar in derselben Firestore-Transaktion schreiben; bestehende UID bleibt erhalten
+        firestore.runTransaction { transaction ->
+            val existingDoc = transaction.get(userRef)
+            if (existingDoc.exists()) {
+                val contractAndStatusUpdates = hashMapOf<String, Any?>(
+                    "uid" to profile.uid,
+                    "save_username" to profile.save_username,
+                    "view_username" to profile.view_username,
+                    "profileName" to profile.profileName,
+                    "firstName" to profile.firstName,
+                    "lastName" to profile.lastName,
+                    "birthDate" to profile.birthDate,
+                    "isMinor" to profile.isMinor,
+                    "guardianFirstName" to profile.guardianFirstName,
+                    "guardianLastName" to profile.guardianLastName,
+                    "guardianGender" to profile.guardianGender,
+                    "gender" to profile.gender,
+                    "city" to profile.city,
+                    "zipCode" to profile.zipCode,
+                    "street" to profile.street,
+                    "houseNumber" to profile.houseNumber,
+                    "email" to profile.email,
+                    "phoneMobile" to profile.phoneMobile,
+                    "phoneLandline" to profile.phoneLandline,
+                    "accountHolder" to profile.accountHolder,
+                    "iban" to profile.iban,
+                    "bic" to profile.bic,
+                    "accountStatus" to AccountStatus.MEMBER,
+                    "accountStatusUpdatedAt" to profile.accountStatusUpdatedAt,
+                    "accountStatusUpdatedBy" to "app_join",
+                    "isMember" to true,
+                    "isGuest" to false,
+                    "userLabel" to profile.userLabel,
+                    "membershipTier" to profile.membershipTier,
+                    "membershipPrice" to profile.membershipPrice,
+                    "starterPackagePrice" to profile.starterPackagePrice,
+                    "discountedMonthsCount" to profile.discountedMonthsCount,
+                    "discountedPrice" to profile.discountedPrice,
+                    "isDiscountAtStart" to profile.isDiscountAtStart,
+                    "membershipServices" to profile.membershipServices,
+                    "contractDurationMonths" to profile.contractDurationMonths,
+                    "contractAcceptedAt" to profile.contractAcceptedAt,
+                    "password" to profile.password
+                )
+                if (profile.profilePicUrl != "default") {
+                    contractAndStatusUpdates["profilePicUrl"] = profile.profilePicUrl
+                }
+                transaction.set(userRef, contractAndStatusUpdates, SetOptions.merge())
+            } else {
+                transaction.set(userRef, profile)
+            }
+        }.addOnSuccessListener {
+            saveLocallyAndFinish(profile, existingLocalUser)
         }.addOnFailureListener {
             btnNext.isEnabled = true
             btnNext.text = getString(R.string.join_btn_finish)
@@ -1204,22 +1264,25 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         }
     }
 
-    private fun saveLocallyAndFinish(profile: UserProfile) {
+    private fun saveLocallyAndFinish(profile: UserProfile, existingLocalUser: User?) {
         val localDb = AppDatabase.getDatabase(this)
         lifecycleScope.launch {
             val guestIdentifier = GuestManager.getOrCreateIdentifier(this@JoinActivity)
             val user = User(
+                id = existingLocalUser?.id ?: 0,
                 uid = profile.uid,
                 save_username = profile.save_username,
                 view_username = profile.view_username,
-                profileImageUri = if (profile.profilePicUrl == "default") null else profile.profilePicUrl,
+                profileImageUri = if (profile.profilePicUrl == "default") existingLocalUser?.profileImageUri else profile.profilePicUrl,
                 isCurrent = true,
                 isStayLoggedIn = true,
-                isMember = profile.isMember,
-                isGuest = profile.isGuest,
-                isAdmin = profile.isAdmin,
+                accountStatus = AccountStatus.MEMBER,
+                isMember = true,
+                isGuest = false,
+                isAdmin = existingLocalUser?.isAdmin ?: profile.isAdmin,
                 gender = profile.gender,
-                userLabel = "First_Level User"
+                userLabel = "First_Level User",
+                account_since_date = existingLocalUser?.account_since_date?.takeIf { it > 0L } ?: profile.account_since_date
             )
             localDb.userDao().resetCurrentUsers()
             localDb.userDao().insertUser(user)

@@ -27,6 +27,7 @@ data class User(
     val isCurrent: Boolean = false,
     val isStayLoggedIn: Boolean = true,
     val isOnline: Boolean = false,
+    val accountStatus: String = AccountStatus.PROSPECT,
     val isMember: Boolean = false,
     val isGuest: Boolean = false,
     val isAdmin: Boolean = false,
@@ -41,3 +42,7 @@ data class User(
 )
 
 val User.username: String get() = save_username
+val User.effectiveAccountStatus: String get() = AccountStatus.normalize(accountStatus)
+val User.isMemberAccount: Boolean get() = AccountStatus.isMember(accountStatus)
+val User.isGuestAccount: Boolean get() = AccountStatus.isGuest(accountStatus)
+val User.isProspectAccount: Boolean get() = AccountStatus.isProspect(accountStatus)

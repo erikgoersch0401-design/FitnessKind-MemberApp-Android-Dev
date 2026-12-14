@@ -277,9 +277,21 @@ class ProfileActivity : AppCompatActivity() {
                 dialog.dismiss()
             }
 
-            view.findViewById<LinearLayout>(R.id.btnMenuMembership).setOnClickListener {
-                startActivity(Intent(this@ProfileActivity, OwnMembershipDetailsActivity::class.java))
-                dialog.dismiss()
+            val btnMembership = view.findViewById<LinearLayout>(R.id.btnMenuMembership)
+            lifecycleScope.launch {
+                val user = db.userDao().getCurrentUser()
+                if (user != null && user.isGuestAccount) {
+                    btnMembership.alpha = 0.5f
+                    btnMembership.setOnClickListener {
+                        Toast.makeText(this@ProfileActivity, "Für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    btnMembership.alpha = 1.0f
+                    btnMembership.setOnClickListener {
+                        startActivity(Intent(this@ProfileActivity, OwnMembershipDetailsActivity::class.java))
+                        dialog.dismiss()
+                    }
+                }
             }
 
             view.findViewById<Button>(R.id.btnLogoutHub).setOnClickListener {
@@ -297,7 +309,7 @@ class ProfileActivity : AppCompatActivity() {
         MenuFactory.createStandardMenu(this, R.layout.bottom_profile_personal_info) { view, dialog ->
             lifecycleScope.launch {
                 val user = db.userDao().getCurrentUser() ?: return@launch
-                if (user.isGuest) {
+                if (user.isGuestAccount) {
                     val opts = listOf(R.id.profOptionPicture, R.id.profOptionName, R.id.profOptionSteckbrief, R.id.profOptionBitMe)
                     opts.forEach { id ->
                         view.findViewById<View>(id)?.alpha = 0.5f
@@ -337,7 +349,7 @@ class ProfileActivity : AppCompatActivity() {
                 val user = db.userDao().getCurrentUser() ?: return@launch
                 switchStayIn.isChecked = user.isStayLoggedIn
                 
-                if (user.isGuest) {
+                if (user.isGuestAccount) {
                     switchStayIn.isEnabled = false
                     view.findViewById<View>(R.id.profOptionAuth).alpha = 0.5f
                     view.findViewById<View>(R.id.profOptionDelete).alpha = 0.5f
@@ -728,18 +740,74 @@ class ProfileActivity : AppCompatActivity() {
             val user = db.userDao().getCurrentUser() ?: return@launch
             
             // GOLDENE REGEL: Gäste haben kein Cloud-Dokument, daher kein Listener nötig
-            if (user.isGuest) return@launch
+            if (user.isGuestAccount) return@launch
             
             val uid = user.uid
             if (uid.isEmpty()) return@launch
 
+            accountListener?.remove()
             accountListener = Firebase.firestore.collection("users")
                 .document(uid)
                 .addSnapshotListener { snapshot, error ->
-                    if (error != null) return@addSnapshotListener
-                    // Wenn das Dokument in der Cloud nicht mehr existiert, wurde der Account gelöscht
-                    if (snapshot != null && !snapshot.exists()) {
-                        handleRemoteDeletion()
+                    // Offline-Fallback: Bei Cloud-Fehlern lokalen accountStatus niemals zurücksetzen
+                    if (error != null || snapshot == null) return@addSnapshotListener
+
+                    // Wenn das Dokument auf dem Server nicht mehr existiert, wurde der Account gelöscht
+                    if (!snapshot.exists()) {
+                        if (!snapshot.metadata.isFromCache) {
+                            handleRemoteDeletion()
+                        }
+                        return@addSnapshotListener
+                    }
+
+                    // Live-Sync: Status-Korrekturen aus dem WebTool kommen ohne Neustart sofort an
+                    val remoteProfile = snapshot.toObject(UserProfile::class.java) ?: return@addSnapshotListener
+                    val cloudStatus = AccountStatus.fromFirestoreDocument(snapshot)
+                    val derivedIsMember = cloudStatus == AccountStatus.MEMBER
+                    val derivedIsGuest = cloudStatus == AccountStatus.GUEST
+
+                    lifecycleScope.launch {
+                        val localUser = db.userDao().getCurrentUser() ?: return@launch
+                        if (localUser.uid != uid) return@launch
+
+                        val derivedIsAdmin = if (snapshot.contains("rolesList") || snapshot.contains("isAdmin")) {
+                            remoteProfile.rolesList.contains("admin") ||
+                                remoteProfile.isAdmin ||
+                                remoteProfile.save_username.lowercase() == "admin"
+                        } else {
+                            localUser.isAdmin
+                        }
+
+                        val updatedUser = localUser.copy(
+                            save_username = remoteProfile.save_username.ifBlank { localUser.save_username },
+                            view_username = remoteProfile.view_username.ifBlank { localUser.view_username },
+                            profileImageUri = remoteProfile.profilePicUrl.ifBlank { localUser.profileImageUri },
+                            accountStatus = cloudStatus,
+                            isMember = derivedIsMember,
+                            isGuest = derivedIsGuest,
+                            isAdmin = derivedIsAdmin,
+                            userLabel = remoteProfile.userLabel,
+                            isVerified = remoteProfile.isVerified,
+                            gender = remoteProfile.gender.ifBlank { localUser.gender },
+                            favoriteStudio = remoteProfile.favoriteStudio,
+                            account_since_date = if (remoteProfile.account_since_date > 0L) {
+                                remoteProfile.account_since_date
+                            } else {
+                                localUser.account_since_date
+                            }
+                        )
+
+                        if (updatedUser != localUser) {
+                            db.userDao().updateUser(updatedUser)
+                            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
+                                putString("save_username", updatedUser.save_username)
+                                putString("view_username", updatedUser.view_username)
+                                putString("display_name", updatedUser.view_username)
+                                putString("profile_image_uri", updatedUser.profileImageUri)
+                                apply()
+                            }
+                            updateGreeting()
+                        }
                     }
                 }
         }

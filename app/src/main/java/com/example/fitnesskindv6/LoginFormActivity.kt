@@ -87,7 +87,12 @@ class LoginFormActivity : AppCompatActivity() {
                         val savedHash = encPrefs.getString("password_${localUser.uid}", 
                                         encPrefs.getString("password_${localUser.save_username}", ""))
                         if (!savedHash.isNullOrEmpty()) {
-                            performManualLogin(localUser.save_username, savedHash, isAlreadyHashed = true)
+                            performManualLogin(
+                                localUser.save_username,
+                                savedHash,
+                                isAlreadyHashed = true,
+                                offlineFallbackUser = localUser
+                            )
                         } else {
                             etPassword.requestFocus()
                             Toast.makeText(this@LoginFormActivity, "Biometrie aktiv, aber Passwort erforderlich", Toast.LENGTH_SHORT).show()
@@ -100,7 +105,12 @@ class LoginFormActivity : AppCompatActivity() {
         }
     }
 
-    private fun performManualLogin(inputUser: String, inputPass: String, isAlreadyHashed: Boolean = false) {
+    private fun performManualLogin(
+        inputUser: String,
+        inputPass: String,
+        isAlreadyHashed: Boolean = false,
+        offlineFallbackUser: User? = null
+    ) {
         if (inputUser.isEmpty() || (!isAlreadyHashed && inputPass.isEmpty())) {
             showErrorDialog()
             return
@@ -109,7 +119,8 @@ class LoginFormActivity : AppCompatActivity() {
         setLoading(true)
 
         lifecycleScope.launch {
-            // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage
+            // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage.
+            // Status wird ausschließlich aus `accountStatus` des Cloud-Dokuments gelesen (nie zurückgeschrieben).
             try {
                 val querySnapshot = Firebase.firestore.collection("users")
                     .whereEqualTo("save_username", inputUser)
@@ -126,7 +137,12 @@ class LoginFormActivity : AppCompatActivity() {
                         val userUid = if (remoteProfile.uid.isEmpty()) userDoc.id else remoteProfile.uid
                         val existingUser = db.userDao().getUserByUid(userUid)
 
-                        // Cloud-Daten in lokale DB synchronisieren mit Absicherung gegen Statusverlust
+                        // Single Source of Truth: Status ausschließlich aus `accountStatus` lesen.
+                        // Fehlt das Feld (noch nicht migriert), gilt "prospect" – nichts wird zurückgeschrieben.
+                        val cloudAccountStatus = AccountStatus.fromFirestoreDocument(userDoc)
+                        val derivedIsMember = cloudAccountStatus == AccountStatus.MEMBER
+                        val derivedIsGuest = cloudAccountStatus == AccountStatus.GUEST
+
                         val newUser = User(
                             id = existingUser?.id ?: 0,
                             uid = userUid,
@@ -140,12 +156,9 @@ class LoginFormActivity : AppCompatActivity() {
                             } else {
                                 existingUser?.isAdmin ?: (remoteProfile.save_username.lowercase() == "admin")
                             },
-                            isMember = if (userDoc.contains("isMember")) {
-                                remoteProfile.isMember
-                            } else {
-                                existingUser?.isMember ?: false
-                            },
-                            isGuest = false,
+                            accountStatus = cloudAccountStatus,
+                            isMember = derivedIsMember,
+                            isGuest = derivedIsGuest,
                             userLabel = remoteProfile.userLabel,
                             isVerified = remoteProfile.isVerified,
                             gender = remoteProfile.gender,
@@ -161,8 +174,32 @@ class LoginFormActivity : AppCompatActivity() {
                         performLogin(newUser.copy(id = newId.toInt()))
                         return@launch
                     }
+                } else if (offlineFallbackUser != null && querySnapshot.metadata.isFromCache) {
+                    // Offline-Fallback für gespeicherte/biometrische Anmeldung:
+                    // Letzten bekannten lokalen accountStatus unverändert beibehalten.
+                    val fallbackStatus = offlineFallbackUser.effectiveAccountStatus
+                    performLogin(
+                        offlineFallbackUser.copy(
+                            accountStatus = fallbackStatus,
+                            isMember = fallbackStatus == AccountStatus.MEMBER,
+                            isGuest = fallbackStatus == AccountStatus.GUEST
+                        )
+                    )
+                    return@launch
                 }
             } catch (e: Exception) {
+                if (offlineFallbackUser != null) {
+                    // Offline-Fallback bei Cloud-Fehler: Kein Zurücksetzen auf "prospect"
+                    val fallbackStatus = offlineFallbackUser.effectiveAccountStatus
+                    performLogin(
+                        offlineFallbackUser.copy(
+                            accountStatus = fallbackStatus,
+                            isMember = fallbackStatus == AccountStatus.MEMBER,
+                            isGuest = fallbackStatus == AccountStatus.GUEST
+                        )
+                    )
+                    return@launch
+                }
                 // Bei manueller Eingabe kein lokaler Fallback erwünscht
             }
 
@@ -195,7 +232,7 @@ class LoginFormActivity : AppCompatActivity() {
     private fun loadSavedProfiles() {
         lifecycleScope.launch {
             val users = db.userDao().getAllUsers().first()
-                .filter { !it.isGuest }
+                .filter { !it.isGuestAccount }
                 .distinctBy { it.save_username.lowercase() }
             
             val tvNoProfiles = findViewById<TextView>(R.id.tvNoProfiles)
@@ -214,7 +251,12 @@ class LoginFormActivity : AppCompatActivity() {
                                         encPrefs.getString("password_${user.save_username}", ""))
                         
                         if (!savedHash.isNullOrEmpty()) {
-                            performManualLogin(user.save_username, savedHash, isAlreadyHashed = true)
+                            performManualLogin(
+                                user.save_username,
+                                savedHash,
+                                isAlreadyHashed = true,
+                                offlineFallbackUser = user
+                            )
                         } else {
                             // Fallback auf doc-get falls kein Hash da
                             lifecycleScope.launch {
@@ -225,6 +267,9 @@ class LoginFormActivity : AppCompatActivity() {
                                         val remote = doc.toObject(UserProfile::class.java)
                                         if (remote != null) {
                                             val finalUid = if (remote.uid.isEmpty()) doc.id else remote.uid
+                                            // Single Source of Truth: Status ausschließlich aus `accountStatus` lesen.
+                                            // Fehlt das Feld (noch nicht migriert), gilt "prospect" – nichts wird zurückgeschrieben.
+                                            val cloudAccountStatus = AccountStatus.fromFirestoreDocument(doc)
                                             val updatedUser = user.copy(
                                                 uid = finalUid,
                                                 view_username = remote.view_username,
@@ -235,12 +280,9 @@ class LoginFormActivity : AppCompatActivity() {
                                                 } else {
                                                     user.isAdmin
                                                 },
-                                                isMember = if (doc.contains("isMember")) {
-                                                    remote.isMember
-                                                } else {
-                                                    user.isMember
-                                                },
-                                                isGuest = false,
+                                                accountStatus = cloudAccountStatus,
+                                                isMember = cloudAccountStatus == AccountStatus.MEMBER,
+                                                isGuest = cloudAccountStatus == AccountStatus.GUEST,
                                                 userLabel = remote.userLabel,
                                                 isVerified = remote.isVerified,
                                                 gender = remote.gender,
@@ -252,8 +294,17 @@ class LoginFormActivity : AppCompatActivity() {
                                             return@launch
                                         }
                                     }
-                                } catch (e: Exception) {}
-                                performLogin(user)
+                                } catch (e: Exception) {
+                                    // Offline-Fallback: letzten bekannten accountStatus unverändert beibehalten
+                                }
+                                val fallbackStatus = user.effectiveAccountStatus
+                                performLogin(
+                                    user.copy(
+                                        accountStatus = fallbackStatus,
+                                        isMember = fallbackStatus == AccountStatus.MEMBER,
+                                        isGuest = fallbackStatus == AccountStatus.GUEST
+                                    )
+                                )
                             }
                         }
                     }

@@ -183,6 +183,7 @@ class LoginActivity : AppCompatActivity() {
                 uid = "T-Uid ${System.currentTimeMillis()}",
                 save_username = "gast_${System.currentTimeMillis()}",
                 view_username = "Gast",
+                accountStatus = AccountStatus.GUEST,
                 isGuest = true,
                 isAdmin = false,
                 userLabel = "temporary User",
@@ -191,7 +192,7 @@ class LoginActivity : AppCompatActivity() {
             )
             db.userDao().insertUser(guestUser)
             
-            // Markiere als eingeloggt aber ohne StayLoggedIn (da temporär)
+            // Markiere als eingeloggt aber ohne StayLoggedIn (da temporär, rein lokal, kein Cloud-Dokument)
             // Wir nutzen hier false, damit beim nächsten App-Start checkUserSession den Gast löscht
             PrefsHelper.getEncryptedPrefs(this@LoginActivity).edit().putBoolean("stay_logged_in", false).apply()
             
@@ -204,7 +205,7 @@ class LoginActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
-                if (user.isGuest) {
+                if (user.isGuestAccount) {
                     // Gast beim Start immer löschen, wenn er noch da ist
                     db.userDao().deleteGuests()
                     db.userDao().resetCurrentUsers()

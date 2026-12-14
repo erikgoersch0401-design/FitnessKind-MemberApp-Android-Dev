@@ -1,6 +1,6 @@
 rules_version = '2';
 // FitnessKind: App/WebApp nutzen eigene Login-Logik (kein Firebase Auth),
-// daher sind Uploads ohne Auth erlaubt - aber nur in den vier Ordnern,
+// daher sind Uploads ohne Auth erlaubt - aber nur in den fuenf Ordnern,
 // die der Code tatsaechlich benutzt (cloud-sync.js), nur mit passendem
 // Dateityp und Groessenlimit. Alles andere bleibt zu.
 //
@@ -34,6 +34,14 @@ service firebase.storage {
     match /chat_images/{chatId}/{file} {
       allow read: if true;
       allow write: if request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+    // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg
+    // Nur Mitglieder (Drehkreuz-Erkennung). read offen, weil das WebTool
+    // ohne Firebase Auth laeuft - langfristig mit echtem Login absichern.
+    match /internal_photos/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
     match /{allPaths=**} {

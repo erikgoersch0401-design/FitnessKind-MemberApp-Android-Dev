@@ -103,6 +103,26 @@ class HomeFragment : Fragment() {
     }
 
     private fun applyCloudDashboardConfig(config: GlobalDashboardConfig) {
+        val rootView = view
+        if (rootView != null && isAdded) {
+            // Optionaler Home Hero-Banner (inkl. animierter GIFs / fkblob://)
+            val cardHero = rootView.findViewById<View>(R.id.cardHomeHeroBanner)
+            val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
+            if (cardHero != null && ivHero != null) {
+                if (config.homeHeroBannerActive && (config.homeHeroBannerUrl.isNotBlank() || !CloudMediaLoader.isNetworkConnected(requireContext()))) {
+                    cardHero.visibility = View.VISIBLE
+                    CloudMediaLoader.loadBanner(
+                        imageView = ivHero,
+                        rawUrl = config.homeHeroBannerUrl,
+                        fallbackDrawableRes = R.drawable.logo_fitness_kind,
+                        centerCrop = true
+                    )
+                } else {
+                    cardHero.visibility = View.GONE
+                }
+            }
+        }
+
         if (!config.isLoadedFromCloud) return
 
         val tipTitle = config.tipOfTheDayTitle.ifBlank { "🔥 Tipp des Tages" }
@@ -116,25 +136,7 @@ class HomeFragment : Fragment() {
         val intervalChanged = rotatorDurationMs != newDurationMs
         rotatorDurationMs = newDurationMs
 
-        val rootView = view ?: return
-        if (!isAdded) return
-
-        // Optionaler Home Hero-Banner (inkl. animierter GIFs / fkblob://)
-        val cardHero = rootView.findViewById<View>(R.id.cardHomeHeroBanner)
-        val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
-        if (cardHero != null && ivHero != null) {
-            if (config.homeHeroBannerActive && config.homeHeroBannerUrl.isNotBlank()) {
-                cardHero.visibility = View.VISIBLE
-                CloudMediaLoader.loadBanner(
-                    imageView = ivHero,
-                    rawUrl = config.homeHeroBannerUrl,
-                    fallbackDrawableRes = R.drawable.logo_fitness_kind,
-                    centerCrop = true
-                )
-            } else {
-                cardHero.visibility = View.GONE
-            }
-        }
+        if (rootView == null || !isAdded) return
 
         if (currentDashboardIndex == 0) {
             val tvTitle = rootView.findViewById<TextView>(R.id.tvDashboardTitle)

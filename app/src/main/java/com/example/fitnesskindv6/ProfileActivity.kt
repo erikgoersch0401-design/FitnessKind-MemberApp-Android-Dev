@@ -75,18 +75,16 @@ class ProfileActivity : AppCompatActivity() {
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 if (cardTopHotbarBanner != null && ivTopHotbarBanner != null) {
-                    if (config.topHotbarBannerActive && config.topHotbarBannerUrl.isNotBlank()) {
+                    if (config.topHotbarBannerActive) {
                         cardTopHotbarBanner.visibility = View.VISIBLE
                         CloudMediaLoader.loadBanner(
                             imageView = ivTopHotbarBanner,
                             rawUrl = config.topHotbarBannerUrl,
-                            centerCrop = true
+                            centerCrop = true,
+                            isStartupBanner = false
                         )
-                    } else if (!config.topHotbarBannerActive) {
-                        cardTopHotbarBanner.visibility = View.INVISIBLE
                     } else {
-                        cardTopHotbarBanner.visibility = View.VISIBLE
-                        ivTopHotbarBanner.setImageDrawable(null)
+                        cardTopHotbarBanner.visibility = View.GONE
                     }
                 }
             }

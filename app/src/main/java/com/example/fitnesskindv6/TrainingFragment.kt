@@ -78,9 +78,10 @@ class TrainingFragment : Fragment() {
         val tvTrainingBannerText = view.findViewById<TextView>(R.id.tvTrainingBannerText)
         viewLifecycleOwner.lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
-                if (config.trainingBannerActive && (config.trainingBannerUrl.isNotBlank() || config.trainingBannerText.isNotBlank())) {
+                val isOffline = !CloudMediaLoader.isNetworkConnected(requireContext())
+                if (config.trainingBannerActive && (config.trainingBannerUrl.isNotBlank() || config.trainingBannerText.isNotBlank() || isOffline)) {
                     cardTrainingBanner.visibility = View.VISIBLE
-                    if (config.trainingBannerUrl.isNotBlank()) {
+                    if (config.trainingBannerUrl.isNotBlank() || isOffline) {
                         ivTrainingBanner.visibility = View.VISIBLE
                         CloudMediaLoader.loadBanner(
                             imageView = ivTrainingBanner,

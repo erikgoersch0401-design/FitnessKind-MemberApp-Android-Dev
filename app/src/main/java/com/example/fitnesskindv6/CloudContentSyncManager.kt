@@ -177,8 +177,20 @@ object CloudContentSyncManager {
         val cachedStartup = prefs.getString("startupBannerUrl", "") ?: ""
         val cachedStartupFit = prefs.getString("startupBannerFit", "fit") ?: "fit"
         val cachedStartupBg = prefs.getString("startupBannerBgColor", "#000000") ?: "#000000"
-        if (cachedTop.isNotEmpty() || cachedLogin.isNotEmpty() || cachedStartup.isNotEmpty()) {
+        val cachedHomeHeroUrl = prefs.getString("homeHeroBannerUrl", "") ?: ""
+        val cachedHomeHeroActive = prefs.getBoolean("homeHeroBannerActive", false)
+        val cachedTrainingUrl = prefs.getString("trainingBannerUrl", "") ?: ""
+        val cachedTrainingText = prefs.getString("trainingBannerText", "") ?: ""
+        val cachedTrainingActive = prefs.getBoolean("trainingBannerActive", false)
+        if (cachedTop.isNotEmpty() || cachedLogin.isNotEmpty() || cachedStartup.isNotEmpty() ||
+            cachedHomeHeroActive || cachedTrainingActive
+        ) {
             _dashboardConfig.value = _dashboardConfig.value.copy(
+                homeHeroBannerUrl = cachedHomeHeroUrl,
+                homeHeroBannerActive = cachedHomeHeroActive,
+                trainingBannerUrl = cachedTrainingUrl,
+                trainingBannerText = cachedTrainingText,
+                trainingBannerActive = cachedTrainingActive,
                 topHotbarBannerUrl = cachedTop,
                 topHotbarBannerActive = prefs.getBoolean("topHotbarBannerActive", true),
                 loginBannerUrl = cachedLogin,
@@ -249,6 +261,11 @@ object CloudContentSyncManager {
 
                 // System-Banner lokal cachen + fkblob GIFs vorladen für den nächsten App-Neustart
                 appContext.getSharedPreferences(PREFS_CLOUD_BANNERS, Context.MODE_PRIVATE).edit()
+                    .putString("homeHeroBannerUrl", config.homeHeroBannerUrl)
+                    .putBoolean("homeHeroBannerActive", config.homeHeroBannerActive)
+                    .putString("trainingBannerUrl", config.trainingBannerUrl)
+                    .putString("trainingBannerText", config.trainingBannerText)
+                    .putBoolean("trainingBannerActive", config.trainingBannerActive)
                     .putString("topHotbarBannerUrl", topHotbarUrl)
                     .putBoolean("topHotbarBannerActive", topHotbarActive)
                     .putString("loginBannerUrl", loginUrl)

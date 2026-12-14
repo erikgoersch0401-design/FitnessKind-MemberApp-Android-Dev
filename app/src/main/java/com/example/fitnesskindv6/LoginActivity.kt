@@ -96,18 +96,16 @@ class LoginActivity : AppCompatActivity() {
         val ivLoginBanner = findViewById<ImageView>(R.id.ivLoginBanner) ?: return
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
-                if (config.loginBannerActive && config.loginBannerUrl.isNotBlank()) {
+                if (config.loginBannerActive) {
                     cardLoginBanner.visibility = View.VISIBLE
                     CloudMediaLoader.loadBanner(
                         imageView = ivLoginBanner,
                         rawUrl = config.loginBannerUrl,
-                        centerCrop = true
+                        centerCrop = true,
+                        isStartupBanner = false
                     )
-                } else if (!config.loginBannerActive) {
-                    cardLoginBanner.visibility = View.GONE
                 } else {
-                    cardLoginBanner.visibility = View.VISIBLE
-                    ivLoginBanner.setImageDrawable(null)
+                    cardLoginBanner.visibility = View.GONE
                 }
             }
         }

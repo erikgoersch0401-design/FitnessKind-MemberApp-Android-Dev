@@ -82,6 +82,14 @@ class HomeFragment : Fragment() {
         }
         
         viewLifecycleOwner.lifecycleScope.launch {
+            // Alte lokale News-Einträge ohne Cloud-ID bereinigen
+            val legacyNews = db.newsDao().getAllNews().filter { it.cloudId.isBlank() }
+            for (oldNews in legacyNews) {
+                db.newsDao().deleteNews(oldNews)
+            }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
             db.newsDao().getAllNewsFlow().collect { allNews ->
                 updateDashboardWithNews(allNews)
             }
@@ -143,7 +151,9 @@ class HomeFragment : Fragment() {
 
     private fun updateDashboardWithNews(allNews: List<NewsEntity>) {
         val now = System.currentTimeMillis()
-        val activeNews = allNews.filter { it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now) }
+        val activeNews = allNews.filter {
+            it.cloudId.isNotBlank() && it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now)
+        }
         
         // Remove old news items (keep only the 5 default ones)
         val defaultCount = 5

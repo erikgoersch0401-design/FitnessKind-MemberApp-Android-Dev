@@ -155,9 +155,9 @@ object CloudContentSyncManager {
                         newsDao.insertNews(entity)
                     }
 
-                    // Entferne News aus Room, die in Firestore gelöscht oder deaktiviert wurden
+                    // Entferne alle alten lokalen News (ohne cloudId) oder News, die in Firestore gelöscht/deaktiviert wurden
                     for (local in existingList) {
-                        if (local.cloudId.isNotEmpty() && local.cloudId !in activeCloudIds) {
+                        if (local.cloudId.isEmpty() || local.cloudId !in activeCloudIds) {
                             newsDao.deleteNews(local)
                         }
                     }

@@ -60,7 +60,8 @@ class MainActivity : AppCompatActivity() {
                     CloudMediaLoader.loadBanner(
                         imageView = ivStartupBanner,
                         rawUrl = config.startupBannerUrl,
-                        centerCrop = isFill
+                        centerCrop = isFill,
+                        isStartupBanner = true
                     )
                 } else {
                     ivStartupBanner.setImageDrawable(null)

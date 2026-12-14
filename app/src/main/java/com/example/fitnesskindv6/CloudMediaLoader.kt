@@ -60,13 +60,14 @@ object CloudMediaLoader {
         fallbackDrawableRes: Int? = null,
         fallbackColorHex: String? = null,
         centerCrop: Boolean = true,
+        isStartupBanner: Boolean = false,
         onFallbackApplied: (() -> Unit)? = null
     ) {
         val url = rawUrl?.trim().orEmpty()
         imageView.tag = url
 
         if (url.isEmpty()) {
-            applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, onFallbackApplied)
+            applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
             return
         }
 
@@ -74,31 +75,35 @@ object CloudMediaLoader {
 
         when {
             url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true) -> {
-                loadWithGlide(imageView, url, fallbackDrawableRes, fallbackColorHex, centerCrop)
+                if (!isNetworkConnected(imageView.context)) {
+                    applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
+                } else {
+                    loadWithGlide(imageView, url, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner)
+                }
             }
 
             url.startsWith("data:", ignoreCase = true) -> {
                 val bytes = decodeDataUrl(url)
                 if (bytes != null && bytes.isNotEmpty()) {
-                    loadWithGlide(imageView, bytes, fallbackDrawableRes, fallbackColorHex, centerCrop)
+                    loadWithGlide(imageView, bytes, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner)
                 } else {
                     Log.w(TAG, "Failed to decode data URL")
-                    applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, onFallbackApplied)
+                    applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
                 }
             }
 
             url.startsWith("fkblob://", ignoreCase = true) -> {
                 val blobId = url.removePrefix("fkblob://").trim()
                 if (blobId.isEmpty()) {
-                    applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, onFallbackApplied)
+                    applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
                     return
                 }
-                loadFkBlob(imageView, url, blobId, fallbackDrawableRes, fallbackColorHex, centerCrop, onFallbackApplied)
+                loadFkBlob(imageView, url, blobId, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner, onFallbackApplied)
             }
 
             else -> {
                 // Lokaler Pfad, Content-URI oder sonstige Glide-Quelle
-                loadWithGlide(imageView, url, fallbackDrawableRes, fallbackColorHex, centerCrop)
+                loadWithGlide(imageView, url, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner)
             }
         }
     }
@@ -110,6 +115,7 @@ object CloudMediaLoader {
         fallbackDrawableRes: Int?,
         fallbackColorHex: String?,
         centerCrop: Boolean,
+        isStartupBanner: Boolean,
         onFallbackApplied: (() -> Unit)?
     ) {
         val appContext = imageView.context.applicationContext
@@ -118,12 +124,17 @@ object CloudMediaLoader {
         val cacheFile = File(cacheDir, "$safeName.bin")
 
         if (cacheFile.exists() && cacheFile.length() > 0L) {
-            loadWithGlide(imageView, cacheFile, fallbackDrawableRes, fallbackColorHex, centerCrop)
+            loadWithGlide(imageView, cacheFile, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner)
+            return
+        }
+
+        if (!isNetworkConnected(appContext)) {
+            applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
             return
         }
 
         // Platzhalter setzen während Chunks geladen werden
-        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, null)
+        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, null)
 
         loaderScope.launch {
             try {
@@ -131,16 +142,16 @@ object CloudMediaLoader {
                 withContext(Dispatchers.Main) {
                     if (imageView.tag != originalUrl || isContextDestroyed(imageView.context)) return@withContext
                     if (file != null && file.exists() && file.length() > 0L) {
-                        loadWithGlide(imageView, file, fallbackDrawableRes, fallbackColorHex, centerCrop)
+                        loadWithGlide(imageView, file, fallbackDrawableRes, fallbackColorHex, centerCrop, isStartupBanner)
                     } else {
-                        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, onFallbackApplied)
+                        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading fkblob://$blobId: ${e.message}", e)
                 withContext(Dispatchers.Main) {
                     if (imageView.tag == originalUrl && !isContextDestroyed(imageView.context)) {
-                        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, onFallbackApplied)
+                        applyFallback(imageView, fallbackDrawableRes, fallbackColorHex, isStartupBanner, onFallbackApplied)
                     }
                 }
             }
@@ -222,12 +233,27 @@ object CloudMediaLoader {
         }
     }
 
+    private fun isNetworkConnected(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            if (cm == null) false
+            else {
+                val activeNetwork = cm.activeNetwork ?: return false
+                val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return false
+                capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        } catch (_: Exception) {
+            true
+        }
+    }
+
     private fun loadWithGlide(
         imageView: ImageView,
         model: Any,
         fallbackDrawableRes: Int?,
         fallbackColorHex: String?,
-        centerCrop: Boolean
+        centerCrop: Boolean,
+        isStartupBanner: Boolean
     ) {
         if (isContextDestroyed(imageView.context)) return
         try {
@@ -241,7 +267,10 @@ object CloudMediaLoader {
                 request = request.fitCenter()
             }
 
-            if (fallbackDrawableRes != null) {
+            if (!isStartupBanner) {
+                val errorDrawableRes = fallbackDrawableRes ?: R.drawable.ic_no_internet
+                request = request.placeholder(errorDrawableRes).error(errorDrawableRes)
+            } else if (fallbackDrawableRes != null) {
                 request = request.placeholder(fallbackDrawableRes).error(fallbackDrawableRes)
             } else if (!fallbackColorHex.isNullOrBlank()) {
                 val color = parseColorSafe(fallbackColorHex)
@@ -261,20 +290,22 @@ object CloudMediaLoader {
         imageView: ImageView,
         fallbackDrawableRes: Int?,
         fallbackColorHex: String?,
-        onFallbackApplied: (() -> Unit)?
+        isStartupBanner: Boolean = false,
+        onFallbackApplied: (() -> Unit)? = null
     ) {
         if (!isContextDestroyed(imageView.context)) {
             try {
                 Glide.with(imageView).clear(imageView)
             } catch (_: Exception) {}
         }
-        when {
-            fallbackDrawableRes != null -> imageView.setImageResource(fallbackDrawableRes)
-            !fallbackColorHex.isNullOrBlank() -> {
-                val color = parseColorSafe(fallbackColorHex) ?: Color.parseColor("#1A1A1A")
-                imageView.setImageDrawable(ColorDrawable(color))
-            }
-            else -> imageView.setImageDrawable(null)
+
+        if (isStartupBanner) {
+            // Neustart-Banner bleibt bei fehlender Internetverbindung leer
+            imageView.setImageDrawable(null)
+        } else {
+            // Alle anderen Banner zeigen das Offline-Icon für fehlende Internetverbindung
+            val res = fallbackDrawableRes ?: R.drawable.ic_no_internet
+            imageView.setImageResource(res)
         }
         onFallbackApplied?.invoke()
     }

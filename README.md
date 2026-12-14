@@ -76,7 +76,120 @@ Die App verwendet [`ProfileActivity.kt`](app/src/main/java/com/example/fitnesski
   - Wettkämpfe verwalten: [`AdminContestActivity.kt`](app/src/main/java/com/example/fitnesskindv6/AdminContestActivity.kt)
   - Trainingspläne verwalten: [`AdminTrainingPlansActivity.kt`](app/src/main/java/com/example/fitnesskindv6/AdminTrainingPlansActivity.kt)
 - **Echtzeit-Synchronisation:**
-  - Synchronisation zwischen lokaler SQLite/Room-Datenbank und Firebase Firestore über [`FirestoreSyncHelper.kt`](app/src/main/java/com/example/fitnesskindv6/FirestoreSyncHelper.kt).
+  - Synchronisation zwischen lokaler SQLite/Room-Datenbank und Firebase Firestore über [`CloudContentSyncManager.kt`](app/src/main/java/com/example/fitnesskindv6/CloudContentSyncManager.kt), [`CloudMediaLoader.kt`](app/src/main/java/com/example/fitnesskindv6/CloudMediaLoader.kt) und [`FirestoreSyncHelper.kt`](app/src/main/java/com/example/fitnesskindv6/FirestoreSyncHelper.kt).
+
+---
+
+## 🤖 Für den Agent, der das WebTool baut (bitte für die Live-Vorschau berücksichtigen)
+
+Dieser Abschnitt beschreibt exakt, wie der gemeinsame App-Rahmen und alle **4 Haupt-Fragmente** in **FitnessKind V6** aufgebaut sind, welche **Kotlin- & XML-Dateien** jeweils dazugehören und welche **Cloud-Inhalte / Banner-Slots** live aus Firestore (`fitnessapp-c2e81`) gerendert werden. Die 1:1 Android-Live-Vorschau im WebTool (`390 × 844 px`) soll sich direkt an diesen Strukturen, IDs, Höhen und Farb-Tokens orientieren.
+
+### 🎨 Gemeinsamer App-Rahmen & Design-Tokens
+- **Host-Codes:** [`ProfileActivity.kt`](app/src/main/java/com/example/fitnesskindv6/ProfileActivity.kt), [`NavigationHelper.kt`](app/src/main/java/com/example/fitnesskindv6/NavigationHelper.kt), [`ThemeHelper.kt`](app/src/main/java/com/example/fitnesskindv6/ThemeHelper.kt), [`FitnessKindApp.kt`](app/src/main/java/com/example/fitnesskindv6/FitnessKindApp.kt)
+- **Host-Layouts & Styles:** [`activity_profile.xml`](app/src/main/res/layout/activity_profile.xml), [`layout_navigation_bar.xml`](app/src/main/res/layout/layout_navigation_bar.xml), [`themes.xml`](app/src/main/res/values/themes.xml), [`values-night/themes.xml`](app/src/main/res/values-night/themes.xml), [`colors.xml`](app/src/main/res/values/colors.xml)
+- **Rahmen-Aufbau (`activity_profile.xml`):**
+  1. **Top Hotbar (`#topHotbar`, Höhe `60dp`, Hintergrund `?attr/hotbar_bg`):** Links Menü-Button (`btnMenu`, `48dp`), mittig Logo (`logo_fitness_kind`, `40dp`), rechts Profil-Button (`btnProfileUser`, `48dp`), ganz unten rote Trennlinie (`?attr/selected_red` = `#FF0000`).
+  2. **Fragment-Container (`#fragment_container`, `0dp` flexibel zwischen Top Hotbar und Bottom Nav):** Zeigt genau eines der 4 Fragmente an.
+  3. **Bottom Navigation (`#bottomNavigationInclude` / `layout_navigation_bar.xml`, Höhe `65dp`, Hintergrund `?attr/hotbar_bg`):** Oben `2dp` rote Linie (`#FF0000`), darunter 4 gleichbreite Tabs (`weightSum="4"`): `navHome` (Home), `navTraining` (Training), `navCommunity` (Community), `navKiCoach` (Crownbot) – je `24dp` Icon + `10sp` Label.
+
+| Token | Light Mode (`themes.xml`) | Dark Mode (`values-night/themes.xml`) | Verwendung |
+| :--- | :--- | :--- | :--- |
+| `app_bg` | `#FFFFFF` | `#000000` | Seitenhintergrund |
+| `hotbar_bg` | `#FFFFFF` | `#000000` | Top Hotbar & Bottom Nav |
+| `surface_bg` | `#F5F5F5` | `#1A1A1A` | Kacheln, Karten, Suchleiste |
+| `card_bg` | `#FFFFFF` | `#252525` | Innere Cards / Dialoge |
+| `text_primary` | `#000000` | `#FFFFFF` | Überschriften & Haupttext |
+| `text_secondary` | `#888888` | `#888888` | Untertitel, inaktive Icons |
+| `selected_red` | `#FF0000` | `#FF0000` | Trennlinien, Banner-Rahmen (`2dp–3dp`), aktive Akzente |
+| `active_green` / `inactive_red` | `#4CAF50` / `#F44336` | `#4CAF50` / `#F44336` | Status / Abo-Switches |
+
+---
+
+### 1️⃣ Fragment 0: Home (`HomeFragment`)
+- **Zugehörige Codes (Kotlin):**
+  - Kern-Fragment: [`HomeFragment.kt`](app/src/main/java/com/example/fitnesskindv6/HomeFragment.kt)
+  - Cloud & Medien: [`CloudContentSyncManager.kt`](app/src/main/java/com/example/fitnesskindv6/CloudContentSyncManager.kt), [`CloudMediaLoader.kt`](app/src/main/java/com/example/fitnesskindv6/CloudMediaLoader.kt), [`NewsBannerManager.kt`](app/src/main/java/com/example/fitnesskindv6/NewsBannerManager.kt), [`DashboardThemes.kt`](app/src/main/java/com/example/fitnesskindv6/DashboardThemes.kt)
+  - Wetter & Details: [`StudioWeatherManager.kt`](app/src/main/java/com/example/fitnesskindv6/StudioWeatherManager.kt), [`WeatherBanners.kt`](app/src/main/java/com/example/fitnesskindv6/WeatherBanners.kt), [`NewsDetailActivity.kt`](app/src/main/java/com/example/fitnesskindv6/NewsDetailActivity.kt), [`QrCheckInBottomSheet.kt`](app/src/main/java/com/example/fitnesskindv6/QrCheckInBottomSheet.kt), [`BitMe3DActivity.kt`](app/src/main/java/com/example/fitnesskindv6/BitMe3DActivity.kt), [`StudiosActivity.kt`](app/src/main/java/com/example/fitnesskindv6/StudiosActivity.kt), [`UserUIHelper.kt`](app/src/main/java/com/example/fitnesskindv6/UserUIHelper.kt), [`FriendSearchHelper.kt`](app/src/main/java/com/example/fitnesskindv6/FriendSearchHelper.kt)
+  - Daten/Room: [`NewsEntity.kt`](app/src/main/java/com/example/fitnesskindv6/NewsEntity.kt), [`NewsDao.kt`](app/src/main/java/com/example/fitnesskindv6/NewsDao.kt), [`StudioEntity.kt`](app/src/main/java/com/example/fitnesskindv6/StudioEntity.kt), [`StudioDao.kt`](app/src/main/java/com/example/fitnesskindv6/StudioDao.kt), [`CheckInDao.kt`](app/src/main/java/com/example/fitnesskindv6/CheckInDao.kt), [`CalendarDao.kt`](app/src/main/java/com/example/fitnesskindv6/CalendarDao.kt)
+- **Zugehörige Layouts (XML):** [`fragment_home.xml`](app/src/main/res/layout/fragment_home.xml), [`activity_news_detail.xml`](app/src/main/res/layout/activity_news_detail.xml), [`bottom_steckbrief_menu.xml`](app/src/main/res/layout/bottom_steckbrief_menu.xml)
+- **Visueller Aufbau (`fragment_home.xml` – wichtig für die 1:1 Vorschau):**
+  1. **Fixierter Kopfbereich (`#clFixedHeader`):**
+     - Begrüßung mittig (`tvGreeting`, `18sp` bold) + Verifiziert-Icon (`ivVerifiedHome`, `16dp`) + optionales Rollen-Label (`tvUserLabelHome`, `10sp`).
+     - Rundes Profilbild mittig (`ivProfilePicContainer` / `ivProfilePicHome`, `110×110dp`, `55dp` Radius) mit 3D-BitMe-Button oben rechts (`btnBitMe`, `36dp` Kreis).
+     - Links: Check-In-Icon (`btnCheckIn`, `44dp`, rot) über der „Mitglied seit“-Karte (`cvMemberSince` / `tvMemberSince`).
+     - Rechts: Benachrichtigungs-Icon (`btnNotifications`) und Button-Spalte (`llHeaderButtons`: `btnSteckbrief` `42dp`, `btnStudios` `42dp`).
+  2. **Trennlinie (`#headerDivider`, `1dp`).**
+  3. **Scrollbarer Inhaltsbereich (`NestedScrollView`, `16dp` Padding):**
+     - **Optionaler Cloud Hero-Banner (`#cardHomeHeroBanner` / `ivHomeHeroBanner`):** Höhe `150dp`, `16dp` Radius, `2dp` roter Rahmen (`#FF0000`), nur sichtbar wenn `admin_config/global_dashboard.homeHeroBannerActive == true` und `homeHeroBannerUrl` gesetzt ist (unterstützt HTTPS, Base64 & `fkblob://` GIFs).
+     - **Dashboard- & News-Rotator (`#llDashboardContainer`):**
+       - Karte `#cardTip`: Höhe `160dp`, `16dp` Radius, `3dp` roter Rahmen (`#FF0000`), Hintergrundbild `ivDashboardBanner` (`centerCrop` via `CloudMediaLoader`), Abdunklung `vDashboardOverlay` (`#80000000`), `tvDashboardTitle` (`18sp` bold), `tvTipText` (`14sp`), unterer Balken (`32dp`, `#99000000`).
+       - Fortschrittsbalken `#cardProgress` darunter (`8dp` hoch, `4dp` Radius, weißer Balken auf `#333333`).
+       - **Live-Einträge im Rotator:** `[0]` Tipp des Tages (`tipOfTheDayTitle`/`Content`/`BgColor`), `[1]` Diese Woche, `[2]` Studio-Auslastung (echte `studio.occupancy` + `openingHours` + `bannerImageUrl` aus Firestore `studios`), `[3]` Letztes Training, `[4]` Studio entdecken, `[5..N]` alle aktiven Cloud-News aus Collection `news` (inkl. `bgColor`, `imageUrl` / GIF) sowie Wetter-Banner. Intervall kommt live aus `rotatorIntervalSec` (`3–60 Sek.`).
+
+---
+
+### 2️⃣ Fragment 1: Training (`TrainingFragment`)
+- **Zugehörige Codes (Kotlin):**
+  - Kern-Fragment: [`TrainingFragment.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingFragment.kt)
+  - Trainingspläne: [`TrainingsplaeneActivity.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingsplaeneActivity.kt), [`SearchTrainingPlansActivity.kt`](app/src/main/java/com/example/fitnesskindv6/SearchTrainingPlansActivity.kt), [`CreateTrainingPlanActivity.kt`](app/src/main/java/com/example/fitnesskindv6/CreateTrainingPlanActivity.kt), [`ActiveTrainingActivity.kt`](app/src/main/java/com/example/fitnesskindv6/ActiveTrainingActivity.kt), [`TrainingPlanAssistantActivity.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingPlanAssistantActivity.kt), [`TrainingCalendarActivity.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingCalendarActivity.kt), [`TrainingPlanPdfGenerator.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingPlanPdfGenerator.kt)
+  - Wettkämpfe & Kurse: [`WettkampfActivity.kt`](app/src/main/java/com/example/fitnesskindv6/WettkampfActivity.kt), [`WettkampfSearchActivity.kt`](app/src/main/java/com/example/fitnesskindv6/WettkampfSearchActivity.kt) (enthält `ChallengeAdapter` & `CourseAdapter`)
+  - Historie & Vitalwerte: [`WorkoutHistoryActivity.kt`](app/src/main/java/com/example/fitnesskindv6/WorkoutHistoryActivity.kt), [`VitalwerteActivity.kt`](app/src/main/java/com/example/fitnesskindv6/VitalwerteActivity.kt)
+  - Cloud & Daten: [`CloudContentSyncManager.kt`](app/src/main/java/com/example/fitnesskindv6/CloudContentSyncManager.kt), [`CloudMediaLoader.kt`](app/src/main/java/com/example/fitnesskindv6/CloudMediaLoader.kt), [`TrainingPlanEntity.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingPlanEntity.kt), [`TrainingPlanDao.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingPlanDao.kt), [`CourseEntity.kt`](app/src/main/java/com/example/fitnesskindv6/CourseEntity.kt), [`CourseDao.kt`](app/src/main/java/com/example/fitnesskindv6/CourseDao.kt), [`ChallengeEntity.kt`](app/src/main/java/com/example/fitnesskindv6/ChallengeEntity.kt), [`ChallengeDao.kt`](app/src/main/java/com/example/fitnesskindv6/ChallengeDao.kt)
+- **Zugehörige Layouts (XML):** [`fragment_training.xml`](app/src/main/res/layout/fragment_training.xml), [`activity_wettkampf.xml`](app/src/main/res/layout/activity_wettkampf.xml), [`activity_wettkampf_search.xml`](app/src/main/res/layout/activity_wettkampf_search.xml), [`item_challenge_banner.xml`](app/src/main/res/layout/item_challenge_banner.xml), [`bottom_sheet_challenge_details.xml`](app/src/main/res/layout/bottom_sheet_challenge_details.xml), [`activity_trainingsplaene.xml`](app/src/main/res/layout/activity_trainingsplaene.xml)
+- **Visueller Aufbau (`fragment_training.xml` & Banner-Karten – wichtig für die 1:1 Vorschau):**
+  1. **Titel (`#tvTrainingTitle`):** „Dein Training“, `24sp` bold, zentriert.
+  2. **Scrollbarer Bereich (`NestedScrollView`, `16dp` Padding):**
+     - **Optionaler Cloud Training-Banner (`#cardTrainingBanner`):** Höhe `140dp`, `16dp` Radius, `2dp` roter Rahmen (`#FF0000`), Vollbild-Banner `ivTrainingBanner` (`CloudMediaLoader`) + unterer Text-Balken `tvTrainingBannerText` (`#AA000000`, `13sp` bold, weiß). Aktiv wenn `admin_config/global_dashboard.trainingBannerActive == true`.
+     - **2×2 Kachel-Grid (`1:1` quadratisch, `8dp` Margin, `16dp` Radius, `?attr/surface_bg`, je `36dp` Icon + `16sp` bold Label):**
+       - Oben links: `btnTrainingsplaene` („Trainingspläne“) – zeigt abonnierte + offizielle Cloud-Pläne (`isOfficial == true`) live.
+       - Oben rechts: `btnWettkampf` („Wettkämpfe & Kurse“).
+       - Unten links: `btnWorkoutHistory` („Historie“).
+       - Unten rechts: `btnVitalwerte` („Vitalwerte“).
+  3. **Kurs- & Wettkampf-Banner-Karten (`item_challenge_banner.xml`):** Höhe `160dp`, `16dp` Radius, `3dp` roter Rahmen (`#FF0000`), Vollbild `ivBannerImage` (`CloudMediaLoader`, Fallback `bannerColor`), unten `40dp` dunkle Leiste (`#99000000`) mit Kalender-Icon, `tvBannerDate` (Datum/Uhrzeit) und `tvBannerTheme` (Titel). Detail-Sheet (`bottom_sheet_challenge_details.xml`) zeigt `ivDetailBanner` (`180dp`, `16dp` Radius), Titel, Abo-Switch, Info (`Trainer/Dauer • Studio`) & Beschreibung.
+  4. **Gast-Sperre (`#guestOverlay`):** Dunkles Overlay (`#CC000000`) mit „Exklusiv für Mitglieder“ + Button `btnOverlayLogin`.
+
+---
+
+### 3️⃣ Fragment 2: Community (`CommunityFragment`)
+- **Zugehörige Codes (Kotlin):**
+  - Kern-Fragment: [`CommunityFragment.kt`](app/src/main/java/com/example/fitnesskindv6/CommunityFragment.kt)
+  - Suche & Profile: [`CommunitySearchFragment.kt`](app/src/main/java/com/example/fitnesskindv6/CommunitySearchFragment.kt), [`UserSearchManager.kt`](app/src/main/java/com/example/fitnesskindv6/UserSearchManager.kt), [`FriendSearchHelper.kt`](app/src/main/java/com/example/fitnesskindv6/FriendSearchHelper.kt), [`OtherUserProfileActivity.kt`](app/src/main/java/com/example/fitnesskindv6/OtherUserProfileActivity.kt), [`MenuHelper.kt`](app/src/main/java/com/example/fitnesskindv6/MenuHelper.kt) (`showFriendsMenu`)
+  - Chats & Karte: [`MessagesActivity.kt`](app/src/main/java/com/example/fitnesskindv6/MessagesActivity.kt), [`DirectChatActivity.kt`](app/src/main/java/com/example/fitnesskindv6/DirectChatActivity.kt), [`GroupChatActivity.kt`](app/src/main/java/com/example/fitnesskindv6/GroupChatActivity.kt), [`CommunityMapActivity.kt`](app/src/main/java/com/example/fitnesskindv6/CommunityMapActivity.kt), [`DirectMessagesAdapter.kt`](app/src/main/java/com/example/fitnesskindv6/DirectMessagesAdapter.kt)
+  - Cloud: [`CloudContentSyncManager.kt`](app/src/main/java/com/example/fitnesskindv6/CloudContentSyncManager.kt)
+- **Zugehörige Layouts (XML):** [`fragment_community.xml`](app/src/main/res/layout/fragment_community.xml), [`fragment_community_search.xml`](app/src/main/res/layout/fragment_community_search.xml)
+- **Visueller Aufbau (`fragment_community.xml` – wichtig für die 1:1 Vorschau):**
+  1. **Titel (`#tvCommunityTitle`):** „Community“, `24sp` bold, zentriert.
+  2. **Scrollbarer Bereich (`NestedScrollView`, `16dp` Padding):**
+     - **Optionaler Cloud Community-Hinweis (`#cardCommunityNotice`):** `16dp` Radius, `2dp` roter Rahmen (`#FF0000`), `?attr/surface_bg`, `14dp` Padding, Titel `tvCommunityNoticeTitle` (`15sp` bold) + Text `tvCommunityNoticeText` (`13sp`). Aktiv wenn `admin_config/global_dashboard.communityNoticeActive == true`.
+     - **Suchleiste (`#searchContainer`):** Höhe `50dp`, abgerundete Leiste (`bg_search_bar`), Such-Icon + Platzhalter „Nutzer suchen...“.
+     - **Kachel-Layout (`16dp` Radius, `?attr/surface_bg`, quadratisch `1:1`):**
+       - Obere Reihe (2 Kacheln nebeneinander): `cvFriends` (Freunde + roter Badge `tvFriendsCounter`) & `cvMessages` (Nachrichten + roter Badge `tvMessageCounter`).
+       - Untere Reihe (mittig, `46%` Breite): `cvMap` („Community Map“).
+  3. **Gast-Sperre (`#guestOverlay`):** Dunkles Overlay (`#CC000000`) mit „Exklusiv für Mitglieder“.
+
+---
+
+### 4️⃣ Fragment 3: KI-Coach „Crownbot“ (`KiCoachFragment`)
+- **Zugehörige Codes (Kotlin):**
+  - Kern-Fragment: [`KiCoachFragment.kt`](app/src/main/java/com/example/fitnesskindv6/KiCoachFragment.kt)
+  - KI-Client & Helfer: [`CrownbotClient.kt`](app/src/main/java/com/example/fitnesskindv6/ai/CrownbotClient.kt), [`NotificationHelper.kt`](app/src/main/java/com/example/fitnesskindv6/ai/NotificationHelper.kt), [`ChatAdapter.kt`](app/src/main/java/com/example/fitnesskindv6/ChatAdapter.kt), [`ChatDao.kt`](app/src/main/java/com/example/fitnesskindv6/ChatDao.kt), [`TrainingPlanAssistantActivity.kt`](app/src/main/java/com/example/fitnesskindv6/TrainingPlanAssistantActivity.kt), [`BitMeChatAssistantActivity.kt`](app/src/main/java/com/example/fitnesskindv6/BitMeChatAssistantActivity.kt)
+- **Zugehörige Layouts (XML):** [`fragment_ki_coach.xml`](app/src/main/res/layout/fragment_ki_coach.xml)
+- **Visueller Aufbau (`fragment_ki_coach.xml` – wichtig für die 1:1 Vorschau):**
+  1. **Hintergrund:** Durchgehend dunkel (`#000000`).
+  2. **Header (`#kiHeader`, Höhe `40dp`):** Mittig Modell-Pille (`btnModelSwitcher` / `tvCurrentModelName`, `32dp` hoch, „Modell: Gemini 2.0 Flash“), rechts Löschen-Button (`btnDeleteChat`, `48dp`).
+  3. **Inhaltsbereich (wechselnd zwischen Startscreen & Chat):**
+     - **Willkommens-Ansicht (`#welcomeContainer`, `24dp` Padding):** `tvKiGreeting` („Hallo [Name]! Ich bin dein Crownbot.“, `28sp` bold), Untertitel „Womit fangen wir an?“ (`28sp` bold), darunter 3 dunkle Vorschlag-Buttons (`#1A1A1A`, `btnSuggest1` „🗓️ Trainingsplan erstellen“, `btnSuggest2` „🎯 Ziele setzen“, `btnSuggest3` „✨ Hilf mir, effizienter zu sein“).
+     - **Chat-Liste (`#rvChat`):** RecyclerView mit Nutzer- & Crownbot-Nachrichten (`ChatAdapter.kt`).
+  4. **Eingabeleiste unten (`#inputArea`, `#1A1A1A`):** Optionale horizontale Bildvorschau (`svImagePreview`), links runder `+`-Button (`btnAttach`, `48dp`), mittig mehrzeiliges Eingabefeld (`etChatMessage`, „Nachricht senden...“), rechts Mikrofon (`btnMic`) bzw. Senden (`btnSend`, `48dp` rund). Bei Nachrichtenauswahl ersetzt durch `#selectionArea` (`64dp`, `#252525`, Kopieren/Teilen/Neu generieren).
+
+---
+
+### ☁️ Weitere Live-Cloud-Screens (für WebTool-Vorschau & Sync-Check)
+- **Mitglied werden / Preise ([`JoinActivity.kt`](app/src/main/java/com/example/fitnesskindv6/JoinActivity.kt)):** Beobachtet `memberships` live über Room-Flow (`isActive == true`, sortiert nach `orderIndex`).
+- **Gutscheine & Aktionen ([`VoucherActivity.kt`](app/src/main/java/com/example/fitnesskindv6/VoucherActivity.kt) / [`activity_voucher.xml`](app/src/main/res/layout/activity_voucher.xml)):** Zeigt oben `#cardVoucherPromo` live aus `admin_config/global_dashboard` (`voucherPromoTitle`/`Code`/`Desc`/`Active`).
+- **Studios & Live-Auslastung ([`StudiosActivity.kt`](app/src/main/java/com/example/fitnesskindv6/StudiosActivity.kt)):** Bezieht Studios, Map-Marker und echte `occupancy` live aus Firestore `studios`.
+- **Meine Mitgliedschaft ([`OwnMembershipDetailsActivity.kt`](app/src/main/java/com/example/fitnesskindv6/OwnMembershipDetailsActivity.kt)):** Live-`SnapshotListener` auf `users/{docId}` inkl. der WebTool-Felder (`startDate`, `earliestTermination`, `termReason`, `webtoolBookings`, `webtoolPayments` in [`UserProfile.kt`](app/src/main/java/com/example/fitnesskindv6/UserProfile.kt)).
+- **Medien-Unterstützung (`CloudMediaLoader.kt`):** Alle Banner-Slots (`HomeFragment`, `NewsDetailActivity`, `TrainingFragment`, `WettkampfActivity`, `WettkampfSearchActivity`) rendern `https://`, `data:image/...;base64,...` und `fkblob://...` inkl. animierter GIFs.
 
 ---
 

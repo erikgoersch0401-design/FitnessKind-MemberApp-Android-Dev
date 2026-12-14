@@ -16,5 +16,7 @@ data class ChallengeEntity(
     val difficulty: String = "",
     val participants: Int = 0,
     val isSubscribed: Boolean = false,
-    val detailsJson: String = ""
+    val detailsJson: String = "",
+    val cloudId: String = "",
+    val studio: String = "Alle Studios"
 )

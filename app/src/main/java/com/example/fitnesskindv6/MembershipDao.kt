@@ -8,6 +8,18 @@ interface MembershipDao {
     @Query("SELECT * FROM memberships ORDER BY orderIndex ASC")
     fun getAllMemberships(): Flow<List<MembershipEntity>>
 
+    @Query("SELECT * FROM memberships ORDER BY orderIndex ASC")
+    suspend fun getAllMembershipsList(): List<MembershipEntity>
+
+    @Query("SELECT * FROM memberships WHERE isActive = 1 ORDER BY orderIndex ASC")
+    fun getActiveMembershipsFlow(): Flow<List<MembershipEntity>>
+
+    @Query("SELECT * FROM memberships WHERE cloudId = :cloudId LIMIT 1")
+    suspend fun getMembershipByCloudId(cloudId: String): MembershipEntity?
+
+    @Query("DELETE FROM memberships WHERE cloudId = :cloudId")
+    suspend fun deleteByCloudId(cloudId: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMembership(membership: MembershipEntity)
 

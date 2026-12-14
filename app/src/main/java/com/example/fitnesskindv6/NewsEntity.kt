@@ -12,5 +12,8 @@ data class NewsEntity(
     val startTime: Long = 0L,
     val endTime: Long = 0L,
     val isActive: Boolean = true,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val cloudId: String = "",
+    val bgColor: String = "#1A1A1A",
+    val theme: String = "Gym"
 )

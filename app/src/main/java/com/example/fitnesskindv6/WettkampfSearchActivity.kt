@@ -1,6 +1,5 @@
 package com.example.fitnesskindv6
 
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -17,6 +16,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class WettkampfSearchActivity : AppCompatActivity() {
@@ -24,11 +26,14 @@ class WettkampfSearchActivity : AppCompatActivity() {
     private lateinit var db: AppDatabase
     private lateinit var rvResults: RecyclerView
     private var isChallengeMode = true
+    private var collectJob: Job? = null
+    private var fallbackSeedJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_wettkampf_search)
         supportActionBar?.hide()
+        CloudContentSyncManager.startRealtimeSync(this)
 
         db = AppDatabase.getDatabase(this)
         rvResults = findViewById(R.id.rvSearchResults)
@@ -45,55 +50,71 @@ class WettkampfSearchActivity : AppCompatActivity() {
         btnChallenges.setOnClickListener {
             isChallengeMode = true
             updateTabUI(btnChallenges, btnCourses)
-            loadData()
+            observeData()
         }
 
         btnCourses.setOnClickListener {
             isChallengeMode = false
             updateTabUI(btnCourses, btnChallenges)
-            loadData()
+            observeData()
         }
 
-        // Initiale Last
-        loadData()
+        // Live-Flow starten
+        observeData()
     }
 
     private fun updateTabUI(active: Button, inactive: Button) {
         active.isSelected = true
         inactive.isSelected = false
-        
+
         active.setTypeface(null, Typeface.BOLD)
         inactive.setTypeface(null, Typeface.NORMAL)
-        
+
         active.setTextColor(Color.WHITE)
         inactive.setTextColor(Color.WHITE)
-        
+
         active.alpha = 1.0f
         inactive.alpha = 1.0f
     }
 
+    private fun observeData() {
+        collectJob?.cancel()
+        fallbackSeedJob?.cancel()
 
-    private fun loadData() {
-        lifecycleScope.launch {
+        collectJob = lifecycleScope.launch {
             if (isChallengeMode) {
-                val list = db.challengeDao().getAllChallenges()
-                if (list.isEmpty()) {
-                    seedChallenges()
-                    loadData()
-                    return@launch
-                }
-                rvResults.adapter = ChallengeAdapter(list) { challenge ->
-                    showChallengeDetails(challenge)
+                db.challengeDao().getAllChallengesFlow().collectLatest { list ->
+                    rvResults.adapter = ChallengeAdapter(list) { challenge ->
+                        showChallengeDetails(challenge)
+                    }
+                    if (list.isEmpty() && !CloudContentSyncManager.hasCloudChallenges.value) {
+                        scheduleOfflineSeedIfStillEmpty(forChallenges = true)
+                    }
                 }
             } else {
-                val list = db.courseDao().getAllCourses()
-                if (list.isEmpty()) {
-                    seedCourses()
-                    loadData()
-                    return@launch
+                db.courseDao().getAllCoursesFlow().collectLatest { list ->
+                    rvResults.adapter = CourseAdapter(list) { course ->
+                        showCourseDetails(course)
+                    }
+                    if (list.isEmpty() && !CloudContentSyncManager.hasCloudCourses.value) {
+                        scheduleOfflineSeedIfStillEmpty(forChallenges = false)
+                    }
                 }
-                rvResults.adapter = CourseAdapter(list) { course ->
-                    showCourseDetails(course)
+            }
+        }
+    }
+
+    private fun scheduleOfflineSeedIfStillEmpty(forChallenges: Boolean) {
+        if (fallbackSeedJob?.isActive == true) return
+        fallbackSeedJob = lifecycleScope.launch {
+            delay(2000L)
+            if (forChallenges) {
+                if (!CloudContentSyncManager.hasCloudChallenges.value && db.challengeDao().getAllChallenges().isEmpty()) {
+                    seedChallenges()
+                }
+            } else {
+                if (!CloudContentSyncManager.hasCloudCourses.value && db.courseDao().getAllCourses().isEmpty()) {
+                    seedCourses()
                 }
             }
         }
@@ -122,15 +143,25 @@ class WettkampfSearchActivity : AppCompatActivity() {
             val btnClose = view.findViewById<ImageButton>(R.id.btnCancelDetails)
 
             tvTitle.text = challenge.title
-            tvInfo.text = "${challenge.duration} • ${challenge.difficulty}"
+            val infoParts = listOfNotNull(
+                challenge.duration.takeIf { it.isNotBlank() },
+                challenge.difficulty.takeIf { it.isNotBlank() },
+                challenge.studio.takeIf { it.isNotBlank() }
+            )
+            tvInfo.text = infoParts.joinToString(" • ")
             tvDesc.text = challenge.description
             swSub.isChecked = challenge.isSubscribed
-            
-            ivBanner.setBackgroundColor(Color.parseColor(challenge.bannerColor))
+
+            CloudMediaLoader.loadBanner(
+                imageView = ivBanner,
+                rawUrl = challenge.bannerImageUrl,
+                fallbackColorHex = challenge.bannerColor.ifBlank { "#FF4444" },
+                centerCrop = true
+            )
 
             fun updateSwitchColor(active: Boolean) {
-                val color = if (active) ContextCompat.getColor(this, R.color.active_green) 
-                            else ContextCompat.getColor(this, R.color.inactive_red)
+                val color = if (active) ContextCompat.getColor(this, R.color.active_green)
+                else ContextCompat.getColor(this, R.color.inactive_red)
                 swSub.thumbTintList = ColorStateList.valueOf(color)
                 swSub.trackTintList = ColorStateList.valueOf(color).withAlpha(100)
             }
@@ -144,6 +175,10 @@ class WettkampfSearchActivity : AppCompatActivity() {
             }
 
             btnAction.text = "Teilnehmen"
+            btnAction.setOnClickListener {
+                if (!swSub.isChecked) swSub.isChecked = true
+                dialog.dismiss()
+            }
             btnClose.setOnClickListener { dialog.dismiss() }
         }.show()
     }
@@ -159,15 +194,26 @@ class WettkampfSearchActivity : AppCompatActivity() {
             val btnClose = view.findViewById<ImageButton>(R.id.btnCancelDetails)
 
             tvTitle.text = course.title
-            tvInfo.text = "Instructor: ${course.instructor} • ${course.time}"
+            val infoParts = listOfNotNull(
+                course.instructor.takeIf { it.isNotBlank() }?.let { "Trainer: $it" },
+                course.time.takeIf { it.isNotBlank() },
+                course.duration.takeIf { it.isNotBlank() },
+                course.studio.takeIf { it.isNotBlank() }
+            )
+            tvInfo.text = infoParts.joinToString(" • ")
             tvDesc.text = course.description
             swSub.isChecked = course.isSubscribed
-            
-            ivBanner.setBackgroundColor(Color.parseColor(course.bannerColor))
+
+            CloudMediaLoader.loadBanner(
+                imageView = ivBanner,
+                rawUrl = course.bannerImageUrl,
+                fallbackColorHex = course.bannerColor.ifBlank { "#4444FF" },
+                centerCrop = true
+            )
 
             fun updateSwitchColor(active: Boolean) {
-                val color = if (active) ContextCompat.getColor(this, R.color.active_green) 
-                            else ContextCompat.getColor(this, R.color.inactive_red)
+                val color = if (active) ContextCompat.getColor(this, R.color.active_green)
+                else ContextCompat.getColor(this, R.color.inactive_red)
                 swSub.thumbTintList = ColorStateList.valueOf(color)
                 swSub.trackTintList = ColorStateList.valueOf(color).withAlpha(100)
             }
@@ -181,6 +227,10 @@ class WettkampfSearchActivity : AppCompatActivity() {
             }
 
             btnAction.text = "Kurs buchen"
+            btnAction.setOnClickListener {
+                if (!swSub.isChecked) swSub.isChecked = true
+                dialog.dismiss()
+            }
             btnClose.setOnClickListener { dialog.dismiss() }
         }.show()
     }
@@ -195,15 +245,23 @@ class ChallengeAdapter(
         val theme: TextView = v.findViewById(R.id.tvBannerTheme)
         val image: ImageView = v.findViewById(R.id.ivBannerImage)
     }
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = 
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         VH(LayoutInflater.from(parent.context).inflate(R.layout.item_challenge_banner, parent, false))
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
-        holder.date.text = item.date
+        holder.date.text = item.date.ifBlank { item.duration }
         holder.theme.text = item.title
-        holder.image.setBackgroundColor(Color.parseColor(item.bannerColor))
+        CloudMediaLoader.loadBanner(
+            imageView = holder.image,
+            rawUrl = item.bannerImageUrl,
+            fallbackColorHex = item.bannerColor.ifBlank { "#FF4444" },
+            centerCrop = true
+        )
         holder.itemView.setOnClickListener { onClick(item) }
     }
+
     override fun getItemCount() = items.size
 }
 
@@ -216,14 +274,22 @@ class CourseAdapter(
         val theme: TextView = v.findViewById(R.id.tvBannerTheme)
         val image: ImageView = v.findViewById(R.id.ivBannerImage)
     }
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = 
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
         VH(LayoutInflater.from(parent.context).inflate(R.layout.item_challenge_banner, parent, false))
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = items[position]
-        holder.date.text = item.date
+        holder.date.text = listOf(item.date, item.time).filter { it.isNotBlank() }.joinToString(" • ")
         holder.theme.text = item.title
-        holder.image.setBackgroundColor(Color.parseColor(item.bannerColor))
+        CloudMediaLoader.loadBanner(
+            imageView = holder.image,
+            rawUrl = item.bannerImageUrl,
+            fallbackColorHex = item.bannerColor.ifBlank { "#4444FF" },
+            centerCrop = true
+        )
         holder.itemView.setOnClickListener { onClick(item) }
     }
+
     override fun getItemCount() = items.size
 }

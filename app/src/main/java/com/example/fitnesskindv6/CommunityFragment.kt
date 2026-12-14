@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class CommunityFragment : Fragment() {
@@ -57,6 +58,24 @@ class CommunityFragment : Fragment() {
         cvMap.setOnClickListener {
             val intent = Intent(requireContext(), CommunityMapActivity::class.java)
             startActivity(intent)
+        }
+
+        // Cloud Community-Hinweis live aus admin_config/global_dashboard beobachten
+        val cardCommunityNotice = view.findViewById<View>(R.id.cardCommunityNotice)
+        val tvNoticeTitle = view.findViewById<TextView>(R.id.tvCommunityNoticeTitle)
+        val tvNoticeText = view.findViewById<TextView>(R.id.tvCommunityNoticeText)
+        viewLifecycleOwner.lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (config.communityNoticeActive && (config.communityNoticeTitle.isNotBlank() || config.communityNoticeText.isNotBlank())) {
+                    cardCommunityNotice.visibility = View.VISIBLE
+                    tvNoticeTitle.text = config.communityNoticeTitle.ifBlank { "Community-Hinweis" }
+                    tvNoticeTitle.visibility = View.VISIBLE
+                    tvNoticeText.text = config.communityNoticeText
+                    tvNoticeText.visibility = if (config.communityNoticeText.isNotBlank()) View.VISIBLE else View.GONE
+                } else {
+                    cardCommunityNotice.visibility = View.GONE
+                }
+            }
         }
 
         return view

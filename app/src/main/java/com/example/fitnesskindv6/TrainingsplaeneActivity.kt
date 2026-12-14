@@ -33,6 +33,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class TrainingsplaeneActivity : AppCompatActivity() {
@@ -135,13 +136,14 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         }
 
         db = AppDatabase.getDatabase(this)
+        CloudContentSyncManager.startRealtimeSync(this)
 
         val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)
         rv.layoutManager = LinearLayoutManager(this)
         adapter = TrainingPlanAdapter(emptyList())
         rv.adapter = adapter
 
-        loadSubscribedPlans()
+        observeVisiblePlans()
         
         val editPlanId = intent.getLongExtra("OPEN_EDIT_PLAN_ID", -1L)
         if (editPlanId != -1L) {
@@ -184,23 +186,40 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         loadSubscribedPlans()
     }
 
+    private fun observeVisiblePlans() {
+        lifecycleScope.launch {
+            db.trainingPlanDao().getAllPlansFlow().collectLatest { allPlans ->
+                val visible = allPlans
+                    .filter { it.isSubscribed || it.isOfficial }
+                    .sortedWith(compareByDescending<TrainingPlanEntity> { it.isSubscribed }.thenBy { it.name })
+                renderPlanList(visible)
+            }
+        }
+    }
 
     private fun loadSubscribedPlans() {
         lifecycleScope.launch {
-            val plans = db.trainingPlanDao().getSubscribedPlans()
+            val allPlans = db.trainingPlanDao().getAllPlans()
+            val visible = allPlans
+                .filter { it.isSubscribed || it.isOfficial }
+                .sortedWith(compareByDescending<TrainingPlanEntity> { it.isSubscribed }.thenBy { it.name })
             runOnUiThread {
-                val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)
-                val tvNoPlans = findViewById<TextView>(R.id.tvNoPlans)
-                
-                if (plans.isEmpty()) {
-                    rv.visibility = View.GONE
-                    tvNoPlans.visibility = View.VISIBLE
-                } else {
-                    rv.visibility = View.VISIBLE
-                    tvNoPlans.visibility = View.GONE
-                    adapter.updatePlans(plans)
-                }
+                renderPlanList(visible)
             }
+        }
+    }
+
+    private fun renderPlanList(plans: List<TrainingPlanEntity>) {
+        val rv = findViewById<RecyclerView>(R.id.rvSubscribedPlans)
+        val tvNoPlans = findViewById<TextView>(R.id.tvNoPlans)
+
+        if (plans.isEmpty()) {
+            rv.visibility = View.GONE
+            tvNoPlans.visibility = View.VISIBLE
+        } else {
+            rv.visibility = View.VISIBLE
+            tvNoPlans.visibility = View.GONE
+            adapter.updatePlans(plans)
         }
     }
 

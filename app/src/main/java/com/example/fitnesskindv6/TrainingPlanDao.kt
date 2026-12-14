@@ -14,6 +14,18 @@ interface TrainingPlanDao {
     @Query("SELECT * FROM training_plans WHERE isSubscribed = 1")
     suspend fun getSubscribedPlans(): List<TrainingPlanEntity>
 
+    @Query("SELECT * FROM training_plans WHERE isSubscribed = 1")
+    fun getSubscribedPlansFlow(): Flow<List<TrainingPlanEntity>>
+
+    @Query("SELECT * FROM training_plans WHERE isOfficial = 1")
+    fun getOfficialPlansFlow(): Flow<List<TrainingPlanEntity>>
+
+    @Query("SELECT * FROM training_plans WHERE cloudId = :cloudId LIMIT 1")
+    suspend fun getPlanByCloudId(cloudId: String): TrainingPlanEntity?
+
+    @Query("DELETE FROM training_plans WHERE cloudId = :cloudId")
+    suspend fun deleteByCloudId(cloudId: String)
+
     @Query("SELECT * FROM training_plans WHERE id = :id")
     suspend fun getPlanById(id: Long): TrainingPlanEntity?
 

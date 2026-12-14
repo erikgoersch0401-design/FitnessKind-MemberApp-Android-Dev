@@ -31,6 +31,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.MarkerOptions
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlin.math.*
@@ -89,7 +90,8 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         adapter = StudioAdapter(emptyList()) { studio -> deleteStudio(studio) }
         rvStudios.adapter = adapter
 
-        loadStudios()
+        CloudContentSyncManager.startRealtimeSync(this)
+        observeStudios()
         fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
         checkAndFindNearestStudio()
 
@@ -223,13 +225,38 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
 
     override fun onMapReady(map: GoogleMap) {
         googleMap = map
-        gymLocations.forEach { gym ->
-            map.addMarker(MarkerOptions().position(gym.latLng).title(gym.name).snippet(gym.address))
+        lifecycleScope.launch {
+            val syncedStudios = db.studioDao().getAllStudios()
+            renderMapMarkers(map, syncedStudios)
         }
         map.setOnInfoWindowClickListener { marker ->
             gymLocations.find { it.name == marker.title }?.let { saveStudio(it) }
         }
         map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.5, 7.5), 8f))
+    }
+
+    private fun renderMapMarkers(map: GoogleMap, syncedStudios: List<StudioEntity>) {
+        map.clear()
+        val addedNames = mutableSetOf<String>()
+        syncedStudios.forEach { studio ->
+            if (studio.latitude != 0.0 || studio.longitude != 0.0) {
+                val snippetText = listOf(studio.address, "Auslastung: ${studio.occupancy.ifBlank { "gut besucht" }}")
+                    .filter { it.isNotBlank() }
+                    .joinToString(" • ")
+                map.addMarker(
+                    MarkerOptions()
+                        .position(LatLng(studio.latitude, studio.longitude))
+                        .title(studio.name)
+                        .snippet(snippetText)
+                )
+                addedNames.add(studio.name.lowercase())
+            }
+        }
+        gymLocations.forEach { gym ->
+            if (gym.name.lowercase() !in addedNames) {
+                map.addMarker(MarkerOptions().position(gym.latLng).title(gym.name).snippet(gym.address))
+            }
+        }
     }
 
     private fun saveStudio(gym: GymLocation) {
@@ -267,26 +294,39 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         }
     }
 
+    private fun observeStudios() {
+        lifecycleScope.launch {
+            db.studioDao().getAllStudiosFlow().collectLatest { allStudios ->
+                renderStudioList(allStudios)
+                googleMap?.let { map -> renderMapMarkers(map, allStudios) }
+            }
+        }
+    }
+
     private fun loadStudios() {
         lifecycleScope.launch {
             val allStudios = db.studioDao().getAllStudios()
-            val listItems = mutableListOf<StudioListItem>()
-            
-            val favorite = allStudios.find { it.isFavorite }
-            val others = allStudios.filter { !it.isFavorite }.sortedBy { it.name }
-            
-            if (favorite != null) {
-                listItems.add(StudioListItem.Header("Favorit"))
-                listItems.add(StudioListItem.Studio(favorite))
-            }
-            
-            if (others.isNotEmpty()) {
-                listItems.add(StudioListItem.Header("Weitere Studios"))
-                others.forEach { listItems.add(StudioListItem.Studio(it)) }
-            }
-            
-            adapter.updateItems(listItems)
+            renderStudioList(allStudios)
         }
+    }
+
+    private fun renderStudioList(allStudios: List<StudioEntity>) {
+        val listItems = mutableListOf<StudioListItem>()
+
+        val favorite = allStudios.find { it.isFavorite }
+        val others = allStudios.filter { !it.isFavorite }.sortedBy { it.name }
+
+        if (favorite != null) {
+            listItems.add(StudioListItem.Header("Favorit"))
+            listItems.add(StudioListItem.Studio(favorite))
+        }
+
+        if (others.isNotEmpty()) {
+            listItems.add(StudioListItem.Header("Weitere Studios"))
+            others.forEach { listItems.add(StudioListItem.Studio(it)) }
+        }
+
+        adapter.updateItems(listItems)
     }
 
     private fun deleteStudio(studio: StudioEntity) {
@@ -352,21 +392,27 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
                 }
                 holder.btnDelete.setOnClickListener { onDeleteClick(studio) }
                 
-                // Occupancy simulation
-                val timeSeed = System.currentTimeMillis() / (10 * 60 * 1000)
-                val occupancy = (studio.name.hashCode() + timeSeed.toInt()).let { if (it < 0) -it else it } % 60
-                val color = when {
-                    occupancy <= 15 -> android.graphics.Color.GREEN
-                    occupancy <= 30 -> android.graphics.Color.YELLOW
-                    occupancy <= 50 -> android.graphics.Color.parseColor("#FFA500")
-                    else -> android.graphics.Color.RED
+                // Echte Live-Auslastung aus Room / Firestore (gesteuert via WebTool FK)
+                val statusRaw = studio.occupancy.ifBlank { "gut besucht" }
+                val statusLower = statusRaw.lowercase()
+                val (color, fillRatio) = when {
+                    statusLower.contains("wenig") || statusLower.contains("gering") || statusLower.contains("leer") ->
+                        android.graphics.Color.GREEN to 0.25f
+                    statusLower.contains("gut") || statusLower.contains("mittel") || statusLower.contains("normal") ->
+                        android.graphics.Color.YELLOW to 0.50f
+                    statusLower.contains("stark") || statusLower.contains("hoch") ->
+                        android.graphics.Color.parseColor("#FFA500") to 0.80f
+                    statusLower.contains("voll") || statusLower.contains("ausgelastet") ->
+                        android.graphics.Color.RED to 1.0f
+                    else ->
+                        android.graphics.Color.YELLOW to 0.50f
                 }
-                holder.tvOccupancyStatus.text = if (occupancy <= 15) "wenig besucht" else if (occupancy <= 30) "gut besucht" else if (occupancy <= 50) "stark besucht" else "voll"
+                holder.tvOccupancyStatus.text = statusRaw
                 holder.viewOccupancyBar.setBackgroundColor(color)
                 val params = holder.viewOccupancyBar.layoutParams
                 holder.itemView.post {
-                    val maxWidth = holder.itemView.width - (32 * holder.itemView.resources.displayMetrics.density).toInt()
-                    params.width = (maxWidth * (occupancy.coerceAtMost(60) / 60f)).toInt()
+                    val maxWidth = (holder.itemView.width - (32 * holder.itemView.resources.displayMetrics.density).toInt()).coerceAtLeast(1)
+                    params.width = (maxWidth * fillRatio).toInt().coerceAtLeast(12)
                     holder.viewOccupancyBar.layoutParams = params
                 }
             }

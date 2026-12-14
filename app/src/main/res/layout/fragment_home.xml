@@ -229,6 +229,26 @@
             android:orientation="vertical"
             android:padding="16dp">
 
+            <!-- Optionaler Cloud Hero-Banner (gesteuert via WebTool FK admin_config/global_dashboard) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardHomeHeroBanner"
+                android:layout_width="match_parent"
+                android:layout_height="150dp"
+                android:layout_marginBottom="12dp"
+                android:visibility="gone"
+                app:cardCornerRadius="16dp"
+                app:cardElevation="4dp"
+                app:strokeColor="?attr/selected_red"
+                app:strokeWidth="2dp">
+
+                <ImageView
+                    android:id="@+id/ivHomeHeroBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:contentDescription="Home Hero Banner" />
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Dashboard Container -->
             <LinearLayout
                 android:id="@+id/llDashboardContainer"

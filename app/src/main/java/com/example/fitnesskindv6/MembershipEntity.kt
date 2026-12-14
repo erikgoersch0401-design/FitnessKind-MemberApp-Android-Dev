@@ -18,5 +18,8 @@ data class MembershipEntity(
     val validUntil: String? = null, // tt.mm.jjjj oder null für Unbegrenzt
     val promotionName: String? = null,
     val orderIndex: Int = 0,
-    val isActive: Boolean = true
+    val isActive: Boolean = true,
+    val cloudId: String = "",
+    val baseContractName: String? = null,
+    val category: String = "Mitglieder"
 )

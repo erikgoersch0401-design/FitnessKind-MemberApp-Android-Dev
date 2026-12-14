@@ -66,6 +66,9 @@ class ProfileActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_profile)
 
+        // Sicherstellen, dass Echtzeit-Cloud-Sync aktiv ist
+        CloudContentSyncManager.startRealtimeSync(this)
+
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
             notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {

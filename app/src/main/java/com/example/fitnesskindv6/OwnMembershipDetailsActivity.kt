@@ -38,6 +38,7 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
 
     private val db by lazy { AppDatabase.getDatabase(this) }
     private var currentProfile: UserProfile? = null
+    private var profileListener: com.google.firebase.firestore.ListenerRegistration? = null
 
     // Hält den Umschalt-Zustand für die Buchungstabelle (Letzte vs Alle)
     private var showAllBookings = false
@@ -110,31 +111,43 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
 
         loadProfileImage()
 
-        // Lädt die Profildaten AUSSCHLIESSLICH live aus der Cloud
+        // Lädt und beobachtet die Profildaten live aus der Cloud (Echtzeit-Sync mit WebTool FK)
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
-                FirebaseFirestore.getInstance()
-                    .collection("users")
-                    .document(user.username)
-                    .get()
-                    .addOnSuccessListener { document ->
-                        if (document.exists()) {
-                            var profile = document.toObject(UserProfile::class.java)
-                            if (profile != null) {
-                                // SICHERHEITSNETZ: Zwingt Firebase, die Laufzeit direkt als Zahl zu parsen
-                                val cloudDuration = document.getLong("contractDurationMonths")?.toInt()
-                                if (cloudDuration != null && cloudDuration > 0) {
-                                    profile = profile.copy(contractDurationMonths = cloudDuration)
-                                }
-
-                                currentProfile = profile
-                                updateUI(profile)
-                            }
-                        }
-                    }
+                attachProfileListener(user.username, fallbackUid = user.uid)
             }
         }
+    }
+
+    private fun attachProfileListener(primaryDocId: String, fallbackUid: String) {
+        if (primaryDocId.isBlank()) return
+        profileListener?.remove()
+        profileListener = FirebaseFirestore.getInstance()
+            .collection("users")
+            .document(primaryDocId)
+            .addSnapshotListener { document, error ->
+                if (error != null) return@addSnapshotListener
+                if (document != null && document.exists()) {
+                    var profile = document.toObject(UserProfile::class.java)
+                    if (profile != null) {
+                        val cloudDuration = document.getLong("contractDurationMonths")?.toInt()
+                        if (cloudDuration != null && cloudDuration > 0) {
+                            profile = profile.copy(contractDurationMonths = cloudDuration)
+                        }
+                        currentProfile = profile
+                        updateUI(profile)
+                    }
+                } else if (fallbackUid.isNotBlank() && fallbackUid != primaryDocId) {
+                    attachProfileListener(fallbackUid, "")
+                }
+            }
+    }
+
+    override fun onDestroy() {
+        profileListener?.remove()
+        profileListener = null
+        super.onDestroy()
     }
 
     // Hilfsfunktion: Extrahiert das Kündigungsdatum aus dem gemappten userLabel String

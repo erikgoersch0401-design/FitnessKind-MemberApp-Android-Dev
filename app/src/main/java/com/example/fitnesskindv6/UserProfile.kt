@@ -1,7 +1,9 @@
 package com.example.fitnesskindv6
 
+import com.google.firebase.firestore.IgnoreExtraProperties
 import java.io.Serializable
 
+@IgnoreExtraProperties
 data class UserProfile(
     val uid: String = "", // Eindeutige ID (sequenzielle Nummer)
     val save_username: String = "", // Normalisiert: kleingeschrieben, ohne Leerzeichen
@@ -114,7 +116,14 @@ data class UserProfile(
     val friendRequestsPendingCount: Int = 0,
     val friendRequestsRejectedCount: Int = 0,
     val referralCode: String = "",
-    val referredBy: String? = null
+    val referredBy: String? = null,
+
+    // --- WEBTOOL FK FELDER ---
+    val startDate: String = "",
+    val earliestTermination: String = "",
+    val termReason: String = "",
+    val webtoolBookings: List<Map<String, Any>> = emptyList(),
+    val webtoolPayments: List<Map<String, Any>> = emptyList()
 ) : Serializable
 
 val UserProfile.username: String get() = save_username

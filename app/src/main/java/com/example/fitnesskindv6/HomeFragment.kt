@@ -62,6 +62,7 @@ class HomeFragment : Fragment() {
     private var lastLocation: android.location.Location? = null
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private var rotatorJob: kotlinx.coroutines.Job? = null
+    private var rotatorDurationMs: Long = 5000L
     private var dashboardGestureDetector: android.view.GestureDetector? = null
 
     data class DashboardItem(
@@ -73,17 +74,70 @@ class HomeFragment : Fragment() {
     )
 
     private fun observeStudios() {
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             db.studioDao().getAllStudiosFlow().collect { allStudios ->
                 updateDashboardWithStudios(allStudios)
                 updateDiscoveryDashboard()
             }
         }
         
-        lifecycleScope.launch {
+        viewLifecycleOwner.lifecycleScope.launch {
             db.newsDao().getAllNewsFlow().collect { allNews ->
                 updateDashboardWithNews(allNews)
             }
+        }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                applyCloudDashboardConfig(config)
+            }
+        }
+    }
+
+    private fun applyCloudDashboardConfig(config: GlobalDashboardConfig) {
+        if (!config.isLoadedFromCloud) return
+
+        val tipTitle = config.tipOfTheDayTitle.ifBlank { "🔥 Tipp des Tages" }
+        val tipContent = config.tipOfTheDayContent.ifBlank {
+            "0.5L Wasser vor jeder Mahlzeit!\n\nTrinke mindestens 30 Minuten vor dem Essen ein großes Glas Wasser."
+        }
+        val tipBg = config.tipOfTheDayBgColor.ifBlank { "#2D1E05" }
+        dashboardItems[0] = DashboardItem(tipTitle, tipContent, tipBg)
+
+        val newDurationMs = config.rotatorIntervalSec.coerceIn(3L, 60L) * 1000L
+        val intervalChanged = rotatorDurationMs != newDurationMs
+        rotatorDurationMs = newDurationMs
+
+        val rootView = view ?: return
+        if (!isAdded) return
+
+        // Optionaler Home Hero-Banner (inkl. animierter GIFs / fkblob://)
+        val cardHero = rootView.findViewById<View>(R.id.cardHomeHeroBanner)
+        val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
+        if (cardHero != null && ivHero != null) {
+            if (config.homeHeroBannerActive && config.homeHeroBannerUrl.isNotBlank()) {
+                cardHero.visibility = View.VISIBLE
+                CloudMediaLoader.loadBanner(
+                    imageView = ivHero,
+                    rawUrl = config.homeHeroBannerUrl,
+                    fallbackDrawableRes = R.drawable.logo_fitness_kind,
+                    centerCrop = true
+                )
+            } else {
+                cardHero.visibility = View.GONE
+            }
+        }
+
+        if (currentDashboardIndex == 0) {
+            val tvTitle = rootView.findViewById<TextView>(R.id.tvDashboardTitle)
+            val tvText = rootView.findViewById<TextView>(R.id.tvTipText)
+            val cardTip = rootView.findViewById<View>(R.id.cardTip)
+            if (tvTitle != null && tvText != null && cardTip != null) {
+                updateDashboardUI(tvTitle, tvText, cardTip)
+            }
+        }
+        if (intervalChanged) {
+            restartRotator(rootView)
         }
     }
 
@@ -98,14 +152,29 @@ class HomeFragment : Fragment() {
         }
         
         activeNews.forEach { news ->
-            dashboardItems.add(DashboardItem(news.title, news.content, "#1A1A1A", imageUrl = news.imageUrl))
+            dashboardItems.add(
+                DashboardItem(
+                    title = news.title,
+                    content = news.content,
+                    bgColor = news.bgColor.ifBlank { "#1A1A1A" },
+                    imageUrl = news.imageUrl
+                )
+            )
         }
         
         // Trigger rotator update if active
-        val view = view ?: return
+        val rootView = view ?: return
         if (isAdded) {
             val totalItems = dashboardItems.size + studioWeatherItems.size
             if (currentDashboardIndex >= totalItems) currentDashboardIndex = 0
+            if (currentDashboardIndex < dashboardItems.size) {
+                val tvTitle = rootView.findViewById<TextView>(R.id.tvDashboardTitle)
+                val tvText = rootView.findViewById<TextView>(R.id.tvTipText)
+                val cardTip = rootView.findViewById<View>(R.id.cardTip)
+                if (tvTitle != null && tvText != null && cardTip != null) {
+                    updateDashboardUI(tvTitle, tvText, cardTip)
+                }
+            }
         }
     }
 
@@ -234,20 +303,15 @@ class HomeFragment : Fragment() {
             }
 
             selectedStudio?.let { studio ->
-                val timeSeed = System.currentTimeMillis() / (10 * 60 * 1000)
-                val occupancy = (studio.name.hashCode() + timeSeed.toInt()).let { if (it < 0) -it else it } % 60
-                
-                val status = when {
-                    occupancy <= 15 -> "wenig besucht"
-                    occupancy <= 30 -> "gut besucht"
-                    occupancy <= 50 -> "stark besucht"
-                    else -> "voll"
-                }
+                val status = studio.occupancy.ifBlank { "gut besucht" }
+                val hoursLine = if (studio.openingHours.isNotBlank()) "\nÖffnungszeiten: ${studio.openingHours}" else ""
                 
                 dashboardItems[2] = DashboardItem(
                     "🏢 Studio Auslastung",
-                    "${studio.name}: $status\n\nLive-Daten aktualisiert.",
-                    "#1A1A1A"
+                    "${studio.name}: $status\n\nLive-Daten aus der Cloud.$hoursLine",
+                    "#1A1A1A",
+                    studioName = studio.name,
+                    imageUrl = studio.bannerImageUrl.ifBlank { null }
                 )
             }
             
@@ -550,8 +614,8 @@ class HomeFragment : Fragment() {
                 }
 
                 val totalSteps = 100
-                val duration = if (isWeatherItem) 8000L else 5000L
-                val stepDelay = duration / totalSteps
+                val duration = if (isWeatherItem) maxOf(rotatorDurationMs, 8000L) else rotatorDurationMs
+                val stepDelay = (duration / totalSteps).coerceAtLeast(25L)
                 
                 // Progress Bar Animation
                 for (i in 0..totalSteps) {
@@ -603,12 +667,17 @@ class HomeFragment : Fragment() {
         }
 
         val theme = DashboardThemes.getThemeForTitle(item.title, item.content)
+        val effectiveBgColor = if (item.bgColor.isNotBlank() && !item.bgColor.equals("#1A1A1A", ignoreCase = true)) {
+            item.bgColor
+        } else {
+            theme.bgColor
+        }
         
         try {
             if (card is androidx.cardview.widget.CardView) {
-                card.setCardBackgroundColor(Color.parseColor(theme.bgColor))
+                card.setCardBackgroundColor(Color.parseColor(effectiveBgColor))
             } else {
-                card.setBackgroundColor(Color.parseColor(theme.bgColor))
+                card.setBackgroundColor(Color.parseColor(effectiveBgColor))
             }
             tvTitle.setTextColor(Color.parseColor(theme.textColor))
             tvText.setTextColor(Color.parseColor(theme.textColor))

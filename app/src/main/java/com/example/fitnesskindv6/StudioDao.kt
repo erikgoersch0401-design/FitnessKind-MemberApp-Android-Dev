@@ -18,8 +18,14 @@ interface StudioDao {
     @Query("SELECT * FROM studios WHERE isFavorite = 1 LIMIT 1")
     fun getFavoriteStudioFlow(): Flow<StudioEntity?>
 
+    @Query("SELECT * FROM studios WHERE name = :name LIMIT 1")
+    suspend fun getStudioByName(name: String): StudioEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStudio(studio: StudioEntity)
+
+    @Update
+    suspend fun updateStudio(studio: StudioEntity)
 
     @Query("DELETE FROM studios WHERE id = :studioId")
     suspend fun deleteStudio(studioId: Int)

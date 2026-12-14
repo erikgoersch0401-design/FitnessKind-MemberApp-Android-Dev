@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -32,6 +33,44 @@ class VoucherActivity : AppCompatActivity() {
 
         initViews()
         setupListeners()
+        observeVoucherPromo()
+    }
+
+    private fun observeVoucherPromo() {
+        CloudContentSyncManager.startRealtimeSync(this)
+        val cardPromo = findViewById<View>(R.id.cardVoucherPromo) ?: return
+        val tvTitle = findViewById<TextView>(R.id.tvVoucherPromoTitle)
+        val tvCode = findViewById<TextView>(R.id.tvVoucherPromoCode)
+        val tvDesc = findViewById<TextView>(R.id.tvVoucherPromoDesc)
+
+        lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (config.voucherPromoActive && (config.voucherPromoTitle.isNotBlank() || config.voucherPromoCode.isNotBlank() || config.voucherPromoDesc.isNotBlank())) {
+                    cardPromo.visibility = View.VISIBLE
+                    tvTitle.text = config.voucherPromoTitle.ifBlank { "Aktuelle Studio-Aktion" }
+                    if (config.voucherPromoCode.isNotBlank()) {
+                        tvCode.text = "Code: ${config.voucherPromoCode}"
+                        tvCode.visibility = View.VISIBLE
+                        cardPromo.setOnClickListener {
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Promo-Code", config.voucherPromoCode))
+                            Toast.makeText(this@VoucherActivity, "Code '${config.voucherPromoCode}' kopiert", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        tvCode.visibility = View.GONE
+                        cardPromo.setOnClickListener(null)
+                    }
+                    if (config.voucherPromoDesc.isNotBlank()) {
+                        tvDesc.text = config.voucherPromoDesc
+                        tvDesc.visibility = View.VISIBLE
+                    } else {
+                        tvDesc.visibility = View.GONE
+                    }
+                } else {
+                    cardPromo.visibility = View.GONE
+                }
+            }
+        }
     }
 
     override fun onResume() {

@@ -5,8 +5,11 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class TrainingFragment : Fragment() {
@@ -65,6 +68,37 @@ class TrainingFragment : Fragment() {
                     // Vitalwerte-Sperre entfernt, damit der Screen sich ohne Störung öffnen lässt
                     btnVital.isEnabled = true
                     btnVital.alpha = 1.0f
+                }
+            }
+        }
+
+        // Cloud Training-Banner live aus admin_config/global_dashboard beobachten
+        val cardTrainingBanner = view.findViewById<View>(R.id.cardTrainingBanner)
+        val ivTrainingBanner = view.findViewById<ImageView>(R.id.ivTrainingBanner)
+        val tvTrainingBannerText = view.findViewById<TextView>(R.id.tvTrainingBannerText)
+        viewLifecycleOwner.lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (config.trainingBannerActive && (config.trainingBannerUrl.isNotBlank() || config.trainingBannerText.isNotBlank())) {
+                    cardTrainingBanner.visibility = View.VISIBLE
+                    if (config.trainingBannerUrl.isNotBlank()) {
+                        ivTrainingBanner.visibility = View.VISIBLE
+                        CloudMediaLoader.loadBanner(
+                            imageView = ivTrainingBanner,
+                            rawUrl = config.trainingBannerUrl,
+                            fallbackDrawableRes = R.drawable.logo_fitness_kind,
+                            centerCrop = true
+                        )
+                    } else {
+                        ivTrainingBanner.visibility = View.GONE
+                    }
+                    if (config.trainingBannerText.isNotBlank()) {
+                        tvTrainingBannerText.text = config.trainingBannerText
+                        tvTrainingBannerText.visibility = View.VISIBLE
+                    } else {
+                        tvTrainingBannerText.visibility = View.GONE
+                    }
+                } else {
+                    cardTrainingBanner.visibility = View.GONE
                 }
             }
         }

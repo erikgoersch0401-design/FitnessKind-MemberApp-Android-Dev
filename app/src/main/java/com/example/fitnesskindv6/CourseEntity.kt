@@ -17,5 +17,7 @@ data class CourseEntity(
     val participants: Int = 0,
     val maxParticipants: Int = 20,
     val isSubscribed: Boolean = false,
-    val detailsJson: String = ""
+    val detailsJson: String = "",
+    val cloudId: String = "",
+    val studio: String = "Alle Studios"
 )

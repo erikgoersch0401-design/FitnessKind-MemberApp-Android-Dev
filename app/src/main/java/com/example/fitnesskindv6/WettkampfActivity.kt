@@ -1,5 +1,6 @@
 package com.example.fitnesskindv6
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -9,6 +10,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 class WettkampfActivity : AppCompatActivity() {
@@ -17,12 +20,14 @@ class WettkampfActivity : AppCompatActivity() {
     private lateinit var rvSubscribed: RecyclerView
     private lateinit var tvEmpty: TextView
     private var isChallengeMode = true
+    private var collectJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_wettkampf)
-        
+
         supportActionBar?.hide()
+        CloudContentSyncManager.startRealtimeSync(this)
 
         db = AppDatabase.getDatabase(this)
         rvSubscribed = findViewById(R.id.rvSubscribedWettkaempfe)
@@ -35,72 +40,71 @@ class WettkampfActivity : AppCompatActivity() {
 
         val btnWettkaempfe = findViewById<Button>(R.id.btnTabWettkaempfe)
         val btnKurse = findViewById<Button>(R.id.btnTabKurse)
-        
+
         // Initialer Zustand
         btnWettkaempfe.isSelected = true
 
         btnWettkaempfe.setOnClickListener {
             isChallengeMode = true
             updateTabUI(btnWettkaempfe, btnKurse)
-            loadSubscribedData()
+            observeSubscribedData()
         }
 
         btnKurse.setOnClickListener {
             isChallengeMode = false
             updateTabUI(btnKurse, btnWettkaempfe)
-            loadSubscribedData()
+            observeSubscribedData()
         }
 
         findViewById<View>(R.id.btnSearchWettkaempfe).setOnClickListener {
-            val intent = android.content.Intent(this, WettkampfSearchActivity::class.java)
+            val intent = Intent(this, WettkampfSearchActivity::class.java)
             startActivity(intent)
         }
-    }
 
-    override fun onResume() {
-        super.onResume()
-        loadSubscribedData()
+        observeSubscribedData()
     }
 
     private fun updateTabUI(active: Button, inactive: Button) {
         active.isSelected = true
         inactive.isSelected = false
-        
+
         active.setTypeface(null, android.graphics.Typeface.BOLD)
         inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
-        
+
         active.setTextColor(android.graphics.Color.WHITE)
         inactive.setTextColor(android.graphics.Color.WHITE)
     }
 
-    private fun loadSubscribedData() {
-        lifecycleScope.launch {
+    private fun observeSubscribedData() {
+        collectJob?.cancel()
+        collectJob = lifecycleScope.launch {
             if (isChallengeMode) {
-                val list = db.challengeDao().getSubscribedChallenges()
-                if (list.isEmpty()) {
-                    tvEmpty.visibility = View.VISIBLE
-                    rvSubscribed.visibility = View.GONE
-                } else {
-                    tvEmpty.visibility = View.GONE
-                    rvSubscribed.visibility = View.VISIBLE
-                    rvSubscribed.adapter = ChallengeAdapter(list) { challenge ->
-                        // Show details if needed, or link to active workout
+                db.challengeDao().getSubscribedChallengesFlow().collectLatest { list ->
+                    if (list.isEmpty()) {
+                        tvEmpty.visibility = View.VISIBLE
+                        rvSubscribed.visibility = View.GONE
+                    } else {
+                        tvEmpty.visibility = View.GONE
+                        rvSubscribed.visibility = View.VISIBLE
+                        rvSubscribed.adapter = ChallengeAdapter(list) { _ ->
+                            // Abonnierte Challenge anzeigen
+                        }
                     }
                 }
             } else {
-                val list = db.courseDao().getSubscribedCourses()
-                if (list.isEmpty()) {
-                    tvEmpty.visibility = View.VISIBLE
-                    rvSubscribed.visibility = View.GONE
-                } else {
-                    tvEmpty.visibility = View.GONE
-                    rvSubscribed.visibility = View.VISIBLE
-                    rvSubscribed.adapter = CourseAdapter(list) { course ->
-                        // Show details or booking info
+                db.courseDao().getSubscribedCoursesFlow().collectLatest { list ->
+                    if (list.isEmpty()) {
+                        tvEmpty.visibility = View.VISIBLE
+                        rvSubscribed.visibility = View.GONE
+                    } else {
+                        tvEmpty.visibility = View.GONE
+                        rvSubscribed.visibility = View.VISIBLE
+                        rvSubscribed.adapter = CourseAdapter(list) { _ ->
+                            // Abonnierten Kurs anzeigen
+                        }
                     }
                 }
             }
         }
     }
-
 }

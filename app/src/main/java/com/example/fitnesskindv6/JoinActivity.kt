@@ -209,55 +209,16 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun loadDynamicMemberships() {
-        // Erst lokale Daten als schnellen Fallback zeigen
+        CloudContentSyncManager.startRealtimeSync(this)
+
+        // Live-Flow aus Room beobachten (wird durch CloudContentSyncManager in Echtzeit aus Firestore 'memberships' gefüttert)
+        // Filtert automatisch auf isActive == true und sortiert nach orderIndex ASC
         lifecycleScope.launch {
-            roomDb.membershipDao().getAllMemberships().collectLatest { list ->
-                if (allMemberships.isEmpty()) {
-                    allMemberships = list
-                    renderMembershipBanners(list)
-                }
+            roomDb.membershipDao().getActiveMembershipsFlow().collectLatest { activeList ->
+                allMemberships = activeList
+                renderMembershipBanners(activeList)
             }
         }
-
-        // Dann ZWINGEND die aktuellen Daten aus der Cloud (Firestore) holen
-        firestore.collection("memberships")
-            .whereEqualTo("isActive", true)
-            .get()
-            .addOnSuccessListener { result ->
-                val cloudList = mutableListOf<MembershipEntity>()
-                for (doc in result) {
-                    try {
-                        val name = doc.getString("membershipTier") ?: ""
-                        val price = doc.getDouble("membershipPrice") ?: 0.0
-                        val duration = doc.getLong("contractDurationMonths")?.toInt() ?: 0
-                        val starter = doc.getDouble("starterPackagePrice") ?: 0.0
-                        val discMonths = doc.getLong("discountedMonthsCount")?.toInt() ?: 0
-                        val discPrice = doc.getDouble("discountedPrice") ?: 0.0
-                        val isStart = doc.getBoolean("isDiscountAtStart") ?: true
-                        val promo = doc.getString("promotionName")
-                        val cloudServices = doc.getString("Service") ?: doc.getString("services") ?: "• Inklusive Training\n• Cloud-Synchronisiert"
-                        
-                        cloudList.add(MembershipEntity(
-                            name = name,
-                            price = price,
-                            minDuration = duration,
-                            starterPackagePrice = starter,
-                            discountedMonthsCount = discMonths,
-                            discountedPrice = discPrice,
-                            isDiscountAtStart = isStart,
-                            promotionName = promo,
-                            services = cloudServices,
-                            validFrom = "01.01.2024"
-                        ))
-                    } catch (e: Exception) {
-                        e.printStackTrace()
-                    }
-                }
-                if (cloudList.isNotEmpty()) {
-                    allMemberships = cloudList
-                    renderMembershipBanners(cloudList)
-                }
-            }
     }
 
     private fun renderMembershipBanners(list: List<MembershipEntity>) {

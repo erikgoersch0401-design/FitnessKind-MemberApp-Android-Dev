@@ -14,6 +14,9 @@ data class StudioEntity(
     val isFavorite: Boolean = false,
     val phone: String = "",
     val reviewUrl: String = "",
-    val googleMapsUrl: String = ""
+    val googleMapsUrl: String = "",
+    val occupancy: String = "gut besucht",
+    val openingHours: String = "",
+    val bannerImageUrl: String = ""
 )
 

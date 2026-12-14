@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 71, // Version 71: isVitalSynced in User added
+    version = 72, // Version 72: Cloud Sync fields (cloudId, occupancy, studio, bgColor, theme, etc.)
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

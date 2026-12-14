@@ -1,0 +1,621 @@
+package com.example.fitnesskindv6
+
+import android.content.Context
+import android.util.Log
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class GlobalDashboardConfig(
+    val tipOfTheDayTitle: String = "",
+    val tipOfTheDayContent: String = "",
+    val tipOfTheDayBgColor: String = "#1A1A1A",
+    val rotatorIntervalSec: Long = 10L,
+    val welcomeSubtext: String = "",
+    val homeHeroBannerUrl: String = "",
+    val homeHeroBannerActive: Boolean = false,
+    val trainingBannerUrl: String = "",
+    val trainingBannerText: String = "",
+    val trainingBannerActive: Boolean = false,
+    val communityNoticeTitle: String = "",
+    val communityNoticeText: String = "",
+    val communityNoticeActive: Boolean = false,
+    val voucherPromoTitle: String = "",
+    val voucherPromoCode: String = "",
+    val voucherPromoDesc: String = "",
+    val voucherPromoActive: Boolean = false,
+    val contentVersion: Long = 0L,
+    val updatedAt: Long = 0L,
+    val isLoadedFromCloud: Boolean = false
+)
+
+/**
+ * Zentraler Echtzeit-Sync-Manager zwischen Firebase Firestore (WebTool FK / fitnessapp-c2e81)
+ * und der lokalen Room-Datenbank (AppDatabase) in FitnessKindV6.
+ */
+object CloudContentSyncManager {
+
+    private const val TAG = "CloudContentSync"
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val listeners = mutableListOf<ListenerRegistration>()
+
+    @Volatile
+    private var isStarted = false
+
+    private val _dashboardConfig = MutableStateFlow(GlobalDashboardConfig())
+    val dashboardConfig: StateFlow<GlobalDashboardConfig> = _dashboardConfig.asStateFlow()
+
+    private val _hasCloudNews = MutableStateFlow(false)
+    val hasCloudNews: StateFlow<Boolean> = _hasCloudNews.asStateFlow()
+
+    private val _hasCloudCourses = MutableStateFlow(false)
+    val hasCloudCourses: StateFlow<Boolean> = _hasCloudCourses.asStateFlow()
+
+    private val _hasCloudChallenges = MutableStateFlow(false)
+    val hasCloudChallenges: StateFlow<Boolean> = _hasCloudChallenges.asStateFlow()
+
+    private val _hasCloudStudios = MutableStateFlow(false)
+    val hasCloudStudios: StateFlow<Boolean> = _hasCloudStudios.asStateFlow()
+
+    private val _hasCloudMemberships = MutableStateFlow(false)
+    val hasCloudMemberships: StateFlow<Boolean> = _hasCloudMemberships.asStateFlow()
+
+    private val _hasCloudPlans = MutableStateFlow(false)
+    val hasCloudPlans: StateFlow<Boolean> = _hasCloudPlans.asStateFlow()
+
+    @Synchronized
+    fun startRealtimeSync(context: Context) {
+        if (isStarted) return
+        isStarted = true
+
+        val appContext = context.applicationContext
+        val roomDb = AppDatabase.getDatabase(appContext)
+        val firestore = FirebaseFirestore.getInstance()
+
+        Log.d(TAG, "Starting Firestore realtime sync listeners...")
+
+        listenNews(firestore, roomDb)
+        listenGlobalDashboard(firestore)
+        listenCourses(firestore, roomDb)
+        listenChallenges(firestore, roomDb)
+        listenMemberships(firestore, roomDb)
+        listenStudios(firestore, roomDb)
+        listenTrainingPlans(firestore, roomDb)
+    }
+
+    @Synchronized
+    fun stopRealtimeSync() {
+        listeners.forEach { runCatching { it.remove() } }
+        listeners.clear()
+        isStarted = false
+    }
+
+    // 1. Collection: news
+    private fun listenNews(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("news").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "news listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudNews.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val newsDao = roomDb.newsDao()
+                    val existingList = newsDao.getAllNews()
+                    val activeCloudIds = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val isActive = doc.getBoolFlex("isActive", true)
+                        val cloudId = doc.getStringFlex("id").ifEmpty { doc.id }
+                        if (!isActive) {
+                            newsDao.deleteByCloudId(cloudId)
+                            continue
+                        }
+
+                        activeCloudIds.add(cloudId)
+                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                            ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.title == doc.getStringFlex("title") }
+
+                        val entity = NewsEntity(
+                            id = existing?.id ?: 0,
+                            title = doc.getStringFlex("title"),
+                            content = doc.getStringFlex("content"),
+                            imageUrl = doc.getStringFlex("imageUrl").ifEmpty { null },
+                            startTime = doc.getLongFlex("startTime", 0L),
+                            endTime = doc.getLongFlex("endTime", 0L),
+                            isActive = true,
+                            createdAt = doc.getLongFlex("createdAt", existing?.createdAt ?: System.currentTimeMillis()),
+                            cloudId = cloudId,
+                            bgColor = doc.getStringFlex("bgColor", "#1A1A1A").ifEmpty { "#1A1A1A" },
+                            theme = doc.getStringFlex("theme", "Gym").ifEmpty { "Gym" }
+                        )
+                        newsDao.insertNews(entity)
+                    }
+
+                    // Entferne News aus Room, die in Firestore gelöscht oder deaktiviert wurden
+                    for (local in existingList) {
+                        if (local.cloudId.isNotEmpty() && local.cloudId !in activeCloudIds) {
+                            newsDao.deleteNews(local)
+                        }
+                    }
+                    Log.d(TAG, "Synced ${activeCloudIds.size} active news from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing news to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    // 2. Document: admin_config/global_dashboard
+    private fun listenGlobalDashboard(firestore: FirebaseFirestore) {
+        val reg = firestore.collection("admin_config")
+            .document("global_dashboard")
+            .addSnapshotListener { doc, error ->
+                if (error != null) {
+                    Log.w(TAG, "global_dashboard listener error: ${error.message}")
+                    return@addSnapshotListener
+                }
+                if (doc == null || !doc.exists()) return@addSnapshotListener
+
+                val intervalSec = doc.getLongFlex("rotatorIntervalSec", 10L).coerceIn(3L, 60L)
+                val config = GlobalDashboardConfig(
+                    tipOfTheDayTitle = doc.getStringFlex("tipOfTheDayTitle"),
+                    tipOfTheDayContent = doc.getStringFlex("tipOfTheDayContent"),
+                    tipOfTheDayBgColor = doc.getStringFlex("tipOfTheDayBgColor", "#1A1A1A").ifEmpty { "#1A1A1A" },
+                    rotatorIntervalSec = intervalSec,
+                    welcomeSubtext = doc.getStringFlex("welcomeSubtext"),
+                    homeHeroBannerUrl = doc.getStringFlex("homeHeroBannerUrl"),
+                    homeHeroBannerActive = doc.getBoolFlex("homeHeroBannerActive", false),
+                    trainingBannerUrl = doc.getStringFlex("trainingBannerUrl"),
+                    trainingBannerText = doc.getStringFlex("trainingBannerText"),
+                    trainingBannerActive = doc.getBoolFlex("trainingBannerActive", false),
+                    communityNoticeTitle = doc.getStringFlex("communityNoticeTitle"),
+                    communityNoticeText = doc.getStringFlex("communityNoticeText"),
+                    communityNoticeActive = doc.getBoolFlex("communityNoticeActive", false),
+                    voucherPromoTitle = doc.getStringFlex("voucherPromoTitle"),
+                    voucherPromoCode = doc.getStringFlex("voucherPromoCode"),
+                    voucherPromoDesc = doc.getStringFlex("voucherPromoDesc"),
+                    voucherPromoActive = doc.getBoolFlex("voucherPromoActive", false),
+                    contentVersion = doc.getLongFlex("contentVersion", 0L),
+                    updatedAt = doc.getLongFlex("updatedAt", 0L),
+                    isLoadedFromCloud = true
+                )
+                _dashboardConfig.value = config
+                Log.d(TAG, "Updated GlobalDashboardConfig v${config.contentVersion}")
+            }
+        listeners.add(reg)
+    }
+
+    // 3. Collection: courses
+    private fun listenCourses(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("courses").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "courses listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudCourses.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val courseDao = roomDb.courseDao()
+                    val existingList = courseDao.getAllCourses()
+                    val activeCloudIds = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val isActive = doc.getBoolFlex("isActive", true)
+                        val cloudId = doc.getStringFlex("id").ifEmpty { doc.id }
+                        if (!isActive) {
+                            courseDao.deleteByCloudId(cloudId)
+                            continue
+                        }
+
+                        val title = doc.getStringFlex("title").ifEmpty { doc.getStringFlex("name") }
+                        if (title.isEmpty()) continue
+
+                        activeCloudIds.add(cloudId)
+                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                            ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.title.equals(title, ignoreCase = true) }
+
+                        val instructor = doc.getStringFlex("instructor")
+                            .ifEmpty { doc.getStringFlex("trainer") }
+                        val studio = doc.getStringFlex("studio")
+                            .ifEmpty { doc.getStringFlex("studioName", "Alle Studios") }
+                            .ifEmpty { "Alle Studios" }
+
+                        val entity = CourseEntity(
+                            id = existing?.id ?: 0,
+                            title = title,
+                            instructor = instructor,
+                            date = doc.getStringFlex("date", existing?.date ?: ""),
+                            time = doc.getStringFlex("time", existing?.time ?: ""),
+                            duration = doc.getStringFlex("duration", "60 Min").ifEmpty { "60 Min" },
+                            description = doc.getStringFlex("description"),
+                            bannerImageUrl = doc.getStringFlex("bannerImageUrl")
+                                .ifEmpty { doc.getStringFlex("imageUrl") },
+                            bannerColor = doc.getStringFlex("bannerColor", "#4444FF").ifEmpty { "#4444FF" },
+                            participants = doc.getIntFlex("participants", existing?.participants ?: 0),
+                            maxParticipants = doc.getIntFlex("maxParticipants", 20).coerceAtLeast(1),
+                            isSubscribed = existing?.isSubscribed ?: false,
+                            detailsJson = existing?.detailsJson ?: "",
+                            cloudId = cloudId,
+                            studio = studio
+                        )
+                        courseDao.insertCourse(entity)
+                    }
+
+                    // Gelöschte oder deaktivierte Cloud-Kurse entfernen
+                    for (local in existingList) {
+                        if (local.cloudId.isNotEmpty() && local.cloudId !in activeCloudIds) {
+                            courseDao.deleteCourse(local)
+                        } else if (activeCloudIds.isNotEmpty() && local.cloudId.isEmpty() && isSeededCourse(local.title)) {
+                            // Alte Hardcoded-Seeds entfernen sobald echte Cloud-Kurse vorhanden sind
+                            courseDao.deleteCourse(local)
+                        }
+                    }
+                    Log.d(TAG, "Synced ${activeCloudIds.size} active courses from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing courses to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    // 4. Collection: challenges
+    private fun listenChallenges(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("challenges").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "challenges listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudChallenges.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val challengeDao = roomDb.challengeDao()
+                    val existingList = challengeDao.getAllChallenges()
+                    val activeCloudIds = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val isActive = doc.getBoolFlex("isActive", true)
+                        val cloudId = doc.getStringFlex("id").ifEmpty { doc.id }
+                        if (!isActive) {
+                            challengeDao.deleteByCloudId(cloudId)
+                            continue
+                        }
+
+                        val title = doc.getStringFlex("title").ifEmpty { doc.getStringFlex("name") }
+                        if (title.isEmpty()) continue
+
+                        activeCloudIds.add(cloudId)
+                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                            ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.title.equals(title, ignoreCase = true) }
+
+                        val description = doc.getStringFlex("description")
+                            .ifEmpty { doc.getStringFlex("info") }
+                        val studio = doc.getStringFlex("studio")
+                            .ifEmpty { doc.getStringFlex("studioName", "Alle Studios") }
+                            .ifEmpty { "Alle Studios" }
+
+                        val entity = ChallengeEntity(
+                            id = existing?.id ?: 0,
+                            title = title,
+                            description = description,
+                            category = doc.getStringFlex("category", "Wettkampf").ifEmpty { "Wettkampf" },
+                            date = doc.getStringFlex("date", existing?.date ?: ""),
+                            bannerImageUrl = doc.getStringFlex("bannerImageUrl")
+                                .ifEmpty { doc.getStringFlex("imageUrl") },
+                            bannerColor = doc.getStringFlex("bannerColor", "#FF4444").ifEmpty { "#FF4444" },
+                            duration = doc.getStringFlex("duration"),
+                            difficulty = doc.getStringFlex("difficulty", "Mittel"),
+                            participants = doc.getIntFlex("participants", existing?.participants ?: 0),
+                            isSubscribed = existing?.isSubscribed ?: false,
+                            detailsJson = existing?.detailsJson ?: "",
+                            cloudId = cloudId,
+                            studio = studio
+                        )
+                        challengeDao.insertChallenge(entity)
+                    }
+
+                    // Gelöschte oder deaktivierte Cloud-Challenges entfernen
+                    for (local in existingList) {
+                        if (local.cloudId.isNotEmpty() && local.cloudId !in activeCloudIds) {
+                            challengeDao.deleteChallenge(local)
+                        } else if (activeCloudIds.isNotEmpty() && local.cloudId.isEmpty() && isSeededChallenge(local.title)) {
+                            challengeDao.deleteChallenge(local)
+                        }
+                    }
+                    Log.d(TAG, "Synced ${activeCloudIds.size} active challenges from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing challenges to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    // 5. Collection: memberships
+    private fun listenMemberships(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("memberships").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "memberships listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudMemberships.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val membershipDao = roomDb.membershipDao()
+                    val existingList = membershipDao.getAllMembershipsList()
+                    val presentCloudIds = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val cloudId = doc.id
+                        val name = doc.getStringFlex("name")
+                            .ifEmpty { doc.getStringFlex("membershipTier") }
+                            .ifEmpty { doc.id }
+                        if (name.isEmpty()) continue
+
+                        presentCloudIds.add(cloudId)
+                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                            ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.name.equals(name, ignoreCase = true) }
+
+                        val price = doc.getDoubleFlex("price", doc.getDoubleFlex("membershipPrice", 0.0))
+                        val minDuration = doc.getIntFlex("minDuration", doc.getIntFlex("contractDurationMonths", 12))
+                        val services = doc.getStringFlex("services")
+                            .ifEmpty { doc.getStringFlex("Service") }
+                        val validUntil = doc.getStringFlex("validUntil").ifEmpty { null }
+                        val promotionName = doc.getStringFlex("promotionName").ifEmpty { null }
+                        val baseContractName = doc.getStringFlex("baseContractName").ifEmpty { null }
+
+                        val entity = MembershipEntity(
+                            id = existing?.id ?: 0,
+                            name = name,
+                            price = price,
+                            starterPackagePrice = doc.getDoubleFlex("starterPackagePrice", 0.0),
+                            discountedMonthsCount = doc.getIntFlex("discountedMonthsCount", 0),
+                            discountedPrice = doc.getDoubleFlex("discountedPrice", 0.0),
+                            isDiscountAtStart = doc.getBoolFlex("isDiscountAtStart", true),
+                            minDuration = minDuration,
+                            services = services,
+                            validFrom = doc.getStringFlex("validFrom"),
+                            validUntil = validUntil,
+                            promotionName = promotionName,
+                            orderIndex = doc.getIntFlex("orderIndex", existing?.orderIndex ?: 0),
+                            isActive = doc.getBoolFlex("isActive", true),
+                            cloudId = cloudId,
+                            baseContractName = baseContractName,
+                            category = doc.getStringFlex("category", "Mitglieder").ifEmpty { "Mitglieder" }
+                        )
+                        membershipDao.insertMembership(entity)
+                    }
+
+                    // Gelöschte Verträge aus Room entfernen
+                    for (local in existingList) {
+                        if (local.cloudId.isNotEmpty() && local.cloudId !in presentCloudIds) {
+                            membershipDao.deleteMembership(local)
+                        }
+                    }
+                    Log.d(TAG, "Synced ${presentCloudIds.size} memberships from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing memberships to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    // 6. Collection: studios
+    private fun listenStudios(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("studios").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "studios listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudStudios.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val studioDao = roomDb.studioDao()
+                    val existingList = studioDao.getAllStudios()
+                    val presentNames = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val name = doc.getStringFlex("name").ifEmpty { doc.id }
+                        if (name.isEmpty()) continue
+
+                        presentNames.add(name.lowercase())
+                        val existing = existingList.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+                        val occupancy = doc.getStringFlex("occupancy")
+                            .ifEmpty { doc.getStringFlex("status", "gut besucht") }
+                            .ifEmpty { "gut besucht" }
+
+                        val entity = StudioEntity(
+                            id = existing?.id ?: 0,
+                            name = name,
+                            address = doc.getStringFlex("address", existing?.address ?: ""),
+                            latitude = doc.getDoubleFlex("latitude", existing?.latitude ?: 0.0),
+                            longitude = doc.getDoubleFlex("longitude", existing?.longitude ?: 0.0),
+                            isFavorite = existing?.isFavorite ?: false,
+                            phone = doc.getStringFlex("phone", existing?.phone ?: ""),
+                            reviewUrl = doc.getStringFlex("reviewUrl", existing?.reviewUrl ?: ""),
+                            googleMapsUrl = doc.getStringFlex("googleMapsUrl", existing?.googleMapsUrl ?: ""),
+                            occupancy = occupancy,
+                            openingHours = doc.getStringFlex("openingHours", existing?.openingHours ?: ""),
+                            bannerImageUrl = doc.getStringFlex("bannerImageUrl", existing?.bannerImageUrl ?: "")
+                        )
+                        studioDao.insertStudio(entity)
+                    }
+
+                    if (presentNames.isNotEmpty()) {
+                        for (local in existingList) {
+                            if (local.name.lowercase() !in presentNames) {
+                                studioDao.deleteStudio(local.id)
+                            }
+                        }
+                    }
+                    Log.d(TAG, "Synced ${presentNames.size} studios from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing studios to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    // 7. Collection: training_plans
+    private fun listenTrainingPlans(firestore: FirebaseFirestore, roomDb: AppDatabase) {
+        val reg = firestore.collection("training_plans").addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                Log.w(TAG, "training_plans listener error: ${error.message}")
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            _hasCloudPlans.value = true
+
+            val docs = snapshot.documents
+            syncScope.launch {
+                try {
+                    val planDao = roomDb.trainingPlanDao()
+                    val existingList = planDao.getAllPlans()
+                    val presentCloudIds = mutableSetOf<String>()
+
+                    for (doc in docs) {
+                        val cloudId = doc.id
+                        val name = doc.getStringFlex("name").ifEmpty { doc.getStringFlex("title") }
+                        if (name.isEmpty()) continue
+
+                        val isActive = doc.getBoolFlex("isActive", true)
+                        if (!isActive) {
+                            planDao.deleteByCloudId(cloudId)
+                            continue
+                        }
+
+                        presentCloudIds.add(cloudId)
+                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                            ?: existingList.firstOrNull {
+                                it.cloudId.isEmpty() && !it.isCustom && it.name.equals(name, ignoreCase = true)
+                            }
+
+                        val isOfficial = doc.getBoolFlex("isOfficial", true)
+                        val exercisesJson = doc.getStringFlex("exercisesJson", existing?.exercisesJson ?: "[]")
+                            .ifEmpty { "[]" }
+
+                        val entity = TrainingPlanEntity(
+                            id = existing?.id ?: 0L,
+                            name = name,
+                            category = doc.getStringFlex("category", "Ganzkörper").ifEmpty { "Ganzkörper" },
+                            description = doc.getStringFlex("description", existing?.description ?: ""),
+                            creatorUid = existing?.creatorUid ?: "",
+                            creatorName = doc.getStringFlex("creatorName", "FitnessKind Studio").ifEmpty { "FitnessKind Studio" },
+                            publishDate = existing?.publishDate ?: "",
+                            location = doc.getStringFlex("location", "Alle Studios").ifEmpty { "Alle Studios" },
+                            exercisesJson = exercisesJson,
+                            musclesJson = existing?.musclesJson ?: "",
+                            warmupMinutes = doc.getIntFlex("warmupMinutes", existing?.warmupMinutes ?: 5),
+                            cooldownMinutes = doc.getIntFlex("cooldownMinutes", existing?.cooldownMinutes ?: 5),
+                            restBasicSeconds = doc.getIntFlex("restBasicSeconds", existing?.restBasicSeconds ?: 120),
+                            restIsoSeconds = doc.getIntFlex("restIsoSeconds", existing?.restIsoSeconds ?: 60),
+                            restSeconds = existing?.restSeconds ?: 60,
+                            originalJson = existing?.originalJson,
+                            isSubscribed = existing?.isSubscribed ?: false,
+                            isCustom = existing?.isCustom ?: false,
+                            metricsGoal = existing?.metricsGoal ?: "",
+                            averageSetDurationMs = existing?.averageSetDurationMs ?: 0L,
+                            autoAdvanceEnabled = existing?.autoAdvanceEnabled ?: false,
+                            isAutoAdvanceCalibrationActive = existing?.isAutoAdvanceCalibrationActive ?: false,
+                            weekdaysJson = existing?.weekdaysJson ?: "[]",
+                            cloudId = cloudId,
+                            isOfficial = isOfficial
+                        )
+                        planDao.insertPlan(entity)
+                    }
+
+                    // Gelöschte offizielle Cloud-Pläne entfernen (eigene/lokale Pläne nicht anfassen)
+                    for (local in existingList) {
+                        if (local.cloudId.isNotEmpty() && local.isOfficial && !local.isCustom && local.cloudId !in presentCloudIds) {
+                            planDao.deletePlan(local)
+                        }
+                    }
+                    Log.d(TAG, "Synced ${presentCloudIds.size} training plans from Firestore")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error syncing training plans to Room: ${e.message}", e)
+                }
+            }
+        }
+        listeners.add(reg)
+    }
+
+    private fun isSeededCourse(title: String): Boolean {
+        return title in setOf("Yoga Flow", "HIIT Blast", "Rücken-Fit")
+    }
+
+    private fun isSeededChallenge(title: String): Boolean {
+        return title in setOf("Bauch Beine Po", "1000 Liegestütze", "Marathon Hero")
+    }
+
+    // --- Flexible Firestore-Typ-Konvertierung (schützt vor String/Number/Boolean Mismatches aus JS) ---
+
+    private fun DocumentSnapshot.getStringFlex(field: String, default: String = ""): String {
+        val raw = get(field) ?: return default
+        return raw.toString().trim()
+    }
+
+    private fun DocumentSnapshot.getBoolFlex(field: String, default: Boolean): Boolean {
+        val raw = get(field) ?: return default
+        return when (raw) {
+            is Boolean -> raw
+            is Number -> raw.toInt() != 0
+            is String -> raw.equals("true", ignoreCase = true) || raw == "1"
+            else -> default
+        }
+    }
+
+    private fun DocumentSnapshot.getLongFlex(field: String, default: Long): Long {
+        val raw = get(field) ?: return default
+        return when (raw) {
+            is Number -> raw.toLong()
+            is String -> raw.trim().toLongOrNull() ?: raw.trim().toDoubleOrNull()?.toLong() ?: default
+            is com.google.firebase.Timestamp -> raw.toDate().time
+            else -> default
+        }
+    }
+
+    private fun DocumentSnapshot.getIntFlex(field: String, default: Int): Int {
+        val raw = get(field) ?: return default
+        return when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull() ?: raw.trim().toDoubleOrNull()?.toInt() ?: default
+            else -> default
+        }
+    }
+
+    private fun DocumentSnapshot.getDoubleFlex(field: String, default: Double): Double {
+        val raw = get(field) ?: return default
+        return when (raw) {
+            is Number -> raw.toDouble()
+            is String -> raw.trim().replace(",", ".").toDoubleOrNull() ?: default
+            else -> default
+        }
+    }
+}

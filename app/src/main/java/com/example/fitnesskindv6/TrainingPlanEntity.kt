@@ -27,5 +27,7 @@ data class TrainingPlanEntity(
     val averageSetDurationMs: Long = 0L,
     val autoAdvanceEnabled: Boolean = false,
     val isAutoAdvanceCalibrationActive: Boolean = false,
-    val weekdaysJson: String = "[]"
+    val weekdaysJson: String = "[]",
+    val cloudId: String = "",
+    val isOfficial: Boolean = false
 )

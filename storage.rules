@@ -1,18 +1,40 @@
 rules_version = '2';
-// FitnessKind: App nutzt eigene Login-Logik (kein Firebase Auth),
-// daher darf profile_pics ohne Auth beschrieben werden - aber nur
-// Bilder, max. 5 MB, nur unter profile_pics/. Alles andere bleibt zu.
+// FitnessKind: App/WebApp nutzen eigene Login-Logik (kein Firebase Auth),
+// daher sind Uploads ohne Auth erlaubt - aber nur in den vier Ordnern,
+// die der Code tatsaechlich benutzt (cloud-sync.js), nur mit passendem
+// Dateityp und Groessenlimit. Alles andere bleibt zu.
+//
+// ACHTUNG (bekannte Grenze ohne Firebase Auth): Wer eine UID kennt, kann
+// theoretisch deren Profilbild ueberschreiben, und Chat-Bilder sind fuer
+// jeden mit dem Link lesbar. Langfristig echten Firebase-Login einfuehren,
+// dann kann jeder nur seine eigenen Dateien aendern.
 service firebase.storage {
   match /b/{bucket}/o {
+    // Profilbilder: profile_pics/{uid}.jpg (WebApp + Android-App)
     match /profile_pics/{file} {
       allow read: if true;
       allow write: if request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+    // Vertrags-PDFs: contracts/{uid}_contract.pdf - schreiben ja, lesen nein
     match /contracts/{file} {
       allow read: if false;
       allow write: if request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType == 'application/pdf';
+    }
+    // Banner aus dem Inhalt-Editor: banners/{bereich}/{datei}, inkl. GIFs
+    // (Code erlaubt bis 25 MB, daher gleiches Limit hier)
+    match /banners/{dir}/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 25 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+    // Chat-Bilder: chat_images/{chatId}/{zeitstempel}_{zufall}.jpg
+    // read muss offen sein, sonst liefert getDownloadURL() keinen Link.
+    match /chat_images/{chatId}/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
     }
     match /{allPaths=**} {
       allow read, write: if false;

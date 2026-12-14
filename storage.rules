@@ -10,7 +10,9 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
     match /contracts/{file} {
-      allow read, write: if false;
+      allow read: if false;
+      allow write: if request.resource.size < 10 * 1024 * 1024
+                   && request.resource.contentType == 'application/pdf';
     }
     match /{allPaths=**} {
       allow read, write: if false;

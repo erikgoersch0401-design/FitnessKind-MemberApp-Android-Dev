@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/startupRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000"> <ImageView
-    android:id="@+id/startLogo"
-    android:layout_width="150dp"
-    android:layout_height="150dp"
-    android:layout_centerInParent="true"
-    android:src="@drawable/logo_fitness_kind"
-    android:scaleType="centerInside" />
+    android:background="#000000">
 
-</RelativeLayout>
+    <!-- App-Neustart / Splash Foto/GIF-Banner (Cloud-gesteuert via startupBannerUrl) -->
+    <ImageView
+        android:id="@+id/ivStartupBanner"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+</FrameLayout>

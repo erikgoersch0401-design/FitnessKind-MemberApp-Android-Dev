@@ -23,6 +23,7 @@ import androidx.security.crypto.MasterKey
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,9 @@ class LoginActivity : AppCompatActivity() {
         
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_login)
+
+        CloudContentSyncManager.startRealtimeSync(this)
+        observeLoginBanner()
 
         checkUserSession()
 
@@ -85,6 +89,28 @@ class LoginActivity : AppCompatActivity() {
 
         tvHilfe.setOnClickListener { showHelpBottomSheet() }
         btnMenu.setOnClickListener { showGlobalMenu() }
+    }
+
+    private fun observeLoginBanner() {
+        val cardLoginBanner = findViewById<View>(R.id.cardLoginBanner) ?: return
+        val ivLoginBanner = findViewById<ImageView>(R.id.ivLoginBanner) ?: return
+        lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (config.loginBannerActive && config.loginBannerUrl.isNotBlank()) {
+                    cardLoginBanner.visibility = View.VISIBLE
+                    CloudMediaLoader.loadBanner(
+                        imageView = ivLoginBanner,
+                        rawUrl = config.loginBannerUrl,
+                        centerCrop = true
+                    )
+                } else if (!config.loginBannerActive) {
+                    cardLoginBanner.visibility = View.GONE
+                } else {
+                    cardLoginBanner.visibility = View.VISIBLE
+                    ivLoginBanner.setImageDrawable(null)
+                }
+            }
+        }
     }
 
     override fun onResume() {

@@ -31,6 +31,13 @@ data class GlobalDashboardConfig(
     val voucherPromoCode: String = "",
     val voucherPromoDesc: String = "",
     val voucherPromoActive: Boolean = false,
+    val topHotbarBannerUrl: String = "",
+    val topHotbarBannerActive: Boolean = true,
+    val loginBannerUrl: String = "",
+    val loginBannerActive: Boolean = true,
+    val startupBannerUrl: String = "",
+    val startupBannerActive: Boolean = true,
+    val startupDurationMs: Long = 1500L,
     val contentVersion: Long = 0L,
     val updatedAt: Long = 0L,
     val isLoadedFromCloud: Boolean = false
@@ -43,6 +50,7 @@ data class GlobalDashboardConfig(
 object CloudContentSyncManager {
 
     private const val TAG = "CloudContentSync"
+    private const val PREFS_CLOUD_BANNERS = "cloud_banners_cache"
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<ListenerRegistration>()
 
@@ -79,10 +87,13 @@ object CloudContentSyncManager {
         val roomDb = AppDatabase.getDatabase(appContext)
         val firestore = FirebaseFirestore.getInstance()
 
+        // Zuletzt gecachte System-Banner sofort bereitstellen (für verzögerungsfreien App-Neustart / Login / Hotbar)
+        hydrateCachedSystemBanners(appContext)
+
         Log.d(TAG, "Starting Firestore realtime sync listeners...")
 
         listenNews(firestore, roomDb)
-        listenGlobalDashboard(firestore)
+        listenGlobalDashboard(appContext, firestore)
         listenCourses(firestore, roomDb)
         listenChallenges(firestore, roomDb)
         listenMemberships(firestore, roomDb)
@@ -157,8 +168,26 @@ object CloudContentSyncManager {
         listeners.add(reg)
     }
 
+    private fun hydrateCachedSystemBanners(appContext: Context) {
+        val prefs = appContext.getSharedPreferences(PREFS_CLOUD_BANNERS, Context.MODE_PRIVATE)
+        val cachedTop = prefs.getString("topHotbarBannerUrl", "") ?: ""
+        val cachedLogin = prefs.getString("loginBannerUrl", "") ?: ""
+        val cachedStartup = prefs.getString("startupBannerUrl", "") ?: ""
+        if (cachedTop.isNotEmpty() || cachedLogin.isNotEmpty() || cachedStartup.isNotEmpty()) {
+            _dashboardConfig.value = _dashboardConfig.value.copy(
+                topHotbarBannerUrl = cachedTop,
+                topHotbarBannerActive = prefs.getBoolean("topHotbarBannerActive", true),
+                loginBannerUrl = cachedLogin,
+                loginBannerActive = prefs.getBoolean("loginBannerActive", true),
+                startupBannerUrl = cachedStartup,
+                startupBannerActive = prefs.getBoolean("startupBannerActive", true),
+                startupDurationMs = prefs.getLong("startupDurationMs", 1500L).coerceIn(800L, 5000L)
+            )
+        }
+    }
+
     // 2. Document: admin_config/global_dashboard
-    private fun listenGlobalDashboard(firestore: FirebaseFirestore) {
+    private fun listenGlobalDashboard(appContext: Context, firestore: FirebaseFirestore) {
         val reg = firestore.collection("admin_config")
             .document("global_dashboard")
             .addSnapshotListener { doc, error ->
@@ -169,6 +198,14 @@ object CloudContentSyncManager {
                 if (doc == null || !doc.exists()) return@addSnapshotListener
 
                 val intervalSec = doc.getLongFlex("rotatorIntervalSec", 10L).coerceIn(3L, 60L)
+                val topHotbarUrl = doc.getStringFlex("topHotbarBannerUrl")
+                val topHotbarActive = doc.getBoolFlex("topHotbarBannerActive", true)
+                val loginUrl = doc.getStringFlex("loginBannerUrl")
+                val loginActive = doc.getBoolFlex("loginBannerActive", true)
+                val startupUrl = doc.getStringFlex("startupBannerUrl")
+                val startupActive = doc.getBoolFlex("startupBannerActive", true)
+                val startupDuration = doc.getLongFlex("startupDurationMs", 1500L).coerceIn(800L, 5000L)
+
                 val config = GlobalDashboardConfig(
                     tipOfTheDayTitle = doc.getStringFlex("tipOfTheDayTitle"),
                     tipOfTheDayContent = doc.getStringFlex("tipOfTheDayContent"),
@@ -187,11 +224,34 @@ object CloudContentSyncManager {
                     voucherPromoCode = doc.getStringFlex("voucherPromoCode"),
                     voucherPromoDesc = doc.getStringFlex("voucherPromoDesc"),
                     voucherPromoActive = doc.getBoolFlex("voucherPromoActive", false),
+                    topHotbarBannerUrl = topHotbarUrl,
+                    topHotbarBannerActive = topHotbarActive,
+                    loginBannerUrl = loginUrl,
+                    loginBannerActive = loginActive,
+                    startupBannerUrl = startupUrl,
+                    startupBannerActive = startupActive,
+                    startupDurationMs = startupDuration,
                     contentVersion = doc.getLongFlex("contentVersion", 0L),
                     updatedAt = doc.getLongFlex("updatedAt", 0L),
                     isLoadedFromCloud = true
                 )
                 _dashboardConfig.value = config
+
+                // System-Banner lokal cachen + fkblob GIFs vorladen für den nächsten App-Neustart
+                appContext.getSharedPreferences(PREFS_CLOUD_BANNERS, Context.MODE_PRIVATE).edit()
+                    .putString("topHotbarBannerUrl", topHotbarUrl)
+                    .putBoolean("topHotbarBannerActive", topHotbarActive)
+                    .putString("loginBannerUrl", loginUrl)
+                    .putBoolean("loginBannerActive", loginActive)
+                    .putString("startupBannerUrl", startupUrl)
+                    .putBoolean("startupBannerActive", startupActive)
+                    .putLong("startupDurationMs", startupDuration)
+                    .apply()
+
+                CloudMediaLoader.prefetch(appContext, topHotbarUrl)
+                CloudMediaLoader.prefetch(appContext, loginUrl)
+                CloudMediaLoader.prefetch(appContext, startupUrl)
+
                 Log.d(TAG, "Updated GlobalDashboardConfig v${config.contentVersion}")
             }
         listeners.add(reg)

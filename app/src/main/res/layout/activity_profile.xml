@@ -27,14 +27,30 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/text_primary" />
 
-        <ImageView
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:src="@drawable/logo_fitness_kind"
+        <!-- Foto/GIF-Banner in der oberen Taskleiste (Cloud-gesteuert via topHotbarBannerUrl) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardTopHotbarBanner"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp"
+            app:cardBackgroundColor="?attr/surface_bg"
+            app:cardCornerRadius="10dp"
+            app:cardElevation="0dp"
+            app:strokeColor="?attr/selected_red"
+            app:strokeWidth="1dp"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent" />
+            app:layout_constraintEnd_toStartOf="@id/btnProfileUser"
+            app:layout_constraintStart_toEndOf="@id/btnMenu"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageView
+                android:id="@+id/ivTopHotbarBanner"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+        </com.google.android.material.card.MaterialCardView>
 
         <ImageButton
             android:id="@+id/btnProfileUser"

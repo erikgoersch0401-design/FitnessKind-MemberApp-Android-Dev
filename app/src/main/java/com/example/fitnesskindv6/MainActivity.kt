@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -14,6 +15,7 @@ import androidx.security.crypto.MasterKey
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
 import com.google.firebase.firestore.toObject
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -30,6 +32,27 @@ class MainActivity : AppCompatActivity() {
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
+
+        // Echtzeit-Cloud-Sync & gecachten Neustart-Effekt (Foto/GIF-Banner) sofort starten
+        CloudContentSyncManager.startRealtimeSync(this)
+        val ivStartupBanner = findViewById<ImageView>(R.id.ivStartupBanner)
+        ivStartupBanner.alpha = 0f
+        ivStartupBanner.animate().alpha(1f).setDuration(300L).start()
+
+        lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (config.startupBannerActive && config.startupBannerUrl.isNotBlank()) {
+                    ivStartupBanner.visibility = View.VISIBLE
+                    CloudMediaLoader.loadBanner(
+                        imageView = ivStartupBanner,
+                        rawUrl = config.startupBannerUrl,
+                        centerCrop = true
+                    )
+                } else {
+                    ivStartupBanner.setImageDrawable(null)
+                }
+            }
+        }
 
         lifecycleScope.launch {
             val db = AppDatabase.getDatabase(this@MainActivity)
@@ -96,6 +119,12 @@ class MainActivity : AppCompatActivity() {
             // 3. Soll der Login bestehen bleiben?
             // Priorität hat der verschlüsselte Pref-Key "stay_logged_in"
             val stayLoggedIn = PrefsHelper.getEncryptedPrefs(this@MainActivity).getBoolean("stay_logged_in", false)
+            val currentCfg = CloudContentSyncManager.dashboardConfig.value
+            val splashDelayMs = if (currentCfg.startupBannerActive && currentCfg.startupBannerUrl.isNotBlank()) {
+                currentCfg.startupDurationMs.coerceIn(800L, 5000L)
+            } else {
+                1000L
+            }
 
             Handler(Looper.getMainLooper()).postDelayed({
                 if (stayLoggedIn && currentUser != null) {
@@ -126,7 +155,7 @@ class MainActivity : AppCompatActivity() {
                     startActivity(Intent(this@MainActivity, LoginActivity::class.java))
                 }
                 finish()
-            }, 1000)
+            }, splashDelayMs)
 
         }
     }

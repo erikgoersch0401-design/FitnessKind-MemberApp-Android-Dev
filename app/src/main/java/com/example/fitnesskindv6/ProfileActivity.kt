@@ -69,6 +69,29 @@ class ProfileActivity : AppCompatActivity() {
         // Sicherstellen, dass Echtzeit-Cloud-Sync aktiv ist
         CloudContentSyncManager.startRealtimeSync(this)
 
+        // Foto/GIF-Banner in der oberen Taskleiste live aus der Cloud beobachten
+        val cardTopHotbarBanner = findViewById<View>(R.id.cardTopHotbarBanner)
+        val ivTopHotbarBanner = findViewById<ImageView>(R.id.ivTopHotbarBanner)
+        lifecycleScope.launch {
+            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+                if (cardTopHotbarBanner != null && ivTopHotbarBanner != null) {
+                    if (config.topHotbarBannerActive && config.topHotbarBannerUrl.isNotBlank()) {
+                        cardTopHotbarBanner.visibility = View.VISIBLE
+                        CloudMediaLoader.loadBanner(
+                            imageView = ivTopHotbarBanner,
+                            rawUrl = config.topHotbarBannerUrl,
+                            centerCrop = true
+                        )
+                    } else if (!config.topHotbarBannerActive) {
+                        cardTopHotbarBanner.visibility = View.INVISIBLE
+                    } else {
+                        cardTopHotbarBanner.visibility = View.VISIBLE
+                        ivTopHotbarBanner.setImageDrawable(null)
+                    }
+                }
+            }
+        }
+
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
             notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {

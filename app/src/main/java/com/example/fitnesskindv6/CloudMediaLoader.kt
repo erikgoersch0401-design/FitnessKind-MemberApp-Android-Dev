@@ -34,6 +34,26 @@ object CloudMediaLoader {
     private val loaderScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inFlightFetches = ConcurrentHashMap<String, CompletableDeferred<File?>>()
 
+    /**
+     * Lädt fkblob:// Medien im Hintergrund vorab in den Disk-Cache (z.B. für den App-Neustart-Effekt).
+     */
+    fun prefetch(context: Context, rawUrl: String?) {
+        val url = rawUrl?.trim().orEmpty()
+        if (!url.startsWith("fkblob://", ignoreCase = true)) return
+        val blobId = url.removePrefix("fkblob://").trim()
+        if (blobId.isEmpty()) return
+
+        val appContext = context.applicationContext
+        val cacheDir = File(appContext.cacheDir, "fkblobs").apply { if (!exists()) mkdirs() }
+        val safeName = blobId.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val cacheFile = File(cacheDir, "$safeName.bin")
+        if (cacheFile.exists() && cacheFile.length() > 0L) return
+
+        loaderScope.launch {
+            runCatching { fetchAndCacheBlob(blobId, cacheFile) }
+        }
+    }
+
     fun loadBanner(
         imageView: ImageView,
         rawUrl: String?,

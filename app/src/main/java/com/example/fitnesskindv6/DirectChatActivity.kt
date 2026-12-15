@@ -84,9 +84,7 @@ class DirectChatActivity : AppCompatActivity() {
         } catch (e: Exception) {
             return finish()
         }
-        isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true) ||
-            targetUser.save_username.equals("Kundenservice", ignoreCase = true) ||
-            targetUser.uid == "kundenservice"
+        isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true)
 
         tvTitle = findViewById(R.id.tvChatTitle)
         ivAvatar = findViewById(R.id.ivChatAvatar)
@@ -539,7 +537,7 @@ class DirectChatActivity : AppCompatActivity() {
             mime == "image/png" -> "png"
             else -> "jpg"
         }
-        val path = if (isServiceChat) "service_media/$myUid/$fileName.$ext" else "chat_media/$chatId/$fileName.$ext"
+        val path = "chat_images/$chatId/$fileName.$ext"
         val ref = storage.reference.child(path)
 
         Toast.makeText(this, "Datei wird hochgeladen...", Toast.LENGTH_SHORT).show()

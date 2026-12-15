@@ -583,6 +583,9 @@ object MenuHelper {
             val tvFriendsTitle = view.findViewById<TextView>(R.id.tvFriendsTitle)
             val rvFriendRequests = view.findViewById<RecyclerView>(R.id.rvFriendRequests)
             val rvFriendsList = view.findViewById<RecyclerView>(R.id.rvFriendsList)
+            val tvKundenserviceTitle = view.findViewById<TextView>(R.id.tvKundenserviceTitle)
+            val rvKundenservice = view.findViewById<RecyclerView>(R.id.rvKundenservice)
+            rvKundenservice.layoutManager = LinearLayoutManager(context)
 
             rvFriendRequests.layoutManager = LinearLayoutManager(context)
             rvFriendsList.layoutManager = LinearLayoutManager(context)
@@ -638,7 +641,7 @@ object MenuHelper {
                                 
                                 profileJob?.cancel()
                                 profileJob = lifecycleOwner.lifecycleScope.launch {
-                                    fetchFriendProfiles(context, db, combinedUids, rvFriendsList)
+                                    fetchFriendProfiles(context, db, combinedUids, rvFriendsList, tvKundenserviceTitle, rvKundenservice)
                                 }
                             } else {
                                 tvFriendsTitle.text = "Deine Freunde (0)"
@@ -726,7 +729,7 @@ object MenuHelper {
         }
     }
 
-    private suspend fun fetchFriendProfiles(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, uids: List<String>, recyclerView: RecyclerView) {
+    private suspend fun fetchFriendProfiles(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, uids: List<String>, recyclerView: RecyclerView, ksTitle: TextView? = null, ksList: RecyclerView? = null) {
         val finalProfiles = mutableListOf<UserProfile>()
 
         if (uids.isEmpty()) {
@@ -756,7 +759,19 @@ object MenuHelper {
             } }
             
             withContext(Dispatchers.Main) {
-                recyclerView.adapter = FriendsAdapter(context, sorted)
+                // Kundenservice eigene Kategorie oben, darunter Freunde
+                val ks = sorted.filter { it.uid == "kundenservice" }
+                val rest = sorted.filter { it.uid != "kundenservice" }
+                if (ksTitle != null && ksList != null && ks.isNotEmpty()) {
+                    ksTitle.visibility = View.VISIBLE
+                    ksList.visibility = View.VISIBLE
+                    ksList.adapter = FriendsAdapter(context, ks)
+                    recyclerView.adapter = FriendsAdapter(context, rest)
+                } else {
+                    ksTitle?.visibility = View.GONE
+                    ksList?.visibility = View.GONE
+                    recyclerView.adapter = FriendsAdapter(context, sorted)
+                }
             }
         } catch (e: Exception) {
             Log.e("MenuHelper", "Error fetching profiles: ${e.message}")

@@ -660,6 +660,11 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun saveToFirestore(profile: UserProfile) {
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isFinishing) {
+                Toast.makeText(this, "Cloud antwortet nicht. Bitte Internet pruefen und erneut versuchen.", Toast.LENGTH_LONG).show()
+            }
+        }, 15000)
         // Nutze die einzigartige UID als Dokument-ID. 
         val docId = profile.uid
         db.collection("users").document(docId).set(profile)

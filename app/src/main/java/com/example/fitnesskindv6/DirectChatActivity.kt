@@ -546,7 +546,7 @@ class DirectChatActivity : AppCompatActivity() {
             mime == "image/png" -> "png"
             else -> "jpg"
         }
-        val path = "chat_images/$chatId/$fileName.$ext"
+        val path = "chat_images/${chatId.ifEmpty { myUid }}/$fileName.$ext"
         val ref = storage.reference.child(path)
 
         Toast.makeText(this, "Datei wird hochgeladen...", Toast.LENGTH_SHORT).show()

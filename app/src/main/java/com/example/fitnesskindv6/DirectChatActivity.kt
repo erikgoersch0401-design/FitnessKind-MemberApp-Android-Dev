@@ -328,8 +328,18 @@ class DirectChatActivity : AppCompatActivity() {
                     if (snapshot != null) {
                         messages.clear()
                         for (doc in snapshot.documents) {
-                            val msg = doc.toObject(ChatMessage::class.java)
-                            if (msg != null) messages.add(msg)
+                            val d = doc.data ?: continue
+                            @Suppress("UNCHECKED_CAST")
+                            val urls = (d["mediaUrls"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                            messages.add(ChatMessage(
+                                text = d["text"]?.toString() ?: "",
+                                timestamp = (d["timestamp"] as? Number)?.toLong() ?: 0L,
+                                status = (d["status"] as? Number)?.toInt() ?: 0,
+                                sender = d["sender"]?.toString() ?: "",
+                                senderUid = d["senderUid"]?.toString() ?: "",
+                                mediaUrls = urls,
+                                audioUrl = d["audioUrl"]?.toString() ?: ""
+                            ))
                         }
                         adapter.notifyDataSetChanged()
                         if (messages.isNotEmpty()) {

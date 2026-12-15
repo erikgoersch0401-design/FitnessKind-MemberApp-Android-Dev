@@ -173,9 +173,10 @@ class MediaPreviewActivity : AppCompatActivity() {
         }
 
         btnEmoji.setOnClickListener {
-            hsvEmojiPicker.visibility = if (hsvEmojiPicker.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            if (hsvEmojiPicker.visibility == View.VISIBLE && isDrawActive) {
-                toggleDrawMode(false)
+            if (isDrawActive) toggleDrawMode(false)
+            hsvEmojiPicker.visibility = View.GONE
+            EmojiPickerDialog.show(this, "Emoji aufs Medium platzieren") { emoji ->
+                overlayView.addSticker(emoji)
             }
         }
 
@@ -232,6 +233,19 @@ class MediaPreviewActivity : AppCompatActivity() {
             }
             row.addView(tv)
         }
+        val moreTv = TextView(this).apply {
+            text = "＋ Alle"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setOnClickListener {
+                hsvEmojiPicker.visibility = View.GONE
+                EmojiPickerDialog.show(this@MediaPreviewActivity, "Emoji aufs Medium platzieren") { emoji ->
+                    overlayView.addSticker(emoji)
+                }
+            }
+        }
+        row.addView(moreTv)
     }
 
     private fun setupDrawColors() {

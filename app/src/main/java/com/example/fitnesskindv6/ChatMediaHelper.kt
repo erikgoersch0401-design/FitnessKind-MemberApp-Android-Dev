@@ -138,6 +138,25 @@ object ChatMediaHelper {
             bar.addView(tv)
         }
 
+        val moreBtn = TextView(context).apply {
+            text = "＋"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding((9 * density).toInt(), (3 * density).toInt(), (9 * density).toInt(), (3 * density).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#374151"))
+                cornerRadius = 16f * density
+            }
+            setOnClickListener {
+                popup?.dismiss()
+                EmojiPickerDialog.show(context, "Reaktion wählen") { chosen ->
+                    onSelect(chosen)
+                }
+            }
+        }
+        bar.addView(moreBtn)
+
         if (!currentReaction.isNullOrBlank()) {
             val removeBtn = TextView(context).apply {
                 text = "✕"

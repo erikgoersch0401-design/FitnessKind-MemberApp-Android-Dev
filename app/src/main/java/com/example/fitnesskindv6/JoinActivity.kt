@@ -676,7 +676,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
 
     private suspend fun getNextSequentialUid(prefix: String, counterDoc: String): String {
         val counterRef = firestore.collection("metadata").document(counterDoc)
-        return firestore.runTransaction { transaction ->
+        return kotlinx.coroutines.withTimeoutOrNull(10000) { firestore.runTransaction { transaction ->
             val snapshot = transaction.get(counterRef)
             val currentMax = snapshot.getLong("currentMax") ?: 0L
             val next = currentMax + 1
@@ -691,7 +691,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
             ))
 
             fullUid
-        }.await()
+        }.await() } ?: (prefix + System.currentTimeMillis())
     }
 
     private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {

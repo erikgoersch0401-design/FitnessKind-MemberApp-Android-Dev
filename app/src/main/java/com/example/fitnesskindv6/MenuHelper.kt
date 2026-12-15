@@ -709,7 +709,8 @@ object MenuHelper {
                 ),
                 com.google.firebase.firestore.SetOptions.merge()
             ).await()
-            val chatRef = db.collection("direct_chats").document("kundenservice_$myUid")
+            val sortedKs = listOf(myUid, "kundenservice").sorted()
+            val chatRef = db.collection("direct_chats").document("${sortedKs[0]}_${sortedKs[1]}")
             if (!chatRef.get().await().exists()) {
                 chatRef.set(
                     mapOf(

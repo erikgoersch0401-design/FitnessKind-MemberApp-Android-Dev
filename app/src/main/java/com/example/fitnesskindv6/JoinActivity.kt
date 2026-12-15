@@ -1091,6 +1091,10 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     private fun Int.toPx() = (this * resources.displayMetrics.density).toInt()
 
     private fun finalizeRegistration() {
+        // watchdogErstellung: sichtbare Meldung statt endlos laden
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isFinishing) Toast.makeText(this, "Erstellung dauert zu lange. Cloud antwortet nicht, bitte erneut versuchen.", Toast.LENGTH_LONG).show()
+        }, 20000)
         Toast.makeText(this, getString(R.string.join_pdf_generating), Toast.LENGTH_LONG).show()
         btnNext.isEnabled = false
         btnNext.text = getString(R.string.join_please_wait)

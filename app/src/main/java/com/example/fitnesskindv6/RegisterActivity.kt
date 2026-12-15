@@ -577,6 +577,10 @@ class RegisterActivity : AppCompatActivity() {
     private fun handleBack() { if (currentStep > 1) { currentStep--; updateStepVisibility() } }
 
     private fun finalizeRegistration() {
+        // watchdogErstellung: sichtbare Meldung statt endlos laden
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isFinishing) Toast.makeText(this, "Erstellung dauert zu lange. Cloud antwortet nicht, bitte erneut versuchen.", Toast.LENGTH_LONG).show()
+        }, 20000)
         btnNext.isEnabled = false
         btnNext.text = "..."
         val firstName = etFirstName.text.toString().trim()

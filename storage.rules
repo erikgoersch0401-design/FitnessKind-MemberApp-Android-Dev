@@ -33,8 +33,10 @@ service firebase.storage {
     // read muss offen sein, sonst liefert getDownloadURL() keinen Link.
     match /chat_images/{chatId}/{file} {
       allow read: if true;
-      allow write: if request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if request.resource.size < 50 * 1024 * 1024
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType == 'application/pdf');
     }
     // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg
     // Nur Mitglieder (Drehkreuz-Erkennung). read offen, weil das WebTool

@@ -99,7 +99,9 @@ class ChatAdapter(
             
             if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
                 holder.flImageContainer.visibility = View.VISIBLE
-                holder.tvImageCount.text = (message.mediaUrls.size + message.imageUris.size).toString()
+                val mediaCount = message.mediaUrls.size + message.imageUris.size
+                holder.tvImageCount.text = mediaCount.toString()
+                holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
                 val previewUrl = message.mediaUrls.firstOrNull()
                 if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
                     Glide.with(holder.itemView.context).load(previewUrl)
@@ -167,7 +169,9 @@ class ChatAdapter(
 
             if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
                 holder.flImageContainer.visibility = View.VISIBLE
-                holder.tvImageCount.text = (message.mediaUrls.size + message.imageUris.size).toString()
+                val mediaCount = message.mediaUrls.size + message.imageUris.size
+                holder.tvImageCount.text = mediaCount.toString()
+                holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
                 val previewUrl = message.mediaUrls.firstOrNull()
                 if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
                     Glide.with(holder.itemView.context).load(previewUrl)

@@ -104,8 +104,15 @@ class ChatAdapter(
                 holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
                 val previewUrl = message.mediaUrls.firstOrNull()
                 if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
-                    Glide.with(holder.itemView.context).load(previewUrl)
-                        .centerCrop().into(holder.ivChatImage)
+                    holder.ivChatImage.setPadding(0, 0, 0, 0)
+                    holder.ivChatImage.scaleType = ImageView.ScaleType.CENTER_CROP
+                    if (previewUrl.contains(".gif", true)) {
+                        Glide.with(holder.itemView.context).asGif().load(previewUrl)
+                            .centerCrop().into(holder.ivChatImage)
+                    } else {
+                        Glide.with(holder.itemView.context).load(previewUrl)
+                            .centerCrop().into(holder.ivChatImage)
+                    }
                 }
                 
                 // Klick auf das Kisten-Icon öffnet den Viewer
@@ -174,8 +181,15 @@ class ChatAdapter(
                 holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
                 val previewUrl = message.mediaUrls.firstOrNull()
                 if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
-                    Glide.with(holder.itemView.context).load(previewUrl)
-                        .centerCrop().into(holder.ivChatImage)
+                    holder.ivChatImage.setPadding(0, 0, 0, 0)
+                    holder.ivChatImage.scaleType = ImageView.ScaleType.CENTER_CROP
+                    if (previewUrl.contains(".gif", true)) {
+                        Glide.with(holder.itemView.context).asGif().load(previewUrl)
+                            .centerCrop().into(holder.ivChatImage)
+                    } else {
+                        Glide.with(holder.itemView.context).load(previewUrl)
+                            .centerCrop().into(holder.ivChatImage)
+                    }
                 }
                 holder.flImageContainer.setOnClickListener {
                     val context = holder.itemView.context

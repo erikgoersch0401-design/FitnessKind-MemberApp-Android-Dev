@@ -593,6 +593,7 @@ object MenuHelper {
                 val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
                 val myUid = currentUser.uid
                 val isMember = currentUser.isMember
+                ensureKundenservice(db, myUid)
 
                 // 1. Lade Anfragen (an mich)
                 if (isMember) {
@@ -657,6 +658,60 @@ object MenuHelper {
         }.show()
     }
 
+    // Kundenservice: ein Service-Profil, jeder Kunde automatisch befreundet + fester Chat.
+    // Mitarbeiter (WT-Konten) bekommen keinen Kundenservice.
+    private suspend fun ensureKundenservice(db: com.google.firebase.firestore.FirebaseFirestore, myUid: String) {
+        if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
+        try {
+            db.collection("users").document("kundenservice").set(
+                mapOf(
+                    "uid" to "kundenservice",
+                    "view_username" to "Kundenservice",
+                    "profileName" to "Kundenservice",
+                    "save_username" to "kundenservice",
+                    "firstName" to "Kundenservice",
+                    "lastName" to "",
+                    "accountStatus" to "member",
+                    "isMember" to true,
+                    "isGuest" to false,
+                    "isServiceAccount" to true,
+                    "profilePicUrl" to "default",
+                    "favStudio" to "FitnessKing"
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+            val docId = listOf(myUid, "kundenservice").sorted().joinToString("_")
+            db.collection("friendships").document(docId).set(
+                mapOf(
+                    "uids" to listOf(myUid, "kundenservice"),
+                    "status" to "accepted",
+                    "fromUid" to "kundenservice",
+                    "toUid" to myUid,
+                    "timestamp" to System.currentTimeMillis(),
+                    "isKundenservice" to true
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+            val chatRef = db.collection("direct_chats").document("kundenservice_$myUid")
+            if (!chatRef.get().await().exists()) {
+                chatRef.set(
+                    mapOf(
+                        "uids" to listOf(myUid, "kundenservice"),
+                        "users" to listOf(myUid, "kundenservice"),
+                        "userNames" to mapOf("kundenservice" to "Kundenservice"),
+                        "userAvatars" to mapOf("kundenservice" to "default"),
+                        "lastMessageText" to "Schreib uns, wir helfen dir.",
+                        "lastMessageTimestamp" to System.currentTimeMillis(),
+                        "isKundenservice" to true,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                ).await()
+            }
+        } catch (e: Exception) {
+            Log.e("MenuHelper", "ensureKundenservice: ${e.message}")
+        }
+    }
+
     private suspend fun fetchFriendProfiles(context: Context, db: com.google.firebase.firestore.FirebaseFirestore, uids: List<String>, recyclerView: RecyclerView) {
         val finalProfiles = mutableListOf<UserProfile>()
 
@@ -679,7 +734,12 @@ object MenuHelper {
             }
             
             // Sortiere alphabetisch nach save_username (FitnessKing bleibt oben)
-            val sorted = finalProfiles.sortedBy { if (it.save_username.equals("fitnessking", ignoreCase = true)) "0" else it.save_username.lowercase() }
+            // Kundenservice immer oben, danach FitnessKing, dann alphabetisch
+            val sorted = finalProfiles.sortedBy { when {
+                it.uid == "kundenservice" -> "0"
+                it.save_username.equals("fitnessking", ignoreCase = true) -> "1"
+                else -> "2" + it.save_username.lowercase()
+            } }
             
             withContext(Dispatchers.Main) {
                 recyclerView.adapter = FriendsAdapter(context, sorted)

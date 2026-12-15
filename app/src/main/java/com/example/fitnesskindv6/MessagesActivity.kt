@@ -412,8 +412,10 @@ class MessagesActivity : AppCompatActivity() {
                         }
 
                         chatSummaries.clear()
+                        // Kundenservice immer ganz oben in der Chatliste
                         chatSummaries.addAll(finalSummariesMap.values.sortedWith(
-                            compareByDescending<DirectMessagesAdapter.DirectChatSummary> { it.timestamp }
+                            compareBy<DirectMessagesAdapter.DirectChatSummary> { if (it.targetUser.uid == "kundenservice") 0 else 1 }
+                                .thenByDescending { it.timestamp }
                                 .thenBy { it.friendshipTimestamp }
                         ))
                         

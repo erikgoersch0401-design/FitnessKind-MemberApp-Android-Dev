@@ -85,7 +85,7 @@ class ChatAdapter(
             }
             
             holder.tvMessage.text = message.text
-            holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
+            holder.tvMessage.visibility = if (message.text.trim().isEmpty() || message.mediaUrls.isNotEmpty()) View.GONE else View.VISIBLE
             
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE
@@ -162,7 +162,7 @@ class ChatAdapter(
             }
 
             holder.tvMessage.text = message.text
-            holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
+            holder.tvMessage.visibility = if (message.text.trim().isEmpty() || message.mediaUrls.isNotEmpty()) View.GONE else View.VISIBLE
             
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE

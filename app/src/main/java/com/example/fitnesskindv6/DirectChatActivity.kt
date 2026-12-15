@@ -60,7 +60,22 @@ class DirectChatActivity : AppCompatActivity() {
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val imageUri: Uri? = result.data?.data
-            imageUri?.let { uploadImageMessage(it) }
+            imageUri?.let { uri ->
+                val iv = android.widget.ImageView(this)
+                iv.adjustViewBounds = true
+                com.bumptech.glide.Glide.with(this).load(uri).into(iv)
+                val caption = android.widget.EditText(this)
+                caption.hint = "Bildunterschrift hinzufuegen ..."
+                val layout = android.widget.LinearLayout(this)
+                layout.orientation = android.widget.LinearLayout.VERTICAL
+                layout.addView(iv)
+                layout.addView(caption)
+                android.app.AlertDialog.Builder(this)
+                    .setView(layout)
+                    .setNegativeButton("Abbrechen", null)
+                    .setPositiveButton("Senden") { _, _ -> uploadImageMessage(uri) }
+                    .show()
+            }
         }
     }
 

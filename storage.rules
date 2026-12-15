@@ -46,6 +46,13 @@ service firebase.storage {
       allow write: if request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+    match /service_media/{uid}/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 50 * 1024 * 1024
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType == 'application/pdf');
+    }
     match /{allPaths=**} {
       allow read, write: if false;
     }

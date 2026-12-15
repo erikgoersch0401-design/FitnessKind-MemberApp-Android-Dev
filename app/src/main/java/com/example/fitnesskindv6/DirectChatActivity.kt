@@ -61,21 +61,17 @@ class DirectChatActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val imageUri: Uri? = result.data?.data
             imageUri?.let { uri ->
-                val iv = android.widget.ImageView(this)
-                iv.adjustViewBounds = true
-                com.bumptech.glide.Glide.with(this).load(uri).into(iv)
-                val caption = android.widget.EditText(this)
-                caption.hint = "Bildunterschrift hinzufuegen ..."
-                val layout = android.widget.LinearLayout(this)
-                layout.orientation = android.widget.LinearLayout.VERTICAL
-                layout.addView(iv)
-                layout.addView(caption)
-                android.app.AlertDialog.Builder(this)
-                    .setView(layout)
-                    .setNegativeButton("Abbrechen", null)
-                    .setPositiveButton("Senden") { _, _ -> uploadImageMessage(uri) }
-                    .show()
+                val intent = Intent(this, MediaPreviewActivity::class.java)
+                intent.putExtra("MEDIA_URI", uri.toString())
+                previewLauncher.launch(intent)
             }
+        }
+    }
+
+    private val previewLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val uriStr = result.data?.getStringExtra("MEDIA_URI")
+            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr))
         }
     }
 

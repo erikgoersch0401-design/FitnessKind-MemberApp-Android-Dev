@@ -58,8 +58,22 @@ class GroupChatActivity : AppCompatActivity() {
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
-            val imageUri: Uri? = result.data?.data
-            imageUri?.let { uploadImageMessage(it) }
+            val imageUri: Uri? = result.data?.data ?: result.data?.getStringExtra("MEDIA_URI")?.let { Uri.parse(it) }
+            imageUri?.let { uri ->
+                val intent = Intent(this, MediaPreviewActivity::class.java).apply {
+                    putExtra("MEDIA_URI", uri.toString())
+                    putExtra("RECIPIENT_NAME", groupName)
+                }
+                previewLauncher.launch(intent)
+            }
+        }
+    }
+
+    private val previewLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val uriStr = result.data?.getStringExtra("MEDIA_URI")
+            val caption = result.data?.getStringExtra("CAPTION") ?: ""
+            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr), caption)
         }
     }
 
@@ -120,8 +134,10 @@ class GroupChatActivity : AppCompatActivity() {
 
         btnSend.setOnClickListener { sendMessage() }
         btnMedia.setOnClickListener {
-            val intent = Intent(Intent.ACTION_PICK)
-            intent.type = "image/*"
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*", "application/pdf"))
+            }
             pickImageLauncher.launch(intent)
         }
     }
@@ -234,16 +250,16 @@ class GroupChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun uploadImageMessage(uri: Uri) {
+    private fun uploadImageMessage(uri: Uri, caption: String = "") {
         val fileName = UUID.randomUUID().toString()
         val ref = storage.reference.child("group_media/$groupId/$fileName.jpg")
 
-        Toast.makeText(this, "Bild wird hochgeladen...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Medien werden hochgeladen...", Toast.LENGTH_SHORT).show()
 
         ref.putFile(uri)
             .addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    sendMediaMessage(downloadUri.toString())
+                    sendMediaMessage(downloadUri.toString(), caption)
                 }
             }
             .addOnFailureListener {
@@ -251,11 +267,11 @@ class GroupChatActivity : AppCompatActivity() {
             }
     }
 
-    private fun sendMediaMessage(url: String) {
+    private fun sendMediaMessage(url: String, caption: String = "") {
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
-            text = "",
+            text = caption,
             mediaUrls = listOf(url),
             timestamp = System.currentTimeMillis(),
             status = 0

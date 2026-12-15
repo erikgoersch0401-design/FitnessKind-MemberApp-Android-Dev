@@ -59,10 +59,12 @@ class DirectChatActivity : AppCompatActivity() {
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val imageUri: Uri? = result.data?.data
+            val imageUri: Uri? = result.data?.data ?: result.data?.getStringExtra("MEDIA_URI")?.let { Uri.parse(it) }
             imageUri?.let { uri ->
-                val intent = Intent(this, MediaPreviewActivity::class.java)
-                intent.putExtra("MEDIA_URI", uri.toString())
+                val intent = Intent(this, MediaPreviewActivity::class.java).apply {
+                    putExtra("MEDIA_URI", uri.toString())
+                    putExtra("RECIPIENT_NAME", targetUser.view_username)
+                }
                 previewLauncher.launch(intent)
             }
         }
@@ -71,7 +73,8 @@ class DirectChatActivity : AppCompatActivity() {
     private val previewLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val uriStr = result.data?.getStringExtra("MEDIA_URI")
-            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr))
+            val caption = result.data?.getStringExtra("CAPTION") ?: ""
+            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr), caption)
         }
     }
 
@@ -547,7 +550,7 @@ class DirectChatActivity : AppCompatActivity() {
 
     private val storage = Firebase.storage
 
-    private fun uploadImageMessage(uri: Uri) {
+    private fun uploadImageMessage(uri: Uri, caption: String = "") {
         val fileName = UUID.randomUUID().toString()
         var mime = contentResolver.getType(uri) ?: ""
         if (mime.isEmpty()) {
@@ -577,7 +580,7 @@ class DirectChatActivity : AppCompatActivity() {
         ref.putFile(uri, metadata)
             .addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    sendMediaMessage(downloadUri.toString())
+                    sendMediaMessage(downloadUri.toString(), caption)
                 }
             }
             .addOnFailureListener { e ->
@@ -585,11 +588,11 @@ class DirectChatActivity : AppCompatActivity() {
             }
     }
 
-    private fun sendMediaMessage(url: String) {
+    private fun sendMediaMessage(url: String, caption: String = "") {
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
-            text = "",
+            text = caption,
             mediaUrls = listOf(url),
             timestamp = System.currentTimeMillis(),
             status = 0

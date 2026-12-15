@@ -15,7 +15,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF000000.toInt())
-            setPadding(24, 120, 24, 120)
+            setPadding(24, 48, 24, 24)
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val btnClose = Button(this).apply { text = "X" }

@@ -527,4 +527,5 @@
     <!-- Health Connect Rationale & Privacy -->
     <string name="health_connect_privacy_url">https://fitnesskind.app/privacy</string>
     <string name="health_connect_rationale_description">FitnessKind benötigt Zugriff auf deine Gesundheitsdaten, um deine Vitalwerte und Fortschritte automatisch zu synchronisieren.</string>
+    <string name="media_badge_format">%1$s • %2$s</string>
 </resources>

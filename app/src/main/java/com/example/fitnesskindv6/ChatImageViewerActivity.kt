@@ -33,56 +33,18 @@ class ChatImageViewerActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBackViewer).setOnClickListener { finish() }
 
-        // Obere Leiste wie WhatsApp: Erhalten am, Download, Info
-        val root = findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as? android.view.ViewGroup
         val firstUrl = mediaUrls.firstOrNull() ?: ""
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.argb(180, 0, 0, 0))
-            setPadding(48, 24, 24, 24)
+        findViewById<TextView>(R.id.tvViewerTime).text =
+            "Erhalten am " + SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date())
+        findViewById<Button>(R.id.btnViewerDownload).setOnClickListener {
+            if (firstUrl.isNotEmpty()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(firstUrl)))
         }
-        val timeText = TextView(this).apply {
-            text = "Erhalten am " + SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date())
-            setTextColor(Color.WHITE); textSize = 13f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        findViewById<Button>(R.id.btnViewerInfo).setOnClickListener {
+            android.widget.Toast.makeText(this,
+                if (firstUrl.contains(".pdf", true)) "PDF-Datei" else if (firstUrl.contains(".mp4", true)) "Video" else "Bild",
+                android.widget.Toast.LENGTH_SHORT).show()
         }
-        val btnDownload = Button(this).apply {
-            text = "Download"
-            setOnClickListener {
-                if (firstUrl.isNotEmpty()) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(firstUrl)))
-                }
-            }
-        }
-        val btnInfo = Button(this).apply {
-            text = "Info"
-            setOnClickListener {
-                android.widget.Toast.makeText(this@ChatImageViewerActivity,
-                    if (firstUrl.contains(".pdf", true)) "PDF-Datei" else if (firstUrl.contains(".mp4", true)) "Video" else "Bild",
-                    android.widget.Toast.LENGTH_SHORT).show()
-            }
-        }
-        bar.addView(timeText); bar.addView(btnDownload); bar.addView(btnInfo)
-        root?.addView(bar, 0)
-
-        // Untere Schreibzeile wie WhatsApp
-        val captionBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.argb(180, 0, 0, 0))
-            setPadding(24, 16, 24, 16)
-        }
-        val captionInput = EditText(this).apply {
-            hint = "Nachricht schreiben…"
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val btnSendCaption = Button(this).apply {
-            text = "Senden"
-            setOnClickListener { finish() }
-        }
-        captionBar.addView(captionInput); captionBar.addView(btnSendCaption)
-        root?.addView(captionBar)
+        findViewById<Button>(R.id.btnViewerSend).setOnClickListener { finish() }
 
         val rv = findViewById<RecyclerView>(R.id.rvImageViewer)
         rv.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)

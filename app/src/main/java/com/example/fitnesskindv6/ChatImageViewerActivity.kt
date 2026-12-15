@@ -44,7 +44,7 @@ class ChatImageViewerActivity : AppCompatActivity() {
                 if (firstUrl.contains(".pdf", true)) "PDF-Datei" else if (firstUrl.contains(".mp4", true)) "Video" else "Bild",
                 android.widget.Toast.LENGTH_SHORT).show()
         }
-        findViewById<Button>(R.id.btnViewerSend).setOnClickListener { finish() }
+        findViewById<ImageButton>(R.id.btnViewerSend).setOnClickListener { finish() }
 
         val rv = findViewById<RecyclerView>(R.id.rvImageViewer)
         rv.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)

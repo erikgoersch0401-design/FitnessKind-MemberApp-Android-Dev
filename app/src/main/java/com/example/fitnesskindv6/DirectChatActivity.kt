@@ -542,7 +542,9 @@ class DirectChatActivity : AppCompatActivity() {
 
         Toast.makeText(this, "Datei wird hochgeladen...", Toast.LENGTH_SHORT).show()
 
-        ref.putFile(uri)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType(mime.ifEmpty { "image/jpeg" }).build()
+        ref.putFile(uri, metadata)
             .addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
                     sendMediaMessage(downloadUri.toString())

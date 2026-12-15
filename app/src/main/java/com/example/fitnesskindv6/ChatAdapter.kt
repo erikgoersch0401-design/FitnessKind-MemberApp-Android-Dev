@@ -117,6 +117,7 @@ class ChatAdapter(
                 holder.itemView.context,
                 holder.flImageContainer,
                 holder.ivChatImage,
+                holder.mvChatOverlay,
                 holder.tvImageCount,
                 holder.tvMediaBadge,
                 message
@@ -160,6 +161,7 @@ class ChatAdapter(
                 holder.itemView.context,
                 holder.flImageContainer,
                 holder.ivChatImage,
+                holder.mvChatOverlay,
                 holder.tvImageCount,
                 holder.tvMediaBadge,
                 message
@@ -231,6 +233,7 @@ class ChatAdapter(
         context: android.content.Context,
         flContainer: View,
         ivImage: ImageView,
+        mvOverlay: MediaOverlayView?,
         tvCount: TextView,
         tvBadge: TextView?,
         message: ChatMessage
@@ -274,8 +277,25 @@ class ChatAdapter(
             } else sourceStr
             if (sourceStr.contains(".gif", true)) {
                 Glide.with(context).asGif().load(model).centerCrop().into(ivImage)
+            } else if (isVideo) {
+                Glide.with(context).load(model).centerCrop()
+                    .placeholder(R.drawable.ic_play_arrow)
+                    .error(R.drawable.ic_play_arrow)
+                    .into(ivImage)
             } else {
-                Glide.with(context).load(model).centerCrop().into(ivImage)
+                Glide.with(context).load(model).centerCrop()
+                    .error(R.drawable.ic_image_placeholder)
+                    .into(ivImage)
+            }
+        }
+
+        if (mvOverlay != null) {
+            if (message.mediaOverlayJson.isNotEmpty()) {
+                mvOverlay.visibility = View.VISIBLE
+                mvOverlay.isEnabled = false
+                mvOverlay.loadFromJson(message.mediaOverlayJson)
+            } else {
+                mvOverlay.visibility = View.GONE
             }
         }
 
@@ -377,6 +397,7 @@ class ChatAdapter(
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
         val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
         val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
+        val mvChatOverlay: MediaOverlayView? = view.findViewById(R.id.mvChatOverlay)
         val llChatBubble: LinearLayout = view.findViewById(R.id.llChatBubble)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)
         val ivStatus: ImageView = view.findViewById(R.id.ivChatStatus)
@@ -395,6 +416,7 @@ class ChatAdapter(
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
         val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
         val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
+        val mvChatOverlay: MediaOverlayView? = view.findViewById(R.id.mvChatOverlay)
         val llOptions: LinearLayout = view.findViewById(R.id.llOptions)
         val llAiContainer: LinearLayout = view.findViewById(R.id.llAiContainer)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)

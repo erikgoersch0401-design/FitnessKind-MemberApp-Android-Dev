@@ -166,6 +166,7 @@ class MediaOverlayView @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
         val rect = activeRect()
         if (rect.width() <= 0f || rect.height() <= 0f) return false
 

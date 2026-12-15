@@ -87,6 +87,10 @@ class ChatImageViewerActivity : AppCompatActivity() {
                 }
                 android.widget.Toast.makeText(holder.iv.context, "Tippen um PDF zu öffnen", android.widget.Toast.LENGTH_SHORT).show()
             } else if (url.contains(".mp4", true) || url.contains(".mov", true) || url.contains(".webm", true)) {
+                Glide.with(holder.iv.context).load(item)
+                    .placeholder(R.drawable.ic_play_arrow)
+                    .error(R.drawable.ic_play_arrow)
+                    .into(holder.iv)
                 holder.iv.setOnClickListener {
                     val ctx = holder.iv.context
                     val videoView = android.widget.VideoView(ctx)

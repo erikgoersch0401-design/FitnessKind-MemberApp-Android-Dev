@@ -242,8 +242,9 @@ class DirectChatActivity : AppCompatActivity() {
 
         btnSend.setOnClickListener { sendMessage() }
         btnMedia.setOnClickListener {
-            val intent = Intent(Intent.ACTION_PICK)
-            intent.type = "image/*"
+            val intent = Intent(Intent.ACTION_GET_CONTENT)
+            intent.type = "*/*"
+            intent.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*", "application/pdf"))
             pickImageLauncher.launch(intent)
         }
     }
@@ -528,10 +529,18 @@ class DirectChatActivity : AppCompatActivity() {
 
     private fun uploadImageMessage(uri: Uri) {
         val fileName = UUID.randomUUID().toString()
-        val path = if (isServiceChat) "service_media/$myUid/$fileName.jpg" else "chat_media/$chatId/$fileName.jpg"
+        val mime = contentResolver.getType(uri) ?: ""
+        val ext = when {
+            mime == "application/pdf" -> "pdf"
+            mime.startsWith("video/") -> "mp4"
+            mime == "image/gif" -> "gif"
+            mime == "image/png" -> "png"
+            else -> "jpg"
+        }
+        val path = if (isServiceChat) "service_media/$myUid/$fileName.$ext" else "chat_media/$chatId/$fileName.$ext"
         val ref = storage.reference.child(path)
 
-        Toast.makeText(this, "Bild wird hochgeladen...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Datei wird hochgeladen...", Toast.LENGTH_SHORT).show()
 
         ref.putFile(uri)
             .addOnSuccessListener {

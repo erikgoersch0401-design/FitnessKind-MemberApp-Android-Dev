@@ -21,6 +21,7 @@ import java.util.Date
 import java.util.Locale
 
 import android.widget.SeekBar
+import com.bumptech.glide.Glide
 import android.media.MediaPlayer
 
 class ChatAdapter(
@@ -99,6 +100,11 @@ class ChatAdapter(
             if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
                 holder.flImageContainer.visibility = View.VISIBLE
                 holder.tvImageCount.text = (message.mediaUrls.size + message.imageUris.size).toString()
+                val previewUrl = message.mediaUrls.firstOrNull()
+                if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
+                    Glide.with(holder.itemView.context).load(previewUrl)
+                        .centerCrop().into(holder.ivChatImage)
+                }
                 
                 // Klick auf das Kisten-Icon öffnet den Viewer
                 holder.flImageContainer.setOnClickListener {
@@ -162,6 +168,11 @@ class ChatAdapter(
             if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
                 holder.flImageContainer.visibility = View.VISIBLE
                 holder.tvImageCount.text = (message.mediaUrls.size + message.imageUris.size).toString()
+                val previewUrl = message.mediaUrls.firstOrNull()
+                if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
+                    Glide.with(holder.itemView.context).load(previewUrl)
+                        .centerCrop().into(holder.ivChatImage)
+                }
                 holder.flImageContainer.setOnClickListener {
                     val context = holder.itemView.context
                     val intent = Intent(context, ChatImageViewerActivity::class.java).apply {
@@ -239,6 +250,7 @@ class ChatAdapter(
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
+        val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
         val llChatBubble: LinearLayout = view.findViewById(R.id.llChatBubble)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)
         val ivStatus: ImageView = view.findViewById(R.id.ivChatStatus)
@@ -251,6 +263,7 @@ class ChatAdapter(
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
+        val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
         val llOptions: LinearLayout = view.findViewById(R.id.llOptions)
         val llAiContainer: LinearLayout = view.findViewById(R.id.llAiContainer)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)

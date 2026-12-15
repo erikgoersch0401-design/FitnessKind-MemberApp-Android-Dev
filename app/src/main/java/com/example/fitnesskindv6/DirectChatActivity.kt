@@ -84,7 +84,9 @@ class DirectChatActivity : AppCompatActivity() {
         } catch (e: Exception) {
             return finish()
         }
-        isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true)
+        isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true) ||
+            targetUser.save_username.equals("Kundenservice", ignoreCase = true) ||
+            targetUser.uid == "kundenservice"
 
         tvTitle = findViewById(R.id.tvChatTitle)
         ivAvatar = findViewById(R.id.ivChatAvatar)

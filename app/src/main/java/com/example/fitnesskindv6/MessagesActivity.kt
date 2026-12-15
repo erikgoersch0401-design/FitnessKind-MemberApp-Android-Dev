@@ -283,6 +283,7 @@ class MessagesActivity : AppCompatActivity() {
             val myKey = myUid.ifEmpty { myUsername }
             adapter.currentUsername = myUsername
             adapter.currentUserUid = myKey
+            ensureKundenservice(myUid)
 
             // Alte Listener entfernen, falls vorhanden
             chatListener?.remove()
@@ -423,6 +424,50 @@ class MessagesActivity : AppCompatActivity() {
                         if (!isGroupsTab) updateChatVisibility()
                     }
                 }
+        }
+    }
+
+    // Kundenservice fest als Freund + Chatpartner (Mitarbeiter ausgenommen)
+    private suspend fun ensureKundenservice(myUid: String) {
+        if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
+        try {
+            db.collection("users").document("kundenservice").set(
+                mapOf(
+                    "uid" to "kundenservice", "view_username" to "Kundenservice",
+                    "profileName" to "Kundenservice", "save_username" to "kundenservice",
+                    "firstName" to "Kundenservice", "lastName" to "",
+                    "accountStatus" to "member", "isMember" to true, "isGuest" to false,
+                    "isServiceAccount" to true, "profilePicUrl" to "default",
+                    "favStudio" to "FitnessKing"
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+            val docId = listOf(myUid, "kundenservice").sorted().joinToString("_")
+            db.collection("friendships").document(docId).set(
+                mapOf(
+                    "uids" to listOf(myUid, "kundenservice"), "status" to "accepted",
+                    "fromUid" to "kundenservice", "toUid" to myUid,
+                    "timestamp" to System.currentTimeMillis(), "isKundenservice" to true
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            ).await()
+            val chatRef = db.collection("direct_chats").document("kundenservice_$myUid")
+            if (!chatRef.get().await().exists()) {
+                chatRef.set(
+                    mapOf(
+                        "uids" to listOf(myUid, "kundenservice"),
+                        "users" to listOf(myUid, "kundenservice"),
+                        "userNames" to mapOf("kundenservice" to "Kundenservice"),
+                        "userAvatars" to mapOf("kundenservice" to "default"),
+                        "lastMessageText" to "Schreib uns, wir helfen dir.",
+                        "lastMessageTimestamp" to System.currentTimeMillis(),
+                        "isKundenservice" to true,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                ).await()
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("MessagesActivity", "ensureKundenservice: ${e.message}")
         }
     }
 

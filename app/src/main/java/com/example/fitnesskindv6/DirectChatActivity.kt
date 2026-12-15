@@ -548,8 +548,8 @@ class DirectChatActivity : AppCompatActivity() {
                     sendMediaMessage(downloadUri.toString())
                 }
             }
-            .addOnFailureListener {
-                Toast.makeText(this, "Upload fehlgeschlagen", Toast.LENGTH_SHORT).show()
+            .addOnFailureListener { e ->
+                Toast.makeText(this, "Upload fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
             }
     }
 

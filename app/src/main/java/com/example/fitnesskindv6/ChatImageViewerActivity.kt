@@ -71,11 +71,18 @@ class ChatImageViewerActivity : AppCompatActivity() {
             val url = item.toString()
             if (url.contains(".mp4", true) || url.contains(".mov", true) || url.contains(".webm", true)) {
                 holder.iv.setOnClickListener {
-                    val intent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(Uri.parse(url), "video/*")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    holder.iv.context.startActivity(intent)
+                    val ctx = holder.iv.context
+                    val videoView = android.widget.VideoView(ctx)
+                    val controller = android.widget.MediaController(ctx)
+                    controller.setAnchorView(videoView)
+                    videoView.setMediaController(controller)
+                    videoView.setVideoURI(Uri.parse(url))
+                    val dialog = android.app.AlertDialog.Builder(ctx)
+                        .setView(videoView)
+                        .setPositiveButton("Schliessen") { d, _ -> videoView.stopPlayback(); d.dismiss() }
+                        .create()
+                    dialog.show()
+                    videoView.setOnPreparedListener { it.start() }
                 }
                 android.widget.Toast.makeText(holder.iv.context, "Tippen zum Abspielen", android.widget.Toast.LENGTH_SHORT).show()
             }

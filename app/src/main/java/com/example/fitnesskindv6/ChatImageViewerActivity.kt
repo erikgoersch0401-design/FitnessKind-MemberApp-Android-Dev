@@ -66,7 +66,19 @@ class ChatImageViewerActivity : AppCompatActivity() {
             return ViewHolder(view)
         }
         override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            Glide.with(holder.iv.context).load(items[position]).into(holder.iv)
+            val item = items[position]
+            Glide.with(holder.iv.context).load(item).into(holder.iv)
+            val url = item.toString()
+            if (url.contains(".mp4", true) || url.contains(".mov", true) || url.contains(".webm", true)) {
+                holder.iv.setOnClickListener {
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(Uri.parse(url), "video/*")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    holder.iv.context.startActivity(intent)
+                }
+                android.widget.Toast.makeText(holder.iv.context, "Tippen zum Abspielen", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
         override fun getItemCount() = items.size
     }

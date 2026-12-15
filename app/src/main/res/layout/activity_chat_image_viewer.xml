@@ -10,7 +10,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="8dp"
+        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="36dp" android:paddingBottom="8dp"
         android:background="#111B21">
 
         <ImageButton
@@ -25,7 +25,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:orientation="vertical" android:gravity="center_horizontal">
 
             <TextView
                 android:id="@+id/tvViewerSender"
@@ -33,27 +33,35 @@
                 android:layout_height="wrap_content"
                 android:text="Kundenservice"
                 android:textColor="#FFFFFF"
-                android:textSize="18sp" />
+                android:textSize="18sp" android:gravity="center" />
 
             <TextView
                 android:id="@+id/tvViewerTime"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#8696A0"
-                android:textSize="14sp" />
+                android:textSize="14sp" android:gravity="center" />
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnViewerDownload"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Download" />
+            android:orientation="vertical">
 
-        <Button
-            android:id="@+id/btnViewerInfo"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Info" />
+            <Button
+                android:id="@+id/btnViewerDownload"
+                android:layout_width="48dp"
+                android:layout_height="40dp"
+                android:text="⬇"
+                android:textSize="18sp" />
+
+            <Button
+                android:id="@+id/btnViewerInfo"
+                android:layout_width="48dp"
+                android:layout_height="40dp"
+                android:text="ⓘ"
+                android:textSize="18sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -67,7 +75,7 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:padding="8dp"
+        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="8dp" android:paddingBottom="36dp"
         android:background="#111B21">
 
         <EditText

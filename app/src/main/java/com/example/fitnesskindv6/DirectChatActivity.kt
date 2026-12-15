@@ -538,7 +538,17 @@ class DirectChatActivity : AppCompatActivity() {
 
     private fun uploadImageMessage(uri: Uri) {
         val fileName = UUID.randomUUID().toString()
-        val mime = contentResolver.getType(uri) ?: ""
+        var mime = contentResolver.getType(uri) ?: ""
+        if (mime.isEmpty()) {
+            val name = uri.lastPathSegment?.lowercase() ?: ""
+            mime = when {
+                name.endsWith(".pdf") -> "application/pdf"
+                name.endsWith(".mp4") || name.endsWith(".mov") -> "video/mp4"
+                name.endsWith(".gif") -> "image/gif"
+                name.endsWith(".png") -> "image/png"
+                else -> "image/jpeg"
+            }
+        }
         val ext = when {
             mime == "application/pdf" -> "pdf"
             mime.startsWith("video/") -> "mp4"

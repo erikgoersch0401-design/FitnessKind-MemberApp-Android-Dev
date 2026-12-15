@@ -79,16 +79,21 @@ object VideoTrimMuteExporter {
             val buffer = ByteBuffer.allocate(maxBufferSize)
             val bufferInfo = MediaCodec.BufferInfo()
             var basePtsUs = -1L
+            val finishedTracks = mutableSetOf<Int>()
 
-            while (true) {
+            while (finishedTracks.size < indexMap.size) {
                 val sampleTrack = extractor.sampleTrackIndex
                 if (sampleTrack < 0) break
 
                 val sampleTimeUs = extractor.sampleTime
-                if (sampleTimeUs > endUs) break
-
                 val dstTrack = indexMap[sampleTrack]
                 if (dstTrack == null) {
+                    extractor.advance()
+                    continue
+                }
+
+                if (sampleTimeUs > endUs) {
+                    finishedTracks.add(sampleTrack)
                     extractor.advance()
                     continue
                 }
@@ -100,7 +105,11 @@ object VideoTrimMuteExporter {
                 }
 
                 val sampleSize = extractor.readSampleData(buffer, 0)
-                if (sampleSize < 0) break
+                if (sampleSize < 0) {
+                    finishedTracks.add(sampleTrack)
+                    extractor.advance()
+                    continue
+                }
 
                 if (basePtsUs < 0L) {
                     basePtsUs = sampleTimeUs

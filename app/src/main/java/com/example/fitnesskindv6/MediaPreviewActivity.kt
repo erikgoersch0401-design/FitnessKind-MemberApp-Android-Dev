@@ -418,19 +418,25 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun configureTrimSlider(durationMs: Long) {
-        val maxSec = (durationMs / 1000f).coerceAtLeast(1f)
+        val maxSec = (durationMs / 1000f).coerceAtLeast(0.4f)
         rangeVideoTrim.valueFrom = 0f
         rangeVideoTrim.valueTo = maxSec
+        rangeVideoTrim.stepSize = 0f
         rangeVideoTrim.values = listOf(0f, maxSec)
+        rangeVideoTrim.setLabelFormatter { value ->
+            formatMsTenths((value * 1000f).toLong())
+        }
         updateTrimLabel()
 
         rangeVideoTrim.addOnChangeListener { slider, _, fromUser ->
             val vals = slider.values
             if (vals.size >= 2) {
-                var s = (vals[0] * 1000f).toLong()
-                var e = (vals[1] * 1000f).toLong()
-                if (e - s < 1000L) {
-                    e = min(durationMs, s + 1000L)
+                var s = (vals[0] * 1000f).toLong().coerceIn(0L, durationMs)
+                var e = (vals[1] * 1000f).toLong().coerceIn(0L, durationMs)
+                val minSpan = min(300L, durationMs)
+                if (e - s < minSpan) {
+                    if (s + minSpan <= durationMs) e = s + minSpan
+                    else s = max(0L, durationMs - minSpan)
                 }
                 trimStartMs = s
                 trimEndMs = e
@@ -443,8 +449,16 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun updateTrimLabel() {
-        val totalSec = ((trimEndMs - trimStartMs) / 1000L).coerceAtLeast(1L)
-        tvTrimRangeInfo.text = "${formatMs(trimStartMs)} – ${formatMs(trimEndMs)} (${totalSec}s)"
+        val selSec = ((trimEndMs - trimStartMs).coerceAtLeast(100L)) / 1000.0
+        val totSec = (videoDurationMs.coerceAtLeast(100L)) / 1000.0
+        tvTrimRangeInfo.text = String.format(
+            java.util.Locale.GERMANY,
+            "%s – %s (%.1fs von %.1fs)",
+            formatMsTenths(trimStartMs),
+            formatMsTenths(trimEndMs),
+            selSec,
+            totSec
+        )
     }
 
     private fun startTrimLoopWatcher() {
@@ -492,7 +506,7 @@ class MediaPreviewActivity : AppCompatActivity() {
                     when {
                         isPdf -> sourceUri
                         isVideo -> {
-                            val needsTrim = trimStartMs > 250L || (videoDurationMs > 0L && trimEndMs < videoDurationMs - 250L)
+                            val needsTrim = trimStartMs > 50L || (videoDurationMs > 0L && trimEndMs < videoDurationMs - 50L)
                             if (isMuted || needsTrim) {
                                 val exported = VideoTrimMuteExporter.export(
                                     this@MediaPreviewActivity,
@@ -596,9 +610,11 @@ class MediaPreviewActivity : AppCompatActivity() {
         return uri.lastPathSegment?.substringAfterLast('/') ?: ""
     }
 
-    private fun formatMs(ms: Long): String {
-        val totalSec = (ms / 1000L).coerceAtLeast(0L)
-        return String.format("%02d:%02d", totalSec / 60L, totalSec % 60L)
+    private fun formatMsTenths(ms: Long): String {
+        val clamped = ms.coerceAtLeast(0L)
+        val totalSec = clamped / 1000L
+        val tenths = (clamped % 1000L) / 100L
+        return String.format(java.util.Locale.GERMANY, "%02d:%02d.%d", totalSec / 60L, totalSec % 60L, tenths)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

@@ -138,6 +138,20 @@ object ChatMediaHelper {
             bar.addView(tv)
         }
 
+        if (!currentReaction.isNullOrBlank()) {
+            val removeBtn = TextView(context).apply {
+                text = "✕"
+                textSize = 15f
+                setTextColor(Color.parseColor("#FCA5A5"))
+                setPadding((10 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
+                setOnClickListener {
+                    popup?.dismiss()
+                    onSelect(currentReaction)
+                }
+            }
+            bar.addView(removeBtn)
+        }
+
         popup = PopupWindow(
             bar,
             LinearLayout.LayoutParams.WRAP_CONTENT,

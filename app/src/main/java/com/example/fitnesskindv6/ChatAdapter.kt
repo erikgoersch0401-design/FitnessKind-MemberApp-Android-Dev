@@ -311,7 +311,9 @@ class ChatAdapter(
     private fun bindReactions(context: android.content.Context, llReactions: LinearLayout?, message: ChatMessage) {
         if (llReactions == null) return
         llReactions.removeAllViews()
-        if (message.reactions.isEmpty()) {
+        val isInteractiveChat = (context is DirectChatActivity || context is GroupChatActivity) &&
+                message.id.isNotEmpty() && !message.isUploading
+        if (message.reactions.isEmpty() && !isInteractiveChat) {
             llReactions.visibility = View.GONE
             return
         }
@@ -325,7 +327,12 @@ class ChatAdapter(
         grouped.forEach { (emoji, count) ->
             val isMine = emoji == myReaction
             val pill = TextView(context).apply {
-                text = if (count > 1) "$emoji $count" else emoji
+                text = when {
+                    isMine && count > 1 -> "$emoji $count ✕"
+                    isMine -> "$emoji ✕"
+                    count > 1 -> "$emoji $count"
+                    else -> emoji
+                }
                 textSize = 12f
                 setTextColor(Color.WHITE)
                 setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
@@ -342,6 +349,25 @@ class ChatAdapter(
                 }
             }
             llReactions.addView(pill)
+        }
+        if (isInteractiveChat) {
+            val addBtn = TextView(context).apply {
+                text = "😊+"
+                textSize = 11f
+                alpha = 0.78f
+                setTextColor(Color.WHITE)
+                setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.parseColor("#4B5563"))
+                    cornerRadius = 14f * density
+                }
+                setOnClickListener { anchor ->
+                    ChatMediaHelper.showReactionPicker(context, anchor, myReaction) { chosen ->
+                        onReactionToggle?.invoke(message, chosen)
+                    }
+                }
+            }
+            llReactions.addView(addBtn)
         }
     }
 

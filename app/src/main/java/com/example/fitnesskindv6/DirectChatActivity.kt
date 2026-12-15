@@ -399,7 +399,16 @@ class DirectChatActivity : AppCompatActivity() {
                     val newMessages = mutableListOf<ChatMessage>()
                     var hasNewIncoming = false
                     for (doc in snapshot.documents) {
-                        val msg = doc.toObject(ChatMessage::class.java)
+                        val d = doc.data
+                        val msg = if (d == null) null else ChatMessage(
+                            text = d["text"]?.toString() ?: "",
+                            timestamp = (d["timestamp"] as? Number)?.toLong() ?: 0L,
+                            status = (d["status"] as? Number)?.toInt() ?: 0,
+                            sender = d["sender"]?.toString() ?: "",
+                            senderUid = d["senderUid"]?.toString() ?: "",
+                            mediaUrls = (d["mediaUrls"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
+                            audioUrl = d["audioUrl"]?.toString() ?: ""
+                        )
                         if (msg != null) {
                             newMessages.add(msg)
                             if (msg.sender != myUsername) hasNewIncoming = true

@@ -30,6 +30,15 @@ class ChatImageViewerActivity : AppCompatActivity() {
 
         val imageUris = intent.getParcelableArrayListExtra<Uri>("imageUris") ?: emptyList<Uri>()
         val mediaUrls = intent.getStringArrayListExtra("mediaUrls") ?: emptyList<String>()
+        val overlayJson = intent.getStringExtra("mediaOverlayJson") ?: ""
+        val mediaMime = intent.getStringExtra("mediaMime") ?: ""
+
+        val viewerOverlay = findViewById<MediaOverlayView>(R.id.viewerOverlayView)
+        if (overlayJson.isNotEmpty()) {
+            viewerOverlay.visibility = android.view.View.VISIBLE
+            viewerOverlay.isEnabled = false
+            viewerOverlay.loadFromJson(overlayJson)
+        }
 
         findViewById<ImageButton>(R.id.btnBackViewer).setOnClickListener { finish() }
 
@@ -69,7 +78,15 @@ class ChatImageViewerActivity : AppCompatActivity() {
             val item = items[position]
             Glide.with(holder.iv.context).load(item).into(holder.iv)
             val url = item.toString()
-            if (url.contains(".mp4", true) || url.contains(".mov", true) || url.contains(".webm", true)) {
+            if (url.contains(".pdf", true)) {
+                holder.iv.setImageResource(R.drawable.ic_image_placeholder)
+                holder.iv.setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: Exception) {}
+                }
+                android.widget.Toast.makeText(holder.iv.context, "Tippen um PDF zu öffnen", android.widget.Toast.LENGTH_SHORT).show()
+            } else if (url.contains(".mp4", true) || url.contains(".mov", true) || url.contains(".webm", true)) {
                 holder.iv.setOnClickListener {
                     val ctx = holder.iv.context
                     val videoView = android.widget.VideoView(ctx)

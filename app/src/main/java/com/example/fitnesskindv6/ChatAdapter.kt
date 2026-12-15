@@ -20,6 +20,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import android.widget.ProgressBar
 import android.widget.SeekBar
 import com.bumptech.glide.Glide
 import android.media.MediaPlayer
@@ -29,7 +30,9 @@ class ChatAdapter(
     private val onOptionClick: (String) -> Unit,
     private val onLongClick: (ChatMessage) -> Unit,
     var currentUsername: String = "",
-    var currentUserUid: String = ""
+    var currentUserUid: String = "",
+    var onReactionToggle: ((ChatMessage, String) -> Unit)? = null,
+    var onBubbleLongClick: ((ChatMessage, View) -> Unit)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private val VIEW_TYPE_USER = 1
@@ -60,13 +63,26 @@ class ChatAdapter(
         }
     }
 
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.contains("UPLOAD_PROGRESS") && holder is UserViewHolder) {
+            bindUploadProgress(holder, messages[position])
+            return
+        }
+        super.onBindViewHolder(holder, position, payloads)
+    }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val message = messages[position]
         val prevMessage = if (position > 0) messages[position - 1] else null
-        
+
+        val triggerLongClick: (View) -> Unit = { anchor ->
+            val custom = onBubbleLongClick
+            if (custom != null) custom(message, anchor) else onLongClick(message)
+        }
+
         // Long Click auf das gesamte Item
         holder.itemView.setOnLongClickListener {
-            onLongClick(message)
+            triggerLongClick(holder.itemView)
             true
         }
 
@@ -80,73 +96,39 @@ class ChatAdapter(
 
         if (holder is UserViewHolder) {
             holder.llChatBubble.setOnLongClickListener {
-                onLongClick(message)
+                triggerLongClick(holder.llChatBubble)
                 true
             }
-            
+
             holder.tvMessage.text = message.text
-            holder.tvMessage.visibility = if (message.text.trim().isEmpty() || message.mediaUrls.isNotEmpty()) View.GONE else View.VISIBLE
-            
+            holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
+
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE
                 setupAudioPlayer(holder, message.audioUrl)
             } else {
                 holder.llAudioPlayer.visibility = View.GONE
             }
-            
+
             Linkify.addLinks(holder.tvMessage, Linkify.WEB_URLS)
             holder.tvMessage.setLinkTextColor(Color.BLUE)
-            
-            if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
-                holder.flImageContainer.visibility = View.VISIBLE
-                val mediaCount = message.mediaUrls.size + message.imageUris.size
-                holder.tvImageCount.text = mediaCount.toString()
-                holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
-                val previewUrl = message.mediaUrls.firstOrNull()
-                if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
-                    holder.ivChatImage.setPadding(0, 0, 0, 0)
-                    holder.ivChatImage.scaleType = ImageView.ScaleType.CENTER_CROP
-                    if (previewUrl.contains(".gif", true)) {
-                        Glide.with(holder.itemView.context).asGif().load(previewUrl)
-                            .centerCrop().into(holder.ivChatImage)
-                    } else {
-                        Glide.with(holder.itemView.context).load(previewUrl)
-                            .centerCrop().into(holder.ivChatImage)
-                    }
-                }
-                
-                // Klick auf das Kisten-Icon öffnet den Viewer
-                holder.flImageContainer.setOnClickListener {
-                    val context = holder.itemView.context
-                    val intent = Intent(context, ChatImageViewerActivity::class.java).apply {
-                        putParcelableArrayListExtra("imageUris", ArrayList(message.imageUris))
-                        putStringArrayListExtra("mediaUrls", ArrayList(message.mediaUrls))
-                    }
-                    context.startActivity(intent)
-                }
-            } else {
-                holder.flImageContainer.visibility = View.GONE
-            }
+
+            bindMediaContainer(
+                holder.itemView.context,
+                holder.flImageContainer,
+                holder.ivChatImage,
+                holder.tvImageCount,
+                holder.tvMediaBadge,
+                message
+            )
+            bindUploadProgress(holder, message)
+            bindReactions(holder.itemView.context, holder.llReactions, message)
 
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))
-            
+
             val context = holder.itemView.context
-            if (context is DirectChatActivity) {
-                holder.ivStatus.visibility = View.VISIBLE
-                when (message.status) {
-                    2 -> { // Gelesen (Blauer Doppelhaken)
-                        holder.ivStatus.setImageResource(R.drawable.ic_msg_read)
-                    }
-                    1 -> { // Zugestellt (Grauer Doppelhaken)
-                        holder.ivStatus.setImageResource(R.drawable.ic_msg_delivered)
-                    }
-                    else -> { // Gesendet (Status 0 - ein Haken)
-                        holder.ivStatus.setImageResource(R.drawable.ic_tick)
-                    }
-                }
-            } else if (context is GroupChatActivity) {
-                // In Gruppen zeigen wir den Status basierend auf den drei Stufen
-                holder.ivStatus.visibility = View.VISIBLE
+            if (context is DirectChatActivity || context is GroupChatActivity) {
+                holder.ivStatus.visibility = if (message.isUploading) View.GONE else View.VISIBLE
                 when (message.status) {
                     2 -> holder.ivStatus.setImageResource(R.drawable.ic_msg_read)
                     1 -> holder.ivStatus.setImageResource(R.drawable.ic_msg_delivered)
@@ -157,51 +139,32 @@ class ChatAdapter(
             }
         } else if (holder is AiViewHolder) {
             holder.llAiContainer.setOnLongClickListener {
-                onLongClick(message)
+                triggerLongClick(holder.llAiContainer)
                 true
             }
 
             holder.tvMessage.text = message.text
-            holder.tvMessage.visibility = if (message.text.trim().isEmpty() || message.mediaUrls.isNotEmpty()) View.GONE else View.VISIBLE
-            
+            holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
+
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE
                 setupAudioPlayer(holder, message.audioUrl)
             } else {
                 holder.llAudioPlayer.visibility = View.GONE
             }
-            
+
             Linkify.addLinks(holder.tvMessage, Linkify.WEB_URLS)
             holder.tvMessage.setLinkTextColor(Color.BLUE)
 
-            if (message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()) {
-                holder.flImageContainer.visibility = View.VISIBLE
-                val mediaCount = message.mediaUrls.size + message.imageUris.size
-                holder.tvImageCount.text = mediaCount.toString()
-                holder.tvImageCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
-                val previewUrl = message.mediaUrls.firstOrNull()
-                if (!previewUrl.isNullOrEmpty() && !previewUrl.contains(".pdf", true)) {
-                    holder.ivChatImage.setPadding(0, 0, 0, 0)
-                    holder.ivChatImage.scaleType = ImageView.ScaleType.CENTER_CROP
-                    if (previewUrl.contains(".gif", true)) {
-                        Glide.with(holder.itemView.context).asGif().load(previewUrl)
-                            .centerCrop().into(holder.ivChatImage)
-                    } else {
-                        Glide.with(holder.itemView.context).load(previewUrl)
-                            .centerCrop().into(holder.ivChatImage)
-                    }
-                }
-                holder.flImageContainer.setOnClickListener {
-                    val context = holder.itemView.context
-                    val intent = Intent(context, ChatImageViewerActivity::class.java).apply {
-                        putParcelableArrayListExtra("imageUris", ArrayList(message.imageUris))
-                        putStringArrayListExtra("mediaUrls", ArrayList(message.mediaUrls))
-                    }
-                    context.startActivity(intent)
-                }
-            } else {
-                holder.flImageContainer.visibility = View.GONE
-            }
+            bindMediaContainer(
+                holder.itemView.context,
+                holder.flImageContainer,
+                holder.ivChatImage,
+                holder.tvImageCount,
+                holder.tvMediaBadge,
+                message
+            )
+            bindReactions(holder.itemView.context, holder.llReactions, message)
             
             val llOptions = holder.itemView.findViewById<LinearLayout>(R.id.llOptions)
             val nsvOptions = holder.itemView.findViewById<View>(R.id.nsvOptions)
@@ -264,10 +227,129 @@ class ChatAdapter(
 
     override fun getItemCount() = messages.size
 
+    private fun bindMediaContainer(
+        context: android.content.Context,
+        flContainer: View,
+        ivImage: ImageView,
+        tvCount: TextView,
+        tvBadge: TextView?,
+        message: ChatMessage
+    ) {
+        val hasLocal = message.localMediaUri.isNotEmpty()
+        val hasRemote = message.mediaUrls.isNotEmpty() || message.imageUris.isNotEmpty()
+        if (!hasLocal && !hasRemote) {
+            flContainer.visibility = View.GONE
+            return
+        }
+        flContainer.visibility = View.VISIBLE
+        val mediaCount = if (hasRemote) message.mediaUrls.size + message.imageUris.size else 1
+        tvCount.text = mediaCount.toString()
+        tvCount.visibility = if (mediaCount > 1) View.VISIBLE else View.GONE
+
+        val sourceStr = message.mediaUrls.firstOrNull() ?: message.localMediaUri
+        val isPdf = message.mediaMime == "application/pdf" || sourceStr.contains(".pdf", true)
+        val isVideo = !isPdf && (message.mediaMime.startsWith("video/") ||
+                sourceStr.contains(".mp4", true) || sourceStr.contains(".mov", true) || sourceStr.contains(".webm", true))
+
+        val badgeParts = mutableListOf<String>()
+        if (isPdf) badgeParts.add("📄 PDF")
+        else if (isVideo) badgeParts.add("▶ Video")
+        if (message.isHd) badgeParts.add("HD")
+        if (badgeParts.isNotEmpty()) {
+            tvBadge?.visibility = View.VISIBLE
+            tvBadge?.text = badgeParts.joinToString(" • ")
+        } else {
+            tvBadge?.visibility = View.GONE
+        }
+
+        if (isPdf) {
+            ivImage.setPadding(24, 24, 24, 24)
+            ivImage.scaleType = ImageView.ScaleType.FIT_CENTER
+            ivImage.setImageResource(R.drawable.ic_image_placeholder)
+        } else if (sourceStr.isNotEmpty()) {
+            ivImage.setPadding(0, 0, 0, 0)
+            ivImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            val model: Any = if (sourceStr.startsWith("content://") || sourceStr.startsWith("file://")) {
+                android.net.Uri.parse(sourceStr)
+            } else sourceStr
+            if (sourceStr.contains(".gif", true)) {
+                Glide.with(context).asGif().load(model).centerCrop().into(ivImage)
+            } else {
+                Glide.with(context).load(model).centerCrop().into(ivImage)
+            }
+        }
+
+        flContainer.setOnClickListener {
+            val urls = ArrayList(message.mediaUrls)
+            if (urls.isEmpty() && message.localMediaUri.isNotEmpty()) {
+                urls.add(message.localMediaUri)
+            }
+            val intent = Intent(context, ChatImageViewerActivity::class.java).apply {
+                putParcelableArrayListExtra("imageUris", ArrayList(message.imageUris))
+                putStringArrayListExtra("mediaUrls", urls)
+                putExtra("mediaOverlayJson", message.mediaOverlayJson)
+                putExtra("mediaMime", message.mediaMime)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    private fun bindUploadProgress(holder: UserViewHolder, message: ChatMessage) {
+        if (message.isUploading) {
+            holder.llUploadProgress.visibility = View.VISIBLE
+            holder.pbUpload.progress = message.uploadProgress.coerceIn(0, 100)
+            holder.tvUploadStatus.text = ChatMediaHelper.formatMbProgress(
+                message.uploadBytesTransferred,
+                message.uploadTotalBytes,
+                message.uploadProgress
+            )
+        } else {
+            holder.llUploadProgress.visibility = View.GONE
+        }
+    }
+
+    private fun bindReactions(context: android.content.Context, llReactions: LinearLayout?, message: ChatMessage) {
+        if (llReactions == null) return
+        llReactions.removeAllViews()
+        if (message.reactions.isEmpty()) {
+            llReactions.visibility = View.GONE
+            return
+        }
+        llReactions.visibility = View.VISIBLE
+        val density = context.resources.displayMetrics.density
+        val grouped = linkedMapOf<String, Int>()
+        message.reactions.values.forEach { emoji ->
+            if (emoji.isNotBlank()) grouped[emoji] = (grouped[emoji] ?: 0) + 1
+        }
+        val myReaction = if (currentUserUid.isNotEmpty()) message.reactions[currentUserUid] else null
+        grouped.forEach { (emoji, count) ->
+            val isMine = emoji == myReaction
+            val pill = TextView(context).apply {
+                text = if (count > 1) "$emoji $count" else emoji
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = (4 * density).toInt() }
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (isMine) Color.parseColor("#DC2626") else Color.parseColor("#374151"))
+                    cornerRadius = 14f * density
+                }
+                setOnClickListener {
+                    onReactionToggle?.invoke(message, emoji)
+                }
+            }
+            llReactions.addView(pill)
+        }
+    }
+
     class UserViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
+        val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
         val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
         val llChatBubble: LinearLayout = view.findViewById(R.id.llChatBubble)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)
@@ -275,12 +357,17 @@ class ChatAdapter(
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
+        val llUploadProgress: LinearLayout = view.findViewById(R.id.llChatUploadProgress)
+        val tvUploadStatus: TextView = view.findViewById(R.id.tvChatUploadStatus)
+        val pbUpload: ProgressBar = view.findViewById(R.id.pbChatUpload)
+        val llReactions: LinearLayout? = view.findViewById(R.id.llChatReactions)
     }
 
     class AiViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
+        val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
         val ivChatImage: ImageView = view.findViewById(R.id.ivChatImage)
         val llOptions: LinearLayout = view.findViewById(R.id.llOptions)
         val llAiContainer: LinearLayout = view.findViewById(R.id.llAiContainer)
@@ -289,6 +376,7 @@ class ChatAdapter(
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
         val tvSender: TextView? = view.findViewById(R.id.tvChatSender)
+        val llReactions: LinearLayout? = view.findViewById(R.id.llChatReactions)
     }
 
     private fun setupAudioPlayer(holder: RecyclerView.ViewHolder, audioUrl: String) {

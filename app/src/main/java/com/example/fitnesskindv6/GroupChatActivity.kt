@@ -54,6 +54,7 @@ class GroupChatActivity : AppCompatActivity() {
     private var groupOwnerUid: String = ""
 
     private val messages = mutableListOf<ChatMessage>()
+    private val pendingUploads = mutableListOf<ChatMessage>()
     private lateinit var adapter: ChatAdapter
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -71,9 +72,12 @@ class GroupChatActivity : AppCompatActivity() {
 
     private val previewLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
-            val uriStr = result.data?.getStringExtra("MEDIA_URI")
+            val uriStr = result.data?.getStringExtra("MEDIA_URI") ?: return@registerForActivityResult
             val caption = result.data?.getStringExtra("CAPTION") ?: ""
-            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr), caption)
+            val isHd = result.data?.getBooleanExtra("IS_HD", false) ?: false
+            val preferredMime = result.data?.getStringExtra("MEDIA_MIME") ?: ""
+            val overlayJson = result.data?.getStringExtra("MEDIA_OVERLAY_JSON") ?: ""
+            uploadImageMessage(Uri.parse(uriStr), caption, isHd, preferredMime, overlayJson)
         }
     }
 
@@ -116,7 +120,19 @@ class GroupChatActivity : AppCompatActivity() {
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
             sendMessage()
-        }, { /* Reaction */ })
+        }, { /* Handled via onBubbleLongClick */ })
+        adapter.onBubbleLongClick = { msg, anchor ->
+            if (msg.id.isNotEmpty() && !msg.isUploading) {
+                ChatMediaHelper.showReactionPicker(this, anchor, msg.reactions[myKey]) { emoji ->
+                    toggleMessageReaction(msg, emoji)
+                }
+            }
+        }
+        adapter.onReactionToggle = { msg, emoji ->
+            if (msg.id.isNotEmpty() && !msg.isUploading) {
+                toggleMessageReaction(msg, emoji)
+            }
+        }
 
         rvMessages.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
@@ -180,11 +196,14 @@ class GroupChatActivity : AppCompatActivity() {
                 if (snapshot != null) {
                     messages.clear()
                     for (doc in snapshot.documents) {
-                        val msg = doc.toObject(ChatMessage::class.java)
-                        if (msg != null) messages.add(msg)
+                        val d = doc.data ?: continue
+                        messages.add(ChatMediaHelper.parseFirestoreMessage(doc.id, d))
                     }
+                    messages.addAll(pendingUploads)
                     adapter.notifyDataSetChanged()
-                    rvMessages.scrollToPosition(messages.size - 1)
+                    if (messages.isNotEmpty()) {
+                        rvMessages.scrollToPosition(messages.size - 1)
+                    }
                     markChatAsRead()
                 }
             }
@@ -250,31 +269,100 @@ class GroupChatActivity : AppCompatActivity() {
         }
     }
 
-    private fun uploadImageMessage(uri: Uri, caption: String = "") {
+    private fun toggleMessageReaction(msg: ChatMessage, emoji: String) {
+        if (msg.id.isEmpty() || myKey.isEmpty()) return
+        val docRef = db.collection("groups").document(groupId).collection("messages").document(msg.id)
+        ChatMediaHelper.toggleReaction(docRef, myKey, msg.reactions[myKey], emoji)
+    }
+
+    private fun uploadImageMessage(
+        uri: Uri,
+        caption: String = "",
+        isHd: Boolean = false,
+        preferredMime: String = "",
+        overlayJson: String = ""
+    ) {
         val fileName = UUID.randomUUID().toString()
-        val ref = storage.reference.child("group_media/$groupId/$fileName.jpg")
+        val (mime, ext) = ChatMediaHelper.resolveMimeAndExt(this, uri, preferredMime)
+        val totalSize = ChatMediaHelper.queryFileSize(this, uri)
+        val tempId = "pending_${System.nanoTime()}"
 
-        Toast.makeText(this, "Medien werden hochgeladen...", Toast.LENGTH_SHORT).show()
+        val pendingMsg = ChatMessage(
+            localTempId = tempId,
+            text = caption,
+            isUser = true,
+            sender = myUsername,
+            senderUid = myKey,
+            timestamp = System.currentTimeMillis(),
+            status = 0,
+            mediaMime = mime,
+            isHd = isHd,
+            mediaOverlayJson = overlayJson,
+            isUploading = true,
+            uploadProgress = 0,
+            uploadBytesTransferred = 0L,
+            uploadTotalBytes = totalSize,
+            localMediaUri = uri.toString()
+        )
+        pendingUploads.add(pendingMsg)
+        messages.add(pendingMsg)
+        adapter.notifyItemInserted(messages.size - 1)
+        rvMessages.scrollToPosition(messages.size - 1)
 
-        ref.putFile(uri)
+        // Verwendet chat_images/group_$groupId, damit bestehende Storage-Regeln (Bild/Video/PDF bis 50MB) direkt greifen
+        val ref = storage.reference.child("chat_images/group_$groupId/$fileName.$ext")
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType(mime.ifEmpty { "image/jpeg" }).build()
+
+        ref.putFile(uri, metadata)
+            .addOnProgressListener { taskSnap ->
+                val total = if (taskSnap.totalByteCount > 0L) taskSnap.totalByteCount else totalSize
+                val transferred = taskSnap.bytesTransferred
+                val pct = if (total > 0L) ((100L * transferred) / total).toInt().coerceIn(0, 100) else 0
+                pendingMsg.uploadProgress = pct
+                pendingMsg.uploadBytesTransferred = transferred
+                pendingMsg.uploadTotalBytes = total
+                val idx = messages.indexOfFirst { it.localTempId == tempId }
+                if (idx >= 0) adapter.notifyItemChanged(idx, "UPLOAD_PROGRESS")
+            }
             .addOnSuccessListener {
+                pendingMsg.uploadProgress = 100
+                pendingMsg.uploadBytesTransferred = pendingMsg.uploadTotalBytes
+                val idxDone = messages.indexOfFirst { it.localTempId == tempId }
+                if (idxDone >= 0) adapter.notifyItemChanged(idxDone, "UPLOAD_PROGRESS")
+
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    sendMediaMessage(downloadUri.toString(), caption)
+                    pendingUploads.removeAll { it.localTempId == tempId }
+                    messages.removeAll { it.localTempId == tempId }
+                    adapter.notifyDataSetChanged()
+                    sendMediaMessage(downloadUri.toString(), caption, isHd, mime, overlayJson)
                 }
             }
-            .addOnFailureListener {
-                Toast.makeText(this, "Upload fehlgeschlagen", Toast.LENGTH_SHORT).show()
+            .addOnFailureListener { e ->
+                pendingUploads.removeAll { it.localTempId == tempId }
+                messages.removeAll { it.localTempId == tempId }
+                adapter.notifyDataSetChanged()
+                Toast.makeText(this, "Upload fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
             }
     }
 
-    private fun sendMediaMessage(url: String, caption: String = "") {
+    private fun sendMediaMessage(
+        url: String,
+        caption: String = "",
+        isHd: Boolean = false,
+        mediaMime: String = "",
+        overlayJson: String = ""
+    ) {
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
             text = caption,
             mediaUrls = listOf(url),
             timestamp = System.currentTimeMillis(),
-            status = 0
+            status = 0,
+            isHd = isHd,
+            mediaMime = mediaMime,
+            mediaOverlayJson = overlayJson
         )
 
         db.collection("groups").document(groupId)

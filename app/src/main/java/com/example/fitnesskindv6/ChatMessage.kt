@@ -14,14 +14,31 @@ data class ChatMessage(
     val senderUid: String = "",
     val mediaUrls: List<String> = emptyList(),
     val audioUrl: String = "",
-    val readBy: List<String> = emptyList()
+    val readBy: List<String> = emptyList(),
+    val reactions: Map<String, String> = emptyMap(),
+    val mediaOverlayJson: String = "",
+    val mediaMime: String = "",
+    val isHd: Boolean = false,
+    // Lokale Upload-Felder (nicht in Firestore gespeichert)
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var isUploading: Boolean = false,
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var uploadProgress: Int = 0,
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var uploadBytesTransferred: Long = 0L,
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var uploadTotalBytes: Long = 0L,
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var localMediaUri: String = "",
+    @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
+    var localTempId: String = ""
 ) {
     fun isNewDay(previousMessage: ChatMessage?): Boolean {
         if (previousMessage == null) return true
-        
+
         val currentCal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
         val prevCal = java.util.Calendar.getInstance().apply { timeInMillis = previousMessage.timestamp }
-        
+
         return currentCal.get(java.util.Calendar.YEAR) != prevCal.get(java.util.Calendar.YEAR) ||
                 currentCal.get(java.util.Calendar.DAY_OF_YEAR) != prevCal.get(java.util.Calendar.DAY_OF_YEAR)
     }

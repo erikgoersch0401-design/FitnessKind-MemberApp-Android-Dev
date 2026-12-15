@@ -38,6 +38,13 @@ service firebase.storage {
                        || request.resource.contentType.matches('video/.*')
                        || request.resource.contentType == 'application/pdf');
     }
+    match /group_media/{groupId}/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 50 * 1024 * 1024
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType == 'application/pdf');
+    }
     // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg
     // Nur Mitglieder (Drehkreuz-Erkennung). read offen, weil das WebTool
     // ohne Firebase Auth laeuft - langfristig mit echtem Login absichern.

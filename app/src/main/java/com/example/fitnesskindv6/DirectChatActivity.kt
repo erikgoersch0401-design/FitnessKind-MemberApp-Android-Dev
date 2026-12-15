@@ -55,6 +55,7 @@ class DirectChatActivity : AppCompatActivity() {
     private lateinit var btnOptions: ImageButton
 
     private val messages = mutableListOf<ChatMessage>()
+    private val pendingUploads = mutableListOf<ChatMessage>()
     private lateinit var adapter: ChatAdapter
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -72,9 +73,12 @@ class DirectChatActivity : AppCompatActivity() {
 
     private val previewLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val uriStr = result.data?.getStringExtra("MEDIA_URI")
+            val uriStr = result.data?.getStringExtra("MEDIA_URI") ?: return@registerForActivityResult
             val caption = result.data?.getStringExtra("CAPTION") ?: ""
-            if (uriStr != null) uploadImageMessage(Uri.parse(uriStr), caption)
+            val isHd = result.data?.getBooleanExtra("IS_HD", false) ?: false
+            val preferredMime = result.data?.getStringExtra("MEDIA_MIME") ?: ""
+            val overlayJson = result.data?.getStringExtra("MEDIA_OVERLAY_JSON") ?: ""
+            uploadImageMessage(Uri.parse(uriStr), caption, isHd, preferredMime, overlayJson)
         }
     }
 
@@ -156,7 +160,20 @@ class DirectChatActivity : AppCompatActivity() {
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
             sendMessage()
-        }, { /* Handle reaction or long click */ })
+        }, { /* Handle via onBubbleLongClick */ })
+        adapter.onBubbleLongClick = { msg, anchor ->
+            if (msg.id.isNotEmpty() && !msg.isUploading) {
+                val mine = msg.reactions[myKey]
+                ChatMediaHelper.showReactionPicker(this, anchor, mine) { emoji ->
+                    toggleMessageReaction(msg, emoji)
+                }
+            }
+        }
+        adapter.onReactionToggle = { msg, emoji ->
+            if (msg.id.isNotEmpty() && !msg.isUploading) {
+                toggleMessageReaction(msg, emoji)
+            }
+        }
         
         rvMessages.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
@@ -344,18 +361,9 @@ class DirectChatActivity : AppCompatActivity() {
                         messages.clear()
                         for (doc in snapshot.documents) {
                             val d = doc.data ?: continue
-                            @Suppress("UNCHECKED_CAST")
-                            val urls = (d["mediaUrls"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-                            messages.add(ChatMessage(
-                                text = d["text"]?.toString() ?: "",
-                                timestamp = (d["timestamp"] as? Number)?.toLong() ?: 0L,
-                                status = (d["status"] as? Number)?.toInt() ?: 0,
-                                sender = d["sender"]?.toString() ?: "",
-                                senderUid = d["senderUid"]?.toString() ?: "",
-                                mediaUrls = urls,
-                                audioUrl = d["audioUrl"]?.toString() ?: ""
-                            ))
+                            messages.add(ChatMediaHelper.parseFirestoreMessage(doc.id, d))
                         }
+                        messages.addAll(pendingUploads)
                         adapter.notifyDataSetChanged()
                         if (messages.isNotEmpty()) {
                             rvMessages.scrollToPosition(messages.size - 1)
@@ -414,15 +422,7 @@ class DirectChatActivity : AppCompatActivity() {
                     var hasNewIncoming = false
                     for (doc in snapshot.documents) {
                         val d = doc.data
-                        val msg = if (d == null) null else ChatMessage(
-                            text = d["text"]?.toString() ?: "",
-                            timestamp = (d["timestamp"] as? Number)?.toLong() ?: 0L,
-                            status = (d["status"] as? Number)?.toInt() ?: 0,
-                            sender = d["sender"]?.toString() ?: "",
-                            senderUid = d["senderUid"]?.toString() ?: "",
-                            mediaUrls = (d["mediaUrls"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList(),
-                            audioUrl = d["audioUrl"]?.toString() ?: ""
-                        )
+                        val msg = if (d == null) null else ChatMediaHelper.parseFirestoreMessage(doc.id, d)
                         if (msg != null) {
                             newMessages.add(msg)
                             if (msg.sender != myUsername) hasNewIncoming = true
@@ -443,8 +443,11 @@ class DirectChatActivity : AppCompatActivity() {
                     }
                     messages.clear()
                     messages.addAll(newMessages)
+                    messages.addAll(pendingUploads)
                     adapter.notifyDataSetChanged()
-                    rvMessages.scrollToPosition(messages.size - 1)
+                    if (messages.isNotEmpty()) {
+                        rvMessages.scrollToPosition(messages.size - 1)
+                    }
                     
                     if (hasNewIncoming) markChatAsRead()
                 }
@@ -550,52 +553,104 @@ class DirectChatActivity : AppCompatActivity() {
 
     private val storage = Firebase.storage
 
-    private fun uploadImageMessage(uri: Uri, caption: String = "") {
+    private fun toggleMessageReaction(msg: ChatMessage, emoji: String) {
+        if (msg.id.isEmpty() || myKey.isEmpty()) return
+        val colRef = if (isServiceChat) {
+            db.collection("service_requests").document(myUid).collection("messages")
+        } else {
+            db.collection("direct_chats").document(chatId).collection("messages")
+        }
+        ChatMediaHelper.toggleReaction(colRef.document(msg.id), myKey, msg.reactions[myKey], emoji)
+    }
+
+    private fun uploadImageMessage(
+        uri: Uri,
+        caption: String = "",
+        isHd: Boolean = false,
+        preferredMime: String = "",
+        overlayJson: String = ""
+    ) {
         val fileName = UUID.randomUUID().toString()
-        var mime = contentResolver.getType(uri) ?: ""
-        if (mime.isEmpty()) {
-            val name = uri.lastPathSegment?.lowercase() ?: ""
-            mime = when {
-                name.endsWith(".pdf") -> "application/pdf"
-                name.endsWith(".mp4") || name.endsWith(".mov") -> "video/mp4"
-                name.endsWith(".gif") -> "image/gif"
-                name.endsWith(".png") -> "image/png"
-                else -> "image/jpeg"
-            }
-        }
-        val ext = when {
-            mime == "application/pdf" -> "pdf"
-            mime.startsWith("video/") -> "mp4"
-            mime == "image/gif" -> "gif"
-            mime == "image/png" -> "png"
-            else -> "jpg"
-        }
+        val (mime, ext) = ChatMediaHelper.resolveMimeAndExt(this, uri, preferredMime)
+        val totalSize = ChatMediaHelper.queryFileSize(this, uri)
+        val tempId = "pending_${System.nanoTime()}"
+
+        val pendingMsg = ChatMessage(
+            localTempId = tempId,
+            text = caption,
+            isUser = true,
+            sender = myUsername,
+            senderUid = myKey,
+            timestamp = System.currentTimeMillis(),
+            status = 0,
+            mediaMime = mime,
+            isHd = isHd,
+            mediaOverlayJson = overlayJson,
+            isUploading = true,
+            uploadProgress = 0,
+            uploadBytesTransferred = 0L,
+            uploadTotalBytes = totalSize,
+            localMediaUri = uri.toString()
+        )
+        pendingUploads.add(pendingMsg)
+        messages.add(pendingMsg)
+        adapter.notifyItemInserted(messages.size - 1)
+        rvMessages.scrollToPosition(messages.size - 1)
+
         val path = "chat_images/${chatId.ifEmpty { myUid }}/$fileName.$ext"
         val ref = storage.reference.child(path)
-
-        Toast.makeText(this, "Datei wird hochgeladen...", Toast.LENGTH_SHORT).show()
-
         val metadata = com.google.firebase.storage.StorageMetadata.Builder()
             .setContentType(mime.ifEmpty { "image/jpeg" }).build()
+
         ref.putFile(uri, metadata)
+            .addOnProgressListener { taskSnap ->
+                val total = if (taskSnap.totalByteCount > 0L) taskSnap.totalByteCount else totalSize
+                val transferred = taskSnap.bytesTransferred
+                val pct = if (total > 0L) ((100L * transferred) / total).toInt().coerceIn(0, 100) else 0
+                pendingMsg.uploadProgress = pct
+                pendingMsg.uploadBytesTransferred = transferred
+                pendingMsg.uploadTotalBytes = total
+                val idx = messages.indexOfFirst { it.localTempId == tempId }
+                if (idx >= 0) adapter.notifyItemChanged(idx, "UPLOAD_PROGRESS")
+            }
             .addOnSuccessListener {
+                pendingMsg.uploadProgress = 100
+                pendingMsg.uploadBytesTransferred = pendingMsg.uploadTotalBytes
+                val idxDone = messages.indexOfFirst { it.localTempId == tempId }
+                if (idxDone >= 0) adapter.notifyItemChanged(idxDone, "UPLOAD_PROGRESS")
+
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    sendMediaMessage(downloadUri.toString(), caption)
+                    pendingUploads.removeAll { it.localTempId == tempId }
+                    messages.removeAll { it.localTempId == tempId }
+                    adapter.notifyDataSetChanged()
+                    sendMediaMessage(downloadUri.toString(), caption, isHd, mime, overlayJson)
                 }
             }
             .addOnFailureListener { e ->
+                pendingUploads.removeAll { it.localTempId == tempId }
+                messages.removeAll { it.localTempId == tempId }
+                adapter.notifyDataSetChanged()
                 Toast.makeText(this, "Upload fehlgeschlagen: " + (e.message ?: e.javaClass.simpleName), Toast.LENGTH_LONG).show()
             }
     }
 
-    private fun sendMediaMessage(url: String, caption: String = "") {
+    private fun sendMediaMessage(
+        url: String,
+        caption: String = "",
+        isHd: Boolean = false,
+        mediaMime: String = "",
+        overlayJson: String = ""
+    ) {
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
             text = caption,
             mediaUrls = listOf(url),
             timestamp = System.currentTimeMillis(),
-            status = 0
+            status = 0,
+            isHd = isHd,
+            mediaMime = mediaMime,
+            mediaOverlayJson = overlayJson
         )
 
         if (isServiceChat) {

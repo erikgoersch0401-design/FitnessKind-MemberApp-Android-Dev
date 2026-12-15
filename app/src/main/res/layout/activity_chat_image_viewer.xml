@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootViewerLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="#000000">
 
     <LinearLayout
+        android:id="@+id/topViewerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="36dp" android:paddingBottom="8dp"
+        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="12dp" android:paddingBottom="10dp"
         android:background="#111B21">
 
         <ImageButton
@@ -19,7 +22,7 @@
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:src="@drawable/ic_back"
-            android:tint="#FFFFFF" />
+            app:tint="#FFFFFF" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -40,27 +43,36 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:textColor="#8696A0"
-                android:textSize="14sp" android:gravity="center" />
+                android:textSize="13sp" android:gravity="center" />
         </LinearLayout>
 
         <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <Button
+            <ImageButton
                 android:id="@+id/btnViewerDownload"
-                android:layout_width="48dp"
-                android:layout_height="40dp"
-                android:text="⬇"
-                android:textSize="18sp" />
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Herunterladen"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_download_white"
+                app:tint="#FFFFFF" />
 
-            <Button
+            <ImageButton
                 android:id="@+id/btnViewerInfo"
-                android:layout_width="48dp"
-                android:layout_height="40dp"
-                android:text="ⓘ"
-                android:textSize="18sp" />
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Datei-Informationen"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_info_outline_white"
+                app:tint="#FFFFFF" />
         </LinearLayout>
     </LinearLayout>
 
@@ -139,11 +151,12 @@
     </FrameLayout>
 
     <LinearLayout
+        android:id="@+id/bottomViewerBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="8dp" android:paddingBottom="36dp"
+        android:paddingLeft="8dp" android:paddingRight="8dp" android:paddingTop="8dp" android:paddingBottom="12dp"
         android:background="#111B21">
 
         <EditText

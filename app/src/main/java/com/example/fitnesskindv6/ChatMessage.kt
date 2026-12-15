@@ -19,6 +19,11 @@ data class ChatMessage(
     val mediaOverlayJson: String = "",
     val mediaMime: String = "",
     val isHd: Boolean = false,
+    val replyToId: String = "",
+    val replyToSender: String = "",
+    val replyToText: String = "",
+    val isStarred: Boolean = false,
+    val starredBy: List<String> = emptyList(),
     // Lokale Upload-Felder (nicht in Firestore gespeichert)
     @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
     var isUploading: Boolean = false,

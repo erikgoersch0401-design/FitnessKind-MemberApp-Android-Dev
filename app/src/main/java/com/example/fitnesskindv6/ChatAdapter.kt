@@ -20,10 +20,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.util.LruCache
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import com.bumptech.glide.Glide
 import android.media.MediaPlayer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.URL
 
 class ChatAdapter(
     private val messages: List<ChatMessage>,
@@ -32,8 +44,11 @@ class ChatAdapter(
     var currentUsername: String = "",
     var currentUserUid: String = "",
     var onReactionToggle: ((ChatMessage, String) -> Unit)? = null,
-    var onBubbleLongClick: ((ChatMessage, View) -> Unit)? = null
+    var onBubbleLongClick: ((ChatMessage, View) -> Unit)? = null,
+    var onMessageTap: ((ChatMessage, View) -> Boolean)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    val selectedMessageIds = linkedSetOf<String>()
 
     private val VIEW_TYPE_USER = 1
     private val VIEW_TYPE_AI = 2
@@ -52,6 +67,7 @@ class ChatAdapter(
     private var mediaPlayer: MediaPlayer? = null
     private var currentlyPlayingUrl: String? = null
     private var playingHolder: RecyclerView.ViewHolder? = null
+    private val pdfThumbCache = object : LruCache<String, Bitmap>(24) {}
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return if (viewType == VIEW_TYPE_USER) {
@@ -80,6 +96,16 @@ class ChatAdapter(
             if (custom != null) custom(message, anchor) else onLongClick(message)
         }
 
+        val isSelected = message.id.isNotEmpty() && selectedMessageIds.contains(message.id)
+        holder.itemView.setBackgroundColor(
+            if (isSelected) Color.argb(65, 220, 38, 38) else Color.TRANSPARENT
+        )
+
+        val handleTap: (View) -> Unit = { anchor ->
+            onMessageTap?.invoke(message, anchor)
+        }
+        holder.itemView.setOnClickListener { handleTap(holder.itemView) }
+
         // Long Click auf das gesamte Item
         holder.itemView.setOnLongClickListener {
             triggerLongClick(holder.itemView)
@@ -95,10 +121,13 @@ class ChatAdapter(
         }
 
         if (holder is UserViewHolder) {
+            holder.llChatBubble.setOnClickListener { handleTap(holder.llChatBubble) }
             holder.llChatBubble.setOnLongClickListener {
                 triggerLongClick(holder.llChatBubble)
                 true
             }
+            bindReplyQuote(holder.llReplyQuote, holder.tvReplySender, holder.tvReplyText, message)
+            holder.tvStarBadge?.visibility = if (message.isStarred || (currentUserUid.isNotEmpty() && message.starredBy.contains(currentUserUid))) View.VISIBLE else View.GONE
 
             holder.tvMessage.text = message.text
             holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
@@ -139,10 +168,13 @@ class ChatAdapter(
                 holder.ivStatus.visibility = View.GONE
             }
         } else if (holder is AiViewHolder) {
+            holder.llAiContainer.setOnClickListener { handleTap(holder.llAiContainer) }
             holder.llAiContainer.setOnLongClickListener {
                 triggerLongClick(holder.llAiContainer)
                 true
             }
+            bindReplyQuote(holder.llReplyQuote, holder.tvReplySender, holder.tvReplyText, message)
+            holder.tvStarBadge?.visibility = if (message.isStarred || (currentUserUid.isNotEmpty() && message.starredBy.contains(currentUserUid))) View.VISIBLE else View.GONE
 
             holder.tvMessage.text = message.text
             holder.tvMessage.visibility = if (message.text.trim().isEmpty()) View.GONE else View.VISIBLE
@@ -266,10 +298,13 @@ class ChatAdapter(
         }
 
         if (isPdf) {
-            ivImage.setPadding(24, 24, 24, 24)
-            ivImage.scaleType = ImageView.ScaleType.FIT_CENTER
+            ivImage.setPadding(0, 0, 0, 0)
+            ivImage.scaleType = ImageView.ScaleType.CENTER_CROP
+            ivImage.setBackgroundColor(Color.WHITE)
             ivImage.setImageResource(R.drawable.ic_image_placeholder)
+            loadPdfThumbnail(context, sourceStr, ivImage)
         } else if (sourceStr.isNotEmpty()) {
+            ivImage.setBackgroundColor(Color.TRANSPARENT)
             ivImage.setPadding(0, 0, 0, 0)
             ivImage.scaleType = ImageView.ScaleType.CENTER_CROP
             val model: Any = if (sourceStr.startsWith("content://") || sourceStr.startsWith("file://")) {
@@ -300,6 +335,10 @@ class ChatAdapter(
         }
 
         flContainer.setOnClickListener {
+            if (selectedMessageIds.isNotEmpty() && onMessageTap != null) {
+                onMessageTap?.invoke(message, flContainer)
+                return@setOnClickListener
+            }
             val urls = ArrayList(message.mediaUrls)
             if (urls.isEmpty() && message.localMediaUri.isNotEmpty()) {
                 urls.add(message.localMediaUri)
@@ -311,6 +350,56 @@ class ChatAdapter(
                 putExtra("mediaMime", message.mediaMime)
             }
             context.startActivity(intent)
+        }
+    }
+
+    private fun loadPdfThumbnail(context: android.content.Context, sourceStr: String, target: ImageView) {
+        if (sourceStr.isBlank()) return
+        target.tag = sourceStr
+        pdfThumbCache.get(sourceStr)?.let { cached ->
+            if (!cached.isRecycled) {
+                target.setImageBitmap(cached)
+                return
+            }
+        }
+        CoroutineScope(Dispatchers.IO).launch {
+            val bmp = try {
+                val pfd: ParcelFileDescriptor? = if (sourceStr.startsWith("content://") || sourceStr.startsWith("file://")) {
+                    context.contentResolver.openFileDescriptor(Uri.parse(sourceStr), "r")
+                } else {
+                    val cacheFile = File(context.cacheDir, "thumb_pdf_${sourceStr.hashCode()}.pdf")
+                    if (!cacheFile.exists() || cacheFile.length() == 0L) {
+                        URL(sourceStr).openStream().use { input ->
+                            FileOutputStream(cacheFile).use { output -> input.copyTo(output) }
+                        }
+                    }
+                    ParcelFileDescriptor.open(cacheFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                }
+                pfd?.use { fd ->
+                    PdfRenderer(fd).use { renderer ->
+                        if (renderer.pageCount > 0) {
+                            val page = renderer.openPage(0)
+                            val w = 480
+                            val h = (page.height.toFloat() / page.width.coerceAtLeast(1) * w).toInt().coerceAtLeast(1)
+                            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            out.eraseColor(Color.WHITE)
+                            page.render(out, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            page.close()
+                            out
+                        } else null
+                    }
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (bmp != null) {
+                pdfThumbCache.put(sourceStr, bmp)
+                withContext(Dispatchers.Main) {
+                    if (target.tag == sourceStr) {
+                        target.setImageBitmap(bmp)
+                    }
+                }
+            }
         }
     }
 
@@ -328,12 +417,21 @@ class ChatAdapter(
         }
     }
 
+    private fun bindReplyQuote(llQuote: LinearLayout?, tvSender: TextView?, tvText: TextView?, message: ChatMessage) {
+        if (llQuote == null) return
+        if (message.replyToSender.isNotBlank() || message.replyToText.isNotBlank()) {
+            llQuote.visibility = View.VISIBLE
+            tvSender?.text = message.replyToSender.ifBlank { "Nachricht" }
+            tvText?.text = message.replyToText.ifBlank { "Medien" }
+        } else {
+            llQuote.visibility = View.GONE
+        }
+    }
+
     private fun bindReactions(context: android.content.Context, llReactions: LinearLayout?, message: ChatMessage) {
         if (llReactions == null) return
         llReactions.removeAllViews()
-        val isInteractiveChat = (context is DirectChatActivity || context is GroupChatActivity) &&
-                message.id.isNotEmpty() && !message.isUploading
-        if (message.reactions.isEmpty() && !isInteractiveChat) {
+        if (message.reactions.isEmpty()) {
             llReactions.visibility = View.GONE
             return
         }
@@ -370,29 +468,13 @@ class ChatAdapter(
             }
             llReactions.addView(pill)
         }
-        if (isInteractiveChat) {
-            val addBtn = TextView(context).apply {
-                text = "😊+"
-                textSize = 11f
-                alpha = 0.78f
-                setTextColor(Color.WHITE)
-                setPadding((7 * density).toInt(), (3 * density).toInt(), (7 * density).toInt(), (3 * density).toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(Color.parseColor("#4B5563"))
-                    cornerRadius = 14f * density
-                }
-                setOnClickListener { anchor ->
-                    ChatMediaHelper.showReactionPicker(context, anchor, myReaction) { chosen ->
-                        onReactionToggle?.invoke(message, chosen)
-                    }
-                }
-            }
-            llReactions.addView(addBtn)
-        }
     }
 
     class UserViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
+        val llReplyQuote: LinearLayout? = view.findViewById(R.id.llChatReplyQuote)
+        val tvReplySender: TextView? = view.findViewById(R.id.tvChatReplySender)
+        val tvReplyText: TextView? = view.findViewById(R.id.tvChatReplyText)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
         val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
@@ -400,6 +482,7 @@ class ChatAdapter(
         val mvChatOverlay: MediaOverlayView? = view.findViewById(R.id.mvChatOverlay)
         val llChatBubble: LinearLayout = view.findViewById(R.id.llChatBubble)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)
+        val tvStarBadge: TextView? = view.findViewById(R.id.tvChatStarBadge)
         val ivStatus: ImageView = view.findViewById(R.id.ivChatStatus)
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
@@ -412,6 +495,9 @@ class ChatAdapter(
 
     class AiViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvMessage: TextView = view.findViewById(R.id.tvChatMessage)
+        val llReplyQuote: LinearLayout? = view.findViewById(R.id.llChatReplyQuote)
+        val tvReplySender: TextView? = view.findViewById(R.id.tvChatReplySender)
+        val tvReplyText: TextView? = view.findViewById(R.id.tvChatReplyText)
         val flImageContainer: View = view.findViewById(R.id.flChatImageContainer)
         val tvImageCount: TextView = view.findViewById(R.id.tvChatImageCount)
         val tvMediaBadge: TextView? = view.findViewById(R.id.tvChatMediaBadge)
@@ -420,6 +506,7 @@ class ChatAdapter(
         val llOptions: LinearLayout = view.findViewById(R.id.llOptions)
         val llAiContainer: LinearLayout = view.findViewById(R.id.llAiContainer)
         val tvTime: TextView = view.findViewById(R.id.tvChatTime)
+        val tvStarBadge: TextView? = view.findViewById(R.id.tvChatStarBadge)
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)

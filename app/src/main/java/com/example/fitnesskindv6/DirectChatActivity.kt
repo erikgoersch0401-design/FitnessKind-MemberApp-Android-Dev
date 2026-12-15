@@ -57,6 +57,15 @@ class DirectChatActivity : AppCompatActivity() {
     private val messages = mutableListOf<ChatMessage>()
     private val pendingUploads = mutableListOf<ChatMessage>()
     private lateinit var adapter: ChatAdapter
+    private lateinit var interactionController: ChatInteractionController
+
+    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) {
+            Toast.makeText(this, "Mikrofon-Berechtigung benötigt für Sprachnachrichten", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Mikrofon bereit – gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -160,20 +169,27 @@ class DirectChatActivity : AppCompatActivity() {
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
             sendMessage()
-        }, { /* Handle via onBubbleLongClick */ })
-        adapter.onBubbleLongClick = { msg, anchor ->
-            if (msg.id.isNotEmpty() && !msg.isUploading) {
-                val mine = msg.reactions[myKey]
-                ChatMediaHelper.showReactionPicker(this, anchor, mine) { emoji ->
-                    toggleMessageReaction(msg, emoji)
-                }
-            }
-        }
-        adapter.onReactionToggle = { msg, emoji ->
-            if (msg.id.isNotEmpty() && !msg.isUploading) {
-                toggleMessageReaction(msg, emoji)
-            }
-        }
+        }, { /* Handled via ChatInteractionController */ })
+
+        interactionController = ChatInteractionController(
+            activity = this,
+            adapter = adapter,
+            messages = messages,
+            etMessage = etMessage,
+            btnSendOrMic = btnSend,
+            micPermissionLauncher = micPermissionLauncher,
+            getMyUid = { myKey },
+            getMyUsername = { myUsername },
+            getMessagesCollection = {
+                if (isServiceChat) db.collection("service_requests").document(myUid).collection("messages")
+                else if (chatId.isNotEmpty()) db.collection("direct_chats").document(chatId).collection("messages")
+                else null
+            },
+            onSendText = { sendMessage() },
+            onReaction = { msg, emoji -> toggleMessageReaction(msg, emoji) },
+            onAudioRecorded = { file -> uploadAudioMessage(file) }
+        )
+        interactionController.attach()
         
         rvMessages.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         rvMessages.adapter = adapter
@@ -271,7 +287,6 @@ class DirectChatActivity : AppCompatActivity() {
             }
         }
 
-        btnSend.setOnClickListener { sendMessage() }
         btnMedia.setOnClickListener {
             val intent = Intent(Intent.ACTION_GET_CONTENT)
             intent.type = "*/*"
@@ -339,6 +354,7 @@ class DirectChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        interactionController.voiceRecorder.cancelRecording()
         statusListener?.remove()
         stopTypingAnimation()
         typingHandler.removeCallbacksAndMessages(null)
@@ -481,15 +497,20 @@ class DirectChatActivity : AppCompatActivity() {
         val text = etMessage.text.toString().trim()
         if (text.isEmpty()) return
 
+        val reply = interactionController.replyTarget
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
             text = text,
             timestamp = System.currentTimeMillis(),
-            status = 0
+            status = 0,
+            replyToId = reply?.id ?: "",
+            replyToSender = reply?.sender ?: "",
+            replyToText = reply?.text?.takeIf { it.isNotBlank() } ?: if (reply?.audioUrl?.isNotEmpty() == true) "🎤 Sprachnachricht" else if (reply?.mediaUrls?.isNotEmpty() == true) "📎 Medien" else ""
         )
 
         etMessage.setText("")
+        interactionController.clearReplyTarget()
 
         if (isServiceChat) {
             // Speicherung unter der UID, damit bei Neu-Erstellung des Accounts (gleicher Name, neue UID)
@@ -634,6 +655,101 @@ class DirectChatActivity : AppCompatActivity() {
             }
     }
 
+    private fun uploadAudioMessage(file: java.io.File) {
+        val uri = Uri.fromFile(file)
+        val fileName = "audio_${UUID.randomUUID()}.m4a"
+        val totalSize = file.length().coerceAtLeast(0L)
+        val tempId = "pending_${System.nanoTime()}"
+        val reply = interactionController.replyTarget
+        interactionController.clearReplyTarget()
+
+        val pendingMsg = ChatMessage(
+            localTempId = tempId,
+            text = "",
+            isUser = true,
+            sender = myUsername,
+            senderUid = myKey,
+            timestamp = System.currentTimeMillis(),
+            status = 0,
+            audioUrl = uri.toString(),
+            mediaMime = "audio/mp4",
+            isUploading = true,
+            uploadProgress = 0,
+            uploadBytesTransferred = 0L,
+            uploadTotalBytes = totalSize,
+            replyToId = reply?.id ?: "",
+            replyToSender = reply?.sender ?: "",
+            replyToText = reply?.text ?: ""
+        )
+        pendingUploads.add(pendingMsg)
+        messages.add(pendingMsg)
+        adapter.notifyItemInserted(messages.size - 1)
+        rvMessages.scrollToPosition(messages.size - 1)
+
+        val path = "chat_images/${chatId.ifEmpty { myUid }}/$fileName"
+        val ref = storage.reference.child(path)
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType("audio/mp4").build()
+
+        ref.putFile(uri, metadata)
+            .addOnProgressListener { taskSnap ->
+                val total = if (taskSnap.totalByteCount > 0L) taskSnap.totalByteCount else totalSize
+                val transferred = taskSnap.bytesTransferred
+                val pct = if (total > 0L) ((100L * transferred) / total).toInt().coerceIn(0, 100) else 0
+                pendingMsg.uploadProgress = pct
+                pendingMsg.uploadBytesTransferred = transferred
+                pendingMsg.uploadTotalBytes = total
+                val idx = messages.indexOfFirst { it.localTempId == tempId }
+                if (idx >= 0) adapter.notifyItemChanged(idx, "UPLOAD_PROGRESS")
+            }
+            .addOnSuccessListener {
+                ref.downloadUrl.addOnSuccessListener { downloadUri ->
+                    pendingUploads.removeAll { it.localTempId == tempId }
+                    messages.removeAll { it.localTempId == tempId }
+                    adapter.notifyDataSetChanged()
+                    val msg = ChatMessage(
+                        sender = myUsername,
+                        senderUid = myKey,
+                        text = "",
+                        audioUrl = downloadUri.toString(),
+                        mediaMime = "audio/mp4",
+                        timestamp = System.currentTimeMillis(),
+                        status = 0,
+                        replyToId = reply?.id ?: "",
+                        replyToSender = reply?.sender ?: "",
+                        replyToText = reply?.text ?: ""
+                    )
+                    if (isServiceChat) {
+                        db.collection("service_requests").document(myUid).collection("messages").add(msg)
+                    } else {
+                        db.collection("direct_chats").document(chatId).collection("messages").add(msg)
+                            .addOnSuccessListener { it.update("status", 1) }
+                        db.collection("direct_chats").document(chatId).set(
+                            mapOf(
+                                "lastUpdate" to FieldValue.serverTimestamp(),
+                                "lastMessageText" to "🎤 Sprachnachricht",
+                                "lastMessageSender" to myUsername,
+                                "lastMessageSenderUid" to myKey,
+                                "lastMessageTimestamp" to msg.timestamp,
+                                "readBy_$myKey" to true,
+                                "unreadCount_$myKey" to 0,
+                                "readBy_$targetKey" to false,
+                                "unreadCount_$targetKey" to FieldValue.increment(1)
+                            ),
+                            SetOptions.merge()
+                        )
+                    }
+                    try { file.delete() } catch (_: Exception) {}
+                }
+            }
+            .addOnFailureListener { e ->
+                pendingUploads.removeAll { it.localTempId == tempId }
+                messages.removeAll { it.localTempId == tempId }
+                adapter.notifyDataSetChanged()
+                Toast.makeText(this, "Audio-Upload fehlgeschlagen: " + (e.message ?: ""), Toast.LENGTH_LONG).show()
+            }
+    }
+
     private fun sendMediaMessage(
         url: String,
         caption: String = "",
@@ -641,6 +757,8 @@ class DirectChatActivity : AppCompatActivity() {
         mediaMime: String = "",
         overlayJson: String = ""
     ) {
+        val reply = interactionController.replyTarget
+        interactionController.clearReplyTarget()
         val msg = ChatMessage(
             sender = myUsername,
             senderUid = myKey,
@@ -650,7 +768,10 @@ class DirectChatActivity : AppCompatActivity() {
             status = 0,
             isHd = isHd,
             mediaMime = mediaMime,
-            mediaOverlayJson = overlayJson
+            mediaOverlayJson = overlayJson,
+            replyToId = reply?.id ?: "",
+            replyToSender = reply?.sender ?: "",
+            replyToText = reply?.text ?: ""
         )
 
         if (isServiceChat) {

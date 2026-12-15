@@ -36,6 +36,7 @@ service firebase.storage {
       allow write: if request.resource.size < 50 * 1024 * 1024
                    && (request.resource.contentType.matches('image/.*')
                        || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*')
                        || request.resource.contentType == 'application/pdf');
     }
     match /group_media/{groupId}/{file} {
@@ -43,6 +44,7 @@ service firebase.storage {
       allow write: if request.resource.size < 50 * 1024 * 1024
                    && (request.resource.contentType.matches('image/.*')
                        || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*')
                        || request.resource.contentType == 'application/pdf');
     }
     // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg
@@ -58,6 +60,7 @@ service firebase.storage {
       allow write: if request.resource.size < 50 * 1024 * 1024
                    && (request.resource.contentType.matches('image/.*')
                        || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*')
                        || request.resource.contentType == 'application/pdf');
     }
     match /{allPaths=**} {

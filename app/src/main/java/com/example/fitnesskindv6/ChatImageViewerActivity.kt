@@ -10,14 +10,17 @@ import android.os.ParcelFileDescriptor
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
@@ -50,7 +53,19 @@ class ChatImageViewerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContentView(R.layout.activity_chat_image_viewer)
+
+        val density = resources.displayMetrics.density
+        val rootViewer = findViewById<View>(R.id.rootViewerLayout)
+        val topBar = findViewById<View>(R.id.topViewerBar)
+        val bottomBar = findViewById<View>(R.id.bottomViewerBar)
+        ViewCompat.setOnApplyWindowInsetsListener(rootViewer) { _, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            topBar.setPadding(topBar.paddingLeft, sys.top + (10 * density).toInt(), topBar.paddingRight, (10 * density).toInt())
+            bottomBar.setPadding(bottomBar.paddingLeft, (8 * density).toInt(), bottomBar.paddingRight, sys.bottom + (10 * density).toInt())
+            insets
+        }
 
         val imageUris = intent.getParcelableArrayListExtra<Uri>("imageUris") ?: emptyList<Uri>()
         val mediaUrls = intent.getStringArrayListExtra("mediaUrls") ?: emptyList<String>()
@@ -76,22 +91,31 @@ class ChatImageViewerActivity : AppCompatActivity() {
         val isVideo = !isPdf && (mediaMime.startsWith("video/") ||
                 firstUrl.contains(".mp4", true) || firstUrl.contains(".mov", true) || firstUrl.contains(".webm", true))
 
-        findViewById<TextView>(R.id.tvViewerTime).text =
-            "Erhalten am " + SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date())
-        findViewById<Button>(R.id.btnViewerDownload).setOnClickListener {
+        val timeText = "Erhalten am " + SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date())
+        findViewById<TextView>(R.id.tvViewerTime).text = timeText
+        findViewById<ImageButton>(R.id.btnViewerDownload).setOnClickListener {
             if (firstUrl.isNotEmpty()) {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(firstUrl)))
                 } catch (_: Exception) {}
             }
         }
-        findViewById<Button>(R.id.btnViewerInfo).setOnClickListener {
-            val label = when {
+        findViewById<ImageButton>(R.id.btnViewerInfo).setOnClickListener {
+            val typeLabel = when {
                 isPdf -> if (pdfPageCount > 0) "PDF-Dokument ($pdfPageCount Seiten)" else "PDF-Dokument"
                 isVideo -> "Video"
                 else -> "Bild"
             }
-            Toast.makeText(this, label, Toast.LENGTH_SHORT).show()
+            val details = buildString {
+                append("Dateityp: ").append(typeLabel).append('\n')
+                append("Zeitpunkt: ").append(timeText).append('\n')
+                append("Bearbeitungen: ").append(if (overlayJson.isNotEmpty()) "Ja (Overlays vorhanden)" else "Keine")
+            }
+            AlertDialog.Builder(this)
+                .setTitle("Datei-Informationen")
+                .setMessage(details)
+                .setPositiveButton("OK", null)
+                .show()
         }
         findViewById<ImageButton>(R.id.btnViewerSend).setOnClickListener { finish() }
 

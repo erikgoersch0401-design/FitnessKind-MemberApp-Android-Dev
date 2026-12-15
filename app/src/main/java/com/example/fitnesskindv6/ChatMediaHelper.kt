@@ -1,19 +1,33 @@
 package com.example.fitnesskindv6
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.media.MediaRecorder
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import com.google.firebase.Firebase
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.firestore
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
 
 /**
  * Shared utilities for chat media uploads (MIME/size detection, progress formatting),
@@ -79,6 +93,7 @@ object ChatMediaHelper {
                 reactions[key] = valStr
             }
         }
+        val rawStarredBy = (d["starredBy"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
         return ChatMessage(
             id = docId,
             text = d["text"]?.toString() ?: "",
@@ -91,16 +106,46 @@ object ChatMediaHelper {
             reactions = reactions,
             mediaOverlayJson = d["mediaOverlayJson"]?.toString() ?: "",
             mediaMime = d["mediaMime"]?.toString() ?: "",
-            isHd = (d["isHd"] as? Boolean) ?: false
+            isHd = (d["isHd"] as? Boolean) ?: false,
+            replyToId = d["replyToId"]?.toString() ?: "",
+            replyToSender = d["replyToSender"]?.toString() ?: "",
+            replyToText = d["replyToText"]?.toString() ?: "",
+            isStarred = (d["isStarred"] as? Boolean) ?: false,
+            starredBy = rawStarredBy
         )
+    }
+
+    fun copyToClipboard(context: Context, text: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("Nachricht", text))
+        Toast.makeText(context, "In Zwischenablage kopiert", Toast.LENGTH_SHORT).show()
+    }
+
+    fun getQuickReactions(context: Context): List<String> {
+        val prefs = context.getSharedPreferences("fk_chat_prefs", Context.MODE_PRIVATE)
+        val saved = prefs.getString("recent_reactions", "") ?: ""
+        val custom = saved.split("|").filter { it.isNotBlank() }
+        val merged = linkedSetOf<String>()
+        merged.addAll(custom)
+        merged.addAll(CLASSIC_REACTIONS)
+        return merged.take(7)
+    }
+
+    private fun saveRecentReaction(context: Context, emoji: String) {
+        val prefs = context.getSharedPreferences("fk_chat_prefs", Context.MODE_PRIVATE)
+        val cur = (prefs.getString("recent_reactions", "") ?: "").split("|").filter { it.isNotBlank() }.toMutableList()
+        cur.remove(emoji)
+        cur.add(0, emoji)
+        prefs.edit().putString("recent_reactions", cur.take(5).joinToString("|")).apply()
     }
 
     fun showReactionPicker(
         context: Context,
         anchor: View,
         currentReaction: String?,
+        onDismissed: (() -> Unit)? = null,
         onSelect: (String) -> Unit
-    ) {
+    ): PopupWindow {
         val density = context.resources.displayMetrics.density
         val padH = (10 * density).toInt()
         val padV = (6 * density).toInt()
@@ -118,7 +163,7 @@ object ChatMediaHelper {
         }
 
         var popup: PopupWindow? = null
-        for (emoji in CLASSIC_REACTIONS) {
+        for (emoji in getQuickReactions(context)) {
             val isMine = currentReaction == emoji
             val tv = TextView(context).apply {
                 text = emoji
@@ -131,6 +176,7 @@ object ChatMediaHelper {
                     }
                 }
                 setOnClickListener {
+                    saveRecentReaction(context, emoji)
                     popup?.dismiss()
                     onSelect(emoji)
                 }
@@ -151,6 +197,7 @@ object ChatMediaHelper {
             setOnClickListener {
                 popup?.dismiss()
                 EmojiPickerDialog.show(context, "Reaktion wählen") { chosen ->
+                    saveRecentReaction(context, chosen)
                     onSelect(chosen)
                 }
             }
@@ -179,8 +226,10 @@ object ChatMediaHelper {
         ).apply {
             isOutsideTouchable = true
             elevation = 12f * density
+            setOnDismissListener { onDismissed?.invoke() }
         }
         popup.showAsDropDown(anchor, 0, -(anchor.height + (54 * density).toInt()))
+        return popup
     }
 
     fun toggleReaction(docRef: DocumentReference, myUid: String, currentMine: String?, emoji: String) {
@@ -188,5 +237,232 @@ object ChatMediaHelper {
         val field = "reactions.$myUid"
         val value: Any = if (currentMine == emoji) FieldValue.delete() else emoji
         docRef.update(field, value)
+    }
+
+    fun showForwardDialog(
+        context: Context,
+        myUid: String,
+        myUsername: String,
+        messagesToForward: List<ChatMessage>,
+        onDone: () -> Unit
+    ) {
+        if (messagesToForward.isEmpty() || myUid.isBlank()) return
+        val db = Firebase.firestore
+        db.collection("direct_chats").whereArrayContains("uids", myUid).get()
+            .addOnSuccessListener { directSnap ->
+                db.collection("groups").whereArrayContains("memberUids", myUid).get()
+                    .addOnSuccessListener { groupSnap ->
+                        data class Target(val label: String, val isGroup: Boolean, val id: String, val otherUid: String)
+                        val targets = mutableListOf<Target>()
+                        for (doc in directSnap.documents) {
+                            val uids = (doc.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: continue
+                            val otherUid = uids.firstOrNull { it != myUid } ?: continue
+                            val names = doc.get("userNames") as? Map<*, *>
+                            val label = names?.get(otherUid)?.toString()?.takeIf { it.isNotBlank() }
+                                ?: if (otherUid == "kundenservice") "Kundenservice" else "Chat"
+                            targets.add(Target("💬 $label", false, doc.id, otherUid))
+                        }
+                        for (doc in groupSnap.documents) {
+                            val gName = doc.getString("name") ?: "Gruppe"
+                            targets.add(Target("👥 $gName", true, doc.id, ""))
+                        }
+                        if (targets.isEmpty()) {
+                            Toast.makeText(context, "Keine Chats zum Weiterleiten gefunden", Toast.LENGTH_SHORT).show()
+                            return@addOnSuccessListener
+                        }
+                        val labels = targets.map { it.label }.toTypedArray()
+                        AlertDialog.Builder(context)
+                            .setTitle("Weiterleiten an...")
+                            .setItems(labels) { _, which ->
+                                val t = targets[which]
+                                val now = System.currentTimeMillis()
+                                for ((idx, m) in messagesToForward.withIndex()) {
+                                    val payload = hashMapOf<String, Any>(
+                                        "sender" to myUsername,
+                                        "senderUid" to myUid,
+                                        "text" to m.text,
+                                        "mediaUrls" to m.mediaUrls,
+                                        "audioUrl" to m.audioUrl,
+                                        "mediaMime" to m.mediaMime,
+                                        "mediaOverlayJson" to m.mediaOverlayJson,
+                                        "isHd" to m.isHd,
+                                        "timestamp" to (now + idx),
+                                        "status" to 1
+                                    )
+                                    val col = if (t.isGroup) "groups" else "direct_chats"
+                                    db.collection(col).document(t.id).collection("messages").add(payload)
+                                }
+                                val preview = messagesToForward.lastOrNull()?.text?.takeIf { it.isNotBlank() } ?: "Medien"
+                                val col = if (t.isGroup) "groups" else "direct_chats"
+                                db.collection(col).document(t.id).set(
+                                    mapOf(
+                                        "lastUpdate" to FieldValue.serverTimestamp(),
+                                        "lastMessageText" to preview,
+                                        "lastMessageTimestamp" to now
+                                    ),
+                                    SetOptions.merge()
+                                )
+                                Toast.makeText(context, "Weitergeleitet an ${t.label}", Toast.LENGTH_SHORT).show()
+                                onDone()
+                            }
+                            .setNegativeButton("Abbrechen", null)
+                            .show()
+                    }
+            }
+    }
+
+    /**
+     * WhatsApp-style Hold/Lock/Trash audio recorder controller with live waveform.
+     */
+    class VoiceRecorderController(
+        private val context: Context,
+        private val inputRow: View,
+        private val recorderBar: View,
+        private val waveformView: VoiceWaveformView,
+        private val tvDuration: TextView,
+        private val tvHint: TextView,
+        private val btnTrash: View,
+        private val btnSendLocked: View,
+        private val hasRecordPermission: () -> Boolean,
+        private val requestRecordPermission: () -> Unit,
+        private val onAudioRecorded: (File) -> Unit
+    ) {
+        private var recorder: MediaRecorder? = null
+        private var currentFile: File? = null
+        private var isRecording = false
+        private var isLocked = false
+        private var startTimeMs = 0L
+        private var startRawX = 0f
+        private var startRawY = 0f
+        private val handler = Handler(Looper.getMainLooper())
+        private val density = context.resources.displayMetrics.density
+
+        private val tickRunnable = object : Runnable {
+            override fun run() {
+                if (!isRecording) return
+                val elapsedSec = ((System.currentTimeMillis() - startTimeMs) / 1000L).coerceAtLeast(0L)
+                tvDuration.text = String.format(Locale.GERMANY, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L)
+                val amp = try { recorder?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
+                waveformView.addAmplitude(amp)
+                handler.postDelayed(this, 65L)
+            }
+        }
+
+        fun attachToMicButton(btnAction: ImageView, isInputEmpty: () -> Boolean) {
+            btnAction.setOnTouchListener { _, ev ->
+                if (!isInputEmpty() || isLocked) return@setOnTouchListener false
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        if (!hasRecordPermission()) {
+                            requestRecordPermission()
+                            return@setOnTouchListener true
+                        }
+                        startRawX = ev.rawX
+                        startRawY = ev.rawY
+                        startRecording()
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!isRecording || isLocked) return@setOnTouchListener true
+                        val dy = ev.rawY - startRawY
+                        val dx = ev.rawX - startRawX
+                        if (dy < -56f * density) {
+                            lockRecording()
+                        } else if (dx < -90f * density) {
+                            cancelRecording()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (isRecording && !isLocked) {
+                            stopAndSendRecording()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+
+            btnTrash.setOnClickListener { cancelRecording() }
+            btnSendLocked.setOnClickListener { stopAndSendRecording() }
+        }
+
+        private fun startRecording() {
+            try {
+                val outFile = File(context.cacheDir, "fk_voice_${System.currentTimeMillis()}.m4a")
+                val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    MediaRecorder(context)
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaRecorder()
+                }
+                mr.setAudioSource(MediaRecorder.AudioSource.MIC)
+                mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                mr.setAudioEncodingBitRate(96000)
+                mr.setAudioSamplingRate(44100)
+                mr.setOutputFile(outFile.absolutePath)
+                mr.prepare()
+                mr.start()
+
+                recorder = mr
+                currentFile = outFile
+                isRecording = true
+                isLocked = false
+                startTimeMs = System.currentTimeMillis()
+
+                waveformView.clear()
+                tvDuration.text = "00:00"
+                tvHint.text = "↑ Sperren · ← Abbruch"
+                btnSendLocked.visibility = View.GONE
+                inputRow.visibility = View.GONE
+                recorderBar.visibility = View.VISIBLE
+                handler.post(tickRunnable)
+            } catch (e: Exception) {
+                cleanupRecorder(deleteFile = true)
+                Toast.makeText(context, "Mikrofon-Fehler: ${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        private fun lockRecording() {
+            isLocked = true
+            tvHint.text = "🔒 Gesperrt"
+            btnSendLocked.visibility = View.VISIBLE
+        }
+
+        fun cancelRecording() {
+            if (!isRecording && currentFile == null) return
+            cleanupRecorder(deleteFile = true)
+            Toast.makeText(context, "Aufnahme verworfen", Toast.LENGTH_SHORT).show()
+        }
+
+        private fun stopAndSendRecording() {
+            val elapsed = System.currentTimeMillis() - startTimeMs
+            val file = currentFile
+            val tooShort = elapsed < 600L
+            cleanupRecorder(deleteFile = tooShort)
+            if (tooShort) {
+                Toast.makeText(context, "Gedrückt halten für Audio", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (file != null && file.exists() && file.length() > 0L) {
+                onAudioRecorded(file)
+            }
+        }
+
+        private fun cleanupRecorder(deleteFile: Boolean) {
+            isRecording = false
+            isLocked = false
+            handler.removeCallbacks(tickRunnable)
+            try { recorder?.stop() } catch (_: Exception) {}
+            try { recorder?.release() } catch (_: Exception) {}
+            recorder = null
+            if (deleteFile) {
+                try { currentFile?.delete() } catch (_: Exception) {}
+                currentFile = null
+            }
+            recorderBar.visibility = View.GONE
+            inputRow.visibility = View.VISIBLE
+        }
     }
 }

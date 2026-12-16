@@ -30,26 +30,7 @@ class GroupParticipantAdapter(
         holder.tvUsername.text = "@${p.save_username}"
         holder.tvName.text = p.view_username
         
-        val isDefault = p.profilePicUrl == "default" || p.profilePicUrl.isNullOrEmpty()
-        if (isDefault) {
-            holder.ivPic.setImageResource(R.drawable.ic_person)
-            holder.ivPic.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-            )
-            holder.ivPic.colorFilter = null
-            val density = holder.itemView.context.resources.displayMetrics.density
-            val padding = (8 * density).toInt()
-            holder.ivPic.setPadding(padding, padding, padding, padding)
-        } else {
-            holder.ivPic.imageTintList = null
-            holder.ivPic.colorFilter = null
-            holder.ivPic.setPadding(0, 0, 0, 0)
-            Glide.with(holder.itemView.context)
-                .load(p.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivPic)
-        }
+        UserUIHelper.loadProfileAvatar(holder.ivPic, p, 8)
 
         holder.itemView.setOnClickListener {
             val intent = Intent(holder.itemView.context, OtherUserProfileActivity::class.java).apply {

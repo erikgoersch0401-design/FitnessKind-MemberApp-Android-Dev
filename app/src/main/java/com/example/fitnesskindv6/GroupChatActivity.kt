@@ -58,11 +58,18 @@ class GroupChatActivity : AppCompatActivity() {
     private lateinit var adapter: ChatAdapter
     private lateinit var interactionController: ChatInteractionController
 
-    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            Toast.makeText(this, "Mikrofon-Berechtigung benötigt für Sprachnachrichten", Toast.LENGTH_SHORT).show()
+            val permanentlyDenied = !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                android.Manifest.permission.RECORD_AUDIO
+            )
+            ChatMediaHelper.showMicPermissionDeniedDialog(this, permanentlyDenied) {
+                micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
         } else {
-            Toast.makeText(this, "Mikrofon bereit – gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Mikrofon freigegeben – tippen oder gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -145,7 +152,7 @@ class GroupChatActivity : AppCompatActivity() {
             },
             onSendText = { sendMessage() },
             onReaction = { msg, emoji -> toggleMessageReaction(msg, emoji) },
-            onAudioRecorded = { file -> uploadAudioMessage(file) }
+            onAudioRecorded = { file, durationMs -> uploadAudioMessage(file, durationMs) }
         )
         interactionController.attach()
 
@@ -365,12 +372,15 @@ class GroupChatActivity : AppCompatActivity() {
             }
     }
 
-    private fun uploadAudioMessage(file: java.io.File) {
+    private fun uploadAudioMessage(file: java.io.File, durationMs: Long = 0L) {
         val uri = Uri.fromFile(file)
         val fileName = "audio_${UUID.randomUUID()}.m4a"
         val totalSize = file.length().coerceAtLeast(0L)
         val tempId = "pending_${System.nanoTime()}"
         val reply = interactionController.replyTarget
+        val replyFallbackText = reply?.text?.takeIf { it.isNotBlank() }
+            ?: if (reply?.audioUrl?.isNotEmpty() == true) "🎤 Sprachnachricht"
+            else if (reply?.mediaUrls?.isNotEmpty() == true) "📎 Medien" else ""
         interactionController.clearReplyTarget()
 
         val pendingMsg = ChatMessage(
@@ -382,6 +392,7 @@ class GroupChatActivity : AppCompatActivity() {
             timestamp = System.currentTimeMillis(),
             status = 0,
             audioUrl = uri.toString(),
+            audioDurationMs = durationMs,
             mediaMime = "audio/mp4",
             isUploading = true,
             uploadProgress = 0,
@@ -389,7 +400,7 @@ class GroupChatActivity : AppCompatActivity() {
             uploadTotalBytes = totalSize,
             replyToId = reply?.id ?: "",
             replyToSender = reply?.sender ?: "",
-            replyToText = reply?.text ?: ""
+            replyToText = replyFallbackText
         )
         pendingUploads.add(pendingMsg)
         messages.add(pendingMsg)
@@ -421,12 +432,13 @@ class GroupChatActivity : AppCompatActivity() {
                         senderUid = myKey,
                         text = "",
                         audioUrl = downloadUri.toString(),
+                        audioDurationMs = durationMs,
                         mediaMime = "audio/mp4",
                         timestamp = System.currentTimeMillis(),
                         status = 0,
                         replyToId = reply?.id ?: "",
                         replyToSender = reply?.sender ?: "",
-                        replyToText = reply?.text ?: ""
+                        replyToText = replyFallbackText
                     )
                     db.collection("groups").document(groupId).collection("messages").add(msg)
                         .addOnSuccessListener { it.update("status", 1) }

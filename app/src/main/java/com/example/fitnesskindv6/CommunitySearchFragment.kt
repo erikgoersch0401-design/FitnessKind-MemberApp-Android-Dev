@@ -236,26 +236,7 @@ class CommunitySearchFragment : Fragment() {
             val tvLabel: TextView? = holder.itemView.findViewById(R.id.tvSearchLabel)
             UserUIHelper.applyFitnessKindIdentity(user, holder.tvProfileName, holder.ivVerified, tvLabel, null)
             
-            val isDefault = user.profilePicUrl == "default" || user.profilePicUrl.isNullOrEmpty()
-            if (isDefault) {
-                holder.ivAvatar.setImageResource(R.drawable.ic_person)
-                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-                )
-                holder.ivAvatar.colorFilter = null
-                val density = holder.itemView.context.resources.displayMetrics.density
-                val padding = (8 * density).toInt()
-                holder.ivAvatar.setPadding(padding, padding, padding, padding)
-            } else {
-                holder.ivAvatar.imageTintList = null
-                holder.ivAvatar.colorFilter = null
-                holder.ivAvatar.setPadding(0, 0, 0, 0)
-                Glide.with(holder.itemView.context)
-                    .load(user.profilePicUrl)
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(holder.ivAvatar)
-            }
+            UserUIHelper.loadProfileAvatar(holder.ivAvatar, user, 8)
 
             // Freundschaftsstatus anzeigen
             val status = statuses[user.uid] ?: "none"

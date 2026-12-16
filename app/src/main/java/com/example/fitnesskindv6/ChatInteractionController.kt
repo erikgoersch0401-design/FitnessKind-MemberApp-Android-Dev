@@ -35,7 +35,7 @@ class ChatInteractionController(
     private val getMessagesCollection: () -> CollectionReference?,
     private val onSendText: () -> Unit,
     private val onReaction: (ChatMessage, String) -> Unit,
-    private val onAudioRecorded: (File) -> Unit
+    private val onAudioRecorded: (File, Long) -> Unit
 ) {
     private val layoutSelectionBar: View = activity.findViewById(R.id.layoutSelectionBar)
     private val tvSelCount: TextView = activity.findViewById(R.id.tvSelCount)
@@ -203,7 +203,8 @@ class ChatInteractionController(
             if (!etMessage.text.isNullOrBlank()) {
                 onSendText()
             } else {
-                Toast.makeText(activity, "Mikrofon gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
+                // Accessibility/Keyboard-Klick startet ebenfalls direkt im eingerasteten Modus
+                voiceRecorder.startLockedRecording()
             }
         }
         voiceRecorder.attachToMicButton(btnSendOrMic) { etMessage.text.isNullOrBlank() }
@@ -212,6 +213,7 @@ class ChatInteractionController(
     private fun updateActionButtonIcon() {
         val hasText = !etMessage.text.isNullOrBlank()
         btnSendOrMic.setImageResource(if (hasText) R.drawable.ic_send else R.drawable.ic_mic_white)
+        btnSendOrMic.contentDescription = if (hasText) "Nachricht senden" else "Sprachnachricht aufnehmen"
     }
 
     private fun getSelectedMessages(): List<ChatMessage> {

@@ -59,11 +59,24 @@ class DirectChatActivity : AppCompatActivity() {
     private lateinit var adapter: ChatAdapter
     private lateinit var interactionController: ChatInteractionController
 
-    private val micPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    private val categoryPhotoObserver: () -> Unit = {
+        if (!isFinishing && !isDestroyed && ::targetUser.isInitialized && ::ivAvatar.isInitialized) {
+            UserUIHelper.loadProfileAvatar(ivAvatar, targetUser, 8)
+        }
+    }
+
+    private val micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) {
-            Toast.makeText(this, "Mikrofon-Berechtigung benötigt für Sprachnachrichten", Toast.LENGTH_SHORT).show()
+            val permanentlyDenied = !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                this,
+                android.Manifest.permission.RECORD_AUDIO
+            )
+            ChatMediaHelper.showMicPermissionDeniedDialog(this, permanentlyDenied) {
+                micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            }
         } else {
-            Toast.makeText(this, "Mikrofon bereit – gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Mikrofon freigegeben – tippen oder gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -133,28 +146,9 @@ class DirectChatActivity : AppCompatActivity() {
         if (isServiceChat) {
             btnHistory.visibility = View.GONE
         }
-        
-        val isDefault = targetUser.profilePicUrl == "default" || 
-                        targetUser.profilePicUrl == "default_group" || 
-                        targetUser.profilePicUrl.isNullOrEmpty()
 
-        if (isDefault) {
-            ivAvatar.setImageResource(R.drawable.ic_person)
-            ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
-            )
-            ivAvatar.colorFilter = null
-            val padding = (8 * resources.displayMetrics.density).toInt()
-            ivAvatar.setPadding(padding, padding, padding, padding)
-        } else {
-            ivAvatar.imageTintList = null
-            ivAvatar.setPadding(0, 0, 0, 0)
-            Glide.with(this)
-                .load(targetUser.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(ivAvatar)
-        }
+        UserUIHelper.addCategoryPhotoObserver(categoryPhotoObserver)
+        UserUIHelper.loadProfileAvatar(ivAvatar, targetUser, 8)
 
         ivAvatar.setOnClickListener {
             MenuHelper.showOtherUserProfile(this, targetUser, this)
@@ -187,7 +181,7 @@ class DirectChatActivity : AppCompatActivity() {
             },
             onSendText = { sendMessage() },
             onReaction = { msg, emoji -> toggleMessageReaction(msg, emoji) },
-            onAudioRecorded = { file -> uploadAudioMessage(file) }
+            onAudioRecorded = { file, durationMs -> uploadAudioMessage(file, durationMs) }
         )
         interactionController.attach()
         
@@ -209,7 +203,7 @@ class DirectChatActivity : AppCompatActivity() {
                 
                 setupTypingListener()
                 
-                // Real-time online status and typing status
+                // Real-time online status, typing status, and live profile avatar sync
                 val targetDocId = targetUser.uid // Nutze die UID als Dokument-ID
                 if (targetDocId.isBlank()) {
                     Log.e("DirectChatActivity", "Target UID is blank")
@@ -220,6 +214,15 @@ class DirectChatActivity : AppCompatActivity() {
                             if (error != null || doc == null || !doc.exists()) {
                                 tvStatus.visibility = View.GONE
                                 return@addSnapshotListener
+                            }
+
+                            UserUIHelper.parseUserProfileDoc(doc)?.let { updated ->
+                                targetUser = updated
+                                targetKey = updated.uid
+                                tvTitle.text = updated.view_username
+                                findViewById<ImageView>(R.id.ivHeaderVerified).visibility =
+                                    if (updated.isVerified) View.VISIBLE else View.GONE
+                                UserUIHelper.loadProfileAvatar(ivAvatar, updated, 8)
                             }
                             
                             val isOnline = doc.getBoolean("isOnline") ?: false
@@ -233,9 +236,10 @@ class DirectChatActivity : AppCompatActivity() {
                             db.collection("friendships").document(friendshipDocId).get()
                                 .addOnSuccessListener { fDoc ->
                                     val isFriend = fDoc.exists() && fDoc.getString("status") == "accepted"
+                                    val isKundenservice = targetUser.uid == "kundenservice"
 
-                                    // 1. Update Input UI based on friendship status (unless it's Service Chat)
-                                    if (!isServiceChat) {
+                                    // 1. Update Input UI based on friendship status (Kundenservice & Service Chat immer offen)
+                                    if (!isServiceChat && !isKundenservice) {
                                         if (isFriend) {
                                             findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
                                             findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
@@ -243,6 +247,9 @@ class DirectChatActivity : AppCompatActivity() {
                                             findViewById<View>(R.id.layoutInput).visibility = View.GONE
                                             findViewById<View>(R.id.tvPrivacyNote).visibility = View.VISIBLE
                                         }
+                                    } else {
+                                        findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
+                                        findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
                                     }
 
                                     // Typing indicator ALWAYS has priority and ignores privacy/friendship for UX
@@ -354,7 +361,9 @@ class DirectChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        UserUIHelper.removeCategoryPhotoObserver(categoryPhotoObserver)
         interactionController.voiceRecorder.cancelRecording()
+        if (::adapter.isInitialized) adapter.release()
         statusListener?.remove()
         stopTypingAnimation()
         typingHandler.removeCallbacksAndMessages(null)
@@ -392,38 +401,18 @@ class DirectChatActivity : AppCompatActivity() {
         val sortedUids = listOf(myUid, targetUser.uid).sorted()
         chatId = "${sortedUids[0]}_${sortedUids[1]}"
 
-        // Update targetUser for the UI (might have different casing in Firestore)
+        // Update targetUser for the UI (might have different casing or category photo in Firestore)
         if (targetUser.uid.isNotBlank()) {
             db.collection("users").document(targetUser.uid).get()
                 .addOnSuccessListener { doc ->
-                    val profile = doc?.toObject(UserProfile::class.java)
+                    val profile = doc?.let { UserUIHelper.parseUserProfileDoc(it) }
                     if (profile != null) {
                         targetUser = profile
                         targetKey = targetUser.uid
                         tvTitle.text = targetUser.view_username
                         findViewById<ImageView>(R.id.ivHeaderVerified).visibility = 
                             if (targetUser.isVerified) View.VISIBLE else View.GONE
-                        
-                        val isDefault = targetUser.profilePicUrl == "default" || 
-                                        targetUser.profilePicUrl == "default_group" || 
-                                        targetUser.profilePicUrl.isNullOrEmpty()
-                        if (isDefault) {
-                            ivAvatar.setImageResource(R.drawable.ic_person)
-                            ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                                ThemeHelper.getColorFromAttr(this@DirectChatActivity, R.attr.text_secondary)
-                            )
-                            ivAvatar.colorFilter = null
-                            val padding = (8 * resources.displayMetrics.density).toInt()
-                            ivAvatar.setPadding(padding, padding, padding, padding)
-                        } else {
-                            ivAvatar.imageTintList = null
-                            ivAvatar.setPadding(0, 0, 0, 0)
-                            Glide.with(this@DirectChatActivity)
-                                .load(targetUser.profilePicUrl)
-                                .placeholder(R.drawable.ic_person)
-                                .circleCrop()
-                                .into(ivAvatar)
-                        }
+                        UserUIHelper.loadProfileAvatar(ivAvatar, targetUser, 8)
                     }
                 }
         }
@@ -655,12 +644,15 @@ class DirectChatActivity : AppCompatActivity() {
             }
     }
 
-    private fun uploadAudioMessage(file: java.io.File) {
+    private fun uploadAudioMessage(file: java.io.File, durationMs: Long = 0L) {
         val uri = Uri.fromFile(file)
         val fileName = "audio_${UUID.randomUUID()}.m4a"
         val totalSize = file.length().coerceAtLeast(0L)
         val tempId = "pending_${System.nanoTime()}"
         val reply = interactionController.replyTarget
+        val replyFallbackText = reply?.text?.takeIf { it.isNotBlank() }
+            ?: if (reply?.audioUrl?.isNotEmpty() == true) "🎤 Sprachnachricht"
+            else if (reply?.mediaUrls?.isNotEmpty() == true) "📎 Medien" else ""
         interactionController.clearReplyTarget()
 
         val pendingMsg = ChatMessage(
@@ -672,6 +664,7 @@ class DirectChatActivity : AppCompatActivity() {
             timestamp = System.currentTimeMillis(),
             status = 0,
             audioUrl = uri.toString(),
+            audioDurationMs = durationMs,
             mediaMime = "audio/mp4",
             isUploading = true,
             uploadProgress = 0,
@@ -679,14 +672,18 @@ class DirectChatActivity : AppCompatActivity() {
             uploadTotalBytes = totalSize,
             replyToId = reply?.id ?: "",
             replyToSender = reply?.sender ?: "",
-            replyToText = reply?.text ?: ""
+            replyToText = replyFallbackText
         )
         pendingUploads.add(pendingMsg)
         messages.add(pendingMsg)
         adapter.notifyItemInserted(messages.size - 1)
         rvMessages.scrollToPosition(messages.size - 1)
 
-        val path = "chat_images/${chatId.ifEmpty { myUid }}/$fileName"
+        val path = if (isServiceChat) {
+            "service_media/${myUid.ifEmpty { "guest" }}/$fileName"
+        } else {
+            "chat_images/${chatId.ifEmpty { myUid }}/$fileName"
+        }
         val ref = storage.reference.child(path)
         val metadata = com.google.firebase.storage.StorageMetadata.Builder()
             .setContentType("audio/mp4").build()
@@ -712,21 +709,32 @@ class DirectChatActivity : AppCompatActivity() {
                         senderUid = myKey,
                         text = "",
                         audioUrl = downloadUri.toString(),
+                        audioDurationMs = durationMs,
                         mediaMime = "audio/mp4",
                         timestamp = System.currentTimeMillis(),
                         status = 0,
                         replyToId = reply?.id ?: "",
                         replyToSender = reply?.sender ?: "",
-                        replyToText = reply?.text ?: ""
+                        replyToText = replyFallbackText
                     )
                     if (isServiceChat) {
                         db.collection("service_requests").document(myUid).collection("messages").add(msg)
                     } else {
                         db.collection("direct_chats").document(chatId).collection("messages").add(msg)
-                            .addOnSuccessListener { it.update("status", 1) }
+                            .addOnSuccessListener {
+                                it.update("status", 1)
+                                FcmNotificationSender.sendNotification(
+                                    toUid = targetUser.uid,
+                                    type = "message_friend",
+                                    senderName = myUsername,
+                                    extraData = mapOf("senderUsername" to myUsername)
+                                )
+                            }
                         db.collection("direct_chats").document(chatId).set(
                             mapOf(
                                 "lastUpdate" to FieldValue.serverTimestamp(),
+                                "uids" to listOf(myUid, targetUser.uid),
+                                "users" to listOf(myUsername, targetUser.save_username),
                                 "lastMessageText" to "🎤 Sprachnachricht",
                                 "lastMessageSender" to myUsername,
                                 "lastMessageSenderUid" to myKey,
@@ -734,7 +742,15 @@ class DirectChatActivity : AppCompatActivity() {
                                 "readBy_$myKey" to true,
                                 "unreadCount_$myKey" to 0,
                                 "readBy_$targetKey" to false,
-                                "unreadCount_$targetKey" to FieldValue.increment(1)
+                                "unreadCount_$targetKey" to FieldValue.increment(1),
+                                "userNames" to mapOf(
+                                    myUid to myDisplayName,
+                                    targetUser.uid to targetUser.view_username
+                                ),
+                                "userAvatars" to mapOf(
+                                    myUid to myAvatarUrl,
+                                    targetUser.uid to targetUser.profilePicUrl
+                                )
                             ),
                             SetOptions.merge()
                         )

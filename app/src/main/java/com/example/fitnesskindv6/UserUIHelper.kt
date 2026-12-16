@@ -8,8 +8,10 @@ import android.widget.TextView
 import androidx.core.view.isNotEmpty
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.google.firebase.firestore.firestore
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
+import kotlinx.coroutines.tasks.await
 
 object UserUIHelper {
 
@@ -192,5 +194,263 @@ object UserUIHelper {
                 btnAction.alpha = 1.0f
             }
         }
+    }
+
+    // --- ZENTRALE KATEGORIE-FOTOS & GLIDE-CACHE-VERSIONIERUNG ---
+
+    private val CATEGORY_LABELS = mapOf(
+        "kundenservice" to "Kundenservice",
+        "trainer" to "Trainer",
+        "studioleitung" to "Studioleitung",
+        "redakteur" to "Redakteur / Marketing",
+        "empfang" to "Empfang & Service",
+        "service" to "Service",
+        "admin" to "Admin"
+    )
+
+    private val CATEGORY_KEYS = listOf(
+        "kundenservice",
+        "trainer",
+        "studioleitung",
+        "redakteur",
+        "empfang",
+        "service"
+    )
+
+    data class CategoryPhotoInfo(
+        val url: String = "",
+        val updatedAt: Long = 0L
+    )
+
+    private val categoryPhotoMap = java.util.concurrent.ConcurrentHashMap<String, CategoryPhotoInfo>()
+    private val categoryListeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
+    private val categoryObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+    @Volatile
+    private var categorySyncStarted = false
+
+    fun ensureCategoryPhotoSync() {
+        if (categorySyncStarted) return
+        synchronized(this) {
+            if (categorySyncStarted) return
+            categorySyncStarted = true
+            try {
+                val db = com.google.firebase.Firebase.firestore
+                for (catKey in CATEGORY_KEYS) {
+                    val reg = db.collection("users").document(catKey)
+                        .addSnapshotListener { doc, err ->
+                            if (err != null || doc == null || !doc.exists()) return@addSnapshotListener
+                            val url = doc.getString("profilePicUrl")?.trim().orEmpty()
+                            val ts = doc.getLong("photoUpdatedAt")
+                                ?: doc.getLong("updatedAt")
+                                ?: 0L
+                            val prev = categoryPhotoMap[catKey]
+                            val next = CategoryPhotoInfo(url, ts)
+                            if (prev != next) {
+                                categoryPhotoMap[catKey] = next
+                                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                mainHandler.post {
+                                    categoryObservers.forEach { observer ->
+                                        try { observer() } catch (_: Exception) {}
+                                    }
+                                }
+                            }
+                        }
+                    categoryListeners.add(reg)
+                }
+            } catch (_: Exception) {
+                categorySyncStarted = false
+            }
+        }
+    }
+
+    fun addCategoryPhotoObserver(observer: () -> Unit) {
+        ensureCategoryPhotoSync()
+        categoryObservers.add(observer)
+    }
+
+    fun removeCategoryPhotoObserver(observer: () -> Unit) {
+        categoryObservers.remove(observer)
+    }
+
+    private fun normalizeCategoryKey(raw: String): String? {
+        val clean = raw.trim().lowercase(java.util.Locale.ROOT)
+        return when {
+            clean == "kundenservice" -> "kundenservice"
+            clean == "trainer" || clean == "trainerin" || clean == "trainer*in" -> "trainer"
+            clean == "studioleitung" -> "studioleitung"
+            clean == "redakteur" || clean.contains("redakteur") || clean.contains("marketing") -> "redakteur"
+            clean == "empfang" || clean.contains("empfang") -> "empfang"
+            clean == "service" -> "service"
+            else -> null
+        }
+    }
+
+    private fun isValidPhotoUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        val trimmed = url.trim()
+        return trimmed != "default" && trimmed != "default_group"
+    }
+
+    private fun isStaffOrServiceProfile(profile: UserProfile): Boolean {
+        val uidLower = profile.uid.trim().lowercase(java.util.Locale.ROOT)
+        val saveLower = profile.save_username.trim().lowercase(java.util.Locale.ROOT)
+        return profile.isServiceAccount ||
+            uidLower in CATEGORY_KEYS ||
+            saveLower in CATEGORY_KEYS ||
+            profile.uid.startsWith("WT-", ignoreCase = true) ||
+            profile.categories.isNotEmpty()
+    }
+
+    /**
+     * Ermittelt die wirksame Profilbild-URL inkl. Cache-Version (photoUpdatedAt).
+     * WICHTIG: Normale Community-Nutzer behalten IMMER ihr eigenes Community-Foto.
+     * Kategorie-Fotos greifen nur fuer zentrale Kategorie-/Service-Profile sowie interne Mitarbeiter.
+     */
+    fun resolveProfilePhoto(profile: UserProfile?): Pair<String, Long> {
+        if (profile == null) return "" to 0L
+        ensureCategoryPhotoSync()
+
+        val ownUrl = profile.profilePicUrl.trim()
+        val ownHasPhoto = isValidPhotoUrl(ownUrl)
+        val ownVersion = if (profile.photoUpdatedAt > 0L) profile.photoUpdatedAt else profile.updatedAt
+
+        // Normale Community-Nutzer: Community-Foto niemals ersetzen oder verwerfen!
+        if (!isStaffOrServiceProfile(profile)) {
+            return if (ownHasPhoto) ownUrl to ownVersion else "" to 0L
+        }
+
+        // Fuer zentrale Kategorie-Profile & interne Mitarbeiter: Kategorie-Foto aufloesen (letzte Aenderung gewinnt)
+        val candidateKeys = linkedSetOf<String>()
+        normalizeCategoryKey(profile.uid)?.let { candidateKeys.add(it) }
+        normalizeCategoryKey(profile.save_username)?.let { candidateKeys.add(it) }
+        profile.categories.forEach { normalizeCategoryKey(it)?.let { k -> candidateKeys.add(k) } }
+        normalizeCategoryKey(profile.userLabel)?.let { candidateKeys.add(it) }
+        profile.statusList.forEach { normalizeCategoryKey(it)?.let { k -> candidateKeys.add(k) } }
+        profile.rolesList.forEach { normalizeCategoryKey(it)?.let { k -> candidateKeys.add(k) } }
+
+        var bestUrl = if (ownHasPhoto) ownUrl else ""
+        var bestTs = if (ownHasPhoto) ownVersion else -1L
+
+        for (key in candidateKeys) {
+            val info = categoryPhotoMap[key] ?: continue
+            if (!isValidPhotoUrl(info.url)) continue
+            if (bestUrl.isEmpty() || info.updatedAt > bestTs) {
+                bestUrl = info.url
+                bestTs = info.updatedAt
+            }
+        }
+
+        return bestUrl to bestTs.coerceAtLeast(0L)
+    }
+
+    fun loadProfileAvatar(
+        imageView: ImageView,
+        profile: UserProfile?,
+        defaultPaddingDp: Int = 8
+    ) {
+        val (url, version) = resolveProfilePhoto(profile)
+        loadProfileAvatarUrl(imageView, url, version, defaultPaddingDp)
+    }
+
+    fun loadProfileAvatarUrl(
+        imageView: ImageView,
+        url: String?,
+        photoVersion: Long = 0L,
+        defaultPaddingDp: Int = 8
+    ) {
+        val context = imageView.context ?: return
+        if (context is android.app.Activity && (context.isDestroyed || context.isFinishing)) return
+
+        if (!isValidPhotoUrl(url)) {
+            try {
+                com.bumptech.glide.Glide.with(context).clear(imageView)
+            } catch (_: Exception) {}
+            imageView.setImageResource(R.drawable.ic_person)
+            imageView.imageTintList = android.content.res.ColorStateList.valueOf(
+                ThemeHelper.getColorFromAttr(context, R.attr.text_secondary)
+            )
+            imageView.colorFilter = null
+            val padding = (defaultPaddingDp * imageView.resources.displayMetrics.density).toInt()
+            imageView.setPadding(padding, padding, padding, padding)
+            return
+        }
+
+        val cleanUrl = url!!.trim()
+        imageView.imageTintList = null
+        imageView.colorFilter = null
+        imageView.setPadding(0, 0, 0, 0)
+
+        val request = com.bumptech.glide.Glide.with(context)
+            .load(cleanUrl)
+            .placeholder(R.drawable.ic_person)
+            .error(R.drawable.ic_person)
+            .circleCrop()
+
+        if (photoVersion > 0L) {
+            request.signature(com.bumptech.glide.signature.ObjectKey("${cleanUrl}_$photoVersion"))
+        }
+        request.into(imageView)
+    }
+
+    fun parseUserProfileDoc(doc: com.google.firebase.firestore.DocumentSnapshot): UserProfile? {
+        if (!doc.exists()) return null
+        val raw = doc.toObject(UserProfile::class.java) ?: return null
+        val docId = doc.id
+        val catLabel = CATEGORY_LABELS[docId.lowercase(java.util.Locale.ROOT)]
+        return raw.copy(
+            uid = raw.uid.ifBlank { docId },
+            save_username = raw.save_username.ifBlank { if (catLabel != null) docId else "" },
+            view_username = raw.view_username.ifBlank { catLabel ?: raw.profileName.ifBlank { raw.save_username } },
+            profileName = raw.profileName.ifBlank { catLabel ?: raw.view_username },
+            isServiceAccount = raw.isServiceAccount || catLabel != null
+        )
+    }
+
+    /**
+     * Laedt Nutzerprofile sicher ueber Dokument-ID (FieldPath.documentId) mit Fallback auf Feld 'uid'.
+     * Dadurch werden auch zentrale Kategorie-Profile (kundenservice, trainer, studioleitung,
+     * redakteur, empfang, service) immer gefunden, selbst wenn ein Dokument nur ueber die ID angelegt wurde.
+     */
+    suspend fun fetchUsersByUids(
+        db: com.google.firebase.firestore.FirebaseFirestore,
+        uids: List<String>
+    ): Map<String, UserProfile> {
+        ensureCategoryPhotoSync()
+        val distinct = uids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val result = mutableMapOf<String, UserProfile>()
+        if (distinct.isEmpty()) return result
+
+        for (chunk in distinct.chunked(10)) {
+            try {
+                val snapById = db.collection("users")
+                    .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
+                    .get()
+                    .await()
+                for (doc in snapById.documents) {
+                    val p = parseUserProfileDoc(doc)
+                    if (p != null && p.uid.isNotEmpty()) {
+                        result[doc.id] = p
+                        result[p.uid] = p
+                    }
+                }
+            } catch (_: Exception) {}
+
+            val missing = chunk.filter { !result.containsKey(it) }
+            if (missing.isNotEmpty()) {
+                try {
+                    val snapByUid = db.collection("users")
+                        .whereIn("uid", missing)
+                        .get()
+                        .await()
+                    for (doc in snapByUid.documents) {
+                        val p = parseUserProfileDoc(doc)
+                        if (p != null && p.uid.isNotEmpty()) {
+                            result[p.uid] = p
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+        return result
     }
 }

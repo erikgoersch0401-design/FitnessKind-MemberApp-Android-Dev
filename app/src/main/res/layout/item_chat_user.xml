@@ -156,20 +156,35 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:visibility="gone"
-            android:layout_marginBottom="4dp">
+            android:layout_marginBottom="4dp"
+            android:minWidth="210dp">
             <ImageButton
                 android:id="@+id/btnPlayAudio"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/bg_circle_red"
+                android:contentDescription="Sprachnachricht abspielen"
+                android:padding="8dp"
+                android:scaleType="centerInside"
                 android:src="@android:drawable/ic_media_play"
                 app:tint="@android:color/white"/>
             <SeekBar
                 android:id="@+id/audioSeekBar"
-                android:layout_width="120dp"
+                android:layout_width="126dp"
                 android:layout_height="wrap_content"
-                android:thumbTint="@android:color/white"
-                android:progressTint="@android:color/white"/>
+                android:layout_marginStart="6dp"
+                android:thumbTint="#DC2626"
+                android:progressTint="#DC2626"
+                android:progressBackgroundTint="#CBD5E1"/>
+            <TextView
+                android:id="@+id/tvAudioDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="0:00"
+                android:textColor="#111827"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout

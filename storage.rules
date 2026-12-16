@@ -10,27 +10,31 @@ rules_version = '2';
 // dann kann jeder nur seine eigenen Dateien aendern.
 service firebase.storage {
   match /b/{bucket}/o {
-    // Profilbilder: profile_pics/{uid}.jpg (WebApp + Android-App)
+    // Profilbilder: profile_pics/{uid}.jpg (WebApp + Android-App), nur Bilder bis 5 MB
     match /profile_pics/{file} {
       allow read: if true;
       allow write: if request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
-    // Vertrags-PDFs: contracts/{uid}_contract.pdf - schreiben ja, lesen nein
+    // Gruppen-Profilbilder: group_profiles/{groupId}/avatar.jpg oder group_profiles/{file}, nur Bilder bis 5 MB
+    match /group_profiles/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+    // Vertrags-PDFs: contracts/{uid}_contract.pdf - nur PDF, Lesen geschlossen
     match /contracts/{file} {
       allow read: if false;
       allow write: if request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType == 'application/pdf';
     }
-    // Banner aus dem Inhalt-Editor: banners/{bereich}/{datei}, inkl. GIFs
-    // (Code erlaubt bis 25 MB, daher gleiches Limit hier)
+    // Banner aus dem Inhalt-Editor: banners/{bereich}/{datei}, inkl. GIFs bis 25 MB
     match /banners/{dir}/{file} {
       allow read: if true;
       allow write: if request.resource.size < 25 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
-    // Chat-Bilder: chat_images/{chatId}/{zeitstempel}_{zufall}.jpg
-    // read muss offen sein, sonst liefert getDownloadURL() keinen Link.
+    // Chat-Medien (Direktchat & Legacy): Bild, Video, PDF und Audio bis 50 MB
     match /chat_images/{chatId}/{file} {
       allow read: if true;
       allow write: if request.resource.size < 50 * 1024 * 1024
@@ -39,6 +43,15 @@ service firebase.storage {
                        || request.resource.contentType.matches('audio/.*')
                        || request.resource.contentType == 'application/pdf');
     }
+    match /chat_media/{chatId}/{file} {
+      allow read: if true;
+      allow write: if request.resource.size < 50 * 1024 * 1024
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*')
+                       || request.resource.contentType == 'application/pdf');
+    }
+    // Gruppenchat-Medien: Bild, Video, PDF und Audio bis 50 MB
     match /group_media/{groupId}/{file} {
       allow read: if true;
       allow write: if request.resource.size < 50 * 1024 * 1024
@@ -47,14 +60,13 @@ service firebase.storage {
                        || request.resource.contentType.matches('audio/.*')
                        || request.resource.contentType == 'application/pdf');
     }
-    // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg
-    // Nur Mitglieder (Drehkreuz-Erkennung). read offen, weil das WebTool
-    // ohne Firebase Auth laeuft - langfristig mit echtem Login absichern.
-    match /internal_photos/{file} {
+    // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg, nur Bilder bis 5 MB
+    match /internal_photos/{allPaths=**} {
       allow read: if true;
       allow write: if request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
     }
+    // Kundenservice-/Support-Medien: Bild, Video, PDF und Audio bis 50 MB
     match /service_media/{uid}/{file} {
       allow read: if true;
       allow write: if request.resource.size < 50 * 1024 * 1024

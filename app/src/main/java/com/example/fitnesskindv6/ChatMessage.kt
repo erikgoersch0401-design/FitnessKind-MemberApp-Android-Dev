@@ -14,6 +14,7 @@ data class ChatMessage(
     val senderUid: String = "",
     val mediaUrls: List<String> = emptyList(),
     val audioUrl: String = "",
+    val audioDurationMs: Long = 0L,
     val readBy: List<String> = emptyList(),
     val reactions: Map<String, String> = emptyMap(),
     val mediaOverlayJson: String = "",

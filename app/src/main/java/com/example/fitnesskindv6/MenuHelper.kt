@@ -433,8 +433,9 @@ object MenuHelper {
             db.userDao().updateUser(updatedUser)
 
             val docId = user.uid
+            val now = System.currentTimeMillis()
             Firebase.firestore.collection("users").document(docId)
-                .update("profilePicUrl", imageUrl)
+                .update(mapOf("profilePicUrl" to imageUrl, "photoUpdatedAt" to now, "updatedAt" to now))
                 .addOnSuccessListener {
                     val sharedPref = activity.getSharedPreferences("user_data", 0)
                     sharedPref.edit().putString("profile_image_uri", imageUrl).apply()
@@ -667,7 +668,8 @@ object MenuHelper {
         if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
         try {
             val ksRef = db.collection("users").document("kundenservice")
-            if (!ksRef.get().await().exists()) ksRef.set(
+            val ksSnap = ksRef.get().await()
+            if (!ksSnap.exists()) ksRef.set(
                 mapOf(
                     "uid" to "kundenservice",
                     "view_username" to "Kundenservice",
@@ -713,12 +715,13 @@ object MenuHelper {
             val sortedKs = listOf(myUid, "kundenservice").sorted()
             val chatRef = db.collection("direct_chats").document("${sortedKs[0]}_${sortedKs[1]}")
             if (!chatRef.get().await().exists()) {
+                val ksPic = ksSnap.getString("profilePicUrl")?.takeIf { it.isNotBlank() } ?: "default"
                 chatRef.set(
                     mapOf(
                         "uids" to listOf(myUid, "kundenservice"),
                         "users" to listOf(myUid, "kundenservice"),
                         "userNames" to mapOf("kundenservice" to "Kundenservice"),
-                        "userAvatars" to mapOf("kundenservice" to "default"),
+                        "userAvatars" to mapOf("kundenservice" to ksPic),
                         "lastMessageText" to "Schreib uns, wir helfen dir.",
                         "lastMessageTimestamp" to System.currentTimeMillis(),
                         "isKundenservice" to true,
@@ -741,18 +744,11 @@ object MenuHelper {
             return
         }
 
-        val chunks = uids.distinct().chunked(10)
-        
         try {
-            for (chunk in chunks) {
-                // Wir nutzen jetzt die UID als Primärschlüssel für den Abruf
-                val snapshot = db.collection("users").whereIn("uid", chunk).get().await()
-                val profiles = snapshot.toObjects(UserProfile::class.java)
-                // Filter out ghost profiles (missing save_username or view_username)
-                finalProfiles.addAll(profiles.filter { it.save_username.isNotEmpty() && it.view_username.isNotEmpty() })
-            }
+            val fetched = UserUIHelper.fetchUsersByUids(db, uids).values.distinctBy { it.uid }
+            // Filter out ghost profiles (missing save_username or view_username)
+            finalProfiles.addAll(fetched.filter { it.save_username.isNotEmpty() && it.view_username.isNotEmpty() })
             
-            // Sortiere alphabetisch nach save_username (FitnessKing bleibt oben)
             // Kundenservice immer oben, danach FitnessKing, dann alphabetisch
             val sorted = finalProfiles.sortedBy { when {
                 it.uid == "kundenservice" -> "0"
@@ -869,6 +865,9 @@ object MenuHelper {
         val save_username: String,
         val view_username: String,
         val profilePicUrl: String = "default",
+        val photoUpdatedAt: Long = 0L,
+        val isServiceAccount: Boolean = false,
+        val categories: List<String> = emptyList(),
         var isChecked: Boolean = false,
         val isVerified: Boolean = false,
         val userLabel: String = "",
@@ -901,6 +900,10 @@ object MenuHelper {
                 uid = user.uid,
                 save_username = user.save_username,
                 view_username = user.view_username,
+                profilePicUrl = user.profilePicUrl,
+                photoUpdatedAt = user.photoUpdatedAt,
+                isServiceAccount = user.isServiceAccount,
+                categories = user.categories,
                 isVerified = user.isVerified,
                 userLabel = user.userLabel,
                 gender = user.gender,
@@ -911,25 +914,7 @@ object MenuHelper {
             UserUIHelper.applyFitnessKindIdentity(tempProfile, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
             
             holder.tvUsername.text = "@${user.save_username}"
-            
-            val isDefault = user.profilePicUrl == "default" || user.profilePicUrl == "default_group" || user.profilePicUrl.isNullOrEmpty()
-            if (!isDefault) {
-                holder.ivAvatar.imageTintList = null
-                holder.ivAvatar.colorFilter = null
-                holder.ivAvatar.setPadding(0, 0, 0, 0)
-                com.bumptech.glide.Glide.with(holder.itemView.context)
-                    .load(user.profilePicUrl)
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(holder.ivAvatar)
-            } else {
-                holder.ivAvatar.setImageResource(R.drawable.ic_person)
-                val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
-                holder.ivAvatar.setPadding(padding, padding, padding, padding)
-                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-                )
-            }
+            UserUIHelper.loadProfileAvatar(holder.ivAvatar, tempProfile, 8)
 
             holder.cbSelect.setOnCheckedChangeListener(null)
             holder.cbSelect.isChecked = user.isChecked
@@ -975,28 +960,10 @@ object MenuHelper {
             val docId = req.fromUid
             Firebase.firestore.collection("users").document(docId).get()
                 .addOnSuccessListener { doc ->
-                    val profile = doc.toObject(UserProfile::class.java)
+                    val profile = UserUIHelper.parseUserProfileDoc(doc)
                     if (profile != null) {
                         UserUIHelper.applyFitnessKindIdentity(profile, holder.tvProfileName, holder.ivVerified, null, null)
-                        
-                        val isDefault = profile.profilePicUrl == "default" || profile.profilePicUrl == "default_group" || profile.profilePicUrl.isNullOrEmpty()
-                        if (isDefault) {
-                            holder.ivAvatar.setImageResource(R.drawable.ic_person)
-                            val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
-                            holder.ivAvatar.setPadding(padding, padding, padding, padding)
-                            holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-                            )
-                        } else {
-                            holder.ivAvatar.imageTintList = null
-                            holder.ivAvatar.colorFilter = null
-                            holder.ivAvatar.setPadding(0, 0, 0, 0)
-                            Glide.with(holder.itemView.context)
-                                .load(profile.profilePicUrl)
-                                .placeholder(R.drawable.ic_person)
-                                .circleCrop()
-                                .into(holder.ivAvatar)
-                        }
+                        UserUIHelper.loadProfileAvatar(holder.ivAvatar, profile, 8)
 
                         val openProfileListener = View.OnClickListener {
                             val intent = Intent(context, OtherUserProfileActivity::class.java).apply {
@@ -1026,6 +993,8 @@ object MenuHelper {
             val ivVerified: ImageView = v.findViewById(R.id.ivSearchVerified)
             val tvLabel: TextView = v.findViewById(R.id.tvSearchLabel)
             val btnChat: ImageButton = v.findViewById(R.id.btnChat)
+            var userListener: com.google.firebase.firestore.ListenerRegistration? = null
+            var boundProfile: UserProfile? = null
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -1034,66 +1003,43 @@ object MenuHelper {
         }
 
         override fun onBindViewHolder(holder: VH, position: Int) {
+            holder.userListener?.remove()
+            holder.userListener = null
+
             val p = profiles[position]
+            holder.boundProfile = p
             holder.tvUsername.text = "@${p.save_username}"
             UserUIHelper.applyFitnessKindIdentity(p, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
-            
-            val isDefault = p.profilePicUrl == "default" || p.profilePicUrl == "default_group" || p.profilePicUrl.isNullOrEmpty()
-            if (isDefault) {
-                holder.ivAvatar.setImageResource(R.drawable.ic_person)
-                val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
-                holder.ivAvatar.setPadding(padding, padding, padding, padding)
-                holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                    ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-                )
-            } else {
-                holder.ivAvatar.imageTintList = null
-                holder.ivAvatar.colorFilter = null
-                holder.ivAvatar.setPadding(0, 0, 0, 0)
-                Glide.with(holder.itemView.context)
-                    .load(p.profilePicUrl)
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(holder.ivAvatar)
-            }
+            UserUIHelper.loadProfileAvatar(holder.ivAvatar, p, 8)
 
-            // Live-Status für das Item hinzufügen
-            Firebase.firestore.collection("users").document(p.uid).addSnapshotListener { doc, _ ->
-                val latestProfile = doc?.toObject(UserProfile::class.java)
-                if (latestProfile != null) {
+            // Live-Status & Live-Profilbild (inkl. Kategorie-Foto) für das Item hinzufügen
+            if (p.uid.isNotBlank()) {
+                holder.userListener = Firebase.firestore.collection("users").document(p.uid).addSnapshotListener { doc, _ ->
+                    val latestProfile = doc?.let { UserUIHelper.parseUserProfileDoc(it) } ?: return@addSnapshotListener
+                    holder.boundProfile = latestProfile
                     UserUIHelper.applyFitnessKindIdentity(latestProfile, holder.tvProfileName, holder.ivVerified, holder.tvLabel)
-                    
-                    val isDef = latestProfile.profilePicUrl == "default" || latestProfile.profilePicUrl == "default_group" || latestProfile.profilePicUrl.isNullOrEmpty()
-                    if (isDef) {
-                        holder.ivAvatar.setImageResource(R.drawable.ic_person)
-                        val padding = (8 * holder.itemView.context.resources.displayMetrics.density).toInt()
-                        holder.ivAvatar.setPadding(padding, padding, padding, padding)
-                        holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                            ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-                        )
-                    } else {
-                        holder.ivAvatar.imageTintList = null
-                        holder.ivAvatar.colorFilter = null
-                        holder.ivAvatar.setPadding(0, 0, 0, 0)
-                        Glide.with(holder.itemView.context)
-                            .load(latestProfile.profilePicUrl)
-                            .placeholder(R.drawable.ic_person)
-                            .circleCrop()
-                            .into(holder.ivAvatar)
-                    }
+                    UserUIHelper.loadProfileAvatar(holder.ivAvatar, latestProfile, 8)
                 }
             }
 
             holder.btnChat.setOnClickListener {
-                showDirectChatMenu(context as androidx.appcompat.app.AppCompatActivity, p)
+                val target = holder.boundProfile ?: p
+                showDirectChatMenu(context as androidx.appcompat.app.AppCompatActivity, target)
             }
 
             holder.itemView.setOnClickListener {
+                val target = holder.boundProfile ?: p
                 val intent = Intent(context, OtherUserProfileActivity::class.java).apply {
-                    putExtra("user_profile", p)
+                    putExtra("user_profile", target)
                 }
                 context.startActivity(intent)
             }
+        }
+
+        override fun onViewRecycled(holder: VH) {
+            super.onViewRecycled(holder)
+            holder.userListener?.remove()
+            holder.userListener = null
         }
 
         override fun getItemCount() = profiles.size
@@ -1157,6 +1103,9 @@ object MenuHelper {
                                 save_username = profile.save_username,
                                 view_username = profile.view_username.ifEmpty { profile.save_username },
                                 profilePicUrl = profile.profilePicUrl,
+                                photoUpdatedAt = profile.photoUpdatedAt,
+                                isServiceAccount = profile.isServiceAccount,
+                                categories = profile.categories,
                                 isChecked = alreadySelected,
                                 isVerified = profile.isVerified,
                                 userLabel = profile.userLabel,
@@ -1797,6 +1746,10 @@ object MenuHelper {
         MenuFactory.createStandardMenu(activity, R.layout.bottom_steckbrief_menu) { view, dialog ->
             val tvTitle = view.findViewById<TextView>(R.id.tvSteckbriefTitle)
             if (tvTitle != null) tvTitle.text = "Steckbrief von @${targetProfile.save_username}"
+            view.findViewById<ImageView>(R.id.ivSteckbriefAvatar)?.let { ivAvatar ->
+                ivAvatar.visibility = View.VISIBLE
+                UserUIHelper.loadProfileAvatar(ivAvatar, targetProfile, 10)
+            }
             val tvSteckbriefContent = view.findViewById<TextView>(R.id.tvSteckbriefContent)
             tvSteckbriefContent.text = targetProfile.bio.ifEmpty { "Noch keine Biografie verfasst..." }
 

@@ -103,6 +103,7 @@ object ChatMediaHelper {
             senderUid = d["senderUid"]?.toString() ?: "",
             mediaUrls = urls,
             audioUrl = d["audioUrl"]?.toString() ?: "",
+            audioDurationMs = (d["audioDurationMs"] as? Number)?.toLong() ?: 0L,
             reactions = reactions,
             mediaOverlayJson = d["mediaOverlayJson"]?.toString() ?: "",
             mediaMime = d["mediaMime"]?.toString() ?: "",
@@ -283,6 +284,7 @@ object ChatMediaHelper {
                                         "text" to m.text,
                                         "mediaUrls" to m.mediaUrls,
                                         "audioUrl" to m.audioUrl,
+                                        "audioDurationMs" to m.audioDurationMs,
                                         "mediaMime" to m.mediaMime,
                                         "mediaOverlayJson" to m.mediaOverlayJson,
                                         "isHd" to m.isHd,
@@ -292,7 +294,12 @@ object ChatMediaHelper {
                                     val col = if (t.isGroup) "groups" else "direct_chats"
                                     db.collection(col).document(t.id).collection("messages").add(payload)
                                 }
-                                val preview = messagesToForward.lastOrNull()?.text?.takeIf { it.isNotBlank() } ?: "Medien"
+                                val last = messagesToForward.lastOrNull()
+                                val preview = when {
+                                    !last?.text.isNullOrBlank() -> last!!.text
+                                    !last?.audioUrl.isNullOrBlank() -> "🎤 Sprachnachricht"
+                                    else -> "Medien"
+                                }
                                 val col = if (t.isGroup) "groups" else "direct_chats"
                                 db.collection(col).document(t.id).set(
                                     mapOf(
@@ -311,8 +318,43 @@ object ChatMediaHelper {
             }
     }
 
+    fun showMicPermissionDeniedDialog(
+        activity: androidx.appcompat.app.AppCompatActivity,
+        permanentlyDenied: Boolean,
+        onRetryPermission: () -> Unit
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        val builder = AlertDialog.Builder(activity)
+            .setTitle("Mikrofon-Berechtigung benötigt")
+        if (permanentlyDenied) {
+            builder.setMessage(
+                "Der Mikrofon-Zugriff wurde abgelehnt. Um Sprachnachrichten aufnehmen und senden zu können, aktiviere bitte das Mikrofon in den App-Einstellungen."
+            )
+            builder.setPositiveButton("Einstellungen öffnen") { _, _ ->
+                try {
+                    val intent = android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", activity.packageName, null)
+                    )
+                    activity.startActivity(intent)
+                } catch (_: Exception) {
+                    Toast.makeText(activity, "Bitte Mikrofon in den Android-Einstellungen erlauben", Toast.LENGTH_LONG).show()
+                }
+            }
+            builder.setNegativeButton("Abbrechen", null)
+        } else {
+            builder.setMessage(
+                "Ohne Mikrofon-Berechtigung können keine Sprachnachrichten aufgenommen werden. Möchtest du den Zugriff jetzt erlauben?"
+            )
+            builder.setPositiveButton("Erlauben") { _, _ -> onRetryPermission() }
+            builder.setNegativeButton("Abbrechen", null)
+        }
+        builder.show()
+    }
+
     /**
-     * WhatsApp-style Hold/Lock/Trash audio recorder controller with live waveform.
+     * WhatsApp-style Tap-to-Lock / Hold-and-Slide-Up-to-Lock / Cancel audio recorder controller
+     * with live waveform and duration counter.
      */
     class VoiceRecorderController(
         private val context: Context,
@@ -325,7 +367,7 @@ object ChatMediaHelper {
         private val btnSendLocked: View,
         private val hasRecordPermission: () -> Boolean,
         private val requestRecordPermission: () -> Unit,
-        private val onAudioRecorded: (File) -> Unit
+        private val onAudioRecorded: (File, Long) -> Unit
     ) {
         private var recorder: MediaRecorder? = null
         private var currentFile: File? = null
@@ -334,6 +376,7 @@ object ChatMediaHelper {
         private var startTimeMs = 0L
         private var startRawX = 0f
         private var startRawY = 0f
+        private var maxMovePx = 0f
         private val handler = Handler(Looper.getMainLooper())
         private val density = context.resources.displayMetrics.density
 
@@ -344,12 +387,12 @@ object ChatMediaHelper {
                 tvDuration.text = String.format(Locale.GERMANY, "%02d:%02d", elapsedSec / 60L, elapsedSec % 60L)
                 val amp = try { recorder?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
                 waveformView.addAmplitude(amp)
-                handler.postDelayed(this, 65L)
+                handler.postDelayed(this, 60L)
             }
         }
 
         fun attachToMicButton(btnAction: ImageView, isInputEmpty: () -> Boolean) {
-            btnAction.setOnTouchListener { _, ev ->
+            btnAction.setOnTouchListener { view, ev ->
                 if (!isInputEmpty() || isLocked) return@setOnTouchListener false
                 when (ev.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -359,23 +402,47 @@ object ChatMediaHelper {
                         }
                         startRawX = ev.rawX
                         startRawY = ev.rawY
-                        startRecording()
+                        maxMovePx = 0f
+                        view.parent?.requestDisallowInterceptTouchEvent(true)
+                        startRecording(lockedImmediately = false)
                         true
                     }
                     MotionEvent.ACTION_MOVE -> {
                         if (!isRecording || isLocked) return@setOnTouchListener true
                         val dy = ev.rawY - startRawY
                         val dx = ev.rawX - startRawX
-                        if (dy < -56f * density) {
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+                        if (dist > maxMovePx) maxMovePx = dist
+                        if (dy < -48f * density) {
                             lockRecording()
                         } else if (dx < -90f * density) {
                             cancelRecording()
                         }
                         true
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    MotionEvent.ACTION_UP -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
                         if (isRecording && !isLocked) {
-                            stopAndSendRecording()
+                            val elapsed = System.currentTimeMillis() - startTimeMs
+                            // Antippen (kurzer Tap ohne starkes Ziehen) rastet direkt ein!
+                            if (elapsed < 450L && maxMovePx < 28f * density) {
+                                lockRecording()
+                            } else {
+                                stopAndSendRecording()
+                            }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        view.parent?.requestDisallowInterceptTouchEvent(false)
+                        if (isRecording && !isLocked) {
+                            val elapsed = System.currentTimeMillis() - startTimeMs
+                            if (elapsed < 450L) {
+                                // Schutz gegen unerwartetes System-Cancel beim Antippen: einrasten statt verwerfen
+                                lockRecording()
+                            } else {
+                                cancelRecording()
+                            }
                         }
                         true
                     }
@@ -387,7 +454,16 @@ object ChatMediaHelper {
             btnSendLocked.setOnClickListener { stopAndSendRecording() }
         }
 
-        private fun startRecording() {
+        fun startLockedRecording() {
+            if (isRecording) return
+            if (!hasRecordPermission()) {
+                requestRecordPermission()
+                return
+            }
+            startRecording(lockedImmediately = true)
+        }
+
+        private fun startRecording(lockedImmediately: Boolean) {
             try {
                 val outFile = File(context.cacheDir, "fk_voice_${System.currentTimeMillis()}.m4a")
                 val mr = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -408,15 +484,23 @@ object ChatMediaHelper {
                 recorder = mr
                 currentFile = outFile
                 isRecording = true
-                isLocked = false
+                isLocked = lockedImmediately
                 startTimeMs = System.currentTimeMillis()
 
                 waveformView.clear()
                 tvDuration.text = "00:00"
-                tvHint.text = "↑ Sperren · ← Abbruch"
-                btnSendLocked.visibility = View.GONE
-                inputRow.visibility = View.GONE
+                // WICHTIG: inputRow bleibt beim Gedrueckthalten VISIBLE hinter recorderBar,
+                // damit Android keinen ACTION_CANCEL an den Mikrofon-Button feuert!
                 recorderBar.visibility = View.VISIBLE
+                recorderBar.bringToFront()
+                if (lockedImmediately) {
+                    applyLockedUi()
+                } else {
+                    tvHint.visibility = View.VISIBLE
+                    tvHint.text = "↑ Einrasten · ← Abbruch"
+                    btnTrash.visibility = View.GONE
+                    btnSendLocked.visibility = View.GONE
+                }
                 handler.post(tickRunnable)
             } catch (e: Exception) {
                 cleanupRecorder(deleteFile = true)
@@ -425,28 +509,37 @@ object ChatMediaHelper {
         }
 
         private fun lockRecording() {
+            if (isLocked) return
             isLocked = true
-            tvHint.text = "🔒 Gesperrt"
+            try {
+                recorderBar.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            } catch (_: Exception) {}
+            applyLockedUi()
+        }
+
+        private fun applyLockedUi() {
+            tvHint.visibility = View.GONE
+            btnTrash.visibility = View.VISIBLE
             btnSendLocked.visibility = View.VISIBLE
         }
 
         fun cancelRecording() {
             if (!isRecording && currentFile == null) return
             cleanupRecorder(deleteFile = true)
-            Toast.makeText(context, "Aufnahme verworfen", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Aufnahme abgebrochen", Toast.LENGTH_SHORT).show()
         }
 
         private fun stopAndSendRecording() {
-            val elapsed = System.currentTimeMillis() - startTimeMs
+            val elapsed = (System.currentTimeMillis() - startTimeMs).coerceAtLeast(0L)
             val file = currentFile
-            val tooShort = elapsed < 600L
+            val tooShort = elapsed < 400L
             cleanupRecorder(deleteFile = tooShort)
             if (tooShort) {
-                Toast.makeText(context, "Gedrückt halten für Audio", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Aufnahme zu kurz", Toast.LENGTH_SHORT).show()
                 return
             }
             if (file != null && file.exists() && file.length() > 0L) {
-                onAudioRecorded(file)
+                onAudioRecorded(file, elapsed)
             }
         }
 

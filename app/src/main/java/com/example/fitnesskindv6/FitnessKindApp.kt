@@ -30,6 +30,7 @@ class FitnessKindApp : Application() {
 
         // Echtzeit-Cloud-Sync mit Firebase Firestore (WebTool FK) starten
         CloudContentSyncManager.startRealtimeSync(this)
+        UserUIHelper.ensureCategoryPhotoSync()
 
         applicationScope.launch {
             // 1. Alte Admin-Reste aus der lokalen DB entfernen (wird jetzt nur noch über Cloud/Login gesteuert)

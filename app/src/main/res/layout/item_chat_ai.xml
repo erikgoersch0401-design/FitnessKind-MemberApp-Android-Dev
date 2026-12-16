@@ -140,20 +140,35 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:visibility="gone"
-            android:layout_marginBottom="4dp">
+            android:layout_marginBottom="4dp"
+            android:minWidth="210dp">
             <ImageButton
                 android:id="@+id/btnPlayAudio"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Sprachnachricht abspielen"
+                android:padding="6dp"
+                android:scaleType="centerInside"
                 android:src="@android:drawable/ic_media_play"
-                app:tint="?attr/text_primary"/>
+                app:tint="@android:color/white"/>
             <SeekBar
                 android:id="@+id/audioSeekBar"
-                android:layout_width="120dp"
+                android:layout_width="126dp"
                 android:layout_height="wrap_content"
-                android:thumbTint="?attr/text_primary"
-                android:progressTint="?attr/text_primary"/>
+                android:layout_marginStart="4dp"
+                android:thumbTint="@android:color/white"
+                android:progressTint="@android:color/white"
+                android:progressBackgroundTint="#80FFFFFF"/>
+            <TextView
+                android:id="@+id/tvAudioDuration"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:text="0:00"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <androidx.core.widget.NestedScrollView

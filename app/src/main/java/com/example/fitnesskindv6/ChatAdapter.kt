@@ -134,7 +134,7 @@ class ChatAdapter(
 
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE
-                setupAudioPlayer(holder, message.audioUrl)
+                setupAudioPlayer(holder, message)
             } else {
                 holder.llAudioPlayer.visibility = View.GONE
             }
@@ -181,7 +181,7 @@ class ChatAdapter(
 
             if (message.audioUrl.isNotEmpty()) {
                 holder.llAudioPlayer.visibility = View.VISIBLE
-                setupAudioPlayer(holder, message.audioUrl)
+                setupAudioPlayer(holder, message)
             } else {
                 holder.llAudioPlayer.visibility = View.GONE
             }
@@ -252,9 +252,10 @@ class ChatAdapter(
     }
 
     fun release() {
-        mediaPlayer?.stop()
-        mediaPlayer?.release()
+        try { mediaPlayer?.stop() } catch (_: Exception) {}
+        try { mediaPlayer?.release() } catch (_: Exception) {}
         mediaPlayer = null
+        isAudioPaused = false
         currentlyPlayingUrl = null
         playingHolder = null
     }
@@ -487,6 +488,7 @@ class ChatAdapter(
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
+        val tvAudioDuration: TextView? = view.findViewById(R.id.tvAudioDuration)
         val llUploadProgress: LinearLayout = view.findViewById(R.id.llChatUploadProgress)
         val tvUploadStatus: TextView = view.findViewById(R.id.tvChatUploadStatus)
         val pbUpload: ProgressBar = view.findViewById(R.id.pbChatUpload)
@@ -510,69 +512,179 @@ class ChatAdapter(
         val llAudioPlayer: LinearLayout = view.findViewById(R.id.llAudioPlayer)
         val btnPlayAudio: ImageButton = view.findViewById(R.id.btnPlayAudio)
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
+        val tvAudioDuration: TextView? = view.findViewById(R.id.tvAudioDuration)
         val tvSender: TextView? = view.findViewById(R.id.tvChatSender)
         val llReactions: LinearLayout? = view.findViewById(R.id.llChatReactions)
     }
 
-    private fun setupAudioPlayer(holder: RecyclerView.ViewHolder, audioUrl: String) {
+    private var isAudioPaused = false
+    private val knownDurationsMs = mutableMapOf<String, Int>()
+
+    private fun formatAudioMs(ms: Int): String {
+        val sec = (ms / 1000).coerceAtLeast(0)
+        return String.format(Locale.GERMANY, "%d:%02d", sec / 60, sec % 60)
+    }
+
+    private fun setupAudioPlayer(holder: RecyclerView.ViewHolder, message: ChatMessage) {
+        val audioUrl = message.audioUrl
         val btnPlay = if (holder is UserViewHolder) holder.btnPlayAudio else (holder as AiViewHolder).btnPlayAudio
         val seekBar = if (holder is UserViewHolder) holder.audioSeekBar else (holder as AiViewHolder).audioSeekBar
+        val tvDuration = if (holder is UserViewHolder) holder.tvAudioDuration else (holder as AiViewHolder).tvAudioDuration
+
+        if (message.audioDurationMs > 0L && !knownDurationsMs.containsKey(audioUrl)) {
+            knownDurationsMs[audioUrl] = message.audioDurationMs.toInt()
+        }
+        val knownDur = knownDurationsMs[audioUrl] ?: message.audioDurationMs.toInt()
+        seekBar.tag = audioUrl
+
+        val isCurrent = currentlyPlayingUrl == audioUrl && mediaPlayer != null
+        if (isCurrent) {
+            playingHolder = holder
+            val total = (try { mediaPlayer?.duration ?: knownDur } catch (_: Exception) { knownDur }).coerceAtLeast(1)
+            val pos = try { mediaPlayer?.currentPosition ?: 0 } catch (_: Exception) { 0 }
+            seekBar.max = total
+            seekBar.progress = pos.coerceIn(0, total)
+            btnPlay.setImageResource(
+                if (mediaPlayer?.isPlaying == true) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play
+            )
+            tvDuration?.text = "${formatAudioMs(pos)} / ${formatAudioMs(total)}"
+        } else {
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            seekBar.max = knownDur.coerceAtLeast(100)
+            seekBar.progress = 0
+            tvDuration?.text = if (knownDur > 0) formatAudioMs(knownDur) else "0:00"
+        }
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && currentlyPlayingUrl == audioUrl && mediaPlayer != null) {
+                    val total = (try { mediaPlayer?.duration ?: knownDur } catch (_: Exception) { knownDur }).coerceAtLeast(1)
+                    tvDuration?.text = "${formatAudioMs(progress)} / ${formatAudioMs(total)}"
+                }
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                if (currentlyPlayingUrl == audioUrl && mediaPlayer != null && sb != null) {
+                    try { mediaPlayer?.seekTo(sb.progress) } catch (_: Exception) {}
+                }
+            }
+        })
 
         btnPlay.setOnClickListener {
-            if (currentlyPlayingUrl == audioUrl && mediaPlayer?.isPlaying == true) {
-                mediaPlayer?.pause()
-                btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            if (currentlyPlayingUrl == audioUrl && mediaPlayer != null) {
+                if (mediaPlayer?.isPlaying == true) {
+                    try { mediaPlayer?.pause() } catch (_: Exception) {}
+                    isAudioPaused = true
+                    btnPlay.setImageResource(android.R.drawable.ic_media_play)
+                } else if (isAudioPaused) {
+                    try {
+                        mediaPlayer?.start()
+                        isAudioPaused = false
+                        btnPlay.setImageResource(android.R.drawable.ic_media_pause)
+                        updateSeekBar(seekBar, tvDuration, audioUrl)
+                    } catch (_: Exception) {
+                        playAudio(audioUrl, holder, btnPlay, seekBar, tvDuration)
+                    }
+                } else {
+                    playAudio(audioUrl, holder, btnPlay, seekBar, tvDuration)
+                }
             } else {
-                playAudio(audioUrl, holder, btnPlay, seekBar)
+                playAudio(audioUrl, holder, btnPlay, seekBar, tvDuration)
             }
         }
     }
 
-    private fun playAudio(url: String, holder: RecyclerView.ViewHolder, btnPlay: ImageButton, seekBar: SeekBar) {
+    private fun playAudio(
+        url: String,
+        holder: RecyclerView.ViewHolder,
+        btnPlay: ImageButton,
+        seekBar: SeekBar,
+        tvDuration: TextView?
+    ) {
         resetPlayingUI()
 
-        mediaPlayer?.stop()
-        mediaPlayer?.release()
-        
-        mediaPlayer = MediaPlayer().apply {
-            setDataSource(url)
-            prepareAsync()
-            setOnPreparedListener {
-                start()
-                btnPlay.setImageResource(android.R.drawable.ic_media_pause)
-                currentlyPlayingUrl = url
-                playingHolder = holder
-                seekBar.max = duration
-                updateSeekBar(seekBar, url)
+        try { mediaPlayer?.stop() } catch (_: Exception) {}
+        try { mediaPlayer?.release() } catch (_: Exception) {}
+        mediaPlayer = null
+        isAudioPaused = false
+
+        val context = holder.itemView.context
+        try {
+            mediaPlayer = MediaPlayer().apply {
+                if (url.startsWith("file://") || url.startsWith("content://")) {
+                    setDataSource(context, Uri.parse(url))
+                } else {
+                    setDataSource(url)
+                }
+                prepareAsync()
+                setOnPreparedListener { mp ->
+                    val dur = mp.duration.coerceAtLeast(1)
+                    knownDurationsMs[url] = dur
+                    mp.start()
+                    isAudioPaused = false
+                    currentlyPlayingUrl = url
+                    playingHolder = holder
+                    if (seekBar.tag == url) {
+                        btnPlay.setImageResource(android.R.drawable.ic_media_pause)
+                        seekBar.max = dur
+                        seekBar.progress = 0
+                        tvDuration?.text = "0:00 / ${formatAudioMs(dur)}"
+                        updateSeekBar(seekBar, tvDuration, url)
+                    }
+                }
+                setOnCompletionListener {
+                    val dur = knownDurationsMs[url] ?: 0
+                    isAudioPaused = false
+                    currentlyPlayingUrl = null
+                    playingHolder = null
+                    if (seekBar.tag == url) {
+                        btnPlay.setImageResource(android.R.drawable.ic_media_play)
+                        seekBar.progress = 0
+                        tvDuration?.text = if (dur > 0) formatAudioMs(dur) else "0:00"
+                    }
+                }
+                setOnErrorListener { _, _, _ ->
+                    isAudioPaused = false
+                    currentlyPlayingUrl = null
+                    playingHolder = null
+                    if (seekBar.tag == url) {
+                        btnPlay.setImageResource(android.R.drawable.ic_media_play)
+                    }
+                    android.widget.Toast.makeText(context, "Sprachnachricht konnte nicht abgespielt werden", android.widget.Toast.LENGTH_SHORT).show()
+                    true
+                }
             }
-            setOnCompletionListener {
-                btnPlay.setImageResource(android.R.drawable.ic_media_play)
-                currentlyPlayingUrl = null
-                playingHolder = null
-                seekBar.progress = 0
-            }
-            setOnErrorListener { _, _, _ ->
-                btnPlay.setImageResource(android.R.drawable.ic_media_play)
-                currentlyPlayingUrl = null
-                playingHolder = null
-                false
-            }
+        } catch (_: Exception) {
+            isAudioPaused = false
+            currentlyPlayingUrl = null
+            playingHolder = null
+            btnPlay.setImageResource(android.R.drawable.ic_media_play)
+            android.widget.Toast.makeText(context, "Sprachnachricht konnte nicht geladen werden", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun resetPlayingUI() {
+        val prevUrl = currentlyPlayingUrl
         playingHolder?.let { holder ->
             val btn = if (holder is UserViewHolder) holder.btnPlayAudio else (holder as AiViewHolder).btnPlayAudio
             val sb = if (holder is UserViewHolder) holder.audioSeekBar else (holder as AiViewHolder).audioSeekBar
+            val tv = if (holder is UserViewHolder) holder.tvAudioDuration else (holder as AiViewHolder).tvAudioDuration
             btn.setImageResource(android.R.drawable.ic_media_play)
             sb.progress = 0
+            val dur = prevUrl?.let { knownDurationsMs[it] } ?: 0
+            tv?.text = if (dur > 0) formatAudioMs(dur) else "0:00"
         }
     }
 
-    private fun updateSeekBar(seekBar: SeekBar, url: String) {
-        if (currentlyPlayingUrl == url && mediaPlayer?.isPlaying == true) {
-            seekBar.progress = mediaPlayer?.currentPosition ?: 0
-            seekBar.postDelayed({ updateSeekBar(seekBar, url) }, 100)
+    private fun updateSeekBar(seekBar: SeekBar, tvDuration: TextView?, url: String) {
+        val mp = mediaPlayer ?: return
+        if (currentlyPlayingUrl == url && mp.isPlaying && seekBar.tag == url) {
+            val pos = try { mp.currentPosition } catch (_: Exception) { 0 }
+            val dur = (try { mp.duration } catch (_: Exception) { knownDurationsMs[url] ?: 0 }).coerceAtLeast(1)
+            seekBar.max = dur
+            seekBar.progress = pos.coerceIn(0, dur)
+            tvDuration?.text = "${formatAudioMs(pos)} / ${formatAudioMs(dur)}"
+            seekBar.postDelayed({ updateSeekBar(seekBar, tvDuration, url) }, 100)
         }
     }
 }

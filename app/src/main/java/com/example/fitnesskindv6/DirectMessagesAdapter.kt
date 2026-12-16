@@ -89,28 +89,7 @@ class DirectMessagesAdapter(
             holder.tvUnread?.visibility = View.GONE
         }
 
-        val isDefault = chat.targetUser.profilePicUrl == "default" || 
-                        chat.targetUser.profilePicUrl == "default_group" || 
-                        chat.targetUser.profilePicUrl.isNullOrEmpty()
-
-        if (isDefault) {
-            holder.ivAvatar.setImageResource(R.drawable.ic_person)
-            holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-            )
-            holder.ivAvatar.colorFilter = null
-            val padding = (8 * holder.itemView.resources.displayMetrics.density).toInt()
-            holder.ivAvatar.setPadding(padding, padding, padding, padding)
-        } else {
-            holder.ivAvatar.imageTintList = null
-            holder.ivAvatar.colorFilter = null
-            holder.ivAvatar.setPadding(0, 0, 0, 0)
-            Glide.with(holder.ivAvatar.context)
-                .load(chat.targetUser.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
-        }
+        UserUIHelper.loadProfileAvatar(holder.ivAvatar, chat.targetUser, 8)
 
         holder.itemView.setOnClickListener { onClick(chat) }
     }

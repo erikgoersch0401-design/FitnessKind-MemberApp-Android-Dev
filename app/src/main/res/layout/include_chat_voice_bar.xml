@@ -4,22 +4,28 @@
     android:id="@+id/layoutVoiceRecorder"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
+    android:minHeight="68dp"
     android:background="?attr/background_primary"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp"
+    android:paddingHorizontal="10dp"
     android:paddingVertical="10dp"
     android:visibility="gone">
 
-    <ImageButton
+    <TextView
         android:id="@+id/btnVoiceTrash"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Aufnahme löschen"
-        android:padding="9dp"
-        android:src="@drawable/ic_delete_white"
-        app:tint="#EF4444" />
+        android:layout_width="wrap_content"
+        android:layout_height="38dp"
+        android:background="?attr/selectableItemBackground"
+        android:contentDescription="Aufnahme abbrechen"
+        android:gravity="center"
+        android:paddingHorizontal="10dp"
+        android:text="✕ Abbrechen"
+        android:textColor="#EF4444"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/tvVoiceDuration"
@@ -34,7 +40,7 @@
     <com.example.fitnesskindv6.VoiceWaveformView
         android:id="@+id/voiceWaveformView"
         android:layout_width="0dp"
-        android:layout_height="34dp"
+        android:layout_height="36dp"
         android:layout_marginHorizontal="6dp"
         android:layout_weight="1" />
 
@@ -42,18 +48,18 @@
         android:id="@+id/tvVoiceHint"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingEnd="8dp"
-        android:text="↑ Sperren"
+        android:paddingEnd="6dp"
+        android:text="↑ Einrasten"
         android:textColor="?attr/text_secondary"
         android:textSize="11sp" />
 
     <ImageButton
         android:id="@+id/btnVoiceSendLocked"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
         android:background="@drawable/bg_circle_red"
         android:contentDescription="Sprachnachricht senden"
-        android:padding="10dp"
+        android:padding="11dp"
         android:scaleType="centerInside"
         android:src="@drawable/ic_send"
         android:visibility="gone"

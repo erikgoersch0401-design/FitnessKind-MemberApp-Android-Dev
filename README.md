@@ -253,7 +253,17 @@ Format: - [x] YYYY-MM-DD HH:MM Beschreibung
 Offene Punkte: - [ ] Beschreibung
 
 - [x] 2026-12-16 12:24 Update-Log in beiden Projekten angelegt
+- [x] 2026-12-16 16:48 Neuer User erstellen (erledigt, Profil erstellt sich mit kurzem Verzug)
+- [x] 2026-12-16 16:48 Sprachnachrichten App (Direkt-, Gruppen- & Kundenservice-Chat): Mikrofon/Sende-Umschaltung, Live-Wellenform, Aufnahmezeit, Einrasten per Antippen oder Hochziehen, Abbrechen/Senden, Abspielen mit Play/Pause/Fortschritt/Dauer & deutsche Mikrofon-Berechtigung
+- [x] 2026-12-16 16:48 Storage-Regeln (`storage.rules`): `chat_images`, `chat_media`, `group_media`, `service_media` (Bild/Video/PDF/Audio bis 50 MB), `profile_pics`, `group_profiles`, `internal_photos` (Bilder bis 5 MB), `contracts` (nur PDF, Lesen geschlossen)
+- [x] 2026-12-16 16:48 Interne & Kategorie-Profilbilder WebTool → App (`kundenservice`, `trainer`, `studioleitung`, `redakteur`, `empfang`, `service`): `photoUpdatedAt`-Versionierung für Glide, Live-Sync in Freundesliste, Chatliste, Chat-Kopf & Steckbrief; normale Community-Fotos bleiben unangetastet
 - [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
-- [ ] Galerie-Raster und Video zuschneiden
-- [ ] Neuer User Erstellung Test
+- [ ] Galerie-Raster mit Mehrfachauswahl, Bild/Video zuschneiden, Video stumm schalten
+- [ ] Echtes Erhalten-am in Medienansicht
+- [ ] HEVC-Videos ohne Handy-Einstellung
 - [ ] PDF-Anhang Test
+- [ ] Ticket-Feinheiten (Status, Ich übernehme, Kategorien pro Kunde)
+- [ ] Umfragen mit Balkendiagramm
+- [ ] Telegram & WhatsApp Business (Meta) als externe Kanäle
+- [ ] SEPA-Tab (Vertrag & SEPA)
+- [ ] Projekte wieder privat stellen & WebTool-Admins für neue Leute anlegen

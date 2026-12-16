@@ -48,6 +48,11 @@ class MessagesActivity : AppCompatActivity() {
     private val groupSummaries = mutableListOf<GroupSummary>()
     private lateinit var groupAdapter: GroupAdapter
     private var isGroupsTab = false
+    private val categoryPhotoObserver: () -> Unit = {
+        if (!isFinishing && !isDestroyed && ::adapter.isInitialized) {
+            adapter.notifyDataSetChanged()
+        }
+    }
 
     data class GroupSummary(
         val id: String,
@@ -277,6 +282,7 @@ class MessagesActivity : AppCompatActivity() {
 
     private fun loadChats() {
         lifecycleScope.launch {
+            UserUIHelper.addCategoryPhotoObserver(categoryPhotoObserver)
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
             val myUsername = currentUser.save_username.lowercase().trim()
             val myUid = currentUser.uid
@@ -311,27 +317,14 @@ class MessagesActivity : AppCompatActivity() {
                             otherUid to (doc.getLong("timestamp") ?: 0L)
                         }
 
-                        // 3. Profile laden
+                        // 3. Profile laden (sicher ueber Dokument-ID + Fallback auf uid)
                         val otherUids = snapshot.documents.mapNotNull { doc ->
                             val uids = doc.get("uids") as? List<String> ?: return@mapNotNull null
                             uids.firstOrNull { it != myUid }
                         }.distinct()
 
-                        val profileMap = mutableMapOf<String, UserProfile>()
                         val allRelevantUids = (otherUids + friendshipMap.keys).distinct()
-
-                        for (chunk in allRelevantUids.chunked(10)) {
-                            val snap = db.collection("users")
-                                .whereIn("uid", chunk)
-                                .get().await()
-                            
-                            for (uDoc in snap.documents) {
-                                val p = uDoc.toObject(UserProfile::class.java)
-                                if (p != null && p.uid.isNotEmpty()) {
-                                    profileMap[p.uid] = p
-                                }
-                            }
-                        }
+                        val profileMap = UserUIHelper.fetchUsersByUids(db, allRelevantUids)
                         
                         val finalSummariesMap = mutableMapOf<String, DirectMessagesAdapter.DirectChatSummary>()
 
@@ -381,7 +374,12 @@ class MessagesActivity : AppCompatActivity() {
                                     val docMsg = lastMsgDoc.documents[0]
                                     sender = docMsg.getString("senderUid") ?: docMsg.getString("sender") ?: ""
                                     val text = docMsg.getString("text")
-                                    content = if (text.isNullOrEmpty()) "Medien" else text
+                                    val audio = docMsg.getString("audioUrl")
+                                    content = when {
+                                        !text.isNullOrEmpty() -> text
+                                        !audio.isNullOrEmpty() -> "🎤 Sprachnachricht"
+                                        else -> "Medien"
+                                    }
                                     timestamp = docMsg.getLong("timestamp") ?: 0L
                                 }
                             }
@@ -432,7 +430,8 @@ class MessagesActivity : AppCompatActivity() {
         if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
         try {
             val ksRef = db.collection("users").document("kundenservice")
-            if (!ksRef.get().await().exists()) ksRef.set(
+            val ksSnap = ksRef.get().await()
+            if (!ksSnap.exists()) ksRef.set(
                 mapOf(
                     "uid" to "kundenservice", "view_username" to "Kundenservice",
                     "profileName" to "Kundenservice", "save_username" to "kundenservice",
@@ -469,12 +468,13 @@ class MessagesActivity : AppCompatActivity() {
             val sortedKs = listOf(myUid, "kundenservice").sorted()
             val chatRef = db.collection("direct_chats").document("${sortedKs[0]}_${sortedKs[1]}")
             if (!chatRef.get().await().exists()) {
+                val ksPic = ksSnap.getString("profilePicUrl")?.takeIf { it.isNotBlank() } ?: "default"
                 chatRef.set(
                     mapOf(
                         "uids" to listOf(myUid, "kundenservice"),
                         "users" to listOf(myUid, "kundenservice"),
                         "userNames" to mapOf("kundenservice" to "Kundenservice"),
-                        "userAvatars" to mapOf("kundenservice" to "default"),
+                        "userAvatars" to mapOf("kundenservice" to ksPic),
                         "lastMessageText" to "Schreib uns, wir helfen dir.",
                         "lastMessageTimestamp" to System.currentTimeMillis(),
                         "isKundenservice" to true,
@@ -489,6 +489,7 @@ class MessagesActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        UserUIHelper.removeCategoryPhotoObserver(categoryPhotoObserver)
         chatListener?.remove()
     }
 }

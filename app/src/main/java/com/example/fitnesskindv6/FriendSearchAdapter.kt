@@ -32,26 +32,7 @@ class FriendSearchAdapter(
         holder.tvName.text = user.view_username
         holder.tvUser.text = "@${user.save_username}"
 
-        val isDefault = user.profilePicUrl == "default" || user.profilePicUrl == "default_group" || user.profilePicUrl.isNullOrEmpty()
-
-        if (isDefault) {
-            holder.ivAvatar.setImageResource(R.drawable.ic_person)
-            holder.ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-            )
-            holder.ivAvatar.colorFilter = null
-            val padding = (8 * holder.itemView.resources.displayMetrics.density).toInt()
-            holder.ivAvatar.setPadding(padding, padding, padding, padding)
-        } else {
-            holder.ivAvatar.imageTintList = null
-            holder.ivAvatar.colorFilter = null
-            holder.ivAvatar.setPadding(0, 0, 0, 0)
-            Glide.with(holder.ivAvatar.context)
-                .load(user.profilePicUrl)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person)
-                .into(holder.ivAvatar)
-        }
+        UserUIHelper.loadProfileAvatar(holder.ivAvatar, user, 8)
 
         holder.btnAdd.setImageResource(android.R.drawable.ic_input_add)
         holder.btnAdd.setOnClickListener { onUserClick(user) }

@@ -34,20 +34,8 @@ class FriendAvatarAdapter(
             // Priority: BitMe Avatar
             val bitmap = createBitMeBitmap(holder.itemView.context, friend.bitMeConfig)
             holder.ivFriendAvatar.setImageBitmap(bitmap)
-        } else if (friend.profilePicUrl != "default" && friend.profilePicUrl.isNotEmpty()) {
-            Glide.with(holder.itemView.context)
-                .load(friend.profilePicUrl)
-                .circleCrop()
-                .placeholder(R.drawable.ic_person)
-                .into(holder.ivFriendAvatar)
         } else {
-            holder.ivFriendAvatar.setImageResource(R.drawable.ic_person)
-            holder.ivFriendAvatar.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(holder.itemView.context, R.attr.text_secondary)
-            )
-            val density = holder.itemView.context.resources.displayMetrics.density
-            val padding = (8 * density).toInt()
-            holder.ivFriendAvatar.setPadding(padding, padding, padding, padding)
+            UserUIHelper.loadProfileAvatar(holder.ivFriendAvatar, friend, 8)
         }
 
         holder.itemView.setOnClickListener {

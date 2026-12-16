@@ -54,6 +54,16 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
+        <ImageView
+            android:id="@+id/ivSteckbriefAvatar"
+            android:layout_width="84dp"
+            android:layout_height="84dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="Profilbild"
+            android:src="@drawable/ic_person"
+            android:visibility="gone" />
+
         <!-- 1. Steckbrief Text -->
         <TextView
             android:layout_width="wrap_content"

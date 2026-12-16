@@ -33,6 +33,15 @@ class OtherUserProfileActivity : AppCompatActivity() {
 
     private var currentDashboardIndex = 0
     private lateinit var dashboardItems: List<DashboardItem>
+    private var friendshipListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var userDocListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private val categoryPhotoObserver: () -> Unit = {
+        if (!isFinishing && !isDestroyed && ::userProfile.isInitialized) {
+            findViewById<ImageView>(R.id.ivOtherProfilePic)?.let { iv ->
+                UserUIHelper.loadProfileAvatar(iv, userProfile, 10)
+            }
+        }
+    }
 
     data class DashboardItem(val title: String, val content: String, val bgColor: String)
 
@@ -87,6 +96,8 @@ class OtherUserProfileActivity : AppCompatActivity() {
 
         btnBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
 
+        UserUIHelper.addCategoryPhotoObserver(categoryPhotoObserver)
+
         // Daten aktuell aus der Cloud laden
         refreshProfileDataFromCloud(finalProfile.save_username)
 
@@ -100,42 +111,21 @@ class OtherUserProfileActivity : AppCompatActivity() {
         val dateFormat = SimpleDateFormat("dd. MMMM yy", Locale.GERMAN)
         tvMemberSince.text = "Mitglied seit:\n${dateFormat.format(Date(finalProfile.createdAt))}"
 
-        val isDefault = finalProfile.profilePicUrl == "default" || 
-                        finalProfile.profilePicUrl == "default_group" || 
-                        finalProfile.profilePicUrl.isEmpty()
-
-        if (isDefault) {
-            ivProfile.setImageResource(R.drawable.ic_person)
-            ivProfile.imageTintList = android.content.res.ColorStateList.valueOf(
-                ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
-            )
-            ivProfile.colorFilter = null
-            val padding = (10 * resources.displayMetrics.density).toInt()
-            ivProfile.setPadding(padding, padding, padding, padding)
-        } else {
-            ivProfile.imageTintList = null
-            ivProfile.colorFilter = null
-            ivProfile.setPadding(0, 0, 0, 0)
-            Glide.with(this)
-                .load(finalProfile.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(ivProfile)
-        }
+        UserUIHelper.loadProfileAvatar(ivProfile, finalProfile, 10)
 
         checkFriendshipStatus(finalProfile)
 
-        btnSteckbrief.setOnClickListener { showOtherSteckbriefDialog(finalProfile) }
+        btnSteckbrief.setOnClickListener { showOtherSteckbriefDialog(userProfile) }
         btnStudios.setOnClickListener {
             val intent = Intent(this, OtherUserStudiosActivity::class.java).apply {
-                putExtra("uid", finalProfile.uid)
-                putExtra("view_username", finalProfile.view_username)
-                putStringArrayListExtra("studios", ArrayList(finalProfile.studios))
-                putExtra("favoriteStudio", finalProfile.favoriteStudio)
+                putExtra("uid", userProfile.uid)
+                putExtra("view_username", userProfile.view_username)
+                putStringArrayListExtra("studios", ArrayList(userProfile.studios))
+                putExtra("favoriteStudio", userProfile.favoriteStudio)
             }
             startActivity(intent)
         }
-        btnMenu.setOnClickListener { showOtherUserOptionsMenu(finalProfile) }
+        btnMenu.setOnClickListener { showOtherUserOptionsMenu(userProfile) }
 
         btnFriendStatus.setOnClickListener {
             lifecycleScope.launch {
@@ -197,12 +187,14 @@ class OtherUserProfileActivity : AppCompatActivity() {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
             val myUid = currentUser.uid
             val otherUid = targetProfile.uid
+            if (otherUid.isBlank()) return@launch
 
             // Eindeutige ID basierend auf UIDs statt Namen
             val sortedList = listOf(myUid, otherUid).sorted()
             val docId = "${sortedList[0]}_${sortedList[1]}"
 
-            db.collection("friendships").document(docId).addSnapshotListener { doc, _ ->
+            friendshipListener?.remove()
+            friendshipListener = db.collection("friendships").document(docId).addSnapshotListener { doc, _ ->
                 var status = "none"
                 if (doc != null && doc.exists()) {
                     val s = doc.getString("status")
@@ -215,42 +207,23 @@ class OtherUserProfileActivity : AppCompatActivity() {
                     }
                 }
                 UserUIHelper.applyFriendshipStatus(status, btnFriendStatus)
-                
-                // Live-Update für Identitätsmerkmale (Verified, Gold, etc.)
-                db.collection("users").document(otherUid).addSnapshotListener { uDoc, _ ->
-                    val updatedProfile = uDoc?.toObject(UserProfile::class.java)
-                    if (updatedProfile != null) {
-                        val tvUsername = findViewById<TextView>(R.id.tvOtherUsername)
-                        val ivVerified = findViewById<ImageView>(R.id.ivOtherVerified)
-                        val tvLabel = findViewById<TextView>(R.id.tvOtherUserLabel)
-                        val cgLabels = findViewById<com.google.android.material.chip.ChipGroup>(R.id.cgOtherLabels)
-                        UserUIHelper.applyFitnessKindIdentity(updatedProfile, tvUsername, ivVerified, tvLabel, cgLabels)
-                        
-                        val ivProfile = findViewById<ImageView>(R.id.ivOtherProfilePic)
-                        val isDefault = updatedProfile.profilePicUrl == "default" || 
-                                        updatedProfile.profilePicUrl == "default_group" || 
-                                        updatedProfile.profilePicUrl.isEmpty()
+            }
 
-                        if (isDefault) {
-                            ivProfile.setImageResource(R.drawable.ic_person)
-                            ivProfile.imageTintList = android.content.res.ColorStateList.valueOf(
-                                ThemeHelper.getColorFromAttr(this@OtherUserProfileActivity, R.attr.text_secondary)
-                            )
-                            ivProfile.colorFilter = null
-                            val padding = (10 * resources.displayMetrics.density).toInt()
-                            ivProfile.setPadding(padding, padding, padding, padding)
-                        } else {
-                            ivProfile.imageTintList = null
-                            ivProfile.colorFilter = null
-                            ivProfile.setPadding(0, 0, 0, 0)
-                            Glide.with(this@OtherUserProfileActivity)
-                                .load(updatedProfile.profilePicUrl)
-                                .placeholder(R.drawable.ic_person)
-                                .circleCrop()
-                                .into(ivProfile)
-                        }
-                    }
-                }
+            // Live-Update für Identitätsmerkmale & Profilbild (inkl. photoUpdatedAt & Kategorie-Foto)
+            userDocListener?.remove()
+            userDocListener = db.collection("users").document(otherUid).addSnapshotListener { uDoc, _ ->
+                val updatedProfile = uDoc?.let { UserUIHelper.parseUserProfileDoc(it) } ?: return@addSnapshotListener
+                userProfile = updatedProfile
+                findViewById<TextView>(R.id.tvProfileTitle)?.text = updatedProfile.view_username
+                findViewById<TextView>(R.id.tvProfileSubtitle)?.text = "@${updatedProfile.save_username}"
+                val tvUsername = findViewById<TextView>(R.id.tvOtherUsername)
+                val ivVerified = findViewById<ImageView>(R.id.ivOtherVerified)
+                val tvLabel = findViewById<TextView>(R.id.tvOtherUserLabel)
+                val cgLabels = findViewById<com.google.android.material.chip.ChipGroup>(R.id.cgOtherLabels)
+                UserUIHelper.applyFitnessKindIdentity(updatedProfile, tvUsername, ivVerified, tvLabel, cgLabels)
+
+                val ivProfile = findViewById<ImageView>(R.id.ivOtherProfilePic)
+                UserUIHelper.loadProfileAvatar(ivProfile, updatedProfile, 10)
             }
         }
     }
@@ -402,6 +375,11 @@ class OtherUserProfileActivity : AppCompatActivity() {
         val tvTitle = view.findViewById<TextView>(R.id.tvSteckbriefTitle)
         val profileDisplayName = targetProfile.view_username
         if (tvTitle != null) tvTitle.text = "Steckbrief von $profileDisplayName"
+
+        view.findViewById<ImageView>(R.id.ivSteckbriefAvatar)?.let { ivAvatar ->
+            ivAvatar.visibility = View.VISIBLE
+            UserUIHelper.loadProfileAvatar(ivAvatar, targetProfile, 10)
+        }
 
         val tvSteckbriefContent = view.findViewById<TextView>(R.id.tvSteckbriefContent)
         tvSteckbriefContent.text = targetProfile.bio.ifEmpty { "Noch keine Biografie verfasst..." }
@@ -713,7 +691,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
 
         db.collection("users").document(uid).get()
             .addOnSuccessListener { doc ->
-                val cloudProfile = doc.toObject(UserProfile::class.java) ?: return@addOnSuccessListener
+                val cloudProfile = UserUIHelper.parseUserProfileDoc(doc) ?: return@addOnSuccessListener
                 
                 // Header aktualisieren
                 val tvTitle = findViewById<TextView>(R.id.tvProfileTitle)
@@ -730,28 +708,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
                 UserUIHelper.applyFitnessKindIdentity(cloudProfile, tvUsername, ivVerified, tvLabel, cgLabels)
                 
                 val ivProfile = findViewById<ImageView>(R.id.ivOtherProfilePic)
-                val isDefault = cloudProfile.profilePicUrl == "default" || 
-                                cloudProfile.profilePicUrl == "default_group" || 
-                                cloudProfile.profilePicUrl.isEmpty()
-
-                if (isDefault) {
-                    ivProfile.setImageResource(R.drawable.ic_person)
-                    ivProfile.imageTintList = android.content.res.ColorStateList.valueOf(
-                        ThemeHelper.getColorFromAttr(this@OtherUserProfileActivity, R.attr.text_secondary)
-                    )
-                    ivProfile.colorFilter = null
-                    val padding = (10 * resources.displayMetrics.density).toInt()
-                    ivProfile.setPadding(padding, padding, padding, padding)
-                } else {
-                    ivProfile.imageTintList = null
-                    ivProfile.colorFilter = null
-                    ivProfile.setPadding(0, 0, 0, 0)
-                    Glide.with(this@OtherUserProfileActivity)
-                        .load(cloudProfile.profilePicUrl)
-                        .placeholder(R.drawable.ic_person)
-                        .circleCrop()
-                        .into(ivProfile)
-                }
+                UserUIHelper.loadProfileAvatar(ivProfile, cloudProfile, 10)
                 
                 // Falls Admin-Werte geändert wurden
                 setupDashboardItems(cloudProfile)
@@ -764,6 +721,9 @@ class OtherUserProfileActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        UserUIHelper.removeCategoryPhotoObserver(categoryPhotoObserver)
+        friendshipListener?.remove()
+        userDocListener?.remove()
         rotatorJob?.cancel()
     }
 }

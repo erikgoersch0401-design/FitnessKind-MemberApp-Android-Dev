@@ -100,15 +100,8 @@ object UserSearchManager {
 
                     if (friendUids.isEmpty()) return emptyList()
 
-                    // 2. Profile dieser Freunde laden (Chunked wegen Firestore 'in' Limit von 10-30)
-                    val profiles = mutableListOf<UserProfile>()
-                    // Wir nutzen die UIDs für einen direkten Abruf
-                    for (chunk in friendUids.toList().chunked(10)) {
-                        val snap = db.collection("users")
-                            .whereIn("uid", chunk)
-                            .get().await()
-                        profiles.addAll(snap.toObjects(UserProfile::class.java))
-                    }
+                    // 2. Profile dieser Freunde laden (sicher ueber Dokument-ID + Fallback auf uid)
+                    val profiles = UserUIHelper.fetchUsersByUids(db, friendUids.toList()).values.distinctBy { it.uid }
 
                     // 3. Nach Query filtern und ungültige Profile ausschließen
                     profiles.filter {

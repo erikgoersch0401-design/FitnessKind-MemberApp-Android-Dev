@@ -97,6 +97,19 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     private var chatSession: Chat? = null
     private var cloudSystemInstruction: String? = null
     private var cloudFallbacks: Map<String, List<String>> = emptyMap()
+    private var currentModelName: String = "gemini-2.0-flash"
+    private var responseStyle: String = "ausgewogen"
+    private var useFitnessContext: Boolean = true
+
+    fun updatePreferences(style: String, fitnessContext: Boolean) {
+        val changed = style != responseStyle || fitnessContext != useFitnessContext
+        responseStyle = style
+        useFitnessContext = fitnessContext
+        if (changed) {
+            generativeModel = createGenerativeModel()
+            chatSession = null
+        }
+    }
 
     // Listener für Workspace-Aktionen (für Activity-Integration)
     interface WorkspaceListener {
@@ -113,7 +126,13 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     }
 
     private fun getSystemInstruction(): String {
-        return cloudSystemInstruction ?: ("""
+        val styleNote = when (responseStyle) {
+            "kompakt" -> "\n\nANTWORTSTIL: Antworte besonders kurz, knapp und auf den Punkt (maximal 1-2 Sätze oder kurze Stichpunkte)."
+            "ausfuehrlich" -> "\n\nANTWORTSTIL: Antworte ausführlich, strukturiert und erkläre Hintergründe verständlich."
+            "coach" -> "\n\nANTWORTSTIL: Sei ein energischer, direkter, maximal motivierender Personal Coach."
+            else -> "\n\nANTWORTSTIL: Antworte ausgewogen, freundlich und praxisnah in 2-4 Sätzen."
+        }
+        val base = cloudSystemInstruction ?: ("""
             Du bist 'Crownbot', der intelligente und empathische Trainings-Coach von FitnessKind. 
             Deine Persönlichkeit: Professionell, motivierend, kompetent und proaktiv – so wie ein echter Personal Trainer. 
             Du führst den Nutzer nicht durch ein starres Menü, sondern durch ein natürliches Gespräch.
@@ -133,21 +152,22 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             - Nutze 'setAssistantState', um erkannte Daten (Muskeln, Übungen, Pausenzeiten) sofort im Hintergrund zu synchronisieren.
             - Nutze 'setSuggestedOptions', um dem Nutzer die nächsten logischen Schritte als Buttons anzubieten (z.B. "Übungen für Rücken zeigen", "Pausenzeit festlegen", "Plan abschließen").
             - Wenn der Plan Gestalt annimmt, biete eine Zusammenfassung an.
+            - Wenn der Nutzer eine Sprachnachricht, ein Foto, ein Video oder ein PDF sendet, analysiere den Inhalt direkt und antworte natürlich auf Deutsch.
 
             KONTEXT:
             - Du hast Zugriff auf die 'Social Context' (wer ist im Gym) und 'BitMe/Training Agents' (Warnungen bei Überlastung oder fehlenden Gegenspielern). Integriere deren Feedback organisch in deine Antworten.
             - Nutze die lokale Übungsdatenbank für präzise Empfehlungen.
 
             WICHTIG:
-            - Schreib keine Romane. Antworte in 2-4 Sätzen.
-            - Bleibe beim Thema Fitness.
+            - Bleibe beim Thema Fitness & Gesundheit.
             - Wenn du merkst, dass der Nutzer unsicher ist, mach einen konkreten Vorschlag (z.B. "Soll ich dir einen klassischen 3er Split vorschlagen?").
         """.trimIndent())
+        return base + styleNote
     }
 
     private fun createGenerativeModel(): GenerativeModel {
         return GenerativeModel(
-            modelName = "gemini-2.0-flash",
+            modelName = currentModelName,
             apiKey = apiKey,
             tools = listOf(
                 Tool(listOf(
@@ -175,27 +195,8 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     private var generativeModel = createGenerativeModel()
 
     fun updateModel(modelName: String) {
-        // Ermöglicht den Wechsel zwischen Gemini Modellen (z.B. Flash und Pro)
-        generativeModel = GenerativeModel(
-            modelName = modelName,
-            apiKey = apiKey,
-            tools = listOf(Tool(listOf(
-                createTrainingPlanTool, 
-                getNearbyStudioTool, 
-                updateUserMemoryTool, 
-                searchWebTool,
-                setAssistantStateTool,
-                startGuidedStepTool,
-                finishAssistantTool,
-                setSuggestedOptionsTool
-            ))),
-            generationConfig = generationConfig {
-                temperature = 0.6f
-                topK = 40
-                topP = 0.95f
-            },
-            systemInstruction = content { text(getSystemInstruction()) }
-        )
+        currentModelName = modelName
+        generativeModel = createGenerativeModel()
         chatSession = null
     }
 
@@ -250,21 +251,27 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         prompt: String, 
         history: List<Content> = emptyList(), 
         userLat: Double? = null, 
-        userLon: Double? = null
+        userLon: Double? = null,
+        mediaAttachments: List<Pair<String, ByteArray>> = emptyList()
     ): String {
         // Spezial-Trigger für den ersten Kontakt (Gedächtnis-Check)
         val finalPrompt = if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
             "Begrüße den Nutzer sympathisch. Falls du Infos in deinem 'Langzeitgedächtnis' über ihn hast (z.B. Verletzungen oder Ziele), frage kurz danach, wie es ihm damit heute geht. Falls nicht, wünsche einfach einen motivierten Start."
+        } else if (prompt.isBlank() && mediaAttachments.isNotEmpty()) {
+            if (mediaAttachments.any { it.first.startsWith("audio/") }) {
+                "Der Nutzer hat dir eine Sprachnachricht gesendet. Höre dir die Aufnahme an und antworte hilfreich und direkt auf Deutsch."
+            } else {
+                "Analysiere die angehängte Datei / das Bild im Kontext von Fitness & Training und antworte hilfreich auf Deutsch."
+            }
         } else {
             prompt
         }
 
-        if (finalPrompt.isBlank()) return "Hey Sportler! Wie kann ich dich heute unterstützen? 💪"
+        if (finalPrompt.isBlank() && mediaAttachments.isEmpty()) return "Hey Sportler! Wie kann ich dich heute unterstützen? 💪"
 
         if (cloudSystemInstruction == null) {
             refreshCloudConfig()
         }
-// ... Rest der Methode nutzt nun finalPrompt statt prompt
 
         val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
         val userName = currentUser?.view_username ?: currentUser?.save_username ?: "Sportler"
@@ -272,27 +279,29 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         var cloudContext = ""
         var userMemory = ""
         
-        try {
-            val firestore = com.google.firebase.Firebase.firestore
-            val docId = currentUser?.uid
-            if (!docId.isNullOrBlank()) {
-                val doc = firestore.collection("users").document(docId).get().await()
-                val profile = doc.toObject(UserProfile::class.java)
-                if (profile != null) {
-                    cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
-                            "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
-                    userMemory = profile.aiMemory
+        if (useFitnessContext) {
+            try {
+                val firestore = com.google.firebase.Firebase.firestore
+                val docId = currentUser?.uid
+                if (!docId.isNullOrBlank()) {
+                    val doc = firestore.collection("users").document(docId).get().await()
+                    val profile = doc.toObject(UserProfile::class.java)
+                    if (profile != null) {
+                        cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
+                                "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
+                        userMemory = profile.aiMemory
+                    }
                 }
+            } catch (e: Exception) {
+                Log.e("Crownbot", "Kontext/Memory Error: ${e.message}")
             }
-        } catch (e: Exception) {
-            Log.e("Crownbot", "Kontext/Memory Error: ${e.message}")
         }
 
         return try {
             val session = chatSession ?: generativeModel.startChat(history).also { chatSession = it }
             
             val enhancedPrompt = StringBuilder(finalPrompt)
-            if (userLat != null && userLon != null) {
+            if (userLat != null && userLon != null && useFitnessContext) {
                 enhancedPrompt.append("\n(Standort: $userLat, $userLon)")
             }
             if (cloudContext.isNotEmpty()) {
@@ -302,7 +311,17 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 enhancedPrompt.append("\n(Langzeitgedächtnis/Fakten über Nutzer: $userMemory)")
             }
 
-            var response = session.sendMessage(enhancedPrompt.toString())
+            var response = if (mediaAttachments.isNotEmpty()) {
+                val multimodalContent = content("user") {
+                    for ((mime, bytes) in mediaAttachments) {
+                        blob(mime, bytes)
+                    }
+                    text(enhancedPrompt.toString())
+                }
+                session.sendMessage(multimodalContent)
+            } else {
+                session.sendMessage(enhancedPrompt.toString())
+            }
             
             var retryCount = 0
             while (response.functionCalls.isNotEmpty() && retryCount < 3) {

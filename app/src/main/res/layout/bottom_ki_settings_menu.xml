@@ -11,7 +11,7 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp">
+        android:layout_marginBottom="14dp">
 
         <TextView
             android:id="@+id/tvKiSettingsTitle"
@@ -20,9 +20,9 @@
             android:layout_marginStart="40dp"
             android:layout_marginEnd="40dp"
             android:gravity="center"
-            android:text="KI Coach Einstellungen"
+            android:text="Crownbot Einstellungen"
             android:textColor="?attr/text_primary"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold"
             app:layout_constraintBottom_toBottomOf="@+id/btnCloseKiSettings"
             app:layout_constraintEnd_toEndOf="parent"
@@ -42,17 +42,17 @@
 
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Optionen -->
+    <!-- Chat-Aktionen -->
     <TextView
         android:id="@+id/kiOptionNewChat"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
-        android:drawablePadding="16dp"
+        android:drawablePadding="14dp"
         android:focusable="true"
-        android:paddingVertical="14dp"
         android:paddingHorizontal="4dp"
+        android:paddingVertical="13dp"
         android:text="Neuen Chat starten"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
@@ -65,36 +65,96 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
-        android:drawablePadding="16dp"
+        android:drawablePadding="14dp"
         android:focusable="true"
-        android:paddingVertical="14dp"
         android:paddingHorizontal="4dp"
-        android:text="Chat-Verlauf"
+        android:paddingVertical="13dp"
+        android:text="Chat-Verlauf laden"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
-        app:drawableStartCompat="@drawable/ic_calendar"
-        app:drawableTint="?attr/text_primary" />
+        android:textStyle="bold"
+        app:drawableStartCompat="@drawable/outline_clinical_notes_24"
+        app:drawableTint="?attr/selected_red" />
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="6dp"
+        android:background="?attr/divider_color" />
+
+    <!-- KI-Konfiguration -->
     <TextView
         android:id="@+id/kiOptionChangeModel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
-        android:drawablePadding="16dp"
+        android:drawablePadding="14dp"
         android:focusable="true"
-        android:paddingVertical="14dp"
         android:paddingHorizontal="4dp"
+        android:paddingVertical="13dp"
         android:text="KI-Modell wechseln"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
         app:drawableStartCompat="@drawable/outline_change_circle_24"
         app:drawableTint="?attr/text_primary" />
 
+    <TextView
+        android:id="@+id/kiOptionResponseStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="13dp"
+        android:text="Antwortstil: Ausgewogen"
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        app:drawableStartCompat="@drawable/ic_chat"
+        app:drawableTint="?attr/text_primary" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Fitness-Kontext &amp; Gedächtnis"
+                android:textColor="?attr/text_primary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Studio, Ziele &amp; gemerkte Hinweise einbeziehen"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchKiFitnessContext"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true" />
+    </LinearLayout>
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginVertical="8dp"
+        android:layout_marginVertical="6dp"
         android:background="?attr/divider_color" />
 
     <TextView
@@ -103,14 +163,30 @@
         android:layout_height="wrap_content"
         android:background="?attr/selectableItemBackground"
         android:clickable="true"
-        android:drawablePadding="16dp"
+        android:drawablePadding="14dp"
         android:focusable="true"
-        android:paddingVertical="14dp"
         android:paddingHorizontal="4dp"
+        android:paddingVertical="13dp"
         android:text="Aktuellen Chat löschen"
         android:textColor="?attr/selected_red"
         android:textSize="16sp"
-        app:drawableStartCompat="@android:drawable/ic_menu_delete"
+        app:drawableStartCompat="@drawable/ic_delete_white"
         app:drawableTint="?attr/selected_red" />
+
+    <TextView
+        android:id="@+id/kiOptionClearAllHistory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="12dp"
+        android:text="Gesamten Chat-Verlauf löschen"
+        android:textColor="?attr/text_secondary"
+        android:textSize="14sp"
+        app:drawableStartCompat="@drawable/ic_close"
+        app:drawableTint="?attr/text_secondary" />
 
 </LinearLayout>

@@ -49,5 +49,8 @@ data class ChatMessageEntity(
     val isUser: Boolean,
     val imageUris: String? = null,
     val options: String? = null,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val audioUrl: String = "",
+    val audioDurationMs: Long = 0L,
+    val mediaMime: String = ""
 )

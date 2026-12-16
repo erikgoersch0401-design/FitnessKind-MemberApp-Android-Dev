@@ -1,23 +1,37 @@
 package com.example.fitnesskindv6
 
+import android.Manifest
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.util.Log
 import android.text.Editable
 import android.text.TextWatcher
+import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.RadioGroup
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -29,33 +43,39 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import java.util.Locale
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 class KiCoachFragment : Fragment() {
 
     private lateinit var etChatMessage: EditText
     private lateinit var btnAttach: ImageButton
-    private lateinit var btnMic: ImageButton
-    private lateinit var btnSend: ImageButton
+    private lateinit var btnSendMessage: ImageButton
+    private lateinit var btnKiSettings: ImageButton
     private lateinit var btnDeleteChatHeader: ImageButton
     private lateinit var rvChat: RecyclerView
     private lateinit var llImagePreview: LinearLayout
     private lateinit var svImagePreview: View
     private lateinit var welcomeContainer: View
     private lateinit var tvCurrentModelName: TextView
-    
+
     private lateinit var inputArea: View
+    private lateinit var layoutInput: View
     private lateinit var selectionArea: View
     private lateinit var btnCopyMessage: ImageButton
     private lateinit var btnShareMessage: ImageButton
     private lateinit var btnRegenerateMessage: ImageButton
 
+    private var voiceRecorder: ChatMediaHelper.VoiceRecorderController? = null
+
     private val messages = mutableListOf<ChatMessage>()
     private lateinit var chatAdapter: ChatAdapter
-    private val selectedImages = mutableListOf<Uri>()
+    private val selectedAttachments = mutableListOf<Pair<Uri, String>>() // (persisted file URI, mime)
 
     // Room Database
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
@@ -63,10 +83,16 @@ class KiCoachFragment : Fragment() {
     private var activeSessionId: Long = -1L
 
     private var currentAiModel: String = "gemini-2.0-flash"
+    private var currentResponseStyle: String = "ausgewogen"
+    private var useFitnessContext: Boolean = true
     private var selectedMessageForAction: ChatMessage? = null
     private var hasProactiveGreetingBeenShown = false
 
     private lateinit var crownBot: CrownbotClient
+
+    private val prefs by lazy {
+        requireContext().getSharedPreferences("crownbot_settings", Context.MODE_PRIVATE)
+    }
 
     private val workspaceListener = object : CrownbotClient.WorkspaceListener {
         override fun onStateUpdate(category: String, value: String) {
@@ -74,7 +100,6 @@ class KiCoachFragment : Fragment() {
         }
 
         override fun onStartStep(step: String) {
-            // Öffnet den Trainings-Assistenten an der passenden Stelle
             val intent = Intent(requireContext(), TrainingPlanAssistantActivity::class.java).apply {
                 putExtra("START_STEP", step)
             }
@@ -92,7 +117,6 @@ class KiCoachFragment : Fragment() {
         }
 
         override fun onSetOptions(options: List<String>) {
-            // Könnte hier UI-Buttons im Chat-Fragment triggern
             Log.d("Crownbot", "Suggested Options: $options")
         }
     }
@@ -100,9 +124,9 @@ class KiCoachFragment : Fragment() {
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
-        val notificationsGranted = permissions[android.Manifest.permission.POST_NOTIFICATIONS] ?: false
-        val locationGranted = permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] ?: false
-        
+        val notificationsGranted = permissions[Manifest.permission.POST_NOTIFICATIONS] ?: false
+        val locationGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] ?: false
+
         if (!notificationsGranted) {
             Toast.makeText(requireContext(), "Benachrichtigungen sind deaktiviert.", Toast.LENGTH_SHORT).show()
         }
@@ -111,40 +135,148 @@ class KiCoachFragment : Fragment() {
         }
     }
 
+    private val micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (!granted) {
+                val permanentlyDenied = !shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+                val hostActivity = activity as? androidx.appcompat.app.AppCompatActivity
+                if (hostActivity != null) {
+                    ChatMediaHelper.showMicPermissionDeniedDialog(hostActivity, permanentlyDenied) {
+                        micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                } else {
+                    Toast.makeText(requireContext(), "Mikrofon-Berechtigung wird für Sprachnachrichten benötigt.", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                Toast.makeText(requireContext(), "Mikrofon freigegeben – tippen oder gedrückt halten zum Aufnehmen", Toast.LENGTH_SHORT).show()
+            }
+        }
+
     private val pickMediaLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
             val data = result.data
+            val pickedUris = mutableListOf<Uri>()
             if (data?.clipData != null) {
                 val count = data.clipData!!.itemCount
                 for (i in 0 until minOf(count, 5)) {
-                    addImageToPreview(data.clipData!!.getItemAt(i).uri)
+                    pickedUris.add(data.clipData!!.getItemAt(i).uri)
                 }
             } else if (data?.data != null) {
-                addImageToPreview(data.data!!)
+                pickedUris.add(data.data!!)
             }
-            updateSendButtonState()
+            if (pickedUris.isNotEmpty()) {
+                lifecycleScope.launch {
+                    for (uri in pickedUris) {
+                        if (selectedAttachments.size >= 5) break
+                        val persisted = persistAttachmentLocally(uri)
+                        if (persisted != null) {
+                            selectedAttachments.add(persisted)
+                        }
+                    }
+                    rebuildAttachmentPreview()
+                    updateSendButtonState()
+                }
+            }
         }
     }
 
-    private fun addImageToPreview(uri: Uri) {
-        if (selectedImages.size >= 5) return
-        selectedImages.add(uri)
-        svImagePreview.isVisible = true
-        val imageView = ImageView(requireContext()).apply {
-            layoutParams = LinearLayout.LayoutParams(150, 150).apply { setMargins(8, 0, 8, 0) }
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            setImageURI(uri)
+    private suspend fun persistAttachmentLocally(sourceUri: Uri): Pair<Uri, String>? = withContext(Dispatchers.IO) {
+        try {
+            val ctx = context ?: return@withContext null
+            val (mime, ext) = ChatMediaHelper.resolveMimeAndExt(ctx, sourceUri)
+            val dir = File(ctx.filesDir, "crownbot_media").apply { mkdirs() }
+            val outFile = File(dir, "cb_${System.currentTimeMillis()}_${(1000..9999).random()}.$ext")
+            ctx.contentResolver.openInputStream(sourceUri)?.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    input.copyTo(output)
+                }
+            } ?: return@withContext null
+            Uri.fromFile(outFile) to mime
+        } catch (e: Exception) {
+            Log.e("KiCoachFragment", "Medien-Kopie fehlgeschlagen: ${e.message}")
+            null
         }
-        llImagePreview.addView(imageView)
     }
 
-    private val speechLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spokenText = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.get(0)
-            spokenText?.let {
-                etChatMessage.setText(it)
-                onChatStarted()
+    private fun rebuildAttachmentPreview() {
+        llImagePreview.removeAllViews()
+        svImagePreview.isVisible = selectedAttachments.isNotEmpty()
+        val density = resources.displayMetrics.density
+        val sizePx = (68 * density).toInt()
+        val marginPx = (6 * density).toInt()
+
+        selectedAttachments.forEachIndexed { index, (uri, mime) ->
+            val container = FrameLayout(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
+                    setMargins(marginPx, 0, marginPx, 0)
+                }
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1F2937"))
+                    cornerRadius = 10f * density
+                }
+                clipToOutline = true
             }
+
+            if (mime == "application/pdf") {
+                val tvPdf = TextView(requireContext()).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = "📄\nPDF"
+                    textSize = 12f
+                    setTextColor(Color.WHITE)
+                }
+                container.addView(tvPdf)
+            } else if (mime.startsWith("video/")) {
+                val tvVid = TextView(requireContext()).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    gravity = Gravity.CENTER
+                    text = "▶\nVideo"
+                    textSize = 12f
+                    setTextColor(Color.WHITE)
+                }
+                container.addView(tvVid)
+            } else {
+                val iv = ImageView(requireContext()).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    setImageURI(uri)
+                }
+                container.addView(iv)
+            }
+
+            val removeBtn = TextView(requireContext()).apply {
+                val btnSize = (22 * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(btnSize, btnSize).apply {
+                    gravity = Gravity.TOP or Gravity.END
+                    setMargins(0, (2 * density).toInt(), (2 * density).toInt(), 0)
+                }
+                text = "✕"
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#CCDC2626"))
+                }
+                setOnClickListener {
+                    if (index in selectedAttachments.indices) {
+                        selectedAttachments.removeAt(index)
+                        rebuildAttachmentPreview()
+                        updateSendButtonState()
+                    }
+                }
+            }
+            container.addView(removeBtn)
+            llImagePreview.addView(container)
         }
     }
 
@@ -153,35 +285,79 @@ class KiCoachFragment : Fragment() {
 
         etChatMessage = view.findViewById(R.id.etChatMessage)
         btnAttach = view.findViewById(R.id.btnAttach)
-        btnMic = view.findViewById(R.id.btnMic)
-        btnSend = view.findViewById(R.id.btnSend)
+        btnSendMessage = view.findViewById(R.id.btnSendMessage)
+        btnKiSettings = view.findViewById(R.id.btnKiSettings)
         btnDeleteChatHeader = view.findViewById(R.id.btnDeleteChat)
         rvChat = view.findViewById(R.id.rvChat)
         llImagePreview = view.findViewById(R.id.llImagePreview)
         svImagePreview = view.findViewById(R.id.svImagePreview)
         welcomeContainer = view.findViewById(R.id.welcomeContainer)
         tvCurrentModelName = view.findViewById(R.id.tvCurrentModelName)
-        
-        val apiKey = getString(R.string.gemini_api_key)
-        crownBot = CrownbotClient(apiKey, db).apply {
-            setWorkspaceListener(workspaceListener)
-        }
-        lifecycleScope.launch { crownBot.refreshCloudConfig() }
 
         inputArea = view.findViewById(R.id.inputArea)
+        layoutInput = view.findViewById(R.id.layoutInput)
         selectionArea = view.findViewById(R.id.selectionArea)
         btnCopyMessage = view.findViewById(R.id.btnCopyMessage)
         btnShareMessage = view.findViewById(R.id.btnShareMessage)
         btnRegenerateMessage = view.findViewById(R.id.btnRegenerateMessage)
 
-        chatAdapter = ChatAdapter(messages, { optionText -> handleOptionClick(optionText) }, { message -> showSelectionHotbar(message) })
-        rvChat.layoutManager = LinearLayoutManager(requireContext())
+        // Gespeicherte Crownbot-Einstellungen laden
+        currentAiModel = prefs.getString("ai_model", "gemini-2.0-flash") ?: "gemini-2.0-flash"
+        currentResponseStyle = prefs.getString("response_style", "ausgewogen") ?: "ausgewogen"
+        useFitnessContext = prefs.getBoolean("use_fitness_context", true)
+
+        val apiKey = getString(R.string.gemini_api_key)
+        crownBot = CrownbotClient(apiKey, db).apply {
+            setWorkspaceListener(workspaceListener)
+            updateModel(currentAiModel)
+            updatePreferences(currentResponseStyle, useFitnessContext)
+        }
+        lifecycleScope.launch { crownBot.refreshCloudConfig() }
+
+        updateModelLabel()
+
+        chatAdapter = ChatAdapter(
+            messages,
+            { optionText -> handleOptionClick(optionText) },
+            { message -> showSelectionHotbar(message) }
+        )
+        rvChat.layoutManager = LinearLayoutManager(requireContext()).apply { stackFromEnd = true }
         rvChat.adapter = chatAdapter
+
+        // Live-Sprachnachrichten-Controller (identisch zu Direkt- & Gruppenchats)
+        val layoutVoiceRecorder: View = view.findViewById(R.id.layoutVoiceRecorder)
+        val voiceWaveformView: VoiceWaveformView = view.findViewById(R.id.voiceWaveformView)
+        val tvVoiceDuration: TextView = view.findViewById(R.id.tvVoiceDuration)
+        val tvVoiceHint: TextView = view.findViewById(R.id.tvVoiceHint)
+        val btnVoiceTrash: View = view.findViewById(R.id.btnVoiceTrash)
+        val btnVoiceSendLocked: View = view.findViewById(R.id.btnVoiceSendLocked)
+
+        voiceRecorder = ChatMediaHelper.VoiceRecorderController(
+            context = requireContext(),
+            inputRow = layoutInput,
+            recorderBar = layoutVoiceRecorder,
+            waveformView = voiceWaveformView,
+            tvDuration = tvVoiceDuration,
+            tvHint = tvVoiceHint,
+            btnTrash = btnVoiceTrash,
+            btnSendLocked = btnVoiceSendLocked,
+            hasRecordPermission = {
+                ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            },
+            requestRecordPermission = {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            },
+            onAudioRecorded = { file, durationMs ->
+                handleRecordedVoiceMessage(file, durationMs)
+            }
+        )
+        voiceRecorder?.attachToMicButton(btnSendMessage) {
+            etChatMessage.text.isNullOrBlank() && selectedAttachments.isEmpty()
+        }
 
         // Load Current User from DB
         lifecycleScope.launch {
             currentUser = db.userDao().getCurrentUser()
-            // NUTZE ANZEIGENAMEN FÜR BEGRÜSSUNG IM CROWNBOT
             val name = currentUser?.view_username ?: "Sportler"
             view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name! Ich bin dein Crownbot."
 
@@ -189,15 +365,14 @@ class KiCoachFragment : Fragment() {
                 if (currentUser?.isMember == false) {
                     val onboardingMsg = ChatMessage(
                         "Willkommen bei FitnessKing! 👑 Ich bin Crownbot. " +
-                                "Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden " +
-                                "und alle Features freischalten? Schreib einfach 'Anmelden'!",
+                            "Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden " +
+                            "und alle Features freischalten? Schreib einfach 'Anmelden'!",
                         false
                     )
                     messages.add(onboardingMsg)
                     chatAdapter.notifyDataSetChanged()
                     onChatStarted()
                 } else {
-                    // Proaktive Begrüßung für Mitglieder basierend auf Gedächtnis
                     if (!hasProactiveGreetingBeenShown) {
                         hasProactiveGreetingBeenShown = true
                         generateAiResponse("GREETING_TRIGGER_START_CONVERSATION")
@@ -214,13 +389,28 @@ class KiCoachFragment : Fragment() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        // Medien-Plus (Bilder, Videos, PDFs wie in Direkt-/Gruppenchat)
         btnAttach.setOnClickListener {
-            val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) }
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*", "application/pdf"))
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
             pickMediaLauncher.launch(intent)
         }
 
-        btnMic.setOnClickListener { startSpeechToText() }
-        btnSend.setOnClickListener { sendMessage(etChatMessage.text.toString().trim()) }
+        // Dynamischer Senden / Mikrofon Button (identisch zu Direkt-/Gruppenchat)
+        btnSendMessage.setOnClickListener {
+            val hasPayload = etChatMessage.text.toString().trim().isNotEmpty() || selectedAttachments.isNotEmpty()
+            if (hasPayload) {
+                sendMessage(etChatMessage.text.toString().trim())
+            } else {
+                voiceRecorder?.startLockedRecording()
+            }
+        }
+
+        // Zahnrad neben Mülleimer -> Crownbot Einstellungen (inkl. Verlauf laden)
+        btnKiSettings.setOnClickListener { showCrownbotSettings() }
         btnDeleteChatHeader.setOnClickListener { showDeleteConfirmationDialog() }
 
         view.findViewById<View>(R.id.btnModelSwitcher).setOnClickListener {
@@ -231,14 +421,14 @@ class KiCoachFragment : Fragment() {
             selectedMessageForAction?.let { copyToClipboard(it.text) }
             hideSelectionHotbar()
         }
-        
+
         btnShareMessage.setOnClickListener {
             selectedMessageForAction?.let { shareMessage(it.text) }
             hideSelectionHotbar()
         }
-        
+
         btnRegenerateMessage.setOnClickListener {
-            selectedMessageForAction?.let { 
+            selectedMessageForAction?.let {
                 if (!it.isUser) {
                     val index = messages.indexOf(it)
                     if (index > 0) {
@@ -251,17 +441,35 @@ class KiCoachFragment : Fragment() {
         }
 
         view.setOnClickListener { hideSelectionHotbar() }
-        rvChat.setOnTouchListener { v, _ -> 
+        rvChat.setOnTouchListener { v, _ ->
             if (selectionArea.isVisible) hideSelectionHotbar()
             v.performClick()
-            false 
+            false
         }
 
-        tvCurrentModelName.text = "Modell: Gemini 2.0 Flash"
-
+        updateSendButtonState()
         checkNotificationPermission()
         setupSuggestions(view)
         return view
+    }
+
+    override fun onDestroyView() {
+        voiceRecorder?.cancelRecording()
+        voiceRecorder = null
+        if (::chatAdapter.isInitialized) chatAdapter.release()
+        super.onDestroyView()
+    }
+
+    private fun updateModelLabel() {
+        val displayName = if (currentAiModel == "gemini-2.0-flash-lite") "Gemini 2.0 Flash Lite" else "Gemini 2.0 Flash"
+        tvCurrentModelName.text = "Modell: $displayName"
+    }
+
+    private fun responseStyleLabel(key: String): String = when (key) {
+        "kompakt" -> "Kompakt"
+        "ausfuehrlich" -> "Ausführlich"
+        "coach" -> "Strenger Coach"
+        else -> "Ausgewogen"
     }
 
     private fun showSelectionHotbar(message: ChatMessage) {
@@ -286,26 +494,25 @@ class KiCoachFragment : Fragment() {
     }
 
     private fun shareMessage(text: String) {
-        val sendIntent: Intent = Intent().apply {
+        val sendIntent = Intent().apply {
             action = Intent.ACTION_SEND
             putExtra(Intent.EXTRA_TEXT, text)
             type = "text/plain"
         }
-        val shareIntent = Intent.createChooser(sendIntent, null)
-        startActivity(shareIntent)
+        startActivity(Intent.createChooser(sendIntent, null))
     }
 
     private fun checkNotificationPermission() {
         val permissions = mutableListOf<String>()
-        
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (requireContext().checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                permissions.add(android.Manifest.permission.POST_NOTIFICATIONS)
+            if (requireContext().checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                permissions.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
-        
-        if (requireContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            permissions.add(android.Manifest.permission.ACCESS_FINE_LOCATION)
+
+        if (requireContext().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            permissions.add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
 
         if (permissions.isNotEmpty()) {
@@ -316,33 +523,113 @@ class KiCoachFragment : Fragment() {
     private fun showCrownbotSettings() {
         val dialog = BottomSheetDialog(requireContext())
         val view = layoutInflater.inflate(R.layout.bottom_ki_settings_menu, null)
-        
-        view.findViewById<TextView>(R.id.kiOptionNewChat).setOnClickListener {
+
+        val optNewChat = view.findViewById<TextView>(R.id.kiOptionNewChat)
+        val optHistory = view.findViewById<TextView>(R.id.kiOptionHistory)
+        val optChangeModel = view.findViewById<TextView>(R.id.kiOptionChangeModel)
+        val optStyle = view.findViewById<TextView>(R.id.kiOptionResponseStyle)
+        val switchContext = view.findViewById<SwitchCompat>(R.id.switchKiFitnessContext)
+        val optDeleteChat = view.findViewById<TextView>(R.id.kiOptionDeleteChat)
+        val optClearAll = view.findViewById<TextView>(R.id.kiOptionClearAllHistory)
+        val btnClose = view.findViewById<ImageButton>(R.id.btnCloseKiSettings)
+
+        val modelDisplay = if (currentAiModel == "gemini-2.0-flash-lite") "Gemini 2.0 Flash Lite" else "Gemini 2.0 Flash"
+        optChangeModel.text = "KI-Modell wechseln ($modelDisplay)"
+        optStyle.text = "Antwortstil: ${responseStyleLabel(currentResponseStyle)}"
+        switchContext.isChecked = useFitnessContext
+
+        // Anzahl gespeicherter Verläufe direkt anzeigen
+        lifecycleScope.launch {
+            val user = currentUser ?: db.userDao().getCurrentUser()
+            if (user != null) {
+                val count = db.chatDao().getChatHistoryForUser(user.id).first().size
+                optHistory.text = if (count > 0) "Chat-Verlauf laden ($count)" else "Chat-Verlauf laden"
+            }
+        }
+
+        optNewChat.setOnClickListener {
             startNewChat()
             dialog.dismiss()
         }
-        
-        view.findViewById<TextView>(R.id.kiOptionHistory).setOnClickListener {
+
+        optHistory.setOnClickListener {
+            dialog.dismiss()
             showHistoryDialog()
-            dialog.dismiss()
-        }
-        
-        view.findViewById<TextView>(R.id.kiOptionDeleteChat).setOnClickListener {
-            showDeleteConfirmationDialog()
-            dialog.dismiss()
-        }
-        
-        view.findViewById<TextView>(R.id.kiOptionChangeModel).setOnClickListener {
-            showModelSwitcherDialog()
-            dialog.dismiss()
         }
 
-        view.findViewById<Button>(R.id.btnCloseKiSettings).setOnClickListener {
+        optChangeModel.setOnClickListener {
             dialog.dismiss()
+            showModelSwitcherDialog()
         }
-        
+
+        optStyle.setOnClickListener {
+            dialog.dismiss()
+            showResponseStyleDialog()
+        }
+
+        switchContext.setOnCheckedChangeListener { _, isChecked ->
+            useFitnessContext = isChecked
+            prefs.edit().putBoolean("use_fitness_context", isChecked).apply()
+            crownBot.updatePreferences(currentResponseStyle, useFitnessContext)
+            Toast.makeText(
+                requireContext(),
+                if (isChecked) "Fitness-Kontext & Gedächtnis aktiviert" else "Fitness-Kontext deaktiviert",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
+        optDeleteChat.setOnClickListener {
+            dialog.dismiss()
+            showDeleteConfirmationDialog()
+        }
+
+        optClearAll.setOnClickListener {
+            dialog.dismiss()
+            showClearAllHistoryDialog()
+        }
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+
         dialog.setContentView(view)
         dialog.show()
+    }
+
+    private fun showResponseStyleDialog() {
+        val keys = arrayOf("kompakt", "ausgewogen", "ausfuehrlich", "coach")
+        val labels = arrayOf(
+            "Kompakt (kurz & knapp)",
+            "Ausgewogen (Standard)",
+            "Ausführlich (detaillierte Erklärungen)",
+            "Strenger Coach (direkt & motivierend)"
+        )
+        val checkedIdx = keys.indexOf(currentResponseStyle).coerceAtLeast(0)
+        AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
+            .setTitle("Crownbot Antwortstil")
+            .setSingleChoiceItems(labels, checkedIdx) { dlg, which ->
+                currentResponseStyle = keys[which]
+                prefs.edit().putString("response_style", currentResponseStyle).apply()
+                crownBot.updatePreferences(currentResponseStyle, useFitnessContext)
+                Toast.makeText(requireContext(), "Antwortstil: ${responseStyleLabel(currentResponseStyle)}", Toast.LENGTH_SHORT).show()
+                dlg.dismiss()
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun showClearAllHistoryDialog() {
+        AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
+            .setTitle("Gesamten Verlauf löschen?")
+            .setMessage("Alle gespeicherten Crownbot-Chats auf diesem Gerät werden unwiderruflich entfernt.")
+            .setPositiveButton("Alle löschen") { _, _ ->
+                lifecycleScope.launch {
+                    val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
+                    db.chatDao().deleteAllSessionsForUser(user.id)
+                    startNewChat(showToast = false)
+                    Toast.makeText(requireContext(), "Gesamter Chat-Verlauf gelöscht", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
     }
 
     private fun showModelSwitcherDialog() {
@@ -356,14 +643,15 @@ class KiCoachFragment : Fragment() {
         view.findViewById<Button>(R.id.btnSaveAiModel).setOnClickListener {
             val selectedId = rgModels.checkedRadioButtonId
             val newModel = if (selectedId == R.id.rbModelFlash) "gemini-2.0-flash" else "gemini-2.0-flash-lite"
-            
+
             if (newModel != currentAiModel) {
                 currentAiModel = newModel
+                prefs.edit().putString("ai_model", currentAiModel).apply()
                 crownBot.updateModel(currentAiModel)
             }
-            
+
+            updateModelLabel()
             val displayName = if (selectedId == R.id.rbModelFlash) "Gemini 2.0 Flash" else "Gemini 2.0 Flash Lite"
-            tvCurrentModelName.text = "Modell: $displayName"
             Toast.makeText(requireContext(), "$displayName aktiviert", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
@@ -372,22 +660,24 @@ class KiCoachFragment : Fragment() {
     }
 
     private fun showDeleteConfirmationDialog() {
-        AlertDialog.Builder(requireContext())
+        AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
+            .setTitle("Aktuellen Chat löschen?")
             .setMessage("Möchtest Du den aktuellen Chat tatsächlich löschen?")
-            .setPositiveButton("Ja") { _, _ ->
+            .setPositiveButton("Löschen") { _, _ ->
                 lifecycleScope.launch {
                     if (activeSessionId != -1L) {
                         db.chatDao().deleteSession(activeSessionId)
                         activeSessionId = -1L
                     }
                     messages.clear()
+                    crownBot.clearSession()
                     chatAdapter.notifyDataSetChanged()
                     welcomeContainer.isVisible = true
                     rvChat.isVisible = false
                     Toast.makeText(requireContext(), "Chat gelöscht", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Nein", null)
+            .setNegativeButton("Abbrechen", null)
             .show()
     }
 
@@ -404,22 +694,16 @@ class KiCoachFragment : Fragment() {
         }
     }
 
-    private fun handleOptionClick(optionText: String) { sendMessage(optionText) }
+    private fun handleOptionClick(optionText: String) {
+        sendMessage(optionText)
+    }
 
     private fun onChatStarted() {
         welcomeContainer.isVisible = false
         rvChat.isVisible = true
     }
 
-    private fun saveCurrentChatToHistory() {
-        if (messages.isNotEmpty()) {
-            val firstMsg = messages.find { it.isUser }?.text ?: "Leerer Chat"
-            val title = if (firstMsg.length > 20) firstMsg.take(20) + "..." else firstMsg
-            val newSession = ChatSessionData(id = 0, title = title, messages = ArrayList(messages))
-        }
-    }
-
-    private fun startNewChat() {
+    private fun startNewChat(showToast: Boolean = true) {
         activeSessionId = -1L
         messages.clear()
         crownBot.clearSession()
@@ -427,43 +711,94 @@ class KiCoachFragment : Fragment() {
         welcomeContainer.isVisible = true
         rvChat.isVisible = false
         etChatMessage.setText("")
-        selectedImages.clear()
-        llImagePreview.removeAllViews()
-        svImagePreview.isVisible = false
-        Toast.makeText(requireContext(), "Neuer Chat gestartet", Toast.LENGTH_SHORT).show()
+        selectedAttachments.clear()
+        rebuildAttachmentPreview()
+        updateSendButtonState()
+        if (showToast) {
+            Toast.makeText(requireContext(), "Neuer Chat gestartet", Toast.LENGTH_SHORT).show()
+        }
     }
 
-    private fun sendMessage(text: String) {
-        if (text.isNotEmpty() || selectedImages.isNotEmpty()) {
-            
-            // Sofortige Prüfung: Können die Bilder geladen werden?
-            if (selectedImages.isNotEmpty()) {
+    private fun handleRecordedVoiceMessage(tempFile: File, durationMs: Long) {
+        lifecycleScope.launch {
+            val savedFile = withContext(Dispatchers.IO) {
                 try {
-                    for (uri in selectedImages) {
-                        requireContext().contentResolver.openInputStream(uri)?.close()
-                            ?: throw Exception("Bilddaten nicht verfügbar")
-                    }
+                    val dir = File(requireContext().filesDir, "crownbot_audio").apply { mkdirs() }
+                    val target = File(dir, "cb_voice_${System.currentTimeMillis()}.m4a")
+                    tempFile.copyTo(target, overwrite = true)
+                    try { tempFile.delete() } catch (_: Exception) {}
+                    target
                 } catch (e: Exception) {
-                    Toast.makeText(requireContext(), "Fehler beim Laden der Bilder: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    return // Senden abbrechen
+                    Log.e("KiCoachFragment", "Audio-Speicherung fehlgeschlagen: ${e.message}")
+                    tempFile
                 }
             }
 
             onChatStarted()
-            val userMsg = ChatMessage(text, true, ArrayList(selectedImages))
-            messages.add(userMsg)
-            
-            saveMessageToDb(userMsg)
-
-            etChatMessage.setText("")
-            val imagesToPass = ArrayList(selectedImages) // Kopie für die KI-Anfrage
-            selectedImages.clear()
-            llImagePreview.removeAllViews()
-            svImagePreview.isVisible = false
+            val voiceMsg = ChatMessage(
+                text = "",
+                isUser = true,
+                audioUrl = Uri.fromFile(savedFile).toString(),
+                audioDurationMs = durationMs,
+                mediaMime = "audio/mp4"
+            )
+            messages.add(voiceMsg)
+            saveMessageToDb(voiceMsg)
             chatAdapter.notifyDataSetChanged()
             rvChat.scrollToPosition(messages.size - 1)
 
-            generateAiResponse(text)
+            val audioBytes = withContext(Dispatchers.IO) {
+                runCatching { savedFile.readBytes() }.getOrNull()
+            }
+            if (audioBytes != null && audioBytes.isNotEmpty() && audioBytes.size <= 15 * 1024 * 1024) {
+                generateAiResponse("", listOf("audio/mp4" to audioBytes))
+            } else {
+                generateAiResponse("Der Nutzer hat eine Sprachnachricht gesendet.")
+            }
+        }
+    }
+
+    private fun sendMessage(text: String) {
+        if (text.isEmpty() && selectedAttachments.isEmpty()) return
+
+        val attachmentsCopy = ArrayList(selectedAttachments)
+        val uris = attachmentsCopy.map { it.first }
+        val primaryMime = attachmentsCopy.firstOrNull()?.second ?: ""
+
+        onChatStarted()
+        val userMsg = ChatMessage(
+            text = text,
+            isUser = true,
+            imageUris = uris,
+            mediaMime = primaryMime,
+            localMediaUri = uris.firstOrNull()?.toString() ?: ""
+        )
+        messages.add(userMsg)
+        saveMessageToDb(userMsg)
+
+        etChatMessage.setText("")
+        selectedAttachments.clear()
+        rebuildAttachmentPreview()
+        updateSendButtonState()
+        chatAdapter.notifyDataSetChanged()
+        rvChat.scrollToPosition(messages.size - 1)
+
+        lifecycleScope.launch {
+            val blobs = withContext(Dispatchers.IO) {
+                val out = mutableListOf<Pair<String, ByteArray>>()
+                for ((uri, mime) in attachmentsCopy) {
+                    try {
+                        val bytes = requireContext().contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        if (bytes != null && bytes.isNotEmpty() && bytes.size <= 12 * 1024 * 1024) {
+                            out.add(mime.ifBlank { "image/jpeg" } to bytes)
+                        }
+                    } catch (e: Exception) {
+                        Log.e("KiCoachFragment", "Anhang lesen fehlgeschlagen: ${e.message}")
+                    }
+                }
+                out
+            }
+            generateAiResponse(text, blobs)
         }
     }
 
@@ -471,9 +806,9 @@ class KiCoachFragment : Fragment() {
         return try {
             val fusedLocationProviderClient = LocationServices.getFusedLocationProviderClient(requireActivity())
             fusedLocationProviderClient.lastLocation.await()
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
             null
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -483,28 +818,43 @@ class KiCoachFragment : Fragment() {
             val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
             currentUser = user
 
-            // 1. Lokales Speichern (Room)
             if (activeSessionId == -1L) {
-                val title = if (msg.text.length > 20) msg.text.take(20) + "..." else msg.text
+                val rawTitle = when {
+                    msg.text.isNotBlank() -> msg.text.trim()
+                    msg.audioUrl.isNotBlank() -> "🎤 Sprachnachricht"
+                    msg.mediaMime == "application/pdf" -> "📄 PDF-Analyse"
+                    msg.mediaMime.startsWith("video/") -> "🎬 Video-Analyse"
+                    msg.imageUris.isNotEmpty() -> "📷 Bild-Analyse"
+                    else -> "Crownbot Chat"
+                }
+                val title = if (rawTitle.length > 36) rawTitle.take(36) + "…" else rawTitle
                 activeSessionId = db.chatDao().insertSession(ChatSessionEntity(userId = user.id, title = title))
             }
 
-            db.chatDao().insertMessage(ChatMessageEntity(
-                sessionId = activeSessionId,
-                text = msg.text,
-                isUser = msg.isUser,
-                imageUris = msg.imageUris.joinToString("|") { it.toString() },
-                options = msg.options.joinToString("|")
-            ))
+            db.chatDao().insertMessage(
+                ChatMessageEntity(
+                    sessionId = activeSessionId,
+                    text = msg.text,
+                    isUser = msg.isUser,
+                    imageUris = msg.imageUris.joinToString("|") { it.toString() },
+                    options = msg.options.joinToString("|"),
+                    timestamp = msg.timestamp,
+                    audioUrl = msg.audioUrl,
+                    audioDurationMs = msg.audioDurationMs,
+                    mediaMime = msg.mediaMime
+                )
+            )
 
-            // 2. Cloud Sync (Firestore) - Damit die KI "echt" und verbunden wirkt
+            // Cloud Sync (Firestore)
             val firestore = Firebase.firestore
             val cloudMsg = hashMapOf(
                 "text" to msg.text,
                 "isUser" to msg.isUser,
                 "sender" to if (msg.isUser) user.save_username else "CrownBot",
                 "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                "sessionId" to activeSessionId.toString()
+                "sessionId" to activeSessionId.toString(),
+                "hasAudio" to msg.audioUrl.isNotBlank(),
+                "mediaMime" to msg.mediaMime
             )
 
             firestore.collection("ai_chats")
@@ -517,16 +867,27 @@ class KiCoachFragment : Fragment() {
         }
     }
 
-    private fun generateAiResponse(userInput: String) {
+    private fun generateAiResponse(
+        userInput: String,
+        mediaAttachments: List<Pair<String, ByteArray>> = emptyList()
+    ) {
         if (currentUser?.isAdmin == true && userInput.equals("Settings", ignoreCase = true)) {
             startActivity(Intent(requireContext(), AdminSettingsActivity::class.java))
             return
         }
         lifecycleScope.launch {
             try {
-                val history = messages.dropLast(1).map { msg ->
-                    com.google.ai.client.generativeai.type.content(if (msg.isUser) "user" else "model") {
-                        text(msg.text)
+                val history = messages.dropLast(1).mapNotNull { msg ->
+                    val histText = msg.text.ifBlank {
+                        when {
+                            msg.audioUrl.isNotBlank() -> "[Sprachnachricht]"
+                            msg.imageUris.isNotEmpty() -> "[Medienanhang]"
+                            else -> ""
+                        }
+                    }
+                    if (histText.isBlank()) null
+                    else com.google.ai.client.generativeai.type.content(if (msg.isUser) "user" else "model") {
+                        text(histText)
                     }
                 }
 
@@ -535,9 +896,10 @@ class KiCoachFragment : Fragment() {
                     prompt = userInput,
                     history = history,
                     userLat = location?.latitude,
-                    userLon = location?.longitude
+                    userLon = location?.longitude,
+                    mediaAttachments = mediaAttachments
                 )
-                
+
                 val aiMsg = when (responseText) {
                     "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR" -> {
                         NotificationHelper.showLimitReachedNotification(requireContext())
@@ -549,7 +911,7 @@ class KiCoachFragment : Fragment() {
                     }
                     else -> {
                         currentUser?.uid?.let { uid ->
-                            com.google.firebase.Firebase.firestore.collection("users").document(uid)
+                            Firebase.firestore.collection("users").document(uid)
                                 .update("crownBotSessionsTotal", com.google.firebase.firestore.FieldValue.increment(1))
                         }
 
@@ -558,13 +920,11 @@ class KiCoachFragment : Fragment() {
                             startActivity(Intent(requireContext(), JoinActivity::class.java))
                             ChatMessage(cleanText, false)
                         } else {
-                            // Erkennt die KI eine Trainings-Absicht? Dann Antwortrad einblenden
                             val dynamicOptions = mutableListOf<String>()
                             if (responseText.contains("Training", true) || responseText.contains("Plan", true)) {
                                 dynamicOptions.add("Assistent starten")
                                 dynamicOptions.add("Übungen zeigen")
                             }
-                            
                             ChatMessage(responseText, false, options = dynamicOptions)
                         }
                     }
@@ -574,9 +934,12 @@ class KiCoachFragment : Fragment() {
                 saveMessageToDb(aiMsg)
                 chatAdapter.notifyDataSetChanged()
                 rvChat.scrollToPosition(messages.size - 1)
-            } catch (e: Exception) {
-                // Fallback bei Absturz
-                val errorMsg = ChatMessage("Ups, da ist was schiefgelaufen. Versuchen wir es lokal weiter?", false, options = listOf("Neu starten"))
+            } catch (_: Exception) {
+                val errorMsg = ChatMessage(
+                    "Ups, da ist was schiefgelaufen. Versuchen wir es lokal weiter?",
+                    false,
+                    options = listOf("Neu starten")
+                )
                 messages.add(errorMsg)
                 chatAdapter.notifyDataSetChanged()
             }
@@ -587,33 +950,76 @@ class KiCoachFragment : Fragment() {
         lifecycleScope.launch {
             val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
             val history = db.chatDao().getChatHistoryForUser(user.id).first()
-            
+
             val dialog = BottomSheetDialog(requireContext())
             val view = layoutInflater.inflate(R.layout.bottom_chat_history_list, null)
             val rvHistory = view.findViewById<RecyclerView>(R.id.rvChatHistory)
-            
+            val tvNoChats = view.findViewById<TextView>(R.id.tvNoChats)
+            val btnClose = view.findViewById<ImageButton>(R.id.btnCloseHistory)
+
             val sessions = history.map { sessionWithMsgs ->
                 ChatSessionData(
                     id = sessionWithMsgs.session.id,
                     title = sessionWithMsgs.session.title,
-                    messages = sessionWithMsgs.messages.map { msgEntity ->
+                    createdAt = sessionWithMsgs.session.createdAt,
+                    messages = sessionWithMsgs.messages.sortedBy { it.timestamp }.map { msgEntity ->
+                        val uris = msgEntity.imageUris?.split("|")?.filter { it.isNotEmpty() }?.map { Uri.parse(it) } ?: emptyList()
                         ChatMessage(
                             text = msgEntity.text,
                             isUser = msgEntity.isUser,
-                            imageUris = msgEntity.imageUris?.split("|")?.filter { it.isNotEmpty() }?.map { Uri.parse(it) } ?: emptyList(),
+                            imageUris = uris,
                             options = msgEntity.options?.split("|")?.filter { it.isNotEmpty() } ?: emptyList(),
-                            timestamp = msgEntity.timestamp
+                            timestamp = msgEntity.timestamp,
+                            audioUrl = msgEntity.audioUrl,
+                            audioDurationMs = msgEntity.audioDurationMs,
+                            mediaMime = msgEntity.mediaMime,
+                            localMediaUri = uris.firstOrNull()?.toString() ?: ""
                         )
                     }
                 )
+            }.toMutableList()
+
+            fun refreshHistoryList() {
+                if (sessions.isEmpty()) {
+                    tvNoChats.isVisible = true
+                    rvHistory.isVisible = false
+                } else {
+                    tvNoChats.isVisible = false
+                    rvHistory.isVisible = true
+                }
             }
 
             rvHistory.layoutManager = LinearLayoutManager(requireContext())
-            rvHistory.adapter = HistoryAdapter(sessions) { selectedSession -> 
-                loadChatSession(selectedSession)
-                dialog.dismiss() 
-            }
-            view.findViewById<Button>(R.id.btnCloseHistory).setOnClickListener { dialog.dismiss() }
+            rvHistory.adapter = HistoryAdapter(
+                sessions = sessions,
+                onSessionClick = { selectedSession ->
+                    loadChatSession(selectedSession)
+                    dialog.dismiss()
+                },
+                onSessionDelete = { toDelete ->
+                    AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
+                        .setTitle("Chat löschen?")
+                        .setMessage("Möchtest du „${toDelete.title}“ aus dem Verlauf entfernen?")
+                        .setPositiveButton("Löschen") { _, _ ->
+                            lifecycleScope.launch {
+                                db.chatDao().deleteSession(toDelete.id)
+                                val idx = sessions.indexOfFirst { it.id == toDelete.id }
+                                if (idx >= 0) {
+                                    sessions.removeAt(idx)
+                                    rvHistory.adapter?.notifyItemRemoved(idx)
+                                    refreshHistoryList()
+                                }
+                                if (activeSessionId == toDelete.id) {
+                                    startNewChat(showToast = false)
+                                }
+                            }
+                        }
+                        .setNegativeButton("Abbrechen", null)
+                        .show()
+                }
+            )
+            refreshHistoryList()
+            btnClose.setOnClickListener { dialog.dismiss() }
             dialog.setContentView(view)
             dialog.show()
         }
@@ -623,41 +1029,18 @@ class KiCoachFragment : Fragment() {
         activeSessionId = session.id
         messages.clear()
         messages.addAll(session.messages)
-        
-        // Initialisiere die KI-Sitzung mit der geladenen Historie für eine freie Konversation
-        val history = session.messages.map { msg ->
-            com.google.ai.client.generativeai.type.content(if (msg.isUser) "user" else "model") {
-                text(msg.text)
-            }
-        }
         crownBot.clearSession()
-        lifecycleScope.launch {
-            // Die nächste Nachricht wird die Historie beim ersten Senden mitgeben
-            // Oder wir könnten hier sendMessage mit leerem Prompt triggern, 
-            // aber besser wir übergeben die Historie beim nächsten echten sendMessage.
-        }
-
         chatAdapter.notifyDataSetChanged()
         onChatStarted()
-        rvChat.scrollToPosition(messages.size - 1)
-        Toast.makeText(requireContext(), "Chat geladen", Toast.LENGTH_SHORT).show()
+        if (messages.isNotEmpty()) {
+            rvChat.scrollToPosition(messages.size - 1)
+        }
+        Toast.makeText(requireContext(), "Chat-Verlauf geladen", Toast.LENGTH_SHORT).show()
     }
 
     private fun updateSendButtonState() {
-        val hasText = etChatMessage.text.toString().trim().isNotEmpty()
-        val hasImages = selectedImages.isNotEmpty()
-        btnMic.isVisible = !(hasText || hasImages)
-        btnSend.isVisible = (hasText || hasImages)
-    }
-
-    private fun startSpeechToText() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-        }
-        try {
-            speechLauncher.launch(intent)
-        } catch (_: Exception) {
-        }
+        val hasPayload = etChatMessage.text.toString().trim().isNotEmpty() || selectedAttachments.isNotEmpty()
+        btnSendMessage.setImageResource(if (hasPayload) R.drawable.ic_send else R.drawable.ic_mic_white)
+        btnSendMessage.contentDescription = if (hasPayload) "Nachricht senden" else "Sprachnachricht aufnehmen"
     }
 }

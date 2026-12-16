@@ -259,12 +259,15 @@ Offene Punkte: - [ ] Beschreibung
 - [x] 2026-12-16 16:48 Interne & Kategorie-Profilbilder WebTool → App (`kundenservice`, `trainer`, `studioleitung`, `redakteur`, `empfang`, `service`): `photoUpdatedAt`-Versionierung für Glide, Live-Sync in Freundesliste, Chatliste, Chat-Kopf & Steckbrief; normale Community-Fotos bleiben unangetastet
 - [x] 2026-12-16 18:22 Gruppen-Info & Gruppenchat (WhatsApp-Stil): Gruppenfoto, Gruppenname & optionale Beschreibung (max. 100 Zeichen) direkt in Gruppen-Info bearbeitbar, Teilnehmersuche mit Lupen-Vector-Asset, Sender-Profilbild neben jeder Gruppen-Chatblase & Profilöffnung per Klick auf Sendername/Avatar
 - [x] 2026-12-16 18:43 Gruppenfoto-Upload-Fix & Gruppen-Admin System: Hintergrund-Kompression (`Dispatchers.IO`, 720px JPEG) + `profile_pics/group_<id>.jpg` (sofort kompatibel mit deployed Storage-Regeln) inkl. Sofort-Vorschau; Ersteller wird Gruppen-Admin (getrennt vom WebTool-Admin) mit rotem Admin-Banner rechts in der Teilnehmerliste; Admin-Burger-Menü neben Gruppenfoto für Berechtigungen (Info schützen, Nur Admins schreiben, Mitglieder hinzufügen beschränken), Admins verwalten, Teilnehmer entfernen & Gruppe löschen
+- [x] 2026-12-16 19:42 Neustart-Banner Ladebalken (`MainActivity.kt` / `activity_main.xml`): Animierter Fortschrittsbalken (0–100 % + Statusanzeige & automatischer Hell/Dunkel-Kontrast) unterhalb des Neustart-Banners während Hintergrund-Vorbereitung (Cloud-Sync, Room-DB, Profil-Status, Timeout-Schutz)
+- [x] 2026-12-16 19:42 Kundenservice Ticket-System (`SupportTicket.kt`, `DirectChatActivity.kt`): Jede erste Kundennachricht (Text, Bild/Video/PDF oder Sprachnachricht) eröffnet automatisch ein Ticket in `support_tickets` (Status `offen` → landet live im WebTool-Reiter „Offen“); Status-Banner im Chat; Burger-Menü zum Schließen des aktiven Tickets & Laden der kompletten Ticket-Historie (inkl. Nur-Ansicht für geschlossene Tickets & 1-Tap-Wechsel zu neuem Ticket)
+- [x] 2026-12-16 19:42 Crownbot Chat-Eingabe & Einstellungen (`KiCoachFragment.kt`, `CrownbotClient.kt`, `AppDatabase.kt` v74): Identische Chat-Eingabeleiste wie in Direkt-/Gruppenchats (Medien-Plus für Bild/Video/PDF + Live-Sprachnachrichten-Mikrofon mit direkter multimodaler Auswertung durch Gemini), Zahnrad-Icon neben Mülleimer öffnet Crownbot-Einstellungen (Chat-Verlauf laden & einzeln löschen, Neuer Chat, KI-Modell, Antwortstil, Fitness-Kontext & Gedächtnis, Gesamten Verlauf löschen)
 - [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
 - [ ] Galerie-Raster mit Mehrfachauswahl, Bild/Video zuschneiden, Video stumm schalten
 - [ ] Echtes Erhalten-am in Medienansicht
 - [ ] HEVC-Videos ohne Handy-Einstellung
 - [ ] PDF-Anhang Test
-- [ ] Ticket-Feinheiten (Status, Ich übernehme, Kategorien pro Kunde)
+- [x] 2026-12-16 19:42 Ticket-Feinheiten (Status-Reiter, Ich übernehme, Ticket schließen/wieder öffnen & Kunden-Ticket-Historie)
 - [ ] Umfragen mit Balkendiagramm
 - [ ] Telegram & WhatsApp Business (Meta) als externe Kanäle
 - [ ] SEPA-Tab (Vertrag & SEPA)

@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 73, // Version 73: accountStatus Single Source of Truth (verlustfreie Migration 72 -> 73)
+    version = 74, // Version 74: Crownbot Sprachnachrichten & Medien-MIME im Chat-Verlauf (verlustfreie Migration 73 -> 74)
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -90,6 +90,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_73_74 = object : Migration(73, 74) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN audioUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN audioDurationMs INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN mediaMime TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -97,7 +105,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "fitness_kind_database"
                 )
-                    .addMigrations(MIGRATION_72_73)
+                    .addMigrations(MIGRATION_72_73, MIGRATION_73_74)
                     .fallbackToDestructiveMigrationFrom(*(1..71).toList().toIntArray())
                     .build()
                 INSTANCE = instance

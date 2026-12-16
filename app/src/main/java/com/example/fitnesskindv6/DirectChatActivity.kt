@@ -2,23 +2,34 @@ package com.example.fitnesskindv6
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.storage.storage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Query
@@ -105,7 +116,23 @@ class DirectChatActivity : AppCompatActivity() {
     }
 
     private var isServiceChat = false
+    private var isKundenserviceChat = false
     private lateinit var btnHistory: ImageButton
+    private lateinit var layoutTicketBanner: View
+    private lateinit var tvTicketBadge: TextView
+    private lateinit var tvTicketBannerText: TextView
+    private lateinit var btnTicketBannerAction: TextView
+    private lateinit var layoutClosedTicketBar: View
+    private lateinit var tvClosedTicketInfo: TextView
+    private lateinit var btnStartNewTicketFromHistory: Button
+
+    private var customerTickets = mutableListOf<SupportTicket>()
+    private var activeOpenTicket: SupportTicket? = null
+    private var viewingHistoryTicketId: String? = null
+    private var subscribedTicketId: String? = null
+    private var hasLegacyMessages = false
+    private var ticketListListener: ListenerRegistration? = null
+    private var ticketMessagesListener: ListenerRegistration? = null
 
     private var typingHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var typingRunnable: Runnable? = null
@@ -125,6 +152,9 @@ class DirectChatActivity : AppCompatActivity() {
             return finish()
         }
         isServiceChat = targetUser.save_username.equals("FitnessKing", ignoreCase = true)
+        isKundenserviceChat = isServiceChat ||
+            targetUser.uid.equals("kundenservice", ignoreCase = true) ||
+            targetUser.save_username.equals("kundenservice", ignoreCase = true)
 
         tvTitle = findViewById(R.id.tvChatTitle)
         ivAvatar = findViewById(R.id.ivChatAvatar)
@@ -136,15 +166,37 @@ class DirectChatActivity : AppCompatActivity() {
         btnOptions = findViewById(R.id.btnChatOptions)
         btnHistory = findViewById(R.id.btnHistory)
         tvStatus = findViewById(R.id.tvUserStatus)
+        layoutTicketBanner = findViewById(R.id.layoutTicketBanner)
+        tvTicketBadge = findViewById(R.id.tvTicketBadge)
+        tvTicketBannerText = findViewById(R.id.tvTicketBannerText)
+        btnTicketBannerAction = findViewById(R.id.btnTicketBannerAction)
+        layoutClosedTicketBar = findViewById(R.id.layoutClosedTicketBar)
+        tvClosedTicketInfo = findViewById(R.id.tvClosedTicketInfo)
+        btnStartNewTicketFromHistory = findViewById(R.id.btnStartNewTicketFromHistory)
 
-        tvTitle.text = targetUser.view_username
+        tvTitle.text = if (isKundenserviceChat && targetUser.view_username.isBlank()) "Kundenservice" else targetUser.view_username
         
         // Verified badge for Admin or verified users
         findViewById<ImageView>(R.id.ivHeaderVerified).visibility = 
-            if (targetUser.isVerified) View.VISIBLE else View.GONE
+            if (targetUser.isVerified || isKundenserviceChat) View.VISIBLE else View.GONE
 
-        if (isServiceChat) {
+        if (isKundenserviceChat) {
             btnHistory.visibility = View.GONE
+            layoutTicketBanner.visibility = View.VISIBLE
+            btnTicketBannerAction.setOnClickListener {
+                if (viewingHistoryTicketId != null) {
+                    exitHistoryViewToActiveTicket()
+                } else {
+                    showTicketHistorySheet()
+                }
+            }
+            layoutTicketBanner.setOnClickListener {
+                showKundenserviceTicketMenu()
+            }
+            btnStartNewTicketFromHistory.setOnClickListener {
+                exitHistoryViewToActiveTicket()
+            }
+            updateTicketBannerUi()
         }
 
         UserUIHelper.addCategoryPhotoObserver(categoryPhotoObserver)
@@ -157,7 +209,11 @@ class DirectChatActivity : AppCompatActivity() {
         btnBack.setOnClickListener { finish() }
         
         btnOptions.setOnClickListener {
-            MenuHelper.showOtherUserOptionsMenu(this, targetUser, this)
+            if (isKundenserviceChat) {
+                showKundenserviceTicketMenu()
+            } else {
+                MenuHelper.showOtherUserOptionsMenu(this, targetUser, this)
+            }
         }
 
         adapter = ChatAdapter(messages, { option ->
@@ -174,11 +230,7 @@ class DirectChatActivity : AppCompatActivity() {
             micPermissionLauncher = micPermissionLauncher,
             getMyUid = { myKey },
             getMyUsername = { myUsername },
-            getMessagesCollection = {
-                if (isServiceChat) db.collection("service_requests").document(myUid).collection("messages")
-                else if (chatId.isNotEmpty()) db.collection("direct_chats").document(chatId).collection("messages")
-                else null
-            },
+            getMessagesCollection = { getCurrentMessagesCollection() },
             onSendText = { sendMessage() },
             onReaction = { msg, emoji -> toggleMessageReaction(msg, emoji) },
             onAudioRecorded = { file, durationMs -> uploadAudioMessage(file, durationMs) }
@@ -238,8 +290,8 @@ class DirectChatActivity : AppCompatActivity() {
                                     val isFriend = fDoc.exists() && fDoc.getString("status") == "accepted"
                                     val isKundenservice = targetUser.uid == "kundenservice"
 
-                                    // 1. Update Input UI based on friendship status (Kundenservice & Service Chat immer offen)
-                                    if (!isServiceChat && !isKundenservice) {
+                                    // 1. Update Input UI based on friendship status (Kundenservice & Service Chat immer offen, außer bei geschlossener Ticket-Historie)
+                                    if (!isKundenserviceChat && !isKundenservice) {
                                         if (isFriend) {
                                             findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
                                             findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
@@ -248,7 +300,9 @@ class DirectChatActivity : AppCompatActivity() {
                                             findViewById<View>(R.id.tvPrivacyNote).visibility = View.VISIBLE
                                         }
                                     } else {
-                                        findViewById<View>(R.id.layoutInput).visibility = View.VISIBLE
+                                        val inClosedHistory = isViewingClosedHistory()
+                                        findViewById<View>(R.id.layoutInput).visibility = if (inClosedHistory) View.GONE else View.VISIBLE
+                                        layoutClosedTicketBar.visibility = if (inClosedHistory) View.VISIBLE else View.GONE
                                         findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
                                     }
 
@@ -265,8 +319,12 @@ class DirectChatActivity : AppCompatActivity() {
                                             stopTypingAnimation()
                                         }
                                         
-                                        // Online status only if permitted by user settings AND they are friends
-                                        if (showStatusSetting && isFriend && isOnline) {
+                                        if (isKundenserviceChat) {
+                                            tvStatus.visibility = View.VISIBLE
+                                            tvStatus.text = "Ticket-Support"
+                                            tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                                        } else if (showStatusSetting && isFriend && isOnline) {
+                                            // Online status only if permitted by user settings AND they are friends
                                             tvStatus.visibility = View.VISIBLE
                                             tvStatus.text = "Online"
                                             tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
@@ -365,6 +423,8 @@ class DirectChatActivity : AppCompatActivity() {
         interactionController.voiceRecorder.cancelRecording()
         if (::adapter.isInitialized) adapter.release()
         statusListener?.remove()
+        ticketListListener?.remove()
+        ticketMessagesListener?.remove()
         stopTypingAnimation()
         typingHandler.removeCallbacksAndMessages(null)
         if (myUid.isNotEmpty()) {
@@ -374,27 +434,35 @@ class DirectChatActivity : AppCompatActivity() {
         }
     }
 
+    private fun getCurrentMessagesCollection(): CollectionReference? {
+        if (isKundenserviceChat) {
+            val activeTid = viewingHistoryTicketId ?: activeOpenTicket?.ticketId
+            if (!activeTid.isNullOrBlank() && activeTid != SupportTicket.LEGACY_HISTORY_ID) {
+                return db.collection(SupportTicket.COLLECTION).document(activeTid).collection("messages")
+            }
+            if (isServiceChat && myUid.isNotBlank()) {
+                return db.collection("service_requests").document(myUid).collection("messages")
+            }
+            if (chatId.isNotBlank()) {
+                return db.collection("direct_chats").document(chatId).collection("messages")
+            }
+            return null
+        }
+        return if (chatId.isNotEmpty()) db.collection("direct_chats").document(chatId).collection("messages") else null
+    }
+
+    private fun isViewingClosedHistory(): Boolean {
+        val histId = viewingHistoryTicketId ?: return false
+        if (histId == SupportTicket.LEGACY_HISTORY_ID) return true
+        val t = customerTickets.find { it.ticketId == histId }
+        return t == null || t.isClosed
+    }
+
     private fun setupChat() {
-        if (isServiceChat) {
-            db.collection("service_requests")
-                .document(myUid)
-                .collection("messages")
-                .orderBy("timestamp", Query.Direction.ASCENDING)
-                .addSnapshotListener { snapshot, e ->
-                    if (e != null) return@addSnapshotListener
-                    if (snapshot != null) {
-                        messages.clear()
-                        for (doc in snapshot.documents) {
-                            val d = doc.data ?: continue
-                            messages.add(ChatMediaHelper.parseFirestoreMessage(doc.id, d))
-                        }
-                        messages.addAll(pendingUploads)
-                        adapter.notifyDataSetChanged()
-                        if (messages.isNotEmpty()) {
-                            rvMessages.scrollToPosition(messages.size - 1)
-                        }
-                    }
-                }
+        if (isKundenserviceChat) {
+            val ksTargetUid = if (targetUser.uid.isNotBlank()) targetUser.uid else "kundenservice"
+            chatId = listOf(myUid, ksTargetUid).sorted().joinToString("_")
+            setupKundenserviceTicketSystem()
             return
         }
 
@@ -460,7 +528,20 @@ class DirectChatActivity : AppCompatActivity() {
     }
 
     private fun markChatAsRead() {
-        if (isServiceChat || myKey.isEmpty() || chatId.isEmpty()) return
+        if (myKey.isEmpty()) return
+        if (isKundenserviceChat) {
+            val activeTid = activeOpenTicket?.ticketId
+            if (!activeTid.isNullOrBlank()) {
+                db.collection(SupportTicket.COLLECTION).document(activeTid)
+                    .update("unreadByCustomer", 0)
+            }
+            if (chatId.isNotEmpty()) {
+                db.collection("direct_chats").document(chatId)
+                    .update("readBy_$myKey", true, "unreadCount_$myKey", 0)
+            }
+            return
+        }
+        if (isServiceChat || chatId.isEmpty()) return
         
         // 1. Update summary doc
         db.collection("direct_chats").document(chatId)
@@ -501,19 +582,8 @@ class DirectChatActivity : AppCompatActivity() {
         etMessage.setText("")
         interactionController.clearReplyTarget()
 
-        if (isServiceChat) {
-            // Speicherung unter der UID, damit bei Neu-Erstellung des Accounts (gleicher Name, neue UID)
-            // keine alten Support-Anfragen auftauchen.
-            db.collection("service_requests")
-                .document(myUid)
-                .collection("messages")
-                .add(msg)
-                .addOnSuccessListener {
-                    // Snapshots listener will handle updating the list
-                }
-                .addOnFailureListener {
-                    Toast.makeText(this, "Fehler beim Senden", Toast.LENGTH_SHORT).show()
-                }
+        if (isKundenserviceChat) {
+            sendKundenserviceTicketMessage(msg, text)
             return
         }
 
@@ -565,11 +635,7 @@ class DirectChatActivity : AppCompatActivity() {
 
     private fun toggleMessageReaction(msg: ChatMessage, emoji: String) {
         if (msg.id.isEmpty() || myKey.isEmpty()) return
-        val colRef = if (isServiceChat) {
-            db.collection("service_requests").document(myUid).collection("messages")
-        } else {
-            db.collection("direct_chats").document(chatId).collection("messages")
-        }
+        val colRef = getCurrentMessagesCollection() ?: return
         ChatMediaHelper.toggleReaction(colRef.document(msg.id), myKey, msg.reactions[myKey], emoji)
     }
 
@@ -679,7 +745,7 @@ class DirectChatActivity : AppCompatActivity() {
         adapter.notifyItemInserted(messages.size - 1)
         rvMessages.scrollToPosition(messages.size - 1)
 
-        val path = if (isServiceChat) {
+        val path = if (isKundenserviceChat) {
             "service_media/${myUid.ifEmpty { "guest" }}/$fileName"
         } else {
             "chat_images/${chatId.ifEmpty { myUid }}/$fileName"
@@ -717,8 +783,8 @@ class DirectChatActivity : AppCompatActivity() {
                         replyToSender = reply?.sender ?: "",
                         replyToText = replyFallbackText
                     )
-                    if (isServiceChat) {
-                        db.collection("service_requests").document(myUid).collection("messages").add(msg)
+                    if (isKundenserviceChat) {
+                        sendKundenserviceTicketMessage(msg, "🎤 Sprachnachricht")
                     } else {
                         db.collection("direct_chats").document(chatId).collection("messages").add(msg)
                             .addOnSuccessListener {
@@ -790,11 +856,15 @@ class DirectChatActivity : AppCompatActivity() {
             replyToText = reply?.text ?: ""
         )
 
-        if (isServiceChat) {
-             db.collection("service_requests")
-                .document(myUid)
-                .collection("messages")
-                .add(msg)
+        if (isKundenserviceChat) {
+            val preview = caption.ifBlank {
+                when {
+                    mediaMime == "application/pdf" -> "📄 PDF-Anhang"
+                    mediaMime.startsWith("video/") -> "🎬 Video"
+                    else -> "📷 Foto"
+                }
+            }
+            sendKundenserviceTicketMessage(msg, preview)
             return
         }
 
@@ -827,5 +897,610 @@ class DirectChatActivity : AppCompatActivity() {
             )
         )
         db.collection("direct_chats").document(chatId).set(summaryData, SetOptions.merge())
+    }
+
+    // ==================== KUNDENSERVICE TICKET-SYSTEM ====================
+
+    private fun setupKundenserviceTicketSystem() {
+        if (myUid.isBlank()) return
+
+        // Einmal prüfen, ob es vor dem Ticketsystem ältere Nachrichten gab (für die Historie)
+        lifecycleScope.launch {
+            try {
+                val hasDirectLegacy = if (chatId.isNotBlank()) {
+                    !db.collection("direct_chats").document(chatId).collection("messages").limit(1).get().await().isEmpty
+                } else false
+                val hasServiceLegacy = !db.collection("service_requests").document(myUid).collection("messages").limit(1).get().await().isEmpty
+                hasLegacyMessages = hasDirectLegacy || hasServiceLegacy
+            } catch (_: Exception) {}
+        }
+
+        ticketListListener?.remove()
+        ticketListListener = db.collection(SupportTicket.COLLECTION)
+            .whereEqualTo("customerUid", myUid)
+            .addSnapshotListener { snap, err ->
+                if (err != null) {
+                    Log.e("DirectChatActivity", "Ticket-Listener Fehler: ${err.message}")
+                    return@addSnapshotListener
+                }
+                val parsed = snap?.documents?.mapNotNull { SupportTicket.fromDocument(it) } ?: emptyList()
+                customerTickets.clear()
+                customerTickets.addAll(
+                    parsed.sortedByDescending { maxOf(it.updatedAt, it.lastMessageTimestamp, it.createdAt) }
+                )
+
+                val latestOpen = customerTickets.firstOrNull { !it.isClosed }
+                activeOpenTicket = latestOpen
+
+                val histId = viewingHistoryTicketId
+                if (histId == null) {
+                    if (latestOpen != null) {
+                        if (subscribedTicketId != latestOpen.ticketId) {
+                            subscribeToTicketMessages(latestOpen.ticketId)
+                        }
+                        if (latestOpen.unreadByCustomer > 0) {
+                            db.collection(SupportTicket.COLLECTION).document(latestOpen.ticketId)
+                                .update("unreadByCustomer", 0)
+                        }
+                    } else {
+                        // Kein offenes Ticket -> sauberer Start für neues Ticket
+                        ticketMessagesListener?.remove()
+                        ticketMessagesListener = null
+                        subscribedTicketId = null
+                        messages.clear()
+                        messages.addAll(pendingUploads)
+                        adapter.notifyDataSetChanged()
+                    }
+                } else if (histId != SupportTicket.LEGACY_HISTORY_ID) {
+                    val viewed = customerTickets.find { it.ticketId == histId }
+                    if (viewed != null && !viewed.isClosed) {
+                        // Ticket wurde z. B. im WebTool wieder geöffnet -> live weiterführen
+                        viewingHistoryTicketId = null
+                        activeOpenTicket = viewed
+                        if (subscribedTicketId != viewed.ticketId) {
+                            subscribeToTicketMessages(viewed.ticketId)
+                        }
+                    }
+                }
+
+                updateTicketBannerUi()
+            }
+    }
+
+    private fun subscribeToTicketMessages(ticketId: String) {
+        ticketMessagesListener?.remove()
+        subscribedTicketId = ticketId
+        ticketMessagesListener = db.collection(SupportTicket.COLLECTION)
+            .document(ticketId)
+            .collection("messages")
+            .orderBy("timestamp", Query.Direction.ASCENDING)
+            .addSnapshotListener { snapshot, e ->
+                if (e != null || snapshot == null) return@addSnapshotListener
+                val newMessages = mutableListOf<ChatMessage>()
+                var hasNewIncoming = false
+                for (doc in snapshot.documents) {
+                    val d = doc.data ?: continue
+                    val msg = ChatMediaHelper.parseFirestoreMessage(doc.id, d)
+                    newMessages.add(msg)
+                    if (msg.senderUid != myKey && msg.sender != myUsername && msg.senderUid != "system") {
+                        hasNewIncoming = true
+                    }
+                }
+                messages.clear()
+                messages.addAll(newMessages)
+                messages.addAll(pendingUploads)
+                adapter.notifyDataSetChanged()
+                if (messages.isNotEmpty()) {
+                    rvMessages.scrollToPosition(messages.size - 1)
+                }
+                if (hasNewIncoming && viewingHistoryTicketId == null) {
+                    markChatAsRead()
+                }
+            }
+    }
+
+    private fun loadLegacyHistoryMessages() {
+        ticketMessagesListener?.remove()
+        ticketMessagesListener = null
+        subscribedTicketId = SupportTicket.LEGACY_HISTORY_ID
+        lifecycleScope.launch {
+            try {
+                val combined = mutableListOf<ChatMessage>()
+                if (chatId.isNotBlank()) {
+                    val dSnap = db.collection("direct_chats").document(chatId)
+                        .collection("messages").orderBy("timestamp", Query.Direction.ASCENDING).get().await()
+                    dSnap.documents.forEach { doc ->
+                        doc.data?.let { combined.add(ChatMediaHelper.parseFirestoreMessage(doc.id, it)) }
+                    }
+                }
+                val sSnap = db.collection("service_requests").document(myUid)
+                    .collection("messages").orderBy("timestamp", Query.Direction.ASCENDING).get().await()
+                sSnap.documents.forEach { doc ->
+                    doc.data?.let { combined.add(ChatMediaHelper.parseFirestoreMessage(doc.id, it)) }
+                }
+                combined.sortBy { it.timestamp }
+                messages.clear()
+                messages.addAll(combined)
+                adapter.notifyDataSetChanged()
+                if (messages.isNotEmpty()) rvMessages.scrollToPosition(messages.size - 1)
+            } catch (e: Exception) {
+                Toast.makeText(this@DirectChatActivity, "Älterer Verlauf konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun sendKundenserviceTicketMessage(msg: ChatMessage, previewText: String) {
+        if (myUid.isBlank()) {
+            Toast.makeText(this, "Bitte melde dich an, um ein Ticket zu erstellen.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Falls gerade eine alte geschlossene Historie angesehen wird, sofort verlassen
+        if (viewingHistoryTicketId != null && isViewingClosedHistory()) {
+            viewingHistoryTicketId = null
+        }
+
+        val now = msg.timestamp.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val safePreview = previewText.trim().ifBlank { "Nachricht" }.take(120)
+        val ksChatId = chatId.ifBlank { listOf(myUid, "kundenservice").sorted().joinToString("_") }
+        chatId = ksChatId
+
+        val existing = activeOpenTicket?.takeIf { !it.isClosed }
+        if (existing == null) {
+            // Erste Nachricht -> Neues Ticket automatisch eröffnen (egal was der Nutzer schreibt)
+            val newId = SupportTicket.generateTicketId(now)
+            val newNumber = SupportTicket.generateTicketNumber(now)
+            val newTicket = SupportTicket(
+                ticketId = newId,
+                ticketNumber = newNumber,
+                customerUid = myUid,
+                customerName = myDisplayName.ifBlank { myUsername.ifBlank { "Kunde" } },
+                customerUsername = myUsername,
+                customerAvatar = myAvatarUrl.ifBlank { "default" },
+                chatId = ksChatId,
+                status = SupportTicket.STATUS_OPEN,
+                subject = safePreview.take(80),
+                lastMessageText = safePreview,
+                lastMessageSender = myDisplayName.ifBlank { myUsername },
+                lastMessageSenderUid = myKey,
+                lastMessageTimestamp = now,
+                createdAt = now,
+                updatedAt = now,
+                messageCount = 1,
+                unreadByAdmin = 1,
+                unreadByCustomer = 0,
+                channel = "app_chat"
+            )
+            // Optimistisch setzen, damit direkt folgende Nachrichten (z. B. Bild + Text) im selben Ticket landen
+            activeOpenTicket = newTicket
+            updateTicketBannerUi()
+
+            val ticketPayload = hashMapOf<String, Any>(
+                "ticketId" to newId,
+                "ticketNumber" to newNumber,
+                "customerUid" to myUid,
+                "customerName" to newTicket.customerName,
+                "customerUsername" to myUsername,
+                "customerAvatar" to newTicket.customerAvatar,
+                "chatId" to ksChatId,
+                "status" to SupportTicket.STATUS_OPEN,
+                "assignedTo" to "",
+                "subject" to newTicket.subject,
+                "lastMessageText" to safePreview,
+                "lastMessageSender" to newTicket.lastMessageSender,
+                "lastMessageSenderUid" to myKey,
+                "lastMessageTimestamp" to now,
+                "createdAt" to now,
+                "updatedAt" to now,
+                "closedAt" to 0L,
+                "closedBy" to "",
+                "messageCount" to 1,
+                "unreadByAdmin" to 1,
+                "unreadByCustomer" to 0,
+                "channel" to "app_chat"
+            )
+
+            db.collection(SupportTicket.COLLECTION).document(newId).set(ticketPayload)
+                .addOnSuccessListener {
+                    subscribeToTicketMessages(newId)
+                    writeMessageIntoTicket(newId, newNumber, ksChatId, msg, safePreview, now, isNewTicket = true)
+                    Toast.makeText(this, "Ticket #$newNumber eröffnet", Toast.LENGTH_SHORT).show()
+                }
+                .addOnFailureListener { e ->
+                    activeOpenTicket = null
+                    updateTicketBannerUi()
+                    Toast.makeText(this, "Ticket konnte nicht erstellt werden: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+        } else {
+            writeMessageIntoTicket(existing.ticketId, existing.ticketNumber, ksChatId, msg, safePreview, now, isNewTicket = false)
+        }
+    }
+
+    private fun writeMessageIntoTicket(
+        ticketId: String,
+        ticketNumber: String,
+        ksChatId: String,
+        msg: ChatMessage,
+        previewText: String,
+        now: Long,
+        isNewTicket: Boolean
+    ) {
+        val msgPayload = hashMapOf<String, Any>(
+            "sender" to msg.sender,
+            "senderUid" to msg.senderUid,
+            "text" to msg.text,
+            "timestamp" to now,
+            "status" to 1,
+            "mediaUrls" to msg.mediaUrls,
+            "audioUrl" to msg.audioUrl,
+            "audioDurationMs" to msg.audioDurationMs,
+            "mediaMime" to msg.mediaMime,
+            "mediaOverlayJson" to msg.mediaOverlayJson,
+            "isHd" to msg.isHd,
+            "replyToId" to msg.replyToId,
+            "replyToSender" to msg.replyToSender,
+            "replyToText" to msg.replyToText,
+            "reactions" to msg.reactions,
+            "isStarred" to msg.isStarred,
+            "starredBy" to msg.starredBy,
+            "ticketId" to ticketId,
+            "ticketNumber" to ticketNumber
+        )
+
+        db.collection(SupportTicket.COLLECTION).document(ticketId)
+            .collection("messages")
+            .add(msgPayload)
+            .addOnFailureListener {
+                Toast.makeText(this, "Fehler beim Senden", Toast.LENGTH_SHORT).show()
+            }
+
+        if (!isNewTicket) {
+            val currentStatus = activeOpenTicket?.status ?: SupportTicket.STATUS_OPEN
+            val nextStatus = if (currentStatus == SupportTicket.STATUS_ANSWERED) SupportTicket.STATUS_OPEN else currentStatus
+            val ticketUpdate = hashMapOf<String, Any>(
+                "lastMessageText" to previewText,
+                "lastMessageSender" to myDisplayName.ifBlank { myUsername },
+                "lastMessageSenderUid" to myKey,
+                "lastMessageTimestamp" to now,
+                "updatedAt" to now,
+                "status" to nextStatus,
+                "messageCount" to FieldValue.increment(1),
+                "unreadByAdmin" to FieldValue.increment(1)
+            )
+            db.collection(SupportTicket.COLLECTION).document(ticketId).set(ticketUpdate, SetOptions.merge())
+        }
+
+        // direct_chats Summary aktualisieren, damit Chat-Liste & Unread-Zähler synchron bleiben
+        val summaryData = mutableMapOf<String, Any>(
+            "lastUpdate" to FieldValue.serverTimestamp(),
+            "uids" to listOf(myUid, "kundenservice"),
+            "users" to listOf(myUsername, "kundenservice"),
+            "isKundenservice" to true,
+            "activeTicketId" to ticketId,
+            "activeTicketNumber" to ticketNumber,
+            "activeTicketStatus" to SupportTicket.STATUS_OPEN,
+            "lastMessageText" to previewText,
+            "lastMessageSender" to myUsername,
+            "lastMessageSenderUid" to myKey,
+            "lastMessageTimestamp" to now,
+            "readBy_$myKey" to true,
+            "unreadCount_$myKey" to 0,
+            "readBy_kundenservice" to false,
+            "unreadCount_kundenservice" to FieldValue.increment(1),
+            "userNames" to mapOf(
+                myUid to myDisplayName.ifBlank { myUsername },
+                "kundenservice" to "Kundenservice"
+            ),
+            "userAvatars" to mapOf(
+                myUid to myAvatarUrl.ifBlank { "default" },
+                "kundenservice" to UserUIHelper.resolveProfilePhoto(targetUser).first.ifBlank { targetUser.profilePicUrl.ifBlank { "default" } }
+            )
+        )
+        db.collection("direct_chats").document(ksChatId).set(summaryData, SetOptions.merge())
+    }
+
+    private fun closeCurrentTicket() {
+        val ticket = activeOpenTicket?.takeIf { !it.isClosed } ?: run {
+            Toast.makeText(this, "Es ist aktuell kein offenes Ticket vorhanden.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Ticket #${ticket.ticketNumber} schließen?")
+            .setMessage("Möchtest du dein aktuelles Ticket wirklich schließen? Es bleibt jederzeit in deiner Ticket-Historie abrufbar. Mit deiner nächsten Nachricht öffnet sich automatisch ein neues Ticket.")
+            .setPositiveButton("Ticket schließen") { _, _ ->
+                val now = System.currentTimeMillis()
+                val actorName = myDisplayName.ifBlank { myUsername.ifBlank { "Kunde" } }
+                val sysMsg = hashMapOf<String, Any>(
+                    "sender" to "Ticket-System",
+                    "senderUid" to "system",
+                    "isSystemMessage" to true,
+                    "text" to "🔒 Ticket #${ticket.ticketNumber} wurde von $actorName geschlossen.",
+                    "timestamp" to now,
+                    "status" to 1,
+                    "ticketId" to ticket.ticketId,
+                    "ticketNumber" to ticket.ticketNumber
+                )
+                db.collection(SupportTicket.COLLECTION).document(ticket.ticketId)
+                    .collection("messages").add(sysMsg)
+
+                val updates = hashMapOf<String, Any>(
+                    "status" to SupportTicket.STATUS_CLOSED,
+                    "closedAt" to now,
+                    "closedBy" to actorName,
+                    "updatedAt" to now,
+                    "lastMessageText" to "🔒 Ticket geschlossen",
+                    "lastMessageSender" to "Ticket-System",
+                    "lastMessageSenderUid" to "system",
+                    "lastMessageTimestamp" to now,
+                    "unreadByCustomer" to 0,
+                    "unreadByAdmin" to 0
+                )
+                db.collection(SupportTicket.COLLECTION).document(ticket.ticketId)
+                    .set(updates, SetOptions.merge())
+                    .addOnSuccessListener {
+                        if (chatId.isNotBlank()) {
+                            db.collection("direct_chats").document(chatId).set(
+                                mapOf(
+                                    "activeTicketId" to "",
+                                    "activeTicketStatus" to SupportTicket.STATUS_CLOSED,
+                                    "lastMessageText" to "Ticket #${ticket.ticketNumber} geschlossen",
+                                    "lastMessageTimestamp" to now
+                                ),
+                                SetOptions.merge()
+                            )
+                        }
+                        viewingHistoryTicketId = null
+                        activeOpenTicket = null
+                        ticketMessagesListener?.remove()
+                        ticketMessagesListener = null
+                        subscribedTicketId = null
+                        messages.clear()
+                        adapter.notifyDataSetChanged()
+                        updateTicketBannerUi()
+                        Toast.makeText(this, "Ticket #${ticket.ticketNumber} geschlossen", Toast.LENGTH_SHORT).show()
+                    }
+                    .addOnFailureListener { e ->
+                        Toast.makeText(this, "Ticket konnte nicht geschlossen werden: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun exitHistoryViewToActiveTicket() {
+        viewingHistoryTicketId = null
+        val openTicket = activeOpenTicket?.takeIf { !it.isClosed }
+        if (openTicket != null) {
+            subscribeToTicketMessages(openTicket.ticketId)
+        } else {
+            ticketMessagesListener?.remove()
+            ticketMessagesListener = null
+            subscribedTicketId = null
+            messages.clear()
+            messages.addAll(pendingUploads)
+            adapter.notifyDataSetChanged()
+        }
+        updateTicketBannerUi()
+    }
+
+    private fun updateTicketBannerUi() {
+        if (!isKundenserviceChat) return
+        val density = resources.displayMetrics.density
+        val histId = viewingHistoryTicketId
+        val displayedTicket = when {
+            histId == SupportTicket.LEGACY_HISTORY_ID -> null
+            histId != null -> customerTickets.find { it.ticketId == histId }
+            else -> activeOpenTicket
+        }
+
+        val inClosedHistory = isViewingClosedHistory()
+        findViewById<View>(R.id.layoutInput).visibility = if (inClosedHistory) View.GONE else View.VISIBLE
+        layoutClosedTicketBar.visibility = if (inClosedHistory) View.VISIBLE else View.GONE
+
+        val badgeBg = GradientDrawable().apply {
+            cornerRadius = 10f * density
+        }
+
+        when {
+            histId == SupportTicket.LEGACY_HISTORY_ID -> {
+                badgeBg.setColor(android.graphics.Color.parseColor("#6B7280"))
+                tvTicketBadge.background = badgeBg
+                tvTicketBadge.text = "ARCHIV"
+                tvTicketBannerText.text = "Älterer Chat-Verlauf (vor Ticketsystem)"
+                btnTicketBannerAction.text = "Neues Ticket"
+                tvClosedTicketInfo.text = "Älterer Chat-Verlauf (Nur Ansicht)"
+                btnStartNewTicketFromHistory.text = if (activeOpenTicket != null) "Aktives Ticket" else "Neues Ticket"
+            }
+            histId != null && displayedTicket != null -> {
+                badgeBg.setColor(displayedTicket.statusBadgeColor())
+                tvTicketBadge.background = badgeBg
+                tvTicketBadge.text = displayedTicket.statusLabel().uppercase(Locale.GERMANY)
+                tvTicketBannerText.text = "Historie: #${displayedTicket.ticketNumber}"
+                btnTicketBannerAction.text = if (activeOpenTicket != null) "Aktives Ticket" else "Neues Ticket"
+                tvClosedTicketInfo.text = "Ticket #${displayedTicket.ticketNumber} ist geschlossen (Nur Ansicht)"
+                btnStartNewTicketFromHistory.text = if (activeOpenTicket != null) "Aktives Ticket" else "Neues Ticket"
+            }
+            displayedTicket != null -> {
+                badgeBg.setColor(displayedTicket.statusBadgeColor())
+                tvTicketBadge.background = badgeBg
+                tvTicketBadge.text = displayedTicket.statusLabel().uppercase(Locale.GERMANY)
+                tvTicketBannerText.text = "Ticket #${displayedTicket.ticketNumber}"
+                btnTicketBannerAction.text = "Historie (${customerTickets.size})"
+            }
+            else -> {
+                badgeBg.setColor(android.graphics.Color.parseColor("#DC2626"))
+                tvTicketBadge.background = badgeBg
+                tvTicketBadge.text = "NEU"
+                tvTicketBannerText.text = "Neues Ticket – startet ab deiner 1. Nachricht"
+                btnTicketBannerAction.text = if (customerTickets.isNotEmpty() || hasLegacyMessages) "Historie (${customerTickets.size})" else "Menü"
+            }
+        }
+    }
+
+    private fun showKundenserviceTicketMenu() {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_kundenservice_ticket_menu, null)
+
+        val tvNum = view.findViewById<TextView>(R.id.tvTicketMenuNumber)
+        val tvBadge = view.findViewById<TextView>(R.id.tvTicketMenuStatusBadge)
+        val tvSubj = view.findViewById<TextView>(R.id.tvTicketMenuSubject)
+        val optClose = view.findViewById<TextView>(R.id.optionCloseTicket)
+        val divClose = view.findViewById<View>(R.id.dividerCloseTicket)
+        val optHistory = view.findViewById<TextView>(R.id.optionLoadTicketHistory)
+        val optBackActive = view.findViewById<TextView>(R.id.optionBackToActiveTicket)
+        val divBackActive = view.findViewById<View>(R.id.dividerBackToActive)
+        val optProfile = view.findViewById<TextView>(R.id.optionViewKsProfile)
+        val btnCloseSheet = view.findViewById<ImageButton>(R.id.btnCloseTicketMenu)
+
+        val current = activeOpenTicket?.takeIf { !it.isClosed }
+        val badgeBg = GradientDrawable().apply { cornerRadius = 10f * resources.displayMetrics.density }
+
+        if (current != null) {
+            tvNum.text = "Aktives Ticket #${current.ticketNumber}"
+            tvBadge.text = current.statusLabel()
+            badgeBg.setColor(current.statusBadgeColor())
+            tvBadge.background = badgeBg
+            tvSubj.text = current.subject.ifBlank { current.lastMessageText.ifBlank { "Offene Kundenservice-Anfrage" } }
+            optClose.visibility = View.VISIBLE
+            divClose.visibility = View.VISIBLE
+        } else {
+            tvNum.text = "Kein offenes Ticket"
+            tvBadge.text = "Bereit"
+            badgeBg.setColor(android.graphics.Color.parseColor("#6B7280"))
+            tvBadge.background = badgeBg
+            tvSubj.text = "Sobald du eine Nachricht schreibst, wird automatisch ein neues Ticket eröffnet."
+            optClose.visibility = View.GONE
+            divClose.visibility = View.GONE
+        }
+
+        val totalHist = customerTickets.size + if (hasLegacyMessages) 1 else 0
+        optHistory.text = if (totalHist > 0) "Ticket-Historie laden ($totalHist)" else "Ticket-Historie laden"
+
+        if (viewingHistoryTicketId != null) {
+            optBackActive.visibility = View.VISIBLE
+            divBackActive.visibility = View.VISIBLE
+            optBackActive.text = if (current != null) "Zurück zu Ticket #${current.ticketNumber}" else "Neues Ticket starten"
+        }
+
+        optClose.setOnClickListener {
+            dialog.dismiss()
+            closeCurrentTicket()
+        }
+        optHistory.setOnClickListener {
+            dialog.dismiss()
+            showTicketHistorySheet()
+        }
+        optBackActive.setOnClickListener {
+            dialog.dismiss()
+            exitHistoryViewToActiveTicket()
+        }
+        optProfile.setOnClickListener {
+            dialog.dismiss()
+            MenuHelper.showOtherUserProfile(this, targetUser, this)
+        }
+        btnCloseSheet.setOnClickListener { dialog.dismiss() }
+
+        dialog.setContentView(view)
+        dialog.show()
+    }
+
+    private fun showTicketHistorySheet() {
+        val dialog = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_ticket_history_list, null)
+        val rv = view.findViewById<RecyclerView>(R.id.rvTicketHistory)
+        val tvEmpty = view.findViewById<TextView>(R.id.tvNoTickets)
+        view.findViewById<ImageButton>(R.id.btnCloseTicketHistory).setOnClickListener { dialog.dismiss() }
+
+        val displayList = mutableListOf<SupportTicket>()
+        displayList.addAll(customerTickets)
+        if (hasLegacyMessages) {
+            displayList.add(
+                SupportTicket(
+                    ticketId = SupportTicket.LEGACY_HISTORY_ID,
+                    ticketNumber = "Älterer Verlauf",
+                    status = SupportTicket.STATUS_CLOSED,
+                    subject = "Nachrichten vor Einführung des Ticket-Systems",
+                    isLegacyHistory = true
+                )
+            )
+        }
+
+        if (displayList.isEmpty()) {
+            tvEmpty.visibility = View.VISIBLE
+            rv.visibility = View.GONE
+        } else {
+            tvEmpty.visibility = View.GONE
+            rv.visibility = View.VISIBLE
+            rv.layoutManager = LinearLayoutManager(this)
+            val currentShownId = viewingHistoryTicketId ?: activeOpenTicket?.ticketId
+            rv.adapter = SupportTicketHistoryAdapter(displayList, currentShownId) { chosen ->
+                dialog.dismiss()
+                if (chosen.isLegacyHistory) {
+                    viewingHistoryTicketId = SupportTicket.LEGACY_HISTORY_ID
+                    loadLegacyHistoryMessages()
+                    updateTicketBannerUi()
+                } else if (!chosen.isClosed && chosen.ticketId == activeOpenTicket?.ticketId) {
+                    viewingHistoryTicketId = null
+                    subscribeToTicketMessages(chosen.ticketId)
+                    updateTicketBannerUi()
+                } else {
+                    viewingHistoryTicketId = chosen.ticketId
+                    subscribeToTicketMessages(chosen.ticketId)
+                    updateTicketBannerUi()
+                    Toast.makeText(this, "Ticket #${chosen.ticketNumber} geladen", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        dialog.setContentView(view)
+        dialog.show()
+    }
+
+    private class SupportTicketHistoryAdapter(
+        private val items: List<SupportTicket>,
+        private val activeDisplayedId: String?,
+        private val onClick: (SupportTicket) -> Unit
+    ) : RecyclerView.Adapter<SupportTicketHistoryAdapter.VH>() {
+
+        private val dateFmt = SimpleDateFormat("dd.MM.yyyy · HH:mm", Locale.GERMANY)
+
+        class VH(v: View) : RecyclerView.ViewHolder(v) {
+            val tvNumber: TextView = v.findViewById(R.id.tvItemTicketNumber)
+            val tvStatus: TextView = v.findViewById(R.id.tvItemTicketStatus)
+            val tvSubject: TextView = v.findViewById(R.id.tvItemTicketSubject)
+            val tvMeta: TextView = v.findViewById(R.id.tvItemTicketMeta)
+            val tvActiveHint: TextView = v.findViewById(R.id.tvItemTicketActiveHint)
+        }
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+            val v = LayoutInflater.from(parent.context).inflate(R.layout.item_support_ticket, parent, false)
+            return VH(v)
+        }
+
+        override fun onBindViewHolder(holder: VH, position: Int) {
+            val t = items[position]
+            val density = holder.itemView.resources.displayMetrics.density
+            holder.tvNumber.text = if (t.isLegacyHistory) t.ticketNumber else "#${t.ticketNumber}"
+            holder.tvSubject.text = t.subject.ifBlank { t.lastMessageText.ifBlank { "Kundenservice-Anfrage" } }
+
+            val badgeBg = GradientDrawable().apply {
+                cornerRadius = 10f * density
+                setColor(if (t.isLegacyHistory) android.graphics.Color.parseColor("#6B7280") else t.statusBadgeColor())
+            }
+            holder.tvStatus.background = badgeBg
+            holder.tvStatus.text = if (t.isLegacyHistory) "Archiv" else t.statusLabel()
+
+            val ts = if (t.updatedAt > 0L) t.updatedAt else t.createdAt
+            val metaParts = mutableListOf<String>()
+            if (ts > 0L) metaParts.add(dateFmt.format(Date(ts)))
+            if (t.messageCount > 0) metaParts.add("${t.messageCount} Nachr.")
+            if (t.isClosed && t.closedBy.isNotBlank()) metaParts.add("geschlossen von ${t.closedBy}")
+            holder.tvMeta.text = metaParts.joinToString(" • ").ifBlank { "Tippen zum Laden" }
+
+            holder.tvActiveHint.visibility = if (t.ticketId == activeDisplayedId) View.VISIBLE else View.GONE
+            holder.itemView.setOnClickListener { onClick(t) }
+        }
+
+        override fun getItemCount(): Int = items.size
     }
 }

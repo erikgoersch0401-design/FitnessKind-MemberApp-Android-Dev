@@ -1,28 +1,40 @@
 package com.example.fitnesskindv6
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.lifecycleScope
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.google.firebase.Firebase
 import com.google.firebase.firestore.firestore
 import com.google.firebase.firestore.toObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : AppCompatActivity() {
 
     private val firestore = Firebase.firestore
+    private var progressAnimator: ValueAnimator? = null
+    private var currentProgressPermille: Int = 0
+
+    private lateinit var pbStartupProgress: ProgressBar
+    private lateinit var tvStartupStatus: TextView
+    private lateinit var tvStartupPercent: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,28 +46,36 @@ class MainActivity : AppCompatActivity() {
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
 
-        // Echtzeit-Cloud-Sync & gecachten Neustart-Effekt (Foto/GIF-Banner) sofort starten
-        CloudContentSyncManager.startRealtimeSync(this)
+        val startupStartMs = System.currentTimeMillis()
+
         val ivStartupBanner = findViewById<ImageView>(R.id.ivStartupBanner)
+        val startupRoot = findViewById<View>(R.id.startupRoot)
+        pbStartupProgress = findViewById(R.id.pbStartupProgress)
+        tvStartupStatus = findViewById(R.id.tvStartupStatus)
+        tvStartupPercent = findViewById(R.id.tvStartupPercent)
+
         ivStartupBanner.alpha = 0f
         ivStartupBanner.animate().alpha(1f).setDuration(300L).start()
 
-        val startupRoot = findViewById<View>(R.id.startupRoot)
+        animateProgressTo(150, "Cloud-Sync wird gestartet…", 260L)
+
+        // Echtzeit-Cloud-Sync & gecachten Neustart-Effekt (Foto/GIF-Banner) sofort starten
+        CloudContentSyncManager.startRealtimeSync(this)
+        UserUIHelper.ensureCategoryPhotoSync()
 
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 if (config.startupBannerActive && config.startupBannerUrl.isNotBlank()) {
                     ivStartupBanner.visibility = View.VISIBLE
 
-                    val isFill = config.startupBannerFit.equals("fill", ignoreCase = true) || config.startupBannerFit.equals("crop", ignoreCase = true)
+                    val isFill = config.startupBannerFit.equals("fill", ignoreCase = true) ||
+                        config.startupBannerFit.equals("crop", ignoreCase = true)
                     ivStartupBanner.scaleType = if (isFill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
 
                     val bgHex = config.startupBannerBgColor.ifBlank { "#000000" }
-                    runCatching {
-                        startupRoot.setBackgroundColor(bgHex.toColorInt())
-                    }.onFailure {
-                        startupRoot.setBackgroundColor(android.graphics.Color.BLACK)
-                    }
+                    val resolvedBg = runCatching { bgHex.toColorInt() }.getOrDefault(Color.BLACK)
+                    startupRoot.setBackgroundColor(resolvedBg)
+                    applyLoaderTextContrast(resolvedBg)
 
                     CloudMediaLoader.loadBanner(
                         imageView = ivStartupBanner,
@@ -65,40 +85,47 @@ class MainActivity : AppCompatActivity() {
                     )
                 } else {
                     ivStartupBanner.setImageDrawable(null)
+                    startupRoot.setBackgroundColor(Color.BLACK)
+                    applyLoaderTextContrast(Color.BLACK)
                 }
             }
         }
 
         lifecycleScope.launch {
-            val db = AppDatabase.getDatabase(this@MainActivity)
-
+            animateProgressTo(320, "Lokale Daten werden geladen…", 320L)
+            val db = withContext(Dispatchers.IO) { AppDatabase.getDatabase(this@MainActivity) }
             val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            
+
             // 1. Wer war der letzte Nutzer laut SharedPreferences?
             val lastAppUid = sharedPref.getString("uid", null)
             val lastAppSaveUsername = sharedPref.getString("save_username", null)
-            
+
             // 2. Suche diesen Nutzer in der DB oder den aktuell markierten
-            var currentUser = db.userDao().getCurrentUser()
-            
-            if (currentUser == null) {
-                if (lastAppUid != null) {
-                    currentUser = db.userDao().getUserByUid(lastAppUid)
-                } else if (lastAppSaveUsername != null) {
-                    currentUser = db.userDao().getUserByUsername(lastAppSaveUsername)
+            var currentUser = withContext(Dispatchers.IO) {
+                var found = db.userDao().getCurrentUser()
+                if (found == null) {
+                    found = when {
+                        lastAppUid != null -> db.userDao().getUserByUid(lastAppUid)
+                        lastAppSaveUsername != null -> db.userDao().getUserByUsername(lastAppSaveUsername)
+                        else -> null
+                    }
+                    if (found != null) {
+                        db.userDao().setCurrentUser(found)
+                    }
                 }
-                
-                if (currentUser != null) {
-                    db.userDao().setCurrentUser(currentUser!!)
-                }
+                found
             }
 
+            animateProgressTo(540, "Profil & Status werden synchronisiert…", 360L)
+
             // Cloud Sync & Status Update (Gäste haben kein Cloud-Dokument; Offline-Fallback behält lokalen accountStatus)
-            if (currentUser != null && !currentUser!!.isGuestAccount && currentUser!!.uid.isNotBlank()) {
-                val user = currentUser!!
+            if (currentUser != null && !currentUser.isGuestAccount && currentUser.uid.isNotBlank()) {
+                val user = currentUser
                 try {
-                    val userDoc = firestore.collection("users").document(user.uid).get().await()
-                    if (userDoc.exists()) {
+                    val userDoc = withTimeoutOrNull(3500L) {
+                        firestore.collection("users").document(user.uid).get().await()
+                    }
+                    if (userDoc != null && userDoc.exists()) {
                         val remoteProfile = userDoc.toObject<UserProfile>()
                         if (remoteProfile != null) {
                             val cloudAccountStatus = AccountStatus.fromFirestoreDocument(userDoc)
@@ -110,9 +137,13 @@ class MainActivity : AppCompatActivity() {
                                 accountStatus = cloudAccountStatus,
                                 isMember = cloudAccountStatus == AccountStatus.MEMBER,
                                 isGuest = cloudAccountStatus == AccountStatus.GUEST,
-                                isAdmin = remoteProfile.rolesList.contains("admin") || remoteProfile.isAdmin || remoteProfile.save_username.lowercase() == "admin"
+                                isAdmin = remoteProfile.rolesList.contains("admin") ||
+                                    remoteProfile.isAdmin ||
+                                    remoteProfile.save_username.lowercase() == "admin"
                             )
-                            db.userDao().updateUser(syncedUser)
+                            withContext(Dispatchers.IO) {
+                                db.userDao().updateUser(syncedUser)
+                            }
                             currentUser = syncedUser
                         }
                     }
@@ -121,63 +152,102 @@ class MainActivity : AppCompatActivity() {
                     Log.e("MainActivity", "Cloud sync failed, keeping local accountStatus", e)
                 }
 
-                // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
-                val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
-                db.notificationDao().deleteOldNotifications(threshold, user.uid)
+                animateProgressTo(760, "Benachrichtigungen & Sitzung vorbereiten…", 300L)
 
-                // Status auf Online setzen
-                db.userDao().updateOnlineStatus(user.id, true)
+                // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
+                withContext(Dispatchers.IO) {
+                    val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
+                    db.notificationDao().deleteOldNotifications(threshold, user.uid)
+                    db.userDao().updateOnlineStatus(user.id, true)
+                }
+
                 firestore.collection("users").document(user.uid)
                     .update(
                         "isOnline", true,
                         "lastActive", System.currentTimeMillis()
                     )
-                
+
                 FcmHelper.updateToken(user.uid)
+            } else {
+                animateProgressTo(760, "Anmeldung wird vorbereitet…", 280L)
             }
 
             // 3. Soll der Login bestehen bleiben?
-            // Priorität hat der verschlüsselte Pref-Key "stay_logged_in"
-            val stayLoggedIn = PrefsHelper.getEncryptedPrefs(this@MainActivity).getBoolean("stay_logged_in", false)
+            val stayLoggedIn = withContext(Dispatchers.IO) {
+                PrefsHelper.getEncryptedPrefs(this@MainActivity).getBoolean("stay_logged_in", false)
+            }
+
+            if (stayLoggedIn && currentUser != null) {
+                // WICHTIG: SharedPreferences vor dem Start synchronisieren
+                sharedPref.edit().apply {
+                    putString("uid", currentUser.uid)
+                    putString("save_username", currentUser.save_username)
+                    putString("view_username", currentUser.view_username)
+                    putString("display_name", currentUser.view_username)
+                    apply()
+                }
+            }
+
             val currentCfg = CloudContentSyncManager.dashboardConfig.value
-            val splashDelayMs = if (currentCfg.startupBannerActive && currentCfg.startupBannerUrl.isNotBlank()) {
+            val minSplashMs = if (currentCfg.startupBannerActive && currentCfg.startupBannerUrl.isNotBlank()) {
                 currentCfg.startupDurationMs.coerceIn(800L, 5000L)
             } else {
                 1000L
             }
 
-            Handler(Looper.getMainLooper()).postDelayed({
-                if (stayLoggedIn && currentUser != null) {
-                    // WICHTIG: SharedPreferences vor dem Start synchronisieren
-                    sharedPref.edit().apply {
-                        putString("uid", currentUser!!.uid)
-                        putString("save_username", currentUser!!.save_username)
-                        putString("view_username", currentUser!!.view_username)
-                        putString("display_name", currentUser!!.view_username)
-                        apply()
-                    }
+            val elapsedMs = System.currentTimeMillis() - startupStartMs
+            val remainingMs = (minSplashMs - elapsedMs).coerceAtLeast(260L)
 
-                    val intent = if (notificationType != null && targetUsername != null) {
-                        Intent(this@MainActivity, OtherUserProfileActivity::class.java).apply {
-                            putExtra("target_username", targetUsername)
-                        }
-                    } else {
-                        Intent(this@MainActivity, ProfileActivity::class.java).apply {
-                            putExtra("NOTIFICATION_TYPE", notificationType)
-                        }
-                    }
-                    
-                    val encPrefs = PrefsHelper.getEncryptedPrefs(this@MainActivity)
-                    val useBiometric = encPrefs.getBoolean("use_biometric_${currentUser!!.uid}", false)
+            // Finales Auffüllen auf 100 % exakt bis zum Übergang
+            animateProgressTo(1000, "Startbereit", remainingMs)
+            delay(remainingMs + 90L)
 
-                    startActivity(intent)
+            if (isFinishing || isDestroyed) return@launch
+
+            if (stayLoggedIn && currentUser != null) {
+                val nextIntent = if (notificationType != null && targetUsername != null) {
+                    Intent(this@MainActivity, OtherUserProfileActivity::class.java).apply {
+                        putExtra("target_username", targetUsername)
+                    }
                 } else {
-                    startActivity(Intent(this@MainActivity, LoginActivity::class.java))
+                    Intent(this@MainActivity, ProfileActivity::class.java).apply {
+                        putExtra("NOTIFICATION_TYPE", notificationType)
+                    }
                 }
-                finish()
-            }, splashDelayMs)
-
+                startActivity(nextIntent)
+            } else {
+                startActivity(Intent(this@MainActivity, LoginActivity::class.java))
+            }
+            finish()
         }
     }
 
+    private fun applyLoaderTextContrast(bgColor: Int) {
+        val isLightBg = ColorUtils.calculateLuminance(bgColor) > 0.55
+        tvStartupStatus.setTextColor(if (isLightBg) Color.parseColor("#CC111827") else Color.parseColor("#CCFFFFFF"))
+        tvStartupPercent.setTextColor(if (isLightBg) Color.parseColor("#111827") else Color.WHITE)
+    }
+
+    private fun animateProgressTo(targetPermille: Int, statusText: String, durationMs: Long) {
+        val clamped = targetPermille.coerceIn(currentProgressPermille, 1000)
+        tvStartupStatus.text = statusText
+        progressAnimator?.cancel()
+        progressAnimator = ValueAnimator.ofInt(currentProgressPermille, clamped).apply {
+            duration = durationMs.coerceAtLeast(120L)
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val v = anim.animatedValue as Int
+                currentProgressPermille = v
+                pbStartupProgress.progress = v
+                tvStartupPercent.text = "${v / 10} %"
+            }
+            start()
+        }
+    }
+
+    override fun onDestroy() {
+        progressAnimator?.cancel()
+        progressAnimator = null
+        super.onDestroy()
+    }
 }

@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp">
+
+        <TextView
+            android:id="@+id/tvTicketMenuTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
+            android:gravity="center"
+            android:text="Kundenservice-Ticket"
+            android:textColor="?attr/text_primary"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="@id/btnCloseTicketMenu"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <ImageButton
+            android:id="@+id/btnCloseTicketMenu"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Schließen"
+            android:src="@android:drawable/ic_menu_close_clear_cancel"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_secondary" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Aktueller Ticket-Status -->
+    <LinearLayout
+        android:id="@+id/cardCurrentTicketInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="14dp"
+        android:background="@drawable/bg_status_input"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvTicketMenuNumber"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Kein offenes Ticket"
+                android:textColor="?attr/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvTicketMenuStatusBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_tag_red"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="3dp"
+                android:text="Offen"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvTicketMenuSubject"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="Schreib eine Nachricht, um automatisch ein neues Ticket zu eröffnen."
+            android:textColor="?attr/text_secondary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Option: Aktuelles Ticket schließen -->
+    <TextView
+        android:id="@+id/optionCloseTicket"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Aktuelles Ticket schließen"
+        android:textColor="?attr/selected_red"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        app:drawableStartCompat="@drawable/ic_close"
+        app:drawableTint="?attr/selected_red" />
+
+    <View
+        android:id="@+id/dividerCloseTicket"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- Option: Ticket-Historie laden -->
+    <TextView
+        android:id="@+id/optionLoadTicketHistory"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Ticket-Historie laden"
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        app:drawableStartCompat="@drawable/outline_clinical_notes_24"
+        app:drawableTint="?attr/text_primary" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
+    <!-- Option: Neues Ticket starten / Zurück zum aktiven Ticket -->
+    <TextView
+        android:id="@+id/optionBackToActiveTicket"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Zurück zum aktuellen / neuen Ticket"
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        android:visibility="gone"
+        app:drawableStartCompat="@drawable/ic_plus"
+        app:drawableTint="?attr/text_primary" />
+
+    <View
+        android:id="@+id/dividerBackToActive"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color"
+        android:visibility="gone" />
+
+    <!-- Option: Kundenservice-Profil ansehen -->
+    <TextView
+        android:id="@+id/optionViewKsProfile"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Kundenservice-Profil ansehen"
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        app:drawableStartCompat="@drawable/ic_person"
+        app:drawableTint="?attr/text_primary" />
+
+</LinearLayout>

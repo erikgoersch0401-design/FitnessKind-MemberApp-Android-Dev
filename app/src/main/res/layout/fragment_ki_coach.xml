@@ -4,13 +4,14 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="?attr/background_primary">
 
     <!-- Header Bereich -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/kiHeader"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="48dp"
+        android:paddingHorizontal="8dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <!-- Modell-Anzeige (Pille) -->
@@ -19,12 +20,13 @@
             android:layout_width="wrap_content"
             android:layout_height="32dp"
             android:background="@drawable/bg_status_input"
-            android:gravity="center"
-            android:paddingHorizontal="16dp"
             android:clickable="true"
             android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/btnDeleteChat"
+            app:layout_constraintEnd_toStartOf="@id/btnKiSettings"
+            app:layout_constraintHorizontal_bias="0.5"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent">
 
@@ -33,24 +35,46 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Modell: Gemini 2.0 Flash"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Zahnrad-Icon neben dem Mülleimer: öffnet Crownbot Einstellungen (inkl. Verlauf laden) -->
+        <ImageButton
+            android:id="@+id/btnKiSettings"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Crownbot Einstellungen"
+            android:padding="10dp"
+            android:src="@drawable/ic_settings_white"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toStartOf="@id/btnDeleteChat"
+            app:layout_constraintTop_toTopOf="parent"
+            app:tint="?attr/text_primary" />
+
         <ImageButton
             android:id="@+id/btnDeleteChat"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="8dp"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
-            android:src="@android:drawable/ic_menu_delete"
+            android:contentDescription="Aktuellen Chat löschen"
+            android:padding="10dp"
+            android:src="@drawable/ic_delete_white"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:tint="#FFFFFF" />
+            app:tint="?attr/text_primary" />
 
     </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <View
+        android:id="@+id/kiHeaderDivider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/selected_red"
+        app:layout_constraintTop_toBottomOf="@id/kiHeader" />
 
     <!-- Willkommens-Bereich -->
     <androidx.core.widget.NestedScrollView
@@ -58,7 +82,7 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@id/inputArea"
-        app:layout_constraintTop_toBottomOf="@id/kiHeader">
+        app:layout_constraintTop_toBottomOf="@id/kiHeaderDivider">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -71,18 +95,18 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Hallo! Ich bin Crownbot."
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="28sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginBottom="32dp"
                 android:text="Womit fangen wir an?"
-                android:textColor="#FFFFFF"
+                android:textColor="?attr/text_primary"
                 android:textSize="28sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="32dp" />
+                android:textStyle="bold" />
 
             <Button
                 android:id="@+id/btnSuggest1"
@@ -92,8 +116,8 @@
                 android:layout_marginBottom="12dp"
                 android:backgroundTint="#1A1A1A"
                 android:text="🗓️ Trainingsplan erstellen"
-                android:textColor="#FFFFFF"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
 
             <Button
                 android:id="@+id/btnSuggest2"
@@ -103,8 +127,8 @@
                 android:layout_marginBottom="12dp"
                 android:backgroundTint="#1A1A1A"
                 android:text="🎯 Ziele setzen"
-                android:textColor="#FFFFFF"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
 
             <Button
                 android:id="@+id/btnSuggest3"
@@ -114,8 +138,8 @@
                 android:layout_marginBottom="12dp"
                 android:backgroundTint="#1A1A1A"
                 android:text="✨ Hilf mir, effizienter zu sein"
-                android:textColor="#FFFFFF"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
 
             <Button
                 android:id="@+id/btnSuggest4"
@@ -125,8 +149,8 @@
                 android:layout_marginBottom="12dp"
                 android:backgroundTint="#1A1A1A"
                 android:text="📄 Etwas schreiben"
-                android:textColor="#FFFFFF"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
 
             <Button
                 android:id="@+id/btnSuggest5"
@@ -135,8 +159,8 @@
                 android:layout_height="wrap_content"
                 android:backgroundTint="#1A1A1A"
                 android:text="🥗 Gib mir Ernährungs-Tipps"
-                android:textColor="#FFFFFF"
-                android:textAllCaps="false" />
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF" />
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
@@ -146,89 +170,107 @@
         android:id="@+id/rvChat"
         android:layout_width="match_parent"
         android:layout_height="0dp"
+        android:clipToPadding="false"
         android:padding="8dp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/inputArea"
-        app:layout_constraintTop_toBottomOf="@id/kiHeader" />
+        app:layout_constraintTop_toBottomOf="@id/kiHeaderDivider" />
 
-    <!-- Eingabebereich (Standard) -->
+    <!-- Eingabebereich (identisch zu Direkt-/Gruppenchat mit Medien-Plus & Live-Sprachnachrichten) -->
     <LinearLayout
         android:id="@+id/inputArea"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#1A1A1A"
+        android:background="?attr/background_primary"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <!-- Bildvorschau -->
+        <!-- Medien-Vorschau (Bilder / PDF / Video mit Entfernen-X) -->
         <HorizontalScrollView
             android:id="@+id/svImagePreview"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:padding="8dp"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
             android:visibility="gone">
+
             <LinearLayout
                 android:id="@+id/llImagePreview"
                 android:layout_width="wrap_content"
-                android:layout_height="80dp"
+                android:layout_height="76dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal" />
         </HorizontalScrollView>
 
-        <androidx.constraintlayout.widget.ConstraintLayout
+        <View
+            android:id="@+id/inputDivider"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:padding="8dp">
+            android:layout_height="1dp"
+            android:background="?attr/selected_red" />
 
-            <ImageButton
-                android:id="@+id/btnAttach"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_circle_button"
-                android:src="@android:drawable/ic_menu_add"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:tint="#FFFFFF" />
+        <FrameLayout
+            android:id="@+id/layoutBottomHost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
-            <EditText
-                android:id="@+id/etChatMessage"
-                android:layout_width="0dp"
+            <!-- Identische Chat-Eingabeleiste wie in activity_direct_chat.xml / activity_group_chat.xml -->
+            <LinearLayout
+                android:id="@+id/layoutInput"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/bg_chat_input"
-                android:hint="Nachricht senden..."
-                android:inputType="textMultiLine"
-                android:maxLines="4"
-                android:padding="12dp"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#888888"
-                android:textSize="16sp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toStartOf="@+id/btnMic"
-                app:layout_constraintStart_toEndOf="@id/btnAttach" />
+                android:background="?attr/background_primary"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="12dp">
 
-            <ImageButton
-                android:id="@+id/btnMic"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_circle_button"
-                android:src="@android:drawable/ic_btn_speak_now"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:tint="#FFFFFF" />
+                <ImageButton
+                    android:id="@+id/btnAttach"
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Medien anhängen"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_plus"
+                    app:tint="?attr/text_secondary" />
 
-            <ImageButton
-                android:id="@+id/btnSend"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_circle_button"
-                android:src="@android:drawable/ic_menu_send"
-                android:visibility="gone"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:tint="#FFFFFF" />
+                <EditText
+                    android:id="@+id/etChatMessage"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chat_input_round"
+                    android:hint="Nachricht schreiben..."
+                    android:inputType="textMultiLine|textCapSentences"
+                    android:maxLines="4"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="15sp" />
 
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                <ImageButton
+                    android:id="@+id/btnSendMessage"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_circle_red"
+                    android:contentDescription="Sprachnachricht aufnehmen"
+                    android:elevation="0dp"
+                    android:padding="12dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_mic_white"
+                    app:tint="@android:color/white" />
+
+            </LinearLayout>
+
+            <include
+                layout="@layout/include_chat_voice_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+        </FrameLayout>
     </LinearLayout>
 
     <!-- Nachrichten-Aktionsbereich (Selection Hotbar) -->
@@ -237,8 +279,8 @@
         android:layout_width="match_parent"
         android:layout_height="64dp"
         android:background="#252525"
-        android:orientation="horizontal"
         android:gravity="center"
+        android:orientation="horizontal"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent">
 
@@ -248,7 +290,8 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
-            android:src="@android:drawable/ic_menu_save"
+            android:contentDescription="Kopieren"
+            android:src="@drawable/ic_copy_white"
             app:tint="#FFFFFF" />
 
         <ImageButton
@@ -257,7 +300,8 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
-            android:src="@android:drawable/ic_menu_share"
+            android:contentDescription="Teilen"
+            android:src="@drawable/ic_share"
             app:tint="#FFFFFF" />
 
         <ImageButton
@@ -266,7 +310,8 @@
             android:layout_height="match_parent"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackground"
-            android:src="@android:drawable/ic_menu_revert"
+            android:contentDescription="Neu generieren"
+            android:src="@drawable/ic_regenerate"
             app:tint="#FFFFFF" />
 
     </LinearLayout>

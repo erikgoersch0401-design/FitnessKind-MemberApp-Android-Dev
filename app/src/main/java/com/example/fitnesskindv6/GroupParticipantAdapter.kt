@@ -10,16 +10,26 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 
 class GroupParticipantAdapter(
-    initialParticipants: List<UserProfile>
+    initialParticipants: List<UserProfile>,
+    initialAdminUids: Set<String> = emptySet()
 ) : RecyclerView.Adapter<GroupParticipantAdapter.VH>() {
 
     private var allParticipants: List<UserProfile> = initialParticipants.toList()
     private var visibleParticipants: List<UserProfile> = initialParticipants.toList()
+    private var groupAdminUids: Set<String> = initialAdminUids
     private var lastQuery: String = ""
 
-    fun updateParticipants(newParticipants: List<UserProfile>) {
-        allParticipants = newParticipants.toList()
+    fun updateParticipants(newParticipants: List<UserProfile>, newAdminUids: Set<String> = groupAdminUids) {
+        groupAdminUids = newAdminUids
+        allParticipants = newParticipants.sortedWith(
+            compareBy<UserProfile> { if (it.uid in groupAdminUids) 0 else 1 }
+                .thenBy { it.view_username.lowercase(java.util.Locale.ROOT) }
+        )
         filter(lastQuery)
+    }
+
+    fun updateAdminUids(newAdminUids: Set<String>) {
+        updateParticipants(allParticipants, newAdminUids)
     }
 
     fun filter(query: String): Int {
@@ -42,6 +52,7 @@ class GroupParticipantAdapter(
         val ivPic: ImageView = v.findViewById(R.id.ivParticipantPic)
         val tvName: TextView = v.findViewById(R.id.tvParticipantName)
         val tvUsername: TextView = v.findViewById(R.id.tvParticipantUsername)
+        val tvAdminBadge: TextView = v.findViewById(R.id.tvParticipantAdminBadge)
         val ivVerified: ImageView? = null
     }
 
@@ -54,6 +65,7 @@ class GroupParticipantAdapter(
         val p = visibleParticipants[position]
         holder.tvUsername.text = "@${p.save_username}"
         holder.tvName.text = p.view_username
+        holder.tvAdminBadge.visibility = if (p.uid.isNotBlank() && p.uid in groupAdminUids) View.VISIBLE else View.GONE
 
         UserUIHelper.loadProfileAvatar(holder.ivPic, p, 8)
 

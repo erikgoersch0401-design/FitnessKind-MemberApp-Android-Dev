@@ -666,7 +666,8 @@ object MenuHelper {
     private suspend fun ensureKundenservice(db: com.google.firebase.firestore.FirebaseFirestore, myUid: String) {
         if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
         try {
-            db.collection("users").document("kundenservice").set(
+            val ksRef = db.collection("users").document("kundenservice")
+            if (!ksRef.get().await().exists()) ksRef.set(
                 mapOf(
                     "uid" to "kundenservice",
                     "view_username" to "Kundenservice",

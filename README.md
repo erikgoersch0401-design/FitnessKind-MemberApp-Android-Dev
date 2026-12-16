@@ -242,3 +242,18 @@ The primary UI container (`ProfileActivity`) hosts the bottom navigation bar man
 - **Courses (Kurse):** Live course listings, schedules, and subscription states managed via `CourseDao` and `AdminCourseActivity`.
 - **Admin Management & Realtime Sync:** Comprehensive CRUD interfaces for Admins (`AdminNewsActivity`, `AdminCourseActivity`, `AdminContestActivity`, `AdminTrainingPlansActivity`) paired with `FirestoreSyncHelper` for Room <-> Cloud synchronization.
 ```
+
+
+---
+
+## Update-Log (immer pflegen)
+
+Regel: Jede erledigte Arbeit hier eintragen und mit Zeitstempel abhaken.
+Format: - [x] YYYY-MM-DD HH:MM Beschreibung
+Offene Punkte: - [ ] Beschreibung
+
+- [x] 2026-12-16 12:24 Update-Log in beiden Projekten angelegt
+- [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
+- [ ] Galerie-Raster und Video zuschneiden
+- [ ] Neuer User Erstellung Test
+- [ ] PDF-Anhang Test

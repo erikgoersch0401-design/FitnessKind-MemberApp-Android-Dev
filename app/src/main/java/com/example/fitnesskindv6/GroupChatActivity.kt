@@ -52,11 +52,22 @@ class GroupChatActivity : AppCompatActivity() {
     private lateinit var btnGroupInfo: ImageButton
 
     private var groupOwnerUid: String = ""
+    private var groupDescription: String = ""
+    private var groupPhotoUpdatedAt: Long = 0L
 
     private val messages = mutableListOf<ChatMessage>()
     private val pendingUploads = mutableListOf<ChatMessage>()
+    private val participantProfilesMap = mutableMapOf<String, UserProfile>()
+    private var groupDocListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var groupMessagesListener: com.google.firebase.firestore.ListenerRegistration? = null
     private lateinit var adapter: ChatAdapter
     private lateinit var interactionController: ChatInteractionController
+
+    private val categoryPhotoObserver: () -> Unit = {
+        if (!isFinishing && !isDestroyed && ::adapter.isInitialized) {
+            adapter.notifyDataSetChanged()
+        }
+    }
 
     private val micPermissionLauncher: androidx.activity.result.ActivityResultLauncher<String> =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -136,7 +147,13 @@ class GroupChatActivity : AppCompatActivity() {
         adapter = ChatAdapter(messages, { option ->
             etMessage.setText(option)
             sendMessage()
-        }, { /* Handled via ChatInteractionController */ })
+        }, { /* Handled via ChatInteractionController */ }).apply {
+            isGroupChat = true
+            onSenderClick = { msg, cachedProfile ->
+                openSenderProfile(msg, cachedProfile)
+            }
+        }
+        UserUIHelper.addCategoryPhotoObserver(categoryPhotoObserver)
 
         interactionController = ChatInteractionController(
             activity = this,
@@ -179,51 +196,144 @@ class GroupChatActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadGroupAvatar(
+        target: ImageView,
+        picUrl: String?,
+        photoUpdatedAt: Long,
+        defaultPaddingDp: Int,
+        placeholderRes: Int,
+        circleCrop: Boolean
+    ) {
+        if (isFinishing || isDestroyed) return
+        val isDefault = picUrl == "default_group" || picUrl == "default" || picUrl.isNullOrBlank()
+        if (isDefault) {
+            try { Glide.with(this).clear(target) } catch (_: Exception) {}
+            target.setImageResource(placeholderRes)
+            val padding = (defaultPaddingDp * resources.displayMetrics.density).toInt()
+            target.setPadding(padding, padding, padding, padding)
+            target.imageTintList = android.content.res.ColorStateList.valueOf(
+                ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+            )
+            target.colorFilter = null
+        } else {
+            val cleanUrl = picUrl!!.trim()
+            target.imageTintList = null
+            target.colorFilter = null
+            target.setPadding(0, 0, 0, 0)
+            var req = Glide.with(this)
+                .load(cleanUrl)
+                .placeholder(placeholderRes)
+                .error(placeholderRes)
+            if (circleCrop) req = req.circleCrop()
+            if (photoUpdatedAt > 0L) {
+                req = req.signature(com.bumptech.glide.signature.ObjectKey("${cleanUrl}_$photoUpdatedAt"))
+            }
+            req.into(target)
+        }
+    }
+
+    private fun refreshParticipantProfiles(uids: List<String>) {
+        val cleanUids = uids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleanUids.isEmpty()) return
+        lifecycleScope.launch {
+            val fetched = UserUIHelper.fetchUsersByUids(db, cleanUids)
+            if (fetched.isEmpty()) return@launch
+            for (profile in fetched.values) {
+                if (profile.uid.isNotBlank()) participantProfilesMap[profile.uid] = profile
+                if (profile.save_username.isNotBlank()) {
+                    participantProfilesMap[profile.save_username.trim().lowercase(Locale.ROOT)] = profile
+                }
+            }
+            adapter.senderProfiles = HashMap(participantProfilesMap)
+            adapter.notifyDataSetChanged()
+        }
+    }
+
+    private fun openSenderProfile(message: ChatMessage, cachedProfile: UserProfile?) {
+        if (cachedProfile != null) {
+            MenuHelper.showOtherUserProfile(this, cachedProfile, this)
+            return
+        }
+        val uid = message.senderUid.trim()
+        val senderName = message.sender.trim().lowercase(Locale.ROOT)
+        if (uid.isEmpty() && senderName.isEmpty()) return
+
+        lifecycleScope.launch {
+            try {
+                var resolved: UserProfile? = null
+                if (uid.isNotEmpty()) {
+                    val doc = db.collection("users").document(uid).get().await()
+                    resolved = UserUIHelper.parseUserProfileDoc(doc)
+                }
+                if (resolved == null && senderName.isNotEmpty()) {
+                    val snap = db.collection("users")
+                        .whereEqualTo("save_username", senderName)
+                        .limit(1)
+                        .get()
+                        .await()
+                    if (!snap.isEmpty) {
+                        resolved = UserUIHelper.parseUserProfileDoc(snap.documents[0])
+                    }
+                }
+                if (resolved != null) {
+                    if (resolved.uid.isNotBlank()) participantProfilesMap[resolved.uid] = resolved
+                    if (resolved.save_username.isNotBlank()) {
+                        participantProfilesMap[resolved.save_username.trim().lowercase(Locale.ROOT)] = resolved
+                    }
+                    adapter.senderProfiles = HashMap(participantProfilesMap)
+                    MenuHelper.showOtherUserProfile(this@GroupChatActivity, resolved, this@GroupChatActivity)
+                } else {
+                    Toast.makeText(this@GroupChatActivity, "Nutzerprofil nicht gefunden", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                Toast.makeText(this@GroupChatActivity, "Nutzerprofil konnte nicht geladen werden", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     private fun setupGroupChat() {
-        db.collection("groups").document(groupId).addSnapshotListener { doc, _ ->
+        groupDocListener?.remove()
+        groupDocListener = db.collection("groups").document(groupId).addSnapshotListener { doc, _ ->
             if (doc == null || !doc.exists()) return@addSnapshotListener
             
             groupName = doc.getString("name") ?: "Gruppe"
+            groupDescription = doc.getString("description").orEmpty()
+            groupPhotoUpdatedAt = doc.getLong("groupPhotoUpdatedAt") ?: 0L
             tvTitle.text = groupName
             groupOwnerUid = doc.getString("createdByUid") ?: ""
 
-            val members = doc.get("memberUids") as? List<*>
-            tvMembers.text = "${members?.size ?: 0} Mitglieder"
-            
+            val memberUids = (doc.get("memberUids") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
+            tvMembers.text = "${memberUids.size} Mitglieder"
+            refreshParticipantProfiles(memberUids)
+
             val picUrl = doc.getString("groupPicUrl") ?: "default_group"
-            val isDefault = picUrl == "default_group" || picUrl == "default" || picUrl.isNullOrEmpty()
-            if (isDefault) {
-                ivAvatar.setImageResource(R.drawable.ic_person)
-                val padding = (10 * resources.displayMetrics.density).toInt()
-                ivAvatar.setPadding(padding, padding, padding, padding)
-                ivAvatar.imageTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
-            } else {
-                ivAvatar.imageTintList = null
-                ivAvatar.colorFilter = null
-                ivAvatar.setPadding(0, 0, 0, 0)
-                Glide.with(this@GroupChatActivity)
-                    .load(picUrl)
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(ivAvatar)
-            }
+            loadGroupAvatar(ivAvatar, picUrl, groupPhotoUpdatedAt, 10, R.drawable.ic_person, circleCrop = true)
         }
 
-        db.collection("groups").document(groupId)
+        groupMessagesListener?.remove()
+        groupMessagesListener = db.collection("groups").document(groupId)
             .collection("messages")
             .orderBy("timestamp", Query.Direction.ASCENDING)
             .addSnapshotListener { snapshot, e ->
                 if (e != null) return@addSnapshotListener
                 if (snapshot != null) {
                     messages.clear()
+                    val missingSenderUids = linkedSetOf<String>()
                     for (doc in snapshot.documents) {
                         val d = doc.data ?: continue
-                        messages.add(ChatMediaHelper.parseFirestoreMessage(doc.id, d))
+                        val parsed = ChatMediaHelper.parseFirestoreMessage(doc.id, d)
+                        messages.add(parsed)
+                        if (parsed.senderUid.isNotBlank() && !participantProfilesMap.containsKey(parsed.senderUid)) {
+                            missingSenderUids.add(parsed.senderUid)
+                        }
                     }
                     messages.addAll(pendingUploads)
                     adapter.notifyDataSetChanged()
                     if (messages.isNotEmpty()) {
                         rvMessages.scrollToPosition(messages.size - 1)
+                    }
+                    if (missingSenderUids.isNotEmpty()) {
+                        refreshParticipantProfiles(missingSenderUids.toList())
                     }
                     markChatAsRead()
                 }
@@ -488,42 +598,150 @@ class GroupChatActivity : AppCompatActivity() {
         updateGroupSummary("Medien", msg.timestamp)
     }
 
+    private fun openGroupPicPicker() {
+        val intent = Intent(Intent.ACTION_PICK)
+        intent.type = "image/*"
+        pickGroupPicLauncher.launch(intent)
+    }
+
     private fun showGroupInfoMenu() {
         MenuFactory.createStandardMenu(this, R.layout.bottom_group_profile) { view, dialog ->
+            val flGroupPicContainer = view.findViewById<View>(R.id.flGroupPicContainer)
             val ivGroupPic = view.findViewById<ImageView>(R.id.ivGroupPic)
+            val ivEditGroupPicBadge = view.findViewById<View>(R.id.ivEditGroupPicBadge)
+            val llGroupNameRow = view.findViewById<View>(R.id.llGroupNameRow)
             val tvGroupName = view.findViewById<TextView>(R.id.tvGroupName)
+            val btnEditGroupName = view.findViewById<ImageButton>(R.id.btnEditGroupName)
             val tvGroupCreated = view.findViewById<TextView>(R.id.tvGroupCreated)
+            val cvGroupDescription = view.findViewById<View>(R.id.cvGroupDescription)
+            val tvGroupDescription = view.findViewById<TextView>(R.id.tvGroupDescription)
+            val btnEditGroupDescription = view.findViewById<ImageButton>(R.id.btnEditGroupDescription)
+            val tvParticipantsHeader = view.findViewById<TextView>(R.id.tvParticipantsHeader)
+            val btnSearchParticipants = view.findViewById<ImageButton>(R.id.btnSearchParticipants)
+            val llParticipantSearch = view.findViewById<View>(R.id.llParticipantSearch)
+            val etSearchParticipants = view.findViewById<EditText>(R.id.etSearchParticipants)
+            val btnClearParticipantSearch = view.findViewById<ImageButton>(R.id.btnClearParticipantSearch)
+            val tvNoParticipantsFound = view.findViewById<TextView>(R.id.tvNoParticipantsFound)
             val rvParticipants = view.findViewById<RecyclerView>(R.id.rvGroupParticipants)
             val btnLeave = view.findViewById<Button>(R.id.btnLeaveGroup)
             val btnBackInfo = view.findViewById<ImageButton>(R.id.btnBackGroupInfo)
 
+            val participantAdapter = GroupParticipantAdapter(emptyList())
+            rvParticipants.layoutManager = LinearLayoutManager(this@GroupChatActivity)
+            rvParticipants.adapter = participantAdapter
+
+            fun renderDescription(desc: String) {
+                if (desc.isBlank()) {
+                    tvGroupDescription.text = "Gruppenbeschreibung hinzufügen (optional, max. 100 Zeichen)"
+                    tvGroupDescription.setTypeface(null, android.graphics.Typeface.ITALIC)
+                    tvGroupDescription.setTextColor(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
+                } else {
+                    tvGroupDescription.text = desc
+                    tvGroupDescription.setTypeface(null, android.graphics.Typeface.NORMAL)
+                    tvGroupDescription.setTextColor(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_primary))
+                }
+            }
+
+            fun hideKeyboard() {
+                try {
+                    val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.hideSoftInputFromWindow(etSearchParticipants.windowToken, 0)
+                } catch (_: Exception) {}
+            }
+
             tvGroupName.text = groupName
+            renderDescription(groupDescription)
             btnBackInfo.setOnClickListener { dialog.dismiss() }
 
-            db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
+            val pickPhotoClick = View.OnClickListener { openGroupPicPicker() }
+            flGroupPicContainer.setOnClickListener(pickPhotoClick)
+            ivGroupPic.setOnClickListener(pickPhotoClick)
+            ivEditGroupPicBadge.setOnClickListener(pickPhotoClick)
+
+            val editNameClick = View.OnClickListener { showEditNameDialog() }
+            llGroupNameRow.setOnClickListener(editNameClick)
+            tvGroupName.setOnClickListener(editNameClick)
+            btnEditGroupName.setOnClickListener(editNameClick)
+
+            val editDescClick = View.OnClickListener { showEditDescriptionDialog() }
+            cvGroupDescription.setOnClickListener(editDescClick)
+            btnEditGroupDescription.setOnClickListener(editDescClick)
+
+            btnSearchParticipants.setOnClickListener {
+                if (llParticipantSearch.visibility == View.VISIBLE) {
+                    etSearchParticipants.setText("")
+                    llParticipantSearch.visibility = View.GONE
+                    tvNoParticipantsFound.visibility = View.GONE
+                    hideKeyboard()
+                } else {
+                    llParticipantSearch.visibility = View.VISIBLE
+                    etSearchParticipants.requestFocus()
+                    try {
+                        val imm = getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                        imm?.showSoftInput(etSearchParticipants, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    } catch (_: Exception) {}
+                }
+            }
+
+            btnClearParticipantSearch.setOnClickListener {
+                if (etSearchParticipants.text.isNotEmpty()) {
+                    etSearchParticipants.setText("")
+                } else {
+                    llParticipantSearch.visibility = View.GONE
+                    tvNoParticipantsFound.visibility = View.GONE
+                    hideKeyboard()
+                }
+            }
+
+            etSearchParticipants.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    val q = s?.toString().orEmpty()
+                    val countFound = participantAdapter.filter(q)
+                    tvNoParticipantsFound.visibility = if (q.isNotBlank() && countFound == 0) View.VISIBLE else View.GONE
+                }
+                override fun afterTextChanged(s: Editable?) {}
+            })
+
+            var lastLoadedUids: List<String> = emptyList()
+            val infoListener = db.collection("groups").document(groupId).addSnapshotListener { doc, _ ->
+                if (doc == null || !doc.exists() || !dialog.isShowing) return@addSnapshotListener
+                val liveName = doc.getString("name") ?: "Gruppe"
+                val liveDesc = doc.getString("description").orEmpty()
+                val livePhotoTs = doc.getLong("groupPhotoUpdatedAt") ?: 0L
                 val createdAt = doc.getLong("createdAt") ?: 0L
                 val sdf = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.GERMAN)
-                tvGroupCreated.text = "Erstellt am ${sdf.format(Date(createdAt))}"
-                
+
+                groupName = liveName
+                groupDescription = liveDesc
+                groupPhotoUpdatedAt = livePhotoTs
+
+                tvGroupName.text = liveName
+                renderDescription(liveDesc)
+                tvGroupCreated.text = if (createdAt > 0L) "Erstellt am ${sdf.format(Date(createdAt))}" else ""
+
                 val picUrl = doc.getString("groupPicUrl") ?: "default_group"
-                val isDefault = picUrl == "default_group" || picUrl == "default" || picUrl.isNullOrEmpty()
-                if (isDefault) {
-                    ivGroupPic.setImageResource(R.drawable.ic_community)
-                    val padding = (48 * resources.displayMetrics.density).toInt()
-                    ivGroupPic.setPadding(padding, padding, padding, padding)
-                    ivGroupPic.imageTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
-                } else {
-                    ivGroupPic.imageTintList = null
-                    ivGroupPic.colorFilter = null
-                    ivGroupPic.setPadding(0, 0, 0, 0)
-                    Glide.with(this@GroupChatActivity)
-                        .load(picUrl)
-                        .placeholder(R.drawable.ic_community)
-                        .into(ivGroupPic)
-                }
+                loadGroupAvatar(ivGroupPic, picUrl, livePhotoTs, 48, R.drawable.ic_community, circleCrop = false)
 
                 val memberUids = (doc.get("memberUids") as? List<*>)?.filterIsInstance<String>() ?: emptyList()
-                fetchAndDisplayParticipants(memberUids, rvParticipants)
+                tvParticipantsHeader.text = "Teilnehmer (${memberUids.size})"
+                if (memberUids != lastLoadedUids) {
+                    lastLoadedUids = memberUids
+                    fetchAndDisplayParticipants(memberUids, participantAdapter, tvNoParticipantsFound, etSearchParticipants)
+                }
+            }
+
+            val infoCategoryObserver: () -> Unit = {
+                if (dialog.isShowing) {
+                    participantAdapter.notifyDataSetChanged()
+                }
+            }
+            UserUIHelper.addCategoryPhotoObserver(infoCategoryObserver)
+
+            dialog.setOnDismissListener {
+                infoListener.remove()
+                UserUIHelper.removeCategoryPhotoObserver(infoCategoryObserver)
+                hideKeyboard()
             }
 
             btnLeave.setOnClickListener {
@@ -532,18 +750,26 @@ class GroupChatActivity : AppCompatActivity() {
         }.show()
     }
 
-    private fun fetchAndDisplayParticipants(uids: List<String>, rv: RecyclerView) {
-        if (uids.isEmpty()) return
-        
+    private fun fetchAndDisplayParticipants(
+        uids: List<String>,
+        participantAdapter: GroupParticipantAdapter,
+        tvNoFound: TextView,
+        etSearch: EditText
+    ) {
+        if (uids.isEmpty()) {
+            participantAdapter.updateParticipants(emptyList())
+            return
+        }
+
         lifecycleScope.launch {
-            val profiles = mutableListOf<UserProfile>()
-            val chunks = uids.chunked(10)
-            for (chunk in chunks) {
-                val snap = db.collection("users").whereIn("uid", chunk).get().await()
-                profiles.addAll(snap.toObjects(UserProfile::class.java))
-            }
-            rv.layoutManager = LinearLayoutManager(this@GroupChatActivity)
-            rv.adapter = GroupParticipantAdapter(profiles)
+            val fetched = UserUIHelper.fetchUsersByUids(db, uids)
+            val profiles = fetched.values
+                .distinctBy { it.uid }
+                .sortedBy { it.view_username.lowercase(Locale.ROOT) }
+            participantAdapter.updateParticipants(profiles)
+            val q = etSearch.text?.toString().orEmpty()
+            val countFound = participantAdapter.filter(q)
+            tvNoFound.visibility = if (q.isNotBlank() && countFound == 0) View.VISIBLE else View.GONE
         }
     }
 
@@ -583,40 +809,87 @@ class GroupChatActivity : AppCompatActivity() {
         }
     }
 
+    private fun compressGroupImageToJpegBytes(uri: Uri): ByteArray? {
+        return try {
+            val input = contentResolver.openInputStream(uri) ?: return null
+            val original = input.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return null
+            val maxSide = 1024
+            val w = original.width.coerceAtLeast(1)
+            val h = original.height.coerceAtLeast(1)
+            val scale = minOf(1f, maxSide.toFloat() / maxOf(w, h).toFloat())
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    original,
+                    (w * scale).toInt().coerceAtLeast(1),
+                    (h * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else {
+                original
+            }
+            val baos = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, baos)
+            if (scaled !== original) scaled.recycle()
+            original.recycle()
+            baos.toByteArray()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun uploadGroupPicture(uri: Uri) {
         val ref = storage.reference.child("group_profiles/$groupId/avatar.jpg")
-        Toast.makeText(this, "Profilbild wird aktualisiert...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Gruppenbild wird aktualisiert...", Toast.LENGTH_SHORT).show()
 
-        ref.putFile(uri).addOnSuccessListener {
+        val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+            .setContentType("image/jpeg")
+            .setCacheControl("no-cache")
+            .build()
+
+        val jpegBytes = compressGroupImageToJpegBytes(uri)
+        val uploadTask = if (jpegBytes != null && jpegBytes.isNotEmpty()) {
+            ref.putBytes(jpegBytes, metadata)
+        } else {
+            ref.putFile(uri, metadata)
+        }
+
+        uploadTask.addOnSuccessListener {
             ref.downloadUrl.addOnSuccessListener { downloadUri ->
+                val now = System.currentTimeMillis()
                 db.collection("groups").document(groupId)
-                    .update("groupPicUrl", downloadUri.toString())
+                    .update(
+                        mapOf(
+                            "groupPicUrl" to downloadUri.toString(),
+                            "groupPhotoUpdatedAt" to now
+                        )
+                    )
                     .addOnSuccessListener {
                         Toast.makeText(this, "Gruppenbild aktualisiert", Toast.LENGTH_SHORT).show()
                     }
+                    .addOnFailureListener { e ->
+                        Toast.makeText(this, "Speichern fehlgeschlagen: ${e.message ?: ""}", Toast.LENGTH_SHORT).show()
+                    }
             }
-        }.addOnFailureListener {
-            Toast.makeText(this, "Upload fehlgeschlagen", Toast.LENGTH_SHORT).show()
+        }.addOnFailureListener { e ->
+            Toast.makeText(this, "Upload fehlgeschlagen: ${e.message ?: ""}", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun showGroupOptionsMenu() {
         val options = if (myUid == groupOwnerUid) {
-            arrayOf("Name ändern", "Bild ändern", "Teilnehmer hinzufügen", "Gruppe löschen")
+            arrayOf("Gruppen-Info", "Name ändern", "Bild ändern", "Beschreibung ändern", "Teilnehmer hinzufügen", "Gruppe löschen")
         } else {
-            arrayOf("Gruppe verlassen")
+            arrayOf("Gruppen-Info", "Name ändern", "Bild ändern", "Beschreibung ändern", "Gruppe verlassen")
         }
 
         androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
             .setTitle("Gruppen-Optionen")
             .setItems(options) { _, which ->
                 when (options[which]) {
+                    "Gruppen-Info" -> showGroupInfoMenu()
                     "Name ändern" -> showEditNameDialog()
-                    "Bild ändern" -> {
-                        val intent = Intent(Intent.ACTION_PICK)
-                        intent.type = "image/*"
-                        pickGroupPicLauncher.launch(intent)
-                    }
+                    "Bild ändern" -> openGroupPicPicker()
+                    "Beschreibung ändern" -> showEditDescriptionDialog()
                     "Teilnehmer hinzufügen" -> showAddMembersDialog()
                     "Gruppe löschen" -> confirmDeleteGroup()
                     "Gruppe verlassen" -> confirmLeaveGroup()
@@ -693,16 +966,90 @@ class GroupChatActivity : AppCompatActivity() {
     }
 
     private fun showEditNameDialog() {
-        val et = EditText(this)
-        et.setText(groupName)
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * resources.displayMetrics.density).toInt(), pad, 0)
+        }
+        val et = EditText(this).apply {
+            setText(groupName)
+            hint = "Gruppenname"
+            isSingleLine = true
+            setSelection(text.length)
+        }
+        container.addView(et)
+
         androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
             .setTitle("Gruppenname ändern")
-            .setView(et)
+            .setView(container)
             .setPositiveButton("Speichern") { _, _ ->
                 val newName = et.text.toString().trim()
                 if (newName.isNotEmpty()) {
-                    db.collection("groups").document(groupId).update("name", newName)
+                    db.collection("groups").document(groupId)
+                        .update("name", newName)
+                        .addOnSuccessListener {
+                            Toast.makeText(this, "Gruppenname gespeichert", Toast.LENGTH_SHORT).show()
+                        }
+                } else {
+                    Toast.makeText(this, "Gruppenname darf nicht leer sein", Toast.LENGTH_SHORT).show()
                 }
+            }
+            .setNegativeButton("Abbrechen", null)
+            .show()
+    }
+
+    private fun showEditDescriptionDialog() {
+        val maxLen = 100
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * resources.displayMetrics.density).toInt(), pad, 0)
+        }
+        val et = EditText(this).apply {
+            setText(groupDescription.take(maxLen))
+            hint = "Gruppenbeschreibung (optional, max. 100 Zeichen)"
+            maxLines = 4
+            minLines = 2
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            filters = arrayOf(android.text.InputFilter.LengthFilter(maxLen))
+            setSelection(text.length)
+        }
+        val tvCounter = TextView(this).apply {
+            text = "${et.text.length} / $maxLen Zeichen"
+            textSize = 12f
+            gravity = android.view.Gravity.END
+            setPadding(0, (6 * resources.displayMetrics.density).toInt(), 0, 0)
+            setTextColor(ThemeHelper.getColorFromAttr(this@GroupChatActivity, R.attr.text_secondary))
+        }
+        et.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val len = s?.length ?: 0
+                tvCounter.text = "$len / $maxLen Zeichen"
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+        container.addView(et)
+        container.addView(tvCounter)
+
+        androidx.appcompat.app.AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setTitle("Gruppenbeschreibung")
+            .setView(container)
+            .setPositiveButton("Speichern") { _, _ ->
+                val newDesc = et.text.toString().trim().take(maxLen)
+                db.collection("groups").document(groupId)
+                    .update("description", newDesc)
+                    .addOnSuccessListener {
+                        groupDescription = newDesc
+                        Toast.makeText(
+                            this,
+                            if (newDesc.isEmpty()) "Gruppenbeschreibung geleert" else "Gruppenbeschreibung gespeichert",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .addOnFailureListener { e ->
+                        Toast.makeText(this, "Fehler: ${e.message ?: ""}", Toast.LENGTH_SHORT).show()
+                    }
             }
             .setNegativeButton("Abbrechen", null)
             .show()
@@ -723,7 +1070,10 @@ class GroupChatActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        UserUIHelper.removeCategoryPhotoObserver(categoryPhotoObserver)
+        groupDocListener?.remove()
+        groupMessagesListener?.remove()
         interactionController.voiceRecorder.cancelRecording()
-        adapter.release()
+        if (::adapter.isInitialized) adapter.release()
     }
 }

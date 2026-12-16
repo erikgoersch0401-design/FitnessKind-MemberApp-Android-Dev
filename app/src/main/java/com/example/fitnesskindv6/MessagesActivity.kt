@@ -61,7 +61,8 @@ class MessagesActivity : AppCompatActivity() {
         val timestamp: Long,
         val picUrl: String,
         val unreadCount: Int = 0,
-        val isRead: Boolean = true
+        val isRead: Boolean = true,
+        val photoUpdatedAt: Long = 0L
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -209,7 +210,8 @@ class MessagesActivity : AppCompatActivity() {
                                 timestamp = doc.getLong("lastMessageTimestamp") ?: doc.getLong("createdAt") ?: 0L,
                                 picUrl = doc.getString("groupPicUrl") ?: "default",
                                 unreadCount = unreadCount,
-                                isRead = isRead
+                                isRead = isRead,
+                                photoUpdatedAt = doc.getLong("groupPhotoUpdatedAt") ?: 0L
                             ))
                         }
                         
@@ -269,11 +271,14 @@ class MessagesActivity : AppCompatActivity() {
                 holder.iv.imageTintList = null
                 holder.iv.colorFilter = null
                 holder.iv.setPadding(0, 0, 0, 0)
-                Glide.with(holder.iv.context)
+                val req = Glide.with(holder.iv.context)
                     .load(g.picUrl)
                     .placeholder(R.drawable.ic_person)
                     .circleCrop()
-                    .into(holder.iv)
+                val finalReq = if (g.photoUpdatedAt > 0L) {
+                    req.signature(com.bumptech.glide.signature.ObjectKey("${g.picUrl}_${g.photoUpdatedAt}"))
+                } else req
+                finalReq.into(holder.iv)
             }
             holder.itemView.setOnClickListener { onClick(g) }
         }

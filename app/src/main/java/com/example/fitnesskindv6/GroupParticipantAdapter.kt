@@ -10,14 +10,39 @@ import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 
 class GroupParticipantAdapter(
-    private val participants: List<UserProfile>
+    initialParticipants: List<UserProfile>
 ) : RecyclerView.Adapter<GroupParticipantAdapter.VH>() {
+
+    private var allParticipants: List<UserProfile> = initialParticipants.toList()
+    private var visibleParticipants: List<UserProfile> = initialParticipants.toList()
+    private var lastQuery: String = ""
+
+    fun updateParticipants(newParticipants: List<UserProfile>) {
+        allParticipants = newParticipants.toList()
+        filter(lastQuery)
+    }
+
+    fun filter(query: String): Int {
+        lastQuery = query
+        val q = query.trim().lowercase(java.util.Locale.ROOT)
+        visibleParticipants = if (q.isEmpty()) {
+            allParticipants
+        } else {
+            allParticipants.filter { p ->
+                p.view_username.lowercase(java.util.Locale.ROOT).contains(q) ||
+                    p.save_username.lowercase(java.util.Locale.ROOT).contains(q) ||
+                    p.profileName.lowercase(java.util.Locale.ROOT).contains(q)
+            }
+        }
+        notifyDataSetChanged()
+        return visibleParticipants.size
+    }
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val ivPic: ImageView = v.findViewById(R.id.ivParticipantPic)
         val tvName: TextView = v.findViewById(R.id.tvParticipantName)
         val tvUsername: TextView = v.findViewById(R.id.tvParticipantUsername)
-        val ivVerified: ImageView? = null // Optional if we want to show it, but item_group_participant.xml doesn't have it yet based on what I read, wait let me check.
+        val ivVerified: ImageView? = null
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -26,10 +51,10 @@ class GroupParticipantAdapter(
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val p = participants[position]
+        val p = visibleParticipants[position]
         holder.tvUsername.text = "@${p.save_username}"
         holder.tvName.text = p.view_username
-        
+
         UserUIHelper.loadProfileAvatar(holder.ivPic, p, 8)
 
         holder.itemView.setOnClickListener {
@@ -40,5 +65,5 @@ class GroupParticipantAdapter(
         }
     }
 
-    override fun getItemCount() = participants.size
+    override fun getItemCount() = visibleParticipants.size
 }

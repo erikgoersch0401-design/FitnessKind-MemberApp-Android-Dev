@@ -45,10 +45,41 @@ class ChatAdapter(
     var currentUserUid: String = "",
     var onReactionToggle: ((ChatMessage, String) -> Unit)? = null,
     var onBubbleLongClick: ((ChatMessage, View) -> Unit)? = null,
-    var onMessageTap: ((ChatMessage, View) -> Boolean)? = null
+    var onMessageTap: ((ChatMessage, View) -> Boolean)? = null,
+    var isGroupChat: Boolean = false,
+    var senderProfiles: Map<String, UserProfile> = emptyMap(),
+    var onSenderClick: ((ChatMessage, UserProfile?) -> Unit)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     val selectedMessageIds = linkedSetOf<String>()
+
+    private val groupSenderColors = intArrayOf(
+        Color.parseColor("#60A5FA"),
+        Color.parseColor("#34D399"),
+        Color.parseColor("#FBBF24"),
+        Color.parseColor("#F472B6"),
+        Color.parseColor("#A78BFA"),
+        Color.parseColor("#2DD4BF"),
+        Color.parseColor("#FB923C"),
+        Color.parseColor("#FCA5A5")
+    )
+
+    private fun resolveGroupSenderColor(key: String): Int {
+        val hash = key.lowercase(Locale.ROOT).hashCode()
+        val idx = ((hash % groupSenderColors.size) + groupSenderColors.size) % groupSenderColors.size
+        return groupSenderColors[idx]
+    }
+
+    private fun resolveSenderProfile(message: ChatMessage): UserProfile? {
+        if (message.senderUid.isNotBlank()) {
+            senderProfiles[message.senderUid]?.let { return it }
+        }
+        val lowerSender = message.sender.trim().lowercase(Locale.ROOT)
+        if (lowerSender.isNotBlank()) {
+            senderProfiles[lowerSender]?.let { return it }
+        }
+        return null
+    }
 
     private val VIEW_TYPE_USER = 1
     private val VIEW_TYPE_AI = 2
@@ -236,17 +267,49 @@ class ChatAdapter(
             }
 
             holder.tvTime.text = timeFormat.format(Date(message.timestamp))
-            
-            if (message.sender.isNotEmpty() && message.sender != "AI" && message.sender != "CrownBot") {
-                val context = holder.itemView.context
-                if (context is DirectChatActivity) {
-                    holder.tvSender?.visibility = View.GONE
-                } else {
-                    holder.tvSender?.visibility = View.VISIBLE
-                    holder.tvSender?.text = message.sender
+
+            val isSystemSender = message.sender == "AI" || message.sender == "CrownBot"
+            if (isGroupChat && !isSystemSender && (message.sender.isNotEmpty() || message.senderUid.isNotEmpty())) {
+                val senderProfile = resolveSenderProfile(message)
+                val displayName = senderProfile?.view_username?.takeIf { it.isNotBlank() }
+                    ?: message.sender.ifBlank { "Mitglied" }
+                val colorKey = message.senderUid.ifBlank { message.sender }
+
+                holder.cvSenderAvatar?.visibility = View.VISIBLE
+                holder.ivSenderAvatar?.let { iv ->
+                    UserUIHelper.loadProfileAvatar(iv, senderProfile, 6)
                 }
+
+                holder.tvSender?.visibility = View.VISIBLE
+                holder.tvSender?.text = displayName
+                holder.tvSender?.setTextColor(resolveGroupSenderColor(colorKey))
+
+                val openSenderProfile = View.OnClickListener { view ->
+                    if (selectedMessageIds.isNotEmpty()) {
+                        handleTap(view)
+                    } else {
+                        onSenderClick?.invoke(message, senderProfile)
+                    }
+                }
+                holder.tvSender?.setOnClickListener(openSenderProfile)
+                holder.cvSenderAvatar?.setOnClickListener(openSenderProfile)
+                holder.ivSenderAvatar?.setOnClickListener(openSenderProfile)
             } else {
-                holder.tvSender?.visibility = View.GONE
+                holder.cvSenderAvatar?.visibility = View.GONE
+                holder.cvSenderAvatar?.setOnClickListener(null)
+                holder.ivSenderAvatar?.setOnClickListener(null)
+                holder.tvSender?.setOnClickListener(null)
+                if (message.sender.isNotEmpty() && !isSystemSender) {
+                    val context = holder.itemView.context
+                    if (context is DirectChatActivity) {
+                        holder.tvSender?.visibility = View.GONE
+                    } else {
+                        holder.tvSender?.visibility = View.VISIBLE
+                        holder.tvSender?.text = message.sender
+                    }
+                } else {
+                    holder.tvSender?.visibility = View.GONE
+                }
             }
         }
     }
@@ -514,6 +577,8 @@ class ChatAdapter(
         val audioSeekBar: SeekBar = view.findViewById(R.id.audioSeekBar)
         val tvAudioDuration: TextView? = view.findViewById(R.id.tvAudioDuration)
         val tvSender: TextView? = view.findViewById(R.id.tvChatSender)
+        val cvSenderAvatar: View? = view.findViewById(R.id.cvChatSenderAvatar)
+        val ivSenderAvatar: ImageView? = view.findViewById(R.id.ivChatSenderAvatar)
         val llReactions: LinearLayout? = view.findViewById(R.id.llChatReactions)
     }
 

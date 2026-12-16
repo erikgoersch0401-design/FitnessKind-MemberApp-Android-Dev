@@ -24,26 +24,58 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
+    <androidx.cardview.widget.CardView
+        android:id="@+id/cvChatSenderAvatar"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginStart="2dp"
+        android:layout_marginTop="4dp"
+        android:backgroundTint="?attr/surface_bg"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone"
+        app:cardCornerRadius="16dp"
+        app:cardElevation="0dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tvDateSeparator"
+        tools:visibility="visible">
+
+        <ImageView
+            android:id="@+id/ivChatSenderAvatar"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_person" />
+    </androidx.cardview.widget.CardView>
+
     <LinearLayout
         android:id="@+id/llAiContainer"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
         android:layout_marginTop="4dp"
-        android:maxWidth="300dp"
+        android:maxWidth="280dp"
         android:background="@drawable/bg_chat_bubble_ai"
         android:orientation="vertical"
         android:padding="12dp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvDateSeparator">
+        app:layout_constrainedWidth="true"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toEndOf="@id/cvChatSenderAvatar"
+        app:layout_constraintTop_toBottomOf="@id/tvDateSeparator"
+        app:layout_goneMarginStart="0dp">
 
         <TextView
             android:id="@+id/tvChatSender"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="?attr/text_secondary"
-            android:textSize="12sp"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingBottom="3dp"
+            android:textColor="#60A5FA"
+            android:textSize="13sp"
             android:textStyle="bold"
-            android:layout_marginBottom="2dp"
             android:visibility="gone"
             tools:text="Sender"
             tools:visibility="visible" />

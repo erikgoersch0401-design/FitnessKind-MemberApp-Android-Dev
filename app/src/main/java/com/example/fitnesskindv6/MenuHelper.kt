@@ -1183,6 +1183,7 @@ object MenuHelper {
 
                         val groupData = hashMapOf(
                             "name" to dynamicGroupName,
+                            "description" to "",
                             "isGroup" to true,
                             "members" to memberUsernames,
                             "memberUids" to memberUids,

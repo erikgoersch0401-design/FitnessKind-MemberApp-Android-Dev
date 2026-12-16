@@ -186,7 +186,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val currentUser = localDb.userDao().getCurrentUser() ?: return@launch
             val myUid = currentUser.uid
-            val otherUid = targetProfile.uid
+            val otherUid = targetProfile.uid.ifBlank { targetProfile.save_username.trim().lowercase(Locale.ROOT) }
             if (otherUid.isBlank()) return@launch
 
             // Eindeutige ID basierend auf UIDs statt Namen
@@ -684,9 +684,7 @@ class OtherUserProfileActivity : AppCompatActivity() {
     }
 
     private fun refreshProfileDataFromCloud(username: String) {
-        // Zuerst über den Usernamen die UID finden oder direkt UID nutzen wenn vorhanden
-        // Da wir das Profilobjekt haben, nutzen wir die UID
-        val uid = userProfile.uid
+        val uid = userProfile.uid.ifBlank { username.trim().lowercase(Locale.ROOT) }
         if (uid.isEmpty()) return
 
         db.collection("users").document(uid).get()

@@ -227,11 +227,7 @@ object FriendSearchHelper {
             holder.tvUsername.text = p.view_username // Jetzt getauscht: tvUsername zeigt Anzeigenamen
             UserUIHelper.applyFitnessKindIdentity(p, holder.tvProfileName, holder.ivVerified, holder.tvLabel, useUsernameAsPrimary = true)
 
-            Glide.with(holder.itemView.context)
-                .load(if (p.profilePicUrl == "default") R.drawable.ic_person else p.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
+            UserUIHelper.loadProfileAvatar(holder.ivAvatar, p, 8)
 
             // Icon Logik basierend auf dem normalisierten Status
             UserUIHelper.applyFriendshipStatus(status.replace("_sent", "").replace("_received", "incoming"), holder.btnChat)

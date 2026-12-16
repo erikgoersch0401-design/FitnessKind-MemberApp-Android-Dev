@@ -555,7 +555,7 @@ class DirectChatActivity : AppCompatActivity() {
             ),
             "userAvatars" to mapOf(
                 myUid to myAvatarUrl,
-                targetUser.uid to targetUser.profilePicUrl
+                targetUser.uid to UserUIHelper.resolveProfilePhoto(targetUser).first.ifBlank { targetUser.profilePicUrl.ifBlank { "default" } }
             )
         )
         db.collection("direct_chats").document(chatId).set(summaryData, SetOptions.merge())
@@ -749,7 +749,7 @@ class DirectChatActivity : AppCompatActivity() {
                                 ),
                                 "userAvatars" to mapOf(
                                     myUid to myAvatarUrl,
-                                    targetUser.uid to targetUser.profilePicUrl
+                                    targetUser.uid to UserUIHelper.resolveProfilePhoto(targetUser).first.ifBlank { targetUser.profilePicUrl.ifBlank { "default" } }
                                 )
                             ),
                             SetOptions.merge()
@@ -823,7 +823,7 @@ class DirectChatActivity : AppCompatActivity() {
             ),
             "userAvatars" to mapOf(
                 myUid to myAvatarUrl,
-                targetUser.uid to targetUser.profilePicUrl
+                targetUser.uid to UserUIHelper.resolveProfilePhoto(targetUser).first.ifBlank { targetUser.profilePicUrl.ifBlank { "default" } }
             )
         )
         db.collection("direct_chats").document(chatId).set(summaryData, SetOptions.merge())

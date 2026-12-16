@@ -223,10 +223,62 @@ object UserUIHelper {
     )
 
     private val categoryPhotoMap = java.util.concurrent.ConcurrentHashMap<String, CategoryPhotoInfo>()
+    private val categoryUsersPhotoMap = java.util.concurrent.ConcurrentHashMap<String, CategoryPhotoInfo>()
+    private val categoryStaffPhotoMap = java.util.concurrent.ConcurrentHashMap<String, CategoryPhotoInfo>()
     private val categoryListeners = mutableListOf<com.google.firebase.firestore.ListenerRegistration>()
     private val categoryObservers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
     @Volatile
     private var categorySyncStarted = false
+
+    private fun readTimestampFlex(doc: com.google.firebase.firestore.DocumentSnapshot, field: String): Long {
+        val raw = try { doc.get(field) } catch (_: Exception) { null } ?: return 0L
+        return when (raw) {
+            is Number -> raw.toLong()
+            is com.google.firebase.Timestamp -> raw.toDate().time
+            is String -> raw.trim().toLongOrNull() ?: raw.trim().toDoubleOrNull()?.toLong() ?: 0L
+            else -> 0L
+        }
+    }
+
+    private fun readStringListFlex(doc: com.google.firebase.firestore.DocumentSnapshot, field: String): List<String> {
+        val raw = try { doc.get(field) } catch (_: Exception) { null } ?: return emptyList()
+        return when (raw) {
+            is List<*> -> raw.mapNotNull { it?.toString()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            is String -> raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            else -> emptyList()
+        }
+    }
+
+    private fun notifyCategoryObservers() {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        mainHandler.post {
+            categoryObservers.forEach { observer ->
+                try { observer() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun recomputeCategoryPhoto(catKey: String): Boolean {
+        val fromUsers = categoryUsersPhotoMap[catKey]
+        val fromStaff = categoryStaffPhotoMap[catKey]
+        val usersValid = fromUsers != null && isValidPhotoUrl(fromUsers.url)
+        val staffValid = fromStaff != null && isValidPhotoUrl(fromStaff.url)
+
+        val chosen = when {
+            usersValid && staffValid -> {
+                if (fromStaff!!.updatedAt > fromUsers!!.updatedAt) fromStaff else fromUsers
+            }
+            usersValid -> fromUsers!!
+            staffValid -> fromStaff!!
+            else -> CategoryPhotoInfo("", 0L)
+        }
+        val prev = categoryPhotoMap[catKey]
+        if (prev != chosen) {
+            categoryPhotoMap[catKey] = chosen
+            return true
+        }
+        return false
+    }
 
     fun ensureCategoryPhotoSync() {
         if (categorySyncStarted) return
@@ -238,25 +290,61 @@ object UserUIHelper {
                 for (catKey in CATEGORY_KEYS) {
                     val reg = db.collection("users").document(catKey)
                         .addSnapshotListener { doc, err ->
-                            if (err != null || doc == null || !doc.exists()) return@addSnapshotListener
-                            val url = doc.getString("profilePicUrl")?.trim().orEmpty()
-                            val ts = doc.getLong("photoUpdatedAt")
-                                ?: doc.getLong("updatedAt")
-                                ?: 0L
-                            val prev = categoryPhotoMap[catKey]
-                            val next = CategoryPhotoInfo(url, ts)
-                            if (prev != next) {
-                                categoryPhotoMap[catKey] = next
-                                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                                mainHandler.post {
-                                    categoryObservers.forEach { observer ->
-                                        try { observer() } catch (_: Exception) {}
-                                    }
-                                }
+                            if (err != null) return@addSnapshotListener
+                            val url = if (doc != null && doc.exists()) doc.getString("profilePicUrl")?.trim().orEmpty() else ""
+                            val ts = if (doc != null && doc.exists()) {
+                                val pTs = readTimestampFlex(doc, "photoUpdatedAt")
+                                if (pTs > 0L) pTs else readTimestampFlex(doc, "updatedAt")
+                            } else 0L
+                            categoryUsersPhotoMap[catKey] = CategoryPhotoInfo(url, ts)
+                            if (recomputeCategoryPhoto(catKey)) {
+                                notifyCategoryObservers()
                             }
                         }
                     categoryListeners.add(reg)
                 }
+
+                // Fallback & Live-Sync aus webtool_admins: Falls ein Mitarbeiter-Foto im WebTool
+                // hochgeladen wurde (z.B. bevor users/{kategorie} synchronisiert war), wird es
+                // sofort fuer die jeweilige Kategorie sichtbar (letzte Aenderung gewinnt).
+                val staffReg = db.collection("webtool_admins")
+                    .addSnapshotListener { snap, err ->
+                        if (err != null || snap == null) return@addSnapshotListener
+                        val bestByCat = mutableMapOf<String, CategoryPhotoInfo>()
+                        for (doc in snap.documents) {
+                            val url = doc.getString("profilePicUrl")?.trim().orEmpty()
+                            if (!isValidPhotoUrl(url)) continue
+                            val pTs = readTimestampFlex(doc, "photoUpdatedAt")
+                            val ts = if (pTs > 0L) pTs else readTimestampFlex(doc, "updatedAt")
+                            val cats = linkedSetOf<String>()
+                            readStringListFlex(doc, "categories").forEach { rawCat ->
+                                normalizeCategoryKey(rawCat)?.let { cats.add(it) }
+                            }
+                            if (cats.isEmpty()) {
+                                doc.getString("staffTitle")?.let { title ->
+                                    normalizeCategoryKey(title)?.let { cats.add(it) }
+                                }
+                            }
+                            for (catKey in cats) {
+                                val prev = bestByCat[catKey]
+                                if (prev == null || ts >= prev.updatedAt) {
+                                    bestByCat[catKey] = CategoryPhotoInfo(url, ts)
+                                }
+                            }
+                        }
+                        var changed = false
+                        for (catKey in CATEGORY_KEYS) {
+                            val next = bestByCat[catKey] ?: CategoryPhotoInfo("", 0L)
+                            categoryStaffPhotoMap[catKey] = next
+                            if (recomputeCategoryPhoto(catKey)) {
+                                changed = true
+                            }
+                        }
+                        if (changed) {
+                            notifyCategoryObservers()
+                        }
+                    }
+                categoryListeners.add(staffReg)
             } catch (_: Exception) {
                 categorySyncStarted = false
             }
@@ -275,9 +363,9 @@ object UserUIHelper {
     private fun normalizeCategoryKey(raw: String): String? {
         val clean = raw.trim().lowercase(java.util.Locale.ROOT)
         return when {
-            clean == "kundenservice" -> "kundenservice"
-            clean == "trainer" || clean == "trainerin" || clean == "trainer*in" -> "trainer"
-            clean == "studioleitung" -> "studioleitung"
+            clean == "kundenservice" || clean.contains("kundenservice") -> "kundenservice"
+            clean == "trainer" || clean == "trainerin" || clean == "trainer*in" || clean.contains("trainer") -> "trainer"
+            clean == "studioleitung" || clean.contains("studioleitung") -> "studioleitung"
             clean == "redakteur" || clean.contains("redakteur") || clean.contains("marketing") -> "redakteur"
             clean == "empfang" || clean.contains("empfang") -> "empfang"
             clean == "service" -> "service"
@@ -380,29 +468,65 @@ object UserUIHelper {
         imageView.colorFilter = null
         imageView.setPadding(0, 0, 0, 0)
 
-        val request = com.bumptech.glide.Glide.with(context)
+        val baseRequest = com.bumptech.glide.Glide.with(context)
             .load(cleanUrl)
             .placeholder(R.drawable.ic_person)
             .error(R.drawable.ic_person)
             .circleCrop()
 
-        if (photoVersion > 0L) {
-            request.signature(com.bumptech.glide.signature.ObjectKey("${cleanUrl}_$photoVersion"))
+        val finalRequest = if (photoVersion > 0L) {
+            baseRequest.signature(com.bumptech.glide.signature.ObjectKey("${cleanUrl}_$photoVersion"))
+        } else {
+            baseRequest
         }
-        request.into(imageView)
+        finalRequest.into(imageView)
     }
 
     fun parseUserProfileDoc(doc: com.google.firebase.firestore.DocumentSnapshot): UserProfile? {
         if (!doc.exists()) return null
-        val raw = doc.toObject(UserProfile::class.java) ?: return null
         val docId = doc.id
         val catLabel = CATEGORY_LABELS[docId.lowercase(java.util.Locale.ROOT)]
+        val raw = try {
+            doc.toObject(UserProfile::class.java)
+        } catch (_: Exception) {
+            UserProfile(
+                uid = doc.getString("uid")?.trim().orEmpty().ifBlank { docId },
+                save_username = doc.getString("save_username")?.trim().orEmpty(),
+                view_username = doc.getString("view_username")?.trim().orEmpty(),
+                profileName = doc.getString("profileName")?.trim().orEmpty(),
+                profilePicUrl = doc.getString("profilePicUrl")?.trim().orEmpty().ifBlank { "default" },
+                photoUpdatedAt = readTimestampFlex(doc, "photoUpdatedAt"),
+                updatedAt = readTimestampFlex(doc, "updatedAt"),
+                isServiceAccount = (doc.getBoolean("isServiceAccount") == true) || catLabel != null,
+                categories = readStringListFlex(doc, "categories"),
+                bio = doc.getString("bio").orEmpty(),
+                instagram = doc.getString("instagram").orEmpty(),
+                tiktok = doc.getString("tiktok").orEmpty(),
+                xPlatform = doc.getString("xPlatform").orEmpty(),
+                studios = readStringListFlex(doc, "studios"),
+                favoriteStudio = doc.getString("favoriteStudio").orEmpty(),
+                isVerified = doc.getBoolean("isVerified") == true,
+                userLabel = doc.getString("userLabel").orEmpty(),
+                statusList = readStringListFlex(doc, "statusList"),
+                rolesList = readStringListFlex(doc, "rolesList"),
+                createdAt = readTimestampFlex(doc, "createdAt").takeIf { it > 0L } ?: System.currentTimeMillis()
+            )
+        } ?: return null
+
+        val pTs = readTimestampFlex(doc, "photoUpdatedAt")
+        val uTs = readTimestampFlex(doc, "updatedAt")
+        val serviceFlag = raw.isServiceAccount || (doc.getBoolean("isServiceAccount") == true) || catLabel != null
+        val parsedCats = if (raw.categories.isNotEmpty()) raw.categories else readStringListFlex(doc, "categories")
+
         return raw.copy(
             uid = raw.uid.ifBlank { docId },
             save_username = raw.save_username.ifBlank { if (catLabel != null) docId else "" },
             view_username = raw.view_username.ifBlank { catLabel ?: raw.profileName.ifBlank { raw.save_username } },
             profileName = raw.profileName.ifBlank { catLabel ?: raw.view_username },
-            isServiceAccount = raw.isServiceAccount || catLabel != null
+            photoUpdatedAt = if (raw.photoUpdatedAt > 0L) raw.photoUpdatedAt else pTs,
+            updatedAt = if (raw.updatedAt > 0L) raw.updatedAt else uTs,
+            isServiceAccount = serviceFlag,
+            categories = parsedCats
         )
     }
 

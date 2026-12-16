@@ -239,11 +239,7 @@ class SearchResultBottomSheet : BottomSheetDialogFragment() {
             val tvLabel: TextView? = holder.itemView.findViewById(R.id.tvSearchLabel)
             UserUIHelper.applyFitnessKindIdentity(user, holder.tvProfileName, holder.ivVerified, tvLabel, null)
             
-            Glide.with(holder.itemView.context)
-                .load(if (user.profilePicUrl == "default") R.drawable.ic_person else user.profilePicUrl)
-                .placeholder(R.drawable.ic_person)
-                .circleCrop()
-                .into(holder.ivAvatar)
+            UserUIHelper.loadProfileAvatar(holder.ivAvatar, user, 8)
 
             holder.itemView.setOnClickListener { onUserClick(user, false) }
             

@@ -56,7 +56,7 @@
                 android:background="#26DC2626"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="3dp"
-                android:text="Feed"
+                android:text="Moments"
                 android:textColor="?attr/selected_red"
                 android:textSize="11sp"
                 android:textStyle="bold" />

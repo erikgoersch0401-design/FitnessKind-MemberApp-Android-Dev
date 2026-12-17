@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- Geladenes Cloud-Ergebnis: Foto / GIF -->
+    <ImageView
+        android:id="@+id/ivMomentCellMedia"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
+    <!-- Geladenes Cloud-Ergebnis: Text-Beitrag ohne Bild -->
+    <TextView
+        android:id="@+id/tvMomentCellTextOnly"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="5"
+        android:padding="10dp"
+        android:textColor="?attr/text_primary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <!-- Platzhalter-Rahmen für zukünftige Cloud-Ergebnisse -->
+    <LinearLayout
+        android:id="@+id/llMomentCellPlaceholder"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="8dp">
+
+        <ImageView
+            android:id="@+id/ivMomentCellPlaceholderIcon"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_exp_feed"
+            app:tint="#66888888" />
+
+        <TextView
+            android:id="@+id/tvMomentCellPlaceholder"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center"
+            android:text="Cloud-Moment"
+            android:textColor="?attr/text_secondary"
+            android:textSize="10.5sp" />
+    </LinearLayout>
+
+    <!-- Badge oben links (GIF / Karussell) -->
+    <TextView
+        android:id="@+id/tvMomentCellBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="6dp"
+        android:background="#AA000000"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:text="GIF"
+        android:textColor="@android:color/white"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Pflicht-KI-Banner immer sofort oben rechts sichtbar -->
+    <TextView
+        android:id="@+id/tvMomentCellAiBadge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="6dp"
+        android:background="@drawable/bg_ai_badge"
+        android:elevation="4dp"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="2dp"
+        android:text="KI"
+        android:textColor="#FFD54F"
+        android:textSize="9.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Fußzeile für geladene Cloud-Ergebnisse -->
+    <TextView
+        android:id="@+id/tvMomentCellAuthor"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#99000000"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="7dp"
+        android:paddingVertical="4dp"
+        android:textColor="@android:color/white"
+        android:textSize="10sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Automatische 3s-Overlay-Leiste oben: Profilbild (ohne roten Rahmen), Anzeigename & Datum -->
+    <LinearLayout
+        android:id="@+id/llMomentCellTopOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:background="#CC141418"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp"
+        android:visibility="gone">
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cvMomentCellOverlayAvatarWrap"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            app:cardBackgroundColor="?attr/app_bg"
+            app:cardCornerRadius="11dp"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <ImageView
+                android:id="@+id/ivMomentCellOverlayAvatar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:padding="4dp"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_person"
+                app:tint="?attr/text_secondary" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMomentCellOverlayName"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@android:color/white"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMomentCellOverlayDate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#CCFFFFFF"
+                android:textSize="9.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Automatische 3s-Overlay-Leiste unten: graue Trennlinie + Kommentare, Liken, Teilen, 3 Punkte -->
+    <LinearLayout
+        android:id="@+id/llMomentCellBottomOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="#CC141418"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#4DFFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/llMomentCellOverlayActions"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="2dp">
+
+            <ImageButton
+                android:id="@+id/btnMomentCellOverlayComment"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Kommentare"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_chat"
+                app:tint="@android:color/white" />
+
+            <ImageButton
+                android:id="@+id/btnMomentCellOverlayLike"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Liken"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_heart"
+                app:tint="@android:color/white" />
+
+            <ImageButton
+                android:id="@+id/btnMomentCellOverlayShare"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Teilen"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_share"
+                app:tint="@android:color/white" />
+
+            <ImageButton
+                android:id="@+id/btnMomentCellOverlayMore"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Weitere Optionen"
+                android:padding="7dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_more_vert"
+                app:tint="@android:color/white" />
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

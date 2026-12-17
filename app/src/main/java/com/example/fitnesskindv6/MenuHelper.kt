@@ -5,7 +5,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.Log
+import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -40,22 +43,53 @@ import java.util.Locale
 
 object MenuHelper {
 
+    private const val MAX_BIO_LENGTH = 70
+
     fun showSteckbriefMenu(activity: AppCompatActivity) {
         val db = AppDatabase.getDatabase(activity)
         MenuFactory.createStandardMenu(activity, R.layout.bottom_sheet_steckbrief) { view, dialog ->
             val etSteckbrief = view.findViewById<EditText>(R.id.etSteckbrief)
+            val tvSteckbriefCharCount = view.findViewById<TextView>(R.id.tvSteckbriefCharCount)
             val etInstagram = view.findViewById<EditText>(R.id.etInstagram)
             val etTikTok = view.findViewById<EditText>(R.id.etTikTok)
             val etX = view.findViewById<EditText>(R.id.etXPlatform)
             val btnSave = view.findViewById<Button>(R.id.btnSaveSteckbrief)
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseSteckbriefSheet)
 
+            fun resolveSheetColor(attrRes: Int, fallback: Int): Int {
+                val tv = TypedValue()
+                return if (activity.theme.resolveAttribute(attrRes, tv, true)) tv.data else fallback
+            }
+
+            fun updateBioCounter(length: Int) {
+                tvSteckbriefCharCount.text = "$length / $MAX_BIO_LENGTH Zeichen"
+                val color = if (length >= MAX_BIO_LENGTH) {
+                    resolveSheetColor(R.attr.selected_red, Color.parseColor("#CC0000"))
+                } else {
+                    resolveSheetColor(R.attr.text_secondary, Color.GRAY)
+                }
+                tvSteckbriefCharCount.setTextColor(color)
+            }
+
             val sharedPref = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-            etSteckbrief.setText(sharedPref.getString("steckbrief", ""))
+            val initialBio = sharedPref.getString("steckbrief", "").orEmpty().take(MAX_BIO_LENGTH)
+            etSteckbrief.setText(initialBio)
+            updateBioCounter(initialBio.length)
+
+            etSteckbrief.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    updateBioCounter(s?.length ?: 0)
+                }
+            })
 
             activity.lifecycleScope.launch {
                 val user = findCurrentUser(activity, db)
                 if (user != null) {
+                    if (initialBio.isBlank() && !user.bio.isNullOrBlank()) {
+                        etSteckbrief.setText(user.bio.take(MAX_BIO_LENGTH))
+                    }
                     etInstagram.setText(user.instagram)
                     etTikTok.setText(user.tiktok)
                     etX.setText(user.xPlatform)
@@ -63,7 +97,7 @@ object MenuHelper {
             }
 
             btnSave.setOnClickListener {
-                val text = etSteckbrief.text.toString()
+                val text = etSteckbrief.text.toString().take(MAX_BIO_LENGTH)
                 val insta = etInstagram.text.toString().trim().removePrefix("@")
                 val tiktok = etTikTok.text.toString().trim().removePrefix("@")
                 val xPlat = etX.text.toString().trim().removePrefix("@")

@@ -134,7 +134,7 @@ class ProfileActivity : AppCompatActivity() {
             }
         })
 
-        if (savedInstanceState == null) {
+        if (savedInstanceState == null && intent?.getStringExtra("NAVIGATE_TO").isNullOrBlank()) {
             replaceFragment(HomeFragment(), TAB_HOME)
         }
 

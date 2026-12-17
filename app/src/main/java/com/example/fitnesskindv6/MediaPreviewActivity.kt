@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.bumptech.glide.Glide
 import com.google.android.material.slider.RangeSlider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,10 +36,15 @@ class MediaPreviewActivity : AppCompatActivity() {
     private var fileName: String = ""
     private var isVideo = false
     private var isPdf = false
+    private var isGif = false
     private var isHd = false
     private var isMuted = false
     private var isDrawActive = false
+    private var isFilterBarVisible = false
+    private var selectedFilterName = "Original"
     private var selectedDrawColor = Color.RED
+    private var experienceMode = false
+    private var experienceMediaKind = ""
 
     private var videoDurationMs: Long = 0L
     private var trimStartMs: Long = 0L
@@ -62,7 +68,9 @@ class MediaPreviewActivity : AppCompatActivity() {
     private lateinit var btnMute: TextView
     private lateinit var btnEmoji: TextView
     private lateinit var btnTextAa: TextView
+    private lateinit var btnFilter: TextView
     private lateinit var btnDraw: TextView
+    private lateinit var hsvFilterControls: HorizontalScrollView
     private lateinit var hsvDrawControls: HorizontalScrollView
     private lateinit var hsvEmojiPicker: HorizontalScrollView
     private lateinit var llPdfControls: LinearLayout
@@ -71,6 +79,8 @@ class MediaPreviewActivity : AppCompatActivity() {
     private lateinit var tvTrimRangeInfo: TextView
     private lateinit var rangeVideoTrim: RangeSlider
     private lateinit var etCaption: EditText
+    private lateinit var btnNext: Button
+    private lateinit var flSendWrap: View
     private lateinit var btnSend: ImageButton
     private lateinit var pbExport: ProgressBar
 
@@ -81,11 +91,14 @@ class MediaPreviewActivity : AppCompatActivity() {
 
         val uriStr = intent.getStringExtra("MEDIA_URI") ?: run { finish(); return }
         sourceUri = Uri.parse(uriStr)
+        experienceMode = intent.getBooleanExtra("EXPERIENCE_MODE", false)
+        experienceMediaKind = intent.getStringExtra("EXPERIENCE_MEDIA_KIND").orEmpty()
 
         bindViews()
         applyWindowInsets()
         detectMediaType()
         setupToolbar()
+        setupFilterPicker()
         setupEmojiPicker()
         setupDrawColors()
         loadMediaPreview()
@@ -100,7 +113,9 @@ class MediaPreviewActivity : AppCompatActivity() {
         btnMute = findViewById(R.id.btnPreviewMute)
         btnEmoji = findViewById(R.id.btnPreviewEmoji)
         btnTextAa = findViewById(R.id.btnPreviewTextAa)
+        btnFilter = findViewById(R.id.btnPreviewFilter)
         btnDraw = findViewById(R.id.btnPreviewDraw)
+        hsvFilterControls = findViewById(R.id.hsvFilterControls)
         hsvDrawControls = findViewById(R.id.hsvDrawControls)
         hsvEmojiPicker = findViewById(R.id.hsvEmojiPicker)
         llPdfControls = findViewById(R.id.llPdfControls)
@@ -109,11 +124,20 @@ class MediaPreviewActivity : AppCompatActivity() {
         tvTrimRangeInfo = findViewById(R.id.tvTrimRangeInfo)
         rangeVideoTrim = findViewById(R.id.rangeVideoTrim)
         etCaption = findViewById(R.id.etPreviewCaption)
+        btnNext = findViewById(R.id.btnPreviewNext)
+        flSendWrap = findViewById(R.id.flPreviewSendWrap)
         btnSend = findViewById(R.id.btnPreviewSend)
         pbExport = findViewById(R.id.pbPreviewExport)
 
         val recipientName = intent.getStringExtra("RECIPIENT_NAME")?.takeIf { it.isNotBlank() } ?: "Chat"
-        findViewById<TextView>(R.id.tvPreviewRecipient).text = "An: $recipientName"
+        val tvRecipient = findViewById<TextView>(R.id.tvPreviewRecipient)
+        tvRecipient.text = "An: $recipientName"
+        if (experienceMode) {
+            tvRecipient.visibility = View.GONE
+            etCaption.visibility = View.GONE
+            flSendWrap.visibility = View.GONE
+            btnNext.visibility = View.VISIBLE
+        }
         findViewById<ImageButton>(R.id.btnPreviewClose).setOnClickListener { finish() }
 
         overlayView.onItemTapped = { item ->
@@ -148,14 +172,20 @@ class MediaPreviewActivity : AppCompatActivity() {
         isPdf = mimeType == "application/pdf" || lower.contains(".pdf")
         isVideo = !isPdf && (mimeType.startsWith("video/") ||
                 lower.contains(".mp4") || lower.contains(".mov") ||
-                lower.contains(".webm") || lower.contains(".mkv"))
+                lower.contains(".webm") || lower.contains(".mkv") ||
+                experienceMediaKind.equals("video", ignoreCase = true))
+        isGif = !isPdf && !isVideo && (mimeType == "image/gif" ||
+                lower.contains(".gif") ||
+                experienceMediaKind.equals("gif", ignoreCase = true))
 
         val badge = findViewById<TextView>(R.id.tvPreviewTypeBadge)
         badge.text = when {
             isPdf -> "PDF • ${fileName.ifEmpty { "Dokument" }}"
             isVideo -> "Video • ${fileName.ifEmpty { "Vorschau" }}"
+            isGif -> "GIF • ${fileName.ifEmpty { "Vorschau" }}"
             else -> fileName.ifEmpty { "Bild-Vorschau" }
         }
+        btnFilter.visibility = if (isPdf || isVideo) View.GONE else View.VISIBLE
     }
 
     private fun setupToolbar() {
@@ -182,11 +212,22 @@ class MediaPreviewActivity : AppCompatActivity() {
 
         btnTextAa.setOnClickListener {
             toggleDrawMode(false)
+            isFilterBarVisible = false
+            hsvFilterControls.visibility = View.GONE
             hsvEmojiPicker.visibility = View.GONE
             showTextDialog(null)
         }
 
+        btnFilter.setOnClickListener {
+            if (isDrawActive) toggleDrawMode(false)
+            hsvEmojiPicker.visibility = View.GONE
+            isFilterBarVisible = !isFilterBarVisible
+            hsvFilterControls.visibility = if (isFilterBarVisible) View.VISIBLE else View.GONE
+        }
+
         btnDraw.setOnClickListener {
+            isFilterBarVisible = false
+            hsvFilterControls.visibility = View.GONE
             toggleDrawMode(!isDrawActive)
             if (isDrawActive) hsvEmojiPicker.visibility = View.GONE
         }
@@ -195,6 +236,7 @@ class MediaPreviewActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnDrawClear).setOnClickListener { overlayView.clearAll() }
 
         btnSend.setOnClickListener { exportAndReturn() }
+        btnNext.setOnClickListener { exportAndReturn() }
     }
 
     private fun updateHdStyle() {
@@ -215,6 +257,75 @@ class MediaPreviewActivity : AppCompatActivity() {
         overlayView.setMode(if (active) MediaOverlayView.Mode.DRAW else MediaOverlayView.Mode.MOVE)
         hsvDrawControls.visibility = if (active) View.VISIBLE else View.GONE
         btnDraw.setTextColor(if (active) Color.parseColor("#FF4D4D") else Color.WHITE)
+    }
+
+    private fun setupFilterPicker() {
+        val filters = listOf("Original", "Warm", "Kühl", "S/W", "Kontrast", "Vivid")
+        val row = findViewById<LinearLayout>(R.id.llFilterChoices)
+        row.removeAllViews()
+        val chips = mutableListOf<Pair<String, TextView>>()
+
+        fun refreshFilterUi() {
+            for ((name, tv) in chips) {
+                val selected = name == selectedFilterName
+                tv.setTextColor(if (selected) Color.parseColor("#FF4D4D") else Color.WHITE)
+                tv.alpha = if (selected) 1f else 0.78f
+            }
+            btnFilter.setTextColor(if (selectedFilterName != "Original") Color.parseColor("#FF4D4D") else Color.WHITE)
+        }
+
+        for (name in filters) {
+            val tv = TextView(this).apply {
+                text = name
+                textSize = 12.5f
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setBackgroundResource(R.drawable.bg_preview_tool_pill)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(32)
+                ).apply { marginEnd = dp(8) }
+                gravity = android.view.Gravity.CENTER
+                setOnClickListener {
+                    selectedFilterName = name
+                    val matrix = buildFilterMatrix(name)
+                    ivPreviewImage.colorFilter = matrix?.let { ColorMatrixColorFilter(it) }
+                    refreshFilterUi()
+                }
+            }
+            chips.add(name to tv)
+            row.addView(tv)
+        }
+        refreshFilterUi()
+    }
+
+    private fun buildFilterMatrix(name: String): ColorMatrix? = when (name) {
+        "Warm" -> ColorMatrix(
+            floatArrayOf(
+                1.12f, 0f, 0f, 0f, 8f,
+                0f, 1.02f, 0f, 0f, 2f,
+                0f, 0f, 0.86f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        "Kühl" -> ColorMatrix(
+            floatArrayOf(
+                0.88f, 0f, 0f, 0f, 0f,
+                0f, 1.01f, 0f, 0f, 2f,
+                0f, 0f, 1.15f, 0f, 8f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        "S/W" -> ColorMatrix().apply { setSaturation(0f) }
+        "Kontrast" -> ColorMatrix(
+            floatArrayOf(
+                1.28f, 0f, 0f, 0f, -28f,
+                0f, 1.28f, 0f, 0f, -28f,
+                0f, 0f, 1.28f, 0f, -28f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        "Vivid" -> ColorMatrix().apply { setSaturation(1.45f) }
+        else -> null
     }
 
     private fun setupEmojiPicker() {
@@ -337,7 +448,18 @@ class MediaPreviewActivity : AppCompatActivity() {
         when {
             isVideo -> setupVideoPreview()
             isPdf -> setupPdfPreview()
+            isGif -> setupGifPreview()
             else -> setupImagePreview()
+        }
+    }
+
+    private fun setupGifPreview() {
+        ivPreviewImage.visibility = View.VISIBLE
+        Glide.with(this).load(sourceUri).fitCenter().into(ivPreviewImage)
+        overlayView.post {
+            if (overlayView.width > 0 && overlayView.height > 0) {
+                overlayView.setMediaBounds(0f, 0f, overlayView.width.toFloat(), overlayView.height.toFloat())
+            }
         }
     }
 
@@ -507,9 +629,16 @@ class MediaPreviewActivity : AppCompatActivity() {
     }
 
     private fun exportAndReturn() {
-        btnSend.isEnabled = false
-        btnSend.visibility = View.INVISIBLE
-        pbExport.visibility = View.VISIBLE
+        if (experienceMode) {
+            btnNext.isEnabled = false
+            flSendWrap.visibility = View.VISIBLE
+            btnSend.visibility = View.GONE
+            pbExport.visibility = View.VISIBLE
+        } else {
+            btnSend.isEnabled = false
+            btnSend.visibility = View.INVISIBLE
+            pbExport.visibility = View.VISIBLE
+        }
 
         val caption = etCaption.text.toString().trim()
         val overlayJson = overlayView.toJson()
@@ -534,14 +663,23 @@ class MediaPreviewActivity : AppCompatActivity() {
                                 sourceUri
                             }
                         }
+                        isGif && !overlayView.hasEdits() && selectedFilterName == "Original" -> sourceUri
                         else -> {
-                            // Bild: bei Overlays oder Komprimierungs-/HD-Export als JPEG rendern
+                            // Bild (oder GIF mit gezeichneten Overlays/Filter): als JPEG exportieren
                             val maxDim = if (isHd) 2560 else 1440
                             val quality = if (isHd) 94 else 82
-                            if (overlayView.hasEdits() || !isHd) {
+                            val filterMatrix = buildFilterMatrix(selectedFilterName)
+                            if (overlayView.hasEdits() || filterMatrix != null || !isHd) {
                                 val baseBmp = decodeScaledBitmap(sourceUri, maxDim)
                                 if (baseBmp != null) {
-                                    val mutable = baseBmp.copy(Bitmap.Config.ARGB_8888, true)
+                                    val mutable = Bitmap.createBitmap(baseBmp.width, baseBmp.height, Bitmap.Config.ARGB_8888)
+                                    val canvas = Canvas(mutable)
+                                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                        if (filterMatrix != null) {
+                                            colorFilter = ColorMatrixColorFilter(filterMatrix)
+                                        }
+                                    }
+                                    canvas.drawBitmap(baseBmp, 0f, 0f, paint)
                                     if (overlayView.hasEdits()) {
                                         overlayView.renderOntoBitmap(mutable)
                                     }
@@ -558,16 +696,25 @@ class MediaPreviewActivity : AppCompatActivity() {
                     }
                 }
 
+                val exportedMime = when {
+                    isPdf -> "application/pdf"
+                    isVideo -> "video/mp4"
+                    isGif && finalUri == sourceUri -> "image/gif"
+                    else -> if (finalUri != sourceUri) "image/jpeg" else mimeType.ifEmpty { "image/jpeg" }
+                }
+                val resultKind = when {
+                    isVideo -> "video"
+                    exportedMime == "image/gif" -> "gif"
+                    else -> experienceMediaKind.takeIf { it == "image" } ?: "image"
+                }
+
                 val result = Intent().apply {
                     putExtra("MEDIA_URI", finalUri.toString())
                     putExtra("CAPTION", caption)
                     putExtra("IS_HD", isHd)
                     putExtra("IS_MUTED", isMuted)
-                    putExtra("MEDIA_MIME", when {
-                        isPdf -> "application/pdf"
-                        isVideo -> "video/mp4"
-                        else -> mimeType.ifEmpty { "image/jpeg" }
-                    })
+                    putExtra("MEDIA_MIME", exportedMime)
+                    putExtra("EXPERIENCE_MEDIA_KIND", resultKind)
                     if (overlayJson.isNotEmpty()) {
                         putExtra("MEDIA_OVERLAY_JSON", overlayJson)
                     }
@@ -575,9 +722,15 @@ class MediaPreviewActivity : AppCompatActivity() {
                 setResult(Activity.RESULT_OK, result)
                 finish()
             } catch (e: Exception) {
-                btnSend.isEnabled = true
-                btnSend.visibility = View.VISIBLE
-                pbExport.visibility = View.GONE
+                if (experienceMode) {
+                    btnNext.isEnabled = true
+                    flSendWrap.visibility = View.GONE
+                    pbExport.visibility = View.GONE
+                } else {
+                    btnSend.isEnabled = true
+                    btnSend.visibility = View.VISIBLE
+                    pbExport.visibility = View.GONE
+                }
                 Toast.makeText(this@MediaPreviewActivity, "Export fehlgeschlagen: ${e.message}", Toast.LENGTH_LONG).show()
             }
         }

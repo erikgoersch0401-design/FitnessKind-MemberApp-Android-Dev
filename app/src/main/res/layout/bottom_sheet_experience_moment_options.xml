@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_bottom_sheet"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <View
+            android:layout_width="40dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_bottom_sheet_handle" />
+
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="40dp"
+                android:layout_marginEnd="40dp"
+                android:gravity="center"
+                android:text="Optionen"
+                android:textColor="?attr/text_primary"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                app:layout_constraintBottom_toBottomOf="@+id/btnCloseMomentOptions"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <ImageButton
+                android:id="@+id/btnCloseMomentOptions"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Schließen"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/text_secondary" />
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <Button
+            android:id="@+id/btnMomentOptionCopy"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:backgroundTint="#22888888"
+            android:text="Text / Link kopieren"
+            android:textAllCaps="false"
+            android:textColor="?attr/text_primary"
+            android:textStyle="bold" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginVertical="16dp"
+            android:background="#4D888888" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Beitrag melden"
+            android:textColor="?attr/selected_red"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Wähle einen Grund aus, warum dieser Beitrag geprüft werden soll:"
+            android:textColor="?attr/text_secondary"
+            android:textSize="12.5sp" />
+
+        <RadioGroup
+            android:id="@+id/rgMomentReportReason"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="vertical">
+
+            <RadioButton
+                android:id="@+id/rbReportSpam"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="Spam oder Werbung"
+                android:textColor="?attr/text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbReportInappropriate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Unangemessener Inhalt"
+                android:textColor="?attr/text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbReportHarassment"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Belästigung oder Hassrede"
+                android:textColor="?attr/text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbReportOther"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Sonstiges"
+                android:textColor="?attr/text_primary" />
+        </RadioGroup>
+
+        <EditText
+            android:id="@+id/etMomentReportNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="top|start"
+            android:hint="Optionaler Hinweis für das Team…"
+            android:inputType="textMultiLine|textCapSentences"
+            android:minLines="2"
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_secondary" />
+
+        <Button
+            android:id="@+id/btnSubmitMomentReport"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="14dp"
+            android:backgroundTint="?attr/selected_red"
+            android:text="Melden"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+</ScrollView>

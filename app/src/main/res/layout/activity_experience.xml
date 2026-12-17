@@ -72,21 +72,137 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toBottomOf="@id/clExperienceTopBar">
 
-        <!-- Horizontale 24h-Studio-Stories Leiste -->
-        <HorizontalScrollView
-            android:id="@+id/hsvExperienceStories"
+        <!-- Horizontale 24h-Stories-Leiste: Eigenes Profilbild links + grauer Trennbalken + Freunde/Empfehlungen -->
+        <LinearLayout
+            android:id="@+id/llExperienceStoriesBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:scrollbars="none">
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp">
 
+            <!-- Ganz links: Eigene Story (doppelt so groß wie „Mein Bereich“-Ring) -->
             <LinearLayout
-                android:id="@+id/llExperienceStories"
-                android:layout_width="wrap_content"
+                android:id="@+id/llExpOwnStory"
+                android:layout_width="68dp"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingHorizontal="14dp"
-                android:paddingVertical="10dp" />
-        </HorizontalScrollView>
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:paddingVertical="2dp">
+
+                <FrameLayout
+                    android:layout_width="56dp"
+                    android:layout_height="56dp">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/cvExpOwnStoryRing"
+                        android:layout_width="52dp"
+                        android:layout_height="52dp"
+                        android:layout_gravity="center"
+                        app:cardBackgroundColor="?attr/surface_bg"
+                        app:cardCornerRadius="26dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="?attr/selected_red"
+                        app:strokeWidth="1.5dp">
+
+                        <ImageView
+                            android:id="@+id/ivExpOwnStoryAvatar"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:padding="10dp"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_person"
+                            app:tint="?attr/text_secondary" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="bottom|end"
+                        app:cardBackgroundColor="?attr/selected_red"
+                        app:cardCornerRadius="10dp"
+                        app:cardElevation="2dp"
+                        app:strokeColor="?attr/app_bg"
+                        app:strokeWidth="1.5dp">
+
+                        <ImageView
+                            android:layout_width="12dp"
+                            android:layout_height="12dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_exp_add"
+                            app:tint="@android:color/white" />
+                    </com.google.android.material.card.MaterialCardView>
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvExpOwnStoryLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:text="Deine Storie"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- Dünner aufrechtstehender grauer Trennbalken -->
+            <View
+                android:id="@+id/vExpStoryDivider"
+                android:layout_width="1.5dp"
+                android:layout_height="44dp"
+                android:layout_gravity="center_vertical"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_story_divider_bar" />
+
+            <!-- Rechter Bereich: echte Stories von Freunden/Empfehlungen oder Hinweis -->
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <HorizontalScrollView
+                    android:id="@+id/hsvOtherStories"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:overScrollMode="never"
+                    android:scrollbars="none"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/llOtherStories"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <TextView
+                    android:id="@+id/tvNoStoriesAvailable"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_vertical"
+                    android:paddingStart="4dp"
+                    android:text="Keine Stories verfügbar"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="13sp"
+                    android:visibility="visible" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <View
+            android:id="@+id/vExpStoriesBottomDivider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="#1F888888" />
 
         <!-- Kopfkarte für „Mein Bereich“ -->
         <com.google.android.material.card.MaterialCardView
@@ -104,77 +220,277 @@
             app:strokeWidth="1.5dp">
 
             <LinearLayout
+                android:id="@+id/llExpMyHeaderContent"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:orientation="vertical"
                 android:padding="14dp">
 
-                <com.google.android.material.card.MaterialCardView
-                    android:layout_width="56dp"
-                    android:layout_height="56dp"
-                    app:cardBackgroundColor="?attr/app_bg"
-                    app:cardCornerRadius="28dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="?attr/selected_red"
-                    app:strokeWidth="1.5dp">
-
-                    <ImageView
-                        android:id="@+id/ivExpMyAvatar"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:padding="10dp"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_person"
-                        app:tint="?attr/text_secondary" />
-                </com.google.android.material.card.MaterialCardView>
-
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/tvExpMyDisplayName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Mein Bereich"
-                        android:textColor="?attr/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
+                    <!-- Profilbild-Bereich mit rotierenden Blasen (Anzeigename oben, @Nutzername unten) -->
+                    <FrameLayout
+                        android:id="@+id/flExpMyAvatarOrbit"
+                        android:layout_width="104dp"
+                        android:layout_height="100dp"
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="76dp"
+                            android:layout_height="76dp"
+                            android:layout_gravity="center"
+                            app:cardBackgroundColor="?attr/app_bg"
+                            app:cardCornerRadius="38dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="?attr/selected_red"
+                            app:strokeWidth="2dp">
+
+                            <ImageView
+                                android:id="@+id/ivExpMyAvatar"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@null"
+                                android:padding="14dp"
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/ic_person"
+                                app:tint="?attr/text_secondary" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <TextView
+                            android:id="@+id/tvExpMyDisplayName"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:alpha="0"
+                            android:background="@drawable/bg_profile_orbit_bubble"
+                            android:elevation="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:maxWidth="104dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="2dp"
+                            android:text="Mein Bereich"
+                            android:textColor="#FFFFFF"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:visibility="invisible" />
+
+                        <TextView
+                            android:id="@+id/tvExpMyHandle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center"
+                            android:alpha="0"
+                            android:background="@drawable/bg_profile_orbit_bubble"
+                            android:elevation="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:maxWidth="104dp"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="2dp"
+                            android:text="@mitglied"
+                            android:textColor="#E2E2EC"
+                            android:textSize="10sp"
+                            android:visibility="invisible" />
+                    </FrameLayout>
+
+                    <!-- Reiner Steckbrief-Biografie-Text neben dem Profilbild -->
                     <TextView
-                        android:id="@+id/tvExpMyHandle"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/tvExpMyBio"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="@mitglied"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:lineSpacingExtra="2dp"
+                        android:maxLines="5"
+                        android:text="Noch keine Biografie im Steckbrief hinterlegt."
                         android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:textSize="13sp" />
 
-                    <TextView
-                        android:id="@+id/tvExpMyStats"
+                    <!-- Aufklappbarer Highlights-Button mit Leuchtstern & animiertem Dreieck -->
+                    <LinearLayout
+                        android:id="@+id/llExpMyHighlightsToggle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="0 Beiträge · 0 aktive Stories"
-                        android:textColor="?attr/text_secondary"
-                        android:textSize="12sp" />
+                        android:layout_marginStart="8dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:clickable="true"
+                        android:contentDescription="Story-Highlights aufklappen"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="4dp"
+                        android:paddingVertical="4dp"
+                        android:visibility="gone">
+
+                        <FrameLayout
+                            android:layout_width="44dp"
+                            android:layout_height="44dp">
+
+                            <ImageView
+                                android:id="@+id/ivExpHighlightsGlowRing"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@null"
+                                android:src="@drawable/bg_highlight_glow_ring" />
+
+                            <View
+                                android:layout_width="38dp"
+                                android:layout_height="38dp"
+                                android:layout_gravity="center"
+                                android:background="@drawable/bg_highlight_circle_core" />
+
+                            <ImageView
+                                android:id="@+id/ivExpHighlightsStar"
+                                android:layout_width="26dp"
+                                android:layout_height="26dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_highlight_sparkle" />
+                        </FrameLayout>
+
+                        <ImageView
+                            android:id="@+id/ivExpMyHighlightsArrow"
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_marginStart="4dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_triangle_right"
+                            app:tint="?attr/text_primary" />
+                    </LinearLayout>
                 </LinearLayout>
 
-                <Button
-                    android:id="@+id/btnExpMyCreate"
-                    android:layout_width="wrap_content"
-                    android:layout_height="36dp"
-                    android:backgroundTint="?attr/selected_red"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Neuer Beitrag"
-                    android:textAllCaps="false"
-                    android:textColor="@android:color/white"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:background="#26888888" />
+
+                <!-- Fester geklippter Wechsel-Container: Kennzahlen <-> Story-Highlights ohne Größenänderung -->
+                <FrameLayout
+                    android:id="@+id/flExpMyBottomSwapSlot"
+                    android:layout_width="match_parent"
+                    android:layout_height="74dp"
+                    android:layout_marginTop="8dp"
+                    android:clipChildren="true"
+                    android:clipToPadding="true">
+
+                    <LinearLayout
+                        android:id="@+id/llExpMyStatsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvExpMyPostsCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="?attr/text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvExpMyPostsLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Beiträge"
+                                android:textColor="?attr/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvExpMyFollowersCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="?attr/text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Follower"
+                                android:textColor="?attr/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvExpMyFollowingCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="?attr/text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Gefolgt"
+                                android:textColor="?attr/text_secondary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/llExpMyHighlightsDrawer"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <HorizontalScrollView
+                            android:id="@+id/hsvExpMyHighlights"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:overScrollMode="ifContentScrolls"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/llExpMyHighlightsList"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
+                    </LinearLayout>
+                </FrameLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -190,73 +506,102 @@
                 android:clipToPadding="false"
                 android:paddingBottom="96dp" />
 
-            <!-- Onboarding / Leerzustand -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/cardExperienceOnboarding"
+            <!-- Empty-State in „Mein Bereich“ mit Glocke für den ersten Beitrag -->
+            <LinearLayout
+                android:id="@+id/llExpMyEmptyState"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="20dp"
-                android:layout_marginBottom="92dp"
-                android:visibility="gone"
-                app:cardBackgroundColor="?attr/surface_bg"
-                app:cardCornerRadius="18dp"
-                app:cardElevation="2dp"
-                app:strokeColor="?attr/selected_red"
-                app:strokeWidth="2dp">
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="24dp"
+                android:paddingBottom="84dp"
+                android:visibility="gone">
 
-                <LinearLayout
+                <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:orientation="vertical"
-                    android:padding="22dp">
+                    app:cardBackgroundColor="?attr/surface_bg"
+                    app:cardCornerRadius="18dp"
+                    app:cardElevation="2dp"
+                    app:strokeColor="#33888888"
+                    app:strokeWidth="1dp">
 
-                    <ImageView
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginBottom="12dp"
-                        android:src="@drawable/ic_experience"
-                        app:tint="?attr/selected_red" />
-
-                    <TextView
-                        android:id="@+id/tvExperienceOnboardingTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:gravity="center"
-                        android:text="Willkommen bei Experience"
-                        android:textColor="?attr/text_primary"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvExperienceOnboardingDesc"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:gravity="center"
-                        android:lineSpacingExtra="3dp"
-                        android:text="Teile 24h-Studio-Stories, Foto-Karussells mit mehreren Bildern oder vertikale Trainings-Clips im Vollbild."
-                        android:textColor="?attr/text_secondary"
-                        android:textSize="13.5sp" />
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:padding="22dp">
 
-                    <Button
-                        android:id="@+id/btnExperienceOnboardingCreate"
-                        android:layout_width="match_parent"
-                        android:layout_height="44dp"
-                        android:layout_marginTop="16dp"
-                        android:backgroundTint="?attr/selected_red"
-                        android:text="Ersten Beitrag teilen"
-                        android:textAllCaps="false"
-                        android:textColor="@android:color/white"
-                        android:textStyle="bold" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                        <TextView
+                            android:id="@+id/tvExpMyEmptyHeadline"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:text="Mitglied hat noch keinen Beitrag gepostet."
+                            android:textColor="?attr/text_primary"
+                            android:textSize="15.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvExpMyEmptySubtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center"
+                            android:lineSpacingExtra="2dp"
+                            android:text="Möchtest du benachrichtigt werden, sobald der erste Beitrag da ist?"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:id="@+id/llExpFirstPostBellToggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:foreground="?attr/selectableItemBackground"
+                            app:cardBackgroundColor="?attr/app_bg"
+                            app:cardCornerRadius="22dp"
+                            app:cardElevation="0dp"
+                            app:strokeColor="#4D888888"
+                            app:strokeWidth="1.2dp">
+
+                            <LinearLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="18dp"
+                                android:paddingVertical="10dp">
+
+                                <ImageView
+                                    android:id="@+id/ivExpFirstPostBellIcon"
+                                    android:layout_width="20dp"
+                                    android:layout_height="20dp"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_notifications"
+                                    app:tint="?attr/text_primary" />
+
+                                <TextView
+                                    android:id="@+id/tvExpFirstPostBellLabel"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:text="Benachrichtigen"
+                                    android:textColor="?attr/text_primary"
+                                    android:textSize="13.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </com.google.android.material.card.MaterialCardView>
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 
-    <!-- Einheitliche schwebende Experience-Taskleiste: [Feed | Clips | (+) | Mein Bereich] -->
+    <!-- Einheitliche schwebende Experience-Taskleiste: [Feed | Moments | (+) | Mein Bereich] -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/experienceBottomBar"
         android:layout_width="0dp"
@@ -279,7 +624,7 @@
             android:orientation="horizontal"
             android:paddingHorizontal="8dp">
 
-            <!-- Linke Hälfte: Feed & Clips -->
+            <!-- Linke Hälfte: Feed & Moments -->
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
@@ -287,7 +632,7 @@
                 android:orientation="horizontal"
                 android:weightSum="2">
 
-                <!-- Tab 1: Feed -->
+                <!-- Tab 1: Feed (Einzelansicht + Stories) -->
                 <LinearLayout
                     android:id="@+id/navExpFeed"
                     android:layout_width="0dp"
@@ -311,12 +656,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
                         android:text="Feed"
                         android:textColor="?attr/selected_red"
                         android:textSize="10sp" />
                 </LinearLayout>
 
-                <!-- Tab 2: Clips -->
+                <!-- Tab 2: Moments (15er-Mosaik + Stories + 3s-Overlays) -->
                 <LinearLayout
                     android:id="@+id/navExpClips"
                     android:layout_width="0dp"
@@ -340,7 +687,9 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Clips"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Moments"
                         android:textColor="?attr/text_secondary"
                         android:textSize="10sp" />
                 </LinearLayout>

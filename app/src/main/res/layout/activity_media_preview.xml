@@ -90,6 +90,19 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/btnPreviewFilter"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_preview_tool_pill"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:text="Filter"
+            android:textColor="#FFFFFF"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/btnPreviewDraw"
             android:layout_width="36dp"
             android:layout_height="34dp"
@@ -100,6 +113,25 @@
             android:textSize="16sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <!-- Filter Bar (sichtbar wenn Filter aktiv) -->
+    <HorizontalScrollView
+        android:id="@+id/hsvFilterControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#CC111827"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/llFilterChoices"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
 
     <!-- Draw Toolbar (sichtbar wenn Stift aktiv) -->
     <HorizontalScrollView
@@ -337,7 +369,22 @@
                 android:textColorHint="#9CA3AF"
                 android:textSize="15sp" />
 
+            <Button
+                android:id="@+id/btnPreviewNext"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="#CC0000"
+                android:text="Weiter"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <FrameLayout
+                android:id="@+id/flPreviewSendWrap"
                 android:layout_width="48dp"
                 android:layout_height="48dp">
 

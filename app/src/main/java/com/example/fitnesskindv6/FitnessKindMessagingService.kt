@@ -38,8 +38,8 @@ class FitnessKindMessagingService : FirebaseMessagingService() {
         val sharedPref = getSharedPreferences("user_data", Context.MODE_PRIVATE)
         val myUid = sharedPref.getString("uid", "") ?: ""
 
-        // Nur anzeigen, wenn die Nachricht für den aktuell eingeloggten Nutzer bestimmt ist
-        if (recipientUid.isNotEmpty() && myUid.isNotEmpty() && recipientUid != myUid) {
+        // Strikt empfängerbezogen: Keine Push-Anzeige für Gäste, Abgemeldete oder ohne exakt passende Empfänger-UID
+        if (myUid.isBlank() || myUid.startsWith("T-Uid") || recipientUid.isBlank() || recipientUid != myUid) {
             return
         }
 

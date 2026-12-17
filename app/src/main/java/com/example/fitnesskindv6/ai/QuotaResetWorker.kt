@@ -23,10 +23,13 @@ class QuotaResetWorker(appContext: Context, workerParams: WorkerParameters) :
         // Prüfung: Wenn kein SYSTEM_ERROR vorliegt, ist die Kommunikation wiederhergestellt
         return if (!response.startsWith("SYSTEM_ERROR:", ignoreCase = true)) {
             // Erfolg: API antwortet wieder
+            val activeUserUid = db.userDao().getCurrentUser()?.uid ?: ""
             NotificationHelper.showNotification(
                 applicationContext,
                 "CrownBot ist wieder bereit! ⚡",
-                "Dein tägliches Limit wurde zurückgesetzt. Lass uns gemeinsam an deinen Zielen arbeiten!"
+                "Dein tägliches Limit wurde zurückgesetzt. Lass uns gemeinsam an deinen Zielen arbeiten!",
+                type = "ai_quota_reset",
+                userUid = activeUserUid
             )
             Result.success()
         } else {

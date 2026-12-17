@@ -7,13 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import com.example.fitnesskindv6.AppDatabase
 import com.example.fitnesskindv6.CheckInReceiver
-import com.example.fitnesskindv6.NotificationEntity
+import com.example.fitnesskindv6.CloudNotificationManager
 import com.example.fitnesskindv6.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 
 object NotificationHelper {
     private const val CHANNEL_ID = "fitness_kind_notifications"
@@ -26,9 +22,9 @@ object NotificationHelper {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "FitnessKind Benachrichtigungen",
-                NotificationManager.IMPORTANCE_HIGH // HIGH sorgt für das "Aufpoppen" (Heads-up)
+                NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Benachrichtigungen für Check-Ins und KI-Status"
+                description = "Benachrichtigungen für Check-Ins, Chats und Cloud-Meldungen"
                 enableLights(true)
                 enableVibration(true)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
@@ -39,7 +35,7 @@ object NotificationHelper {
 
     fun showCheckInNotification(context: Context, studioName: String, username: String = "Athlet", userUid: String = "") {
         createNotificationChannel(context)
-        
+
         val checkInIntent = Intent(context, CheckInReceiver::class.java).apply {
             action = "com.example.fitnesskindv6.ACTION_CHECK_IN"
             putExtra("STUDIO_NAME", studioName)
@@ -60,23 +56,21 @@ object NotificationHelper {
             .setContentTitle("Training bereit?")
             .setContentText("Hallo $username, es wurde erkannt das du dich am $studioName befindest. Bist du bereit zu trainieren?")
             .setStyle(NotificationCompat.BigTextStyle().bigText("Hallo $username,\nes wurde erkannt das du dich am $studioName befindest.\n\nBist du bereit zu trainieren?"))
-            .setPriority(NotificationCompat.PRIORITY_HIGH) // Wichtig für Heads-up
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .addAction(R.drawable.ic_notifications, "Ja", checkInPendingIntent)
             .addAction(0, "Nein", ignorePendingIntent)
 
-        // Save to Database
-        val db = AppDatabase.getDatabase(context)
-        CoroutineScope(Dispatchers.IO).launch {
-            db.notificationDao().insert(
-                NotificationEntity(
-                    userUid = userUid,
-                    title = "Studio erkannt",
-                    message = "Vorschlag für Check-In bei $studioName"
-                )
-            )
-        }
+        // Nur mit gültiger Nutzer-UID in Cloud & Room sichern (niemals mit leerer Broadcast-UID)
+        CloudNotificationManager.saveOwnCloudNotification(
+            context = context,
+            title = "Studio erkannt",
+            message = "Vorschlag für Check-In bei $studioName",
+            type = "checkin",
+            userUidOverride = userUid,
+            senderName = "Studio GPS"
+        )
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(CHECKIN_NOTIFICATION_ID, builder.build())
@@ -85,12 +79,13 @@ object NotificationHelper {
     fun showLimitReachedNotification(context: Context, userUid: String = "") {
         val sharedPrefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
         if (!sharedPrefs.getBoolean("notify_limit_reached", true)) return
-        
+
         showNotification(
             context,
             "🔋 CrownBot macht Pause!",
             "Limit für heute erreicht. Ruh dich aus, morgen geht's weiter!",
             LIMIT_NOTIFICATION_ID,
+            type = "ai_limit",
             userUid = userUid
         )
     }
@@ -109,22 +104,54 @@ object NotificationHelper {
         )
     }
 
-    fun showNotification(context: Context, title: String, message: String, notificationId: Int = 1001, type: String = "INFO", extras: Map<String, String>? = null, userUid: String = "") {
-        createNotificationChannel(context)
-        
-        // Save to Database
-        val db = AppDatabase.getDatabase(context)
-        CoroutineScope(Dispatchers.IO).launch {
-            db.notificationDao().insert(
-                NotificationEntity(
-                    userUid = userUid,
-                    title = title,
-                    message = message,
-                    type = type
-                )
-            )
+    fun showNotification(
+        context: Context,
+        title: String,
+        message: String,
+        notificationId: Int = 1001,
+        type: String = "INFO",
+        extras: Map<String, String>? = null,
+        userUid: String = ""
+    ) {
+        CloudNotificationManager.saveOwnCloudNotification(
+            context = context,
+            title = title,
+            message = message,
+            type = type,
+            userUidOverride = userUid,
+            senderName = extras?.get("SENDER_USERNAME") ?: "FitnessKind System",
+            extraData = extras ?: emptyMap()
+        )
+        showSystemPopupOnly(
+            context = context,
+            title = title,
+            message = message,
+            notificationId = notificationId,
+            type = type,
+            extras = extras
+        )
+    }
+
+    fun showSystemPopupOnly(
+        context: Context,
+        title: String,
+        message: String,
+        notificationId: Int = 1001,
+        type: String = "INFO",
+        extras: Map<String, String>? = null
+    ) {
+        val sharedPrefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
+        when (type) {
+            "friend_request" -> if (!sharedPrefs.getBoolean("notify_friend_requests", true)) return
+            "friend_accepted" -> if (!sharedPrefs.getBoolean("notify_friend_accepted", true)) return
+            "message_friend" -> if (!sharedPrefs.getBoolean("notify_messages_friends", true)) return
+            "message_non_friend" -> if (!sharedPrefs.getBoolean("notify_messages_non_friends", true)) return
+            "message_group" -> if (!sharedPrefs.getBoolean("notify_messages_groups", true)) return
+            "message_admin", "direct_admin_message" -> if (!sharedPrefs.getBoolean("notify_messages_admin", true)) return
+            "friend_checkin" -> if (!sharedPrefs.getBoolean("notify_friend_checkins", true)) return
         }
 
+        createNotificationChannel(context)
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val intent = Intent(context, com.example.fitnesskindv6.MainActivity::class.java).apply {
@@ -149,6 +176,7 @@ object NotificationHelper {
             .setSmallIcon(R.drawable.ic_notifications)
             .setContentTitle(title)
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)

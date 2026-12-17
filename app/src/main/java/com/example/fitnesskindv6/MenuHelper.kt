@@ -807,16 +807,15 @@ object MenuHelper {
                     }
 
                     Toast.makeText(context, "Anfrage angenommen!", Toast.LENGTH_SHORT).show()
-                    // Benachrichtigung lokal
-                    com.example.fitnesskindv6.ai.NotificationHelper.showFriendAcceptedNotification(context, request.fromUser)
-                    
-                    // Benachrichtigung an den Sender (der jetzt mein Freund ist)
+
+                    // Benachrichtigung ausschließlich an den anfragenden Nutzer senden
                     if (request.fromUid.isNotEmpty()) {
                         FcmNotificationSender.sendNotification(
                             toUid = request.fromUid,
                             type = "friend_accepted",
-                            senderName = request.toUser, // Das bin ich
-                            extraData = mapOf("senderSaveUsername" to request.toUser)
+                            senderName = request.toUser,
+                            extraData = mapOf("senderSaveUsername" to request.toUser),
+                            senderUid = request.toUid
                         )
                     } else {
                         @Suppress("DEPRECATION")

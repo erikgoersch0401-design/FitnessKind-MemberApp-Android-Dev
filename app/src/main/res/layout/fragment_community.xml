@@ -257,10 +257,10 @@
                     app:cardCornerRadius="16dp"
                     app:cardElevation="0dp"
                     app:layout_constraintDimensionRatio="1:1"
-                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintEnd_toStartOf="@+id/cvExperience"
+                    app:layout_constraintHorizontal_bias="0.5"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@+id/cvFriends"
-                    app:layout_constraintWidth_percent="0.46">
+                    app:layout_constraintTop_toBottomOf="@+id/cvFriends">
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -281,6 +281,47 @@
                             android:layout_marginTop="12dp"
                             android:gravity="center"
                             android:text="Community Map"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="16sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/cvExperience"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_margin="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:cardBackgroundColor="?attr/surface_bg"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp"
+                    app:layout_constraintDimensionRatio="1:1"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintHorizontal_bias="0.5"
+                    app:layout_constraintStart_toEndOf="@+id/cvMap"
+                    app:layout_constraintTop_toBottomOf="@+id/cvMessages">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <ImageView
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:src="@drawable/ic_experience"
+                            app:tint="?attr/text_secondary" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center"
+                            android:text="Experience"
                             android:textColor="?attr/text_secondary"
                             android:textSize="16sp"
                             android:textStyle="bold" />

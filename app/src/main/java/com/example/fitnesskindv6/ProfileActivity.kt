@@ -230,9 +230,7 @@ class ProfileActivity : AppCompatActivity() {
             val rvNotifications = view.findViewById<RecyclerView>(R.id.rvNotifications)
 
             val adapter = NotificationAdapter { notification, isProtected ->
-                lifecycleScope.launch {
-                    db.notificationDao().updateProtection(notification.id, isProtected)
-                }
+                CloudNotificationManager.updateProtection(this, notification, isProtected)
             }
             rvNotifications.layoutManager = LinearLayoutManager(this)
             rvNotifications.adapter = adapter
@@ -240,6 +238,7 @@ class ProfileActivity : AppCompatActivity() {
             lifecycleScope.launch {
                 val currentUser = db.userDao().getCurrentUser() ?: return@launch
                 val myUid = currentUser.uid
+                CloudNotificationManager.markAllAsRead(this@ProfileActivity, myUid)
 
                 // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
                 val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
@@ -447,6 +446,7 @@ class ProfileActivity : AppCompatActivity() {
                 Toast.makeText(this@ProfileActivity, "Dein Account wurde erfolgreich gelöscht.", Toast.LENGTH_SHORT).show()
                 
                 // Session bereinigen
+                AccountSessionMonitor.stopMonitoring()
                 PrefsHelper.logout(this@ProfileActivity)
 
                 startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
@@ -541,6 +541,7 @@ class ProfileActivity : AppCompatActivity() {
                     }
                     
                     // Session vollständig bereinigen
+                    AccountSessionMonitor.stopMonitoring()
                     PrefsHelper.logout(this@ProfileActivity)
 
                     startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
@@ -736,105 +737,13 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     private fun listenForAccountDeletion() {
-        lifecycleScope.launch {
-            val user = db.userDao().getCurrentUser() ?: return@launch
-            
-            // GOLDENE REGEL: Gäste haben kein Cloud-Dokument, daher kein Listener nötig
-            if (user.isGuestAccount) return@launch
-            
-            val uid = user.uid
-            if (uid.isEmpty()) return@launch
-
-            accountListener?.remove()
-            accountListener = Firebase.firestore.collection("users")
-                .document(uid)
-                .addSnapshotListener { snapshot, error ->
-                    // Offline-Fallback: Bei Cloud-Fehlern lokalen accountStatus niemals zurücksetzen
-                    if (error != null || snapshot == null) return@addSnapshotListener
-
-                    // Wenn das Dokument auf dem Server nicht mehr existiert, wurde der Account gelöscht
-                    if (!snapshot.exists()) {
-                        if (!snapshot.metadata.isFromCache) {
-                            handleRemoteDeletion()
-                        }
-                        return@addSnapshotListener
-                    }
-
-                    // Live-Sync: Status-Korrekturen aus dem WebTool kommen ohne Neustart sofort an
-                    val remoteProfile = snapshot.toObject(UserProfile::class.java) ?: return@addSnapshotListener
-                    val cloudStatus = AccountStatus.fromFirestoreDocument(snapshot)
-                    val derivedIsMember = cloudStatus == AccountStatus.MEMBER
-                    val derivedIsGuest = cloudStatus == AccountStatus.GUEST
-
-                    lifecycleScope.launch {
-                        val localUser = db.userDao().getCurrentUser() ?: return@launch
-                        if (localUser.uid != uid) return@launch
-
-                        val derivedIsAdmin = if (snapshot.contains("rolesList") || snapshot.contains("isAdmin")) {
-                            remoteProfile.rolesList.contains("admin") ||
-                                remoteProfile.isAdmin ||
-                                remoteProfile.save_username.lowercase() == "admin"
-                        } else {
-                            localUser.isAdmin
-                        }
-
-                        val updatedUser = localUser.copy(
-                            save_username = remoteProfile.save_username.ifBlank { localUser.save_username },
-                            view_username = remoteProfile.view_username.ifBlank { localUser.view_username },
-                            profileImageUri = remoteProfile.profilePicUrl.ifBlank { localUser.profileImageUri },
-                            accountStatus = cloudStatus,
-                            isMember = derivedIsMember,
-                            isGuest = derivedIsGuest,
-                            isAdmin = derivedIsAdmin,
-                            userLabel = remoteProfile.userLabel,
-                            isVerified = remoteProfile.isVerified,
-                            gender = remoteProfile.gender.ifBlank { localUser.gender },
-                            favoriteStudio = remoteProfile.favoriteStudio,
-                            account_since_date = if (remoteProfile.account_since_date > 0L) {
-                                remoteProfile.account_since_date
-                            } else {
-                                localUser.account_since_date
-                            }
-                        )
-
-                        if (updatedUser != localUser) {
-                            db.userDao().updateUser(updatedUser)
-                            getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().apply {
-                                putString("save_username", updatedUser.save_username)
-                                putString("view_username", updatedUser.view_username)
-                                putString("display_name", updatedUser.view_username)
-                                putString("profile_image_uri", updatedUser.profileImageUri)
-                                apply()
-                            }
-                            updateGreeting()
-                        }
-                    }
-                }
-        }
+        AccountSessionMonitor.startMonitoring(this)
     }
 
     private fun handleRemoteDeletion() {
         accountListener?.remove()
         accountListener = null
-
-        lifecycleScope.launch {
-            val user = db.userDao().getCurrentUser()
-            if (user != null) {
-                db.userDao().deleteUser(user)
-            }
-            // Session bereinigen
-            PrefsHelper.logout(this@ProfileActivity)
-
-            AlertDialog.Builder(this@ProfileActivity)
-                .setTitle("Account gelöscht")
-                .setMessage("Dein Account wurde von einem anderen Gerät oder durch einen Administrator gelöscht.")
-                .setCancelable(false)
-                .setPositiveButton("OK") { _, _ ->
-                    startActivity(Intent(this@ProfileActivity, LoginActivity::class.java))
-                    finishAffinity()
-                }
-                .show()
-        }
+        AccountSessionMonitor.forceLogoutDeletedUser(this, "deleted")
     }
 
     override fun onDestroy() {

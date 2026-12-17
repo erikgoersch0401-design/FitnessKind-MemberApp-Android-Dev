@@ -438,7 +438,8 @@ class GroupChatActivity : AppCompatActivity() {
     private fun updateGroupSummary(text: String, timestamp: Long) {
         db.collection("groups").document(groupId).get().addOnSuccessListener { doc ->
             val members = doc.get("memberUids") as? List<*> ?: return@addOnSuccessListener
-            
+            val groupName = doc.getString("groupName") ?: doc.getString("name") ?: "Gruppe"
+
             val summaryData = mutableMapOf<String, Any>(
                 "lastUpdate" to FieldValue.serverTimestamp(),
                 "lastMessageText" to text,
@@ -454,6 +455,16 @@ class GroupChatActivity : AppCompatActivity() {
                 if (memberKey != myKey) {
                     summaryData["readBy_$memberKey"] = false
                     summaryData["unreadCount_$memberKey"] = FieldValue.increment(1)
+                    FcmNotificationSender.sendNotification(
+                        toUid = memberKey,
+                        type = "message_group",
+                        senderName = myUsername,
+                        extraData = mapOf(
+                            "groupName" to groupName,
+                            "preview" to text.take(90)
+                        ),
+                        senderUid = myUid
+                    )
                 }
             }
 

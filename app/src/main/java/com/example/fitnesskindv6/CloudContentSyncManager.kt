@@ -13,11 +13,49 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+data class WidgetApiConfig(
+    val weatherProvider: String = "auto",
+    val weatherApiKey: String = "",
+    val weatherUnits: String = "metric",
+    val weatherFallbackToOpenMeteo: Boolean = true,
+    val customFeedUrl: String = "",
+    val customFeedApiKey: String = ""
+)
+
+data class BannerWidgetConfig(
+    val id: String = "",
+    val enabled: Boolean = true,
+    val order: Int = 1,
+    val title: String = "",
+    val subtitle: String = "",
+    val badge: String = "Widget",
+    val accentColor: String = "#CC0000",
+    val weeklyGoal: Int = 3,
+    val customText: String = ""
+) {
+    companion object {
+        fun defaults(): List<BannerWidgetConfig> = listOf(
+            BannerWidgetConfig("weather", true, 1, "Studio-Wetter", "Live-Temperatur & Trainingsempfehlung", "Wetter-API", "#2563EB"),
+            BannerWidgetConfig("studio_occupancy", true, 2, "Studio-Auslastung", "Aktuelle Auslastung deines Stammstudios", "Live", "#CC0000"),
+            BannerWidgetConfig("weekly_training", true, 3, "Diese Woche", "Check-Ins & geplante Workouts", "Wochenziel", "#16A34A", weeklyGoal = 3),
+            BannerWidgetConfig("last_workout", true, 4, "Letztes Training", "Deine letzte absolvierte Einheit", "Verlauf", "#EA580C"),
+            BannerWidgetConfig("next_course", true, 5, "Nächster Kurs", "Kommende Studio-Kurse aus der Cloud", "Kurse", "#7C3AED"),
+            BannerWidgetConfig("discover_studio", true, 6, "Studio Entdecken", "Standorte & Öffnungszeiten vergleichen", "Studios", "#0D9488"),
+            BannerWidgetConfig("training_streak", false, 7, "Trainings-Streak", "Deine Trainings-Kontinuität", "Streak", "#DC2626"),
+            BannerWidgetConfig("studio_tip", false, 8, "Studio-Hinweis", "Individueller Hinweis aus der Cloud", "Hinweis", "#D97706")
+        )
+    }
+}
+
 data class GlobalDashboardConfig(
     val tipOfTheDayTitle: String = "",
     val tipOfTheDayContent: String = "",
     val tipOfTheDayBgColor: String = "#1A1A1A",
     val rotatorIntervalSec: Long = 10L,
+    val bannerWidgetDesignModel: String = "fitness_dark",
+    val bannerWidgetAccentColor: String = "#CC0000",
+    val widgetApiConfig: WidgetApiConfig = WidgetApiConfig(),
+    val bannerWidgets: List<BannerWidgetConfig> = BannerWidgetConfig.defaults(),
     val welcomeSubtext: String = "",
     val homeHeroBannerUrl: String = "",
     val homeHeroBannerActive: Boolean = false,
@@ -226,11 +264,80 @@ object CloudContentSyncManager {
                 val startupBgColor = doc.getStringFlex("startupBannerBgColor", "#000000").ifEmpty { "#000000" }
                 val startupDuration = doc.getLongFlex("startupDurationMs", 1500L).coerceIn(800L, 5000L)
 
+                val rawApiMap = doc.get("widgetApiConfig") as? Map<*, *>
+                val parsedApiConfig = if (rawApiMap != null) {
+                    val prov = (rawApiMap["weatherProvider"]?.toString()?.trim().orEmpty())
+                        .let { if (it in listOf("auto", "openweathermap", "open-meteo")) it else "auto" }
+                    val units = (rawApiMap["weatherUnits"]?.toString()?.trim().orEmpty())
+                        .let { if (it == "imperial") "imperial" else "metric" }
+                    val fallback = when (val f = rawApiMap["weatherFallbackToOpenMeteo"]) {
+                        is Boolean -> f
+                        is Number -> f.toInt() != 0
+                        is String -> !f.equals("false", ignoreCase = true)
+                        else -> true
+                    }
+                    WidgetApiConfig(
+                        weatherProvider = prov,
+                        weatherApiKey = rawApiMap["weatherApiKey"]?.toString()?.trim().orEmpty(),
+                        weatherUnits = units,
+                        weatherFallbackToOpenMeteo = fallback,
+                        customFeedUrl = rawApiMap["customFeedUrl"]?.toString()?.trim().orEmpty(),
+                        customFeedApiKey = rawApiMap["customFeedApiKey"]?.toString()?.trim().orEmpty()
+                    )
+                } else {
+                    WidgetApiConfig()
+                }
+
+                val rawWidgetsList = doc.get("bannerWidgets") as? List<*>
+                val parsedWidgets = if (rawWidgetsList != null && rawWidgetsList.isNotEmpty()) {
+                    val defaultsById = BannerWidgetConfig.defaults().associateBy { it.id }
+                    val mapped = rawWidgetsList.mapIndexedNotNull { idx, item ->
+                        val m = item as? Map<*, *> ?: return@mapIndexedNotNull null
+                        val wid = m["id"]?.toString()?.trim().orEmpty()
+                        if (wid.isBlank() || wid == "uv_index" || wid == "air_quality") return@mapIndexedNotNull null
+                        val def = defaultsById[wid]
+                        val enabled = when (val ev = m["enabled"]) {
+                            is Boolean -> ev
+                            is Number -> ev.toInt() != 0
+                            is String -> !ev.equals("false", ignoreCase = true) && ev != "0"
+                            else -> def?.enabled ?: true
+                        }
+                        val order = (m["order"] as? Number)?.toInt()
+                            ?: m["order"]?.toString()?.toIntOrNull()
+                            ?: (idx + 1)
+                        val goal = ((m["weeklyGoal"] as? Number)?.toInt()
+                            ?: m["weeklyGoal"]?.toString()?.toIntOrNull()
+                            ?: def?.weeklyGoal ?: 3).coerceIn(1, 14)
+                        BannerWidgetConfig(
+                            id = wid,
+                            enabled = enabled,
+                            order = order,
+                            title = m["title"]?.toString()?.trim()?.ifBlank { def?.title ?: wid } ?: (def?.title ?: wid),
+                            subtitle = m["subtitle"]?.toString()?.trim().orEmpty().ifBlank { def?.subtitle ?: "" },
+                            badge = m["badge"]?.toString()?.trim()?.ifBlank { def?.badge ?: "Widget" } ?: (def?.badge ?: "Widget"),
+                            accentColor = m["accentColor"]?.toString()?.trim()?.ifBlank { def?.accentColor ?: "#CC0000" } ?: (def?.accentColor ?: "#CC0000"),
+                            weeklyGoal = goal,
+                            customText = m["customText"]?.toString()?.trim().orEmpty()
+                        )
+                    }.sortedBy { it.order }
+                    if (mapped.isNotEmpty()) mapped else BannerWidgetConfig.defaults()
+                } else {
+                    BannerWidgetConfig.defaults()
+                }
+
+                val rawDesignModel = doc.getStringFlex("bannerWidgetDesignModel", "fitness_dark")
+                    .let { if (it in listOf("fitness_dark", "glass_hero", "split_kpi", "minimal_clean")) it else "fitness_dark" }
+                val rawWidgetAccent = doc.getStringFlex("bannerWidgetAccentColor", "#CC0000").ifEmpty { "#CC0000" }
+
                 val config = GlobalDashboardConfig(
                     tipOfTheDayTitle = doc.getStringFlex("tipOfTheDayTitle"),
                     tipOfTheDayContent = doc.getStringFlex("tipOfTheDayContent"),
                     tipOfTheDayBgColor = doc.getStringFlex("tipOfTheDayBgColor", "#1A1A1A").ifEmpty { "#1A1A1A" },
                     rotatorIntervalSec = intervalSec,
+                    bannerWidgetDesignModel = rawDesignModel,
+                    bannerWidgetAccentColor = rawWidgetAccent,
+                    widgetApiConfig = parsedApiConfig,
+                    bannerWidgets = parsedWidgets,
                     welcomeSubtext = doc.getStringFlex("welcomeSubtext"),
                     homeHeroBannerUrl = doc.getStringFlex("homeHeroBannerUrl"),
                     homeHeroBannerActive = doc.getBoolFlex("homeHeroBannerActive", false),
@@ -275,6 +382,9 @@ object CloudContentSyncManager {
                     .putString("startupBannerFit", startupFit)
                     .putString("startupBannerBgColor", startupBgColor)
                     .putLong("startupDurationMs", startupDuration)
+                    .putString("bannerWidgetDesignModel", rawDesignModel)
+                    .putString("bannerWidgetAccentColor", rawWidgetAccent)
+                    .putString("weatherApiKey", parsedApiConfig.weatherApiKey)
                     .apply()
 
                 CloudMediaLoader.prefetch(appContext, topHotbarUrl)

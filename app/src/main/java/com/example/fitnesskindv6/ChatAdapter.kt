@@ -47,6 +47,8 @@ class ChatAdapter(
     var onBubbleLongClick: ((ChatMessage, View) -> Unit)? = null,
     var onMessageTap: ((ChatMessage, View) -> Boolean)? = null,
     var isGroupChat: Boolean = false,
+    var isTicketChat: Boolean = false,
+    var activeTicketAssignedTo: String = "",
     var senderProfiles: Map<String, UserProfile> = emptyMap(),
     var onSenderClick: ((ChatMessage, UserProfile?) -> Unit)? = null
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -70,6 +72,13 @@ class ChatAdapter(
         return groupSenderColors[idx]
     }
 
+    private fun extractStaffLastName(fullName: String): String {
+        val clean = fullName.trim()
+        if (clean.isBlank() || clean.equals("Kundenservice", ignoreCase = true)) return ""
+        val parts = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+        return parts.lastOrNull() ?: ""
+    }
+
     private fun resolveSenderProfile(message: ChatMessage): UserProfile? {
         if (message.senderUid.isNotBlank()) {
             senderProfiles[message.senderUid]?.let { return it }
@@ -83,10 +92,17 @@ class ChatAdapter(
 
     private val VIEW_TYPE_USER = 1
     private val VIEW_TYPE_AI = 2
-    
+    private val VIEW_TYPE_SYSTEM = 3
+
     override fun getItemViewType(position: Int): Int {
         val msg = messages[position]
-        val isMe = msg.isUser || 
+        if (msg.isSystemMessage ||
+            msg.senderUid.equals("system", ignoreCase = true) ||
+            msg.sender.equals("Ticket-System", ignoreCase = true)
+        ) {
+            return VIEW_TYPE_SYSTEM
+        }
+        val isMe = msg.isUser ||
                 (currentUserUid.isNotEmpty() && msg.senderUid == currentUserUid) ||
                 (currentUsername.isNotEmpty() && msg.sender.lowercase().trim() == currentUsername.lowercase().trim())
         return if (isMe) VIEW_TYPE_USER else VIEW_TYPE_AI
@@ -101,12 +117,19 @@ class ChatAdapter(
     private val pdfThumbCache = object : LruCache<String, Bitmap>(24) {}
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return if (viewType == VIEW_TYPE_USER) {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_chat_user, parent, false)
-            UserViewHolder(view)
-        } else {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_chat_ai, parent, false)
-            AiViewHolder(view)
+        return when (viewType) {
+            VIEW_TYPE_USER -> {
+                val view = LayoutInflater.from(parent.context).inflate(R.layout.item_chat_user, parent, false)
+                UserViewHolder(view)
+            }
+            VIEW_TYPE_SYSTEM -> {
+                val view = LayoutInflater.from(parent.context).inflate(R.layout.item_chat_system, parent, false)
+                SystemViewHolder(view)
+            }
+            else -> {
+                val view = LayoutInflater.from(parent.context).inflate(R.layout.item_chat_ai, parent, false)
+                AiViewHolder(view)
+            }
         }
     }
 
@@ -121,6 +144,23 @@ class ChatAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val message = messages[position]
         val prevMessage = if (position > 0) messages[position - 1] else null
+
+        val dateSeparator = holder.itemView.findViewById<TextView>(R.id.tvDateSeparator)
+        if (message.isNewDay(prevMessage)) {
+            dateSeparator.visibility = View.VISIBLE
+            dateSeparator.text = dateFormat.format(Date(message.timestamp))
+        } else {
+            dateSeparator.visibility = View.GONE
+        }
+
+        if (holder is SystemViewHolder) {
+            holder.itemView.setBackgroundColor(Color.TRANSPARENT)
+            holder.itemView.setOnClickListener(null)
+            holder.itemView.setOnLongClickListener(null)
+            val timeStr = if (message.timestamp > 0L) timeFormat.format(Date(message.timestamp)) else ""
+            holder.tvBanner.text = if (timeStr.isNotEmpty()) "${message.text} · $timeStr" else message.text
+            return
+        }
 
         val triggerLongClick: (View) -> Unit = { anchor ->
             val custom = onBubbleLongClick
@@ -141,14 +181,6 @@ class ChatAdapter(
         holder.itemView.setOnLongClickListener {
             triggerLongClick(holder.itemView)
             true
-        }
-
-        val dateSeparator = holder.itemView.findViewById<TextView>(R.id.tvDateSeparator)
-        if (message.isNewDay(prevMessage)) {
-            dateSeparator.visibility = View.VISIBLE
-            dateSeparator.text = dateFormat.format(Date(message.timestamp))
-        } else {
-            dateSeparator.visibility = View.GONE
         }
 
         if (holder is UserViewHolder) {
@@ -299,7 +331,26 @@ class ChatAdapter(
                 holder.cvSenderAvatar?.setOnClickListener(null)
                 holder.ivSenderAvatar?.setOnClickListener(null)
                 holder.tvSender?.setOnClickListener(null)
-                if (message.sender.isNotEmpty() && !isSystemSender) {
+                val hasStaffSenderInfo = message.staffLastName.isNotBlank() || message.staffName.isNotBlank()
+                val isTicketStaffReply = isTicketChat && (
+                    hasStaffSenderInfo ||
+                        (activeTicketAssignedTo.isNotBlank() && (
+                            message.senderUid.equals("kundenservice", ignoreCase = true) ||
+                                message.sender.equals("Kundenservice", ignoreCase = true)
+                            ))
+                    )
+                if (isTicketStaffReply && !isSystemSender) {
+                    val staffLast = message.staffLastName.trim()
+                        .ifBlank { extractStaffLastName(message.staffName) }
+                        .ifBlank { extractStaffLastName(activeTicketAssignedTo) }
+                    if (staffLast.isNotBlank()) {
+                        holder.tvSender?.visibility = View.VISIBLE
+                        holder.tvSender?.text = staffLast
+                        holder.tvSender?.setTextColor(resolveGroupSenderColor(staffLast))
+                    } else {
+                        holder.tvSender?.visibility = View.GONE
+                    }
+                } else if (message.sender.isNotEmpty() && !isSystemSender) {
                     val context = holder.itemView.context
                     if (context is DirectChatActivity) {
                         holder.tvSender?.visibility = View.GONE
@@ -580,6 +631,10 @@ class ChatAdapter(
         val cvSenderAvatar: View? = view.findViewById(R.id.cvChatSenderAvatar)
         val ivSenderAvatar: ImageView? = view.findViewById(R.id.ivChatSenderAvatar)
         val llReactions: LinearLayout? = view.findViewById(R.id.llChatReactions)
+    }
+
+    class SystemViewHolder(view: View) : RecyclerView.ViewHolder(view) {
+        val tvBanner: TextView = view.findViewById(R.id.tvSystemMessageBanner)
     }
 
     private var isAudioPaused = false

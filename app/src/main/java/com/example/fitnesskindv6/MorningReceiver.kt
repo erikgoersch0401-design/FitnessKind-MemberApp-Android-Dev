@@ -45,11 +45,14 @@ class MorningReceiver : BroadcastReceiver() {
                     }
                 }
 
+                val myUid = db.userDao().getCurrentUser()?.uid ?: ""
                 NotificationHelper.showNotification(
                     context,
                     title,
                     "$bodyPrefix${plan.planName}.$occupancyInfo",
-                    if (type == "PREVIOUS_NIGHT") 1004 else 1003
+                    if (type == "PREVIOUS_NIGHT") 1004 else 1003,
+                    type = "workout_reminder",
+                    userUid = myUid
                 )
             }
         }

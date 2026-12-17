@@ -369,10 +369,8 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
         // Step 1: Membership
         // Banners are dynamic now
 
-        // Step 2: Name
-        val nameFilter = android.text.InputFilter { source, _, _, _, _, _ ->
-            source.filter { it.isLetter() || it.isWhitespace() }
-        }
+        // Step 2: Name (ausschließlich Buchstaben des lateinischen Alphabets)
+        val nameFilter = UserUIHelper.latinNameInputFilter()
         etFirstName.filters = arrayOf(nameFilter)
         etLastName.filters = arrayOf(nameFilter)
         
@@ -870,7 +868,8 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     private fun validateStep() {
         val isValid = when (currentStep) {
             1 -> selectedMembership != null
-            2 -> etFirstName.text.isNotEmpty() && etLastName.text.isNotEmpty()
+            2 -> UserUIHelper.isLatinNameOnly(etFirstName.text.toString()) &&
+                UserUIHelper.isLatinNameOnly(etLastName.text.toString())
             3 -> selYear != null && selMonth != null && selDay != null && (!isMinor || (etGuardianFirstName.text.isNotEmpty() && etGuardianLastName.text.isNotEmpty()))
             4 -> rgGender.checkedRadioButtonId != -1 && (!isMinor || rgGuardianGender.checkedRadioButtonId != -1)
             5 -> etCity.text.isNotEmpty() && etZipCode.text.length == 5 && etStreet.text.isNotEmpty() && etHouseNumber.text.isNotEmpty() && etHouseNumber.text.any { it.isDigit() } && tvAddressStatus.text.startsWith("✓")

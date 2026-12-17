@@ -25,6 +25,9 @@ data class ChatMessage(
     val replyToText: String = "",
     val isStarred: Boolean = false,
     val starredBy: List<String> = emptyList(),
+    val isSystemMessage: Boolean = false,
+    val staffName: String = "",
+    val staffLastName: String = "",
     // Lokale Upload-Felder (nicht in Firestore gespeichert)
     @field:com.google.firebase.firestore.Exclude @get:com.google.firebase.firestore.Exclude
     var isUploading: Boolean = false,

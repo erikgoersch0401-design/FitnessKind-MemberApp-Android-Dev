@@ -902,7 +902,7 @@ class KiCoachFragment : Fragment() {
 
                 val aiMsg = when (responseText) {
                     "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR" -> {
-                        NotificationHelper.showLimitReachedNotification(requireContext())
+                        NotificationHelper.showLimitReachedNotification(requireContext(), currentUser?.uid ?: "")
                         ChatMessage(
                             "☁️ **Lokaler Modus:** Mein Cloud-Limit ist erreicht.\n\nIch kann dich trotzdem bei deinem Plan unterstützen! Möchtest du Übungen wählen oder den Ort festlegen?",
                             false,

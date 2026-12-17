@@ -6,7 +6,11 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "notifications")
 data class NotificationEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
-    val userUid: String = "", // UID of the user this notification belongs to
+    val userUid: String = "", // UID des exakt adressierten Empfängers
+    val cloudId: String = "", // Eindeutige Firestore-Dokument-ID unter users/{docId}/notifications
+    val recipientUsername: String = "", // Klar sichtbarer Empfänger (@username)
+    val senderUid: String = "",
+    val senderName: String = "",
     val title: String,
     val message: String,
     val timestamp: Long = System.currentTimeMillis(),

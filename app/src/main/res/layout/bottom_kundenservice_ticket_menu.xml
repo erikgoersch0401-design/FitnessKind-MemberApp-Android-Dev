@@ -90,6 +90,71 @@
             android:text="Schreib eine Nachricht, um automatisch ein neues Ticket zu eröffnen."
             android:textColor="?attr/text_secondary"
             android:textSize="13sp" />
+
+        <LinearLayout
+            android:id="@+id/layoutTicketMenuCountdown"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvTicketMenuCountdownRemaining"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Noch 48 Std. 00 Min. 00 Sek."
+                    android:textColor="?attr/text_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTicketMenuExpiresAt"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="bis 18.12., 21:37 Uhr"
+                    android:textColor="#D97706"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <ProgressBar
+                android:id="@+id/pbTicketMenuCountdown"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="match_parent"
+                android:layout_height="6dp"
+                android:layout_marginTop="6dp"
+                android:indeterminate="false"
+                android:max="172800"
+                android:progress="172800"
+                android:progressDrawable="@drawable/bg_ticket_countdown_progress" />
+
+            <TextView
+                android:id="@+id/tvTicketMenuCountdownExact"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Ablauf der 48 Stunden: —"
+                android:textColor="?attr/text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvTicketMenuCountdownHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="Schreibst du oder der Kundenservice eine neue Nachricht, startet der 48-Stunden-Countdown wieder von vorn."
+                android:textColor="?attr/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Option: Aktuelles Ticket schließen -->

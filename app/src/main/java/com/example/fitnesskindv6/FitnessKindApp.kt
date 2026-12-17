@@ -31,6 +31,8 @@ class FitnessKindApp : Application() {
         // Echtzeit-Cloud-Sync mit Firebase Firestore (WebTool FK) starten
         CloudContentSyncManager.startRealtimeSync(this)
         UserUIHelper.ensureCategoryPhotoSync()
+        AccountSessionMonitor.init(this)
+        CloudNotificationManager.startListening(this)
 
         applicationScope.launch {
             // 1. Alte Admin-Reste aus der lokalen DB entfernen (wird jetzt nur noch über Cloud/Login gesteuert)
@@ -53,6 +55,7 @@ class FitnessKindApp : Application() {
                 // App comes to foreground
                 cancelOfflineWorker()
                 setUserOnlineStatus(true)
+                AccountSessionMonitor.ensureMonitoringAndVerify(this@FitnessKindApp, forceServerCheck = true)
             }
 
             override fun onStop(owner: LifecycleOwner) {
@@ -68,6 +71,7 @@ class FitnessKindApp : Application() {
         if (uid != null) {
             Firebase.firestore.collection("users").document(uid)
                 .update("isOnline", isOnline)
+                .addOnFailureListener { /* Dokument wurde evtl. entfernt – kein Absturz */ }
         }
     }
 

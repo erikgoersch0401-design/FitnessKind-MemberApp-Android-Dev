@@ -28,6 +28,7 @@ class NotificationAdapter(
         private val onProtectToggle: (NotificationEntity, Boolean) -> Unit
     ) : RecyclerView.ViewHolder(itemView) {
         private val tvTitle: TextView = itemView.findViewById(R.id.tvNotificationTitle)
+        private val tvMeta: TextView? = itemView.findViewById(R.id.tvNotificationMeta)
         private val tvMessage: TextView = itemView.findViewById(R.id.tvNotificationMessage)
         private val tvTime: TextView = itemView.findViewById(R.id.tvNotificationTime)
         private val switchProtect: androidx.appcompat.widget.SwitchCompat = itemView.findViewById(R.id.switchProtect)
@@ -35,6 +36,16 @@ class NotificationAdapter(
         fun bind(notification: NotificationEntity) {
             tvTitle.text = notification.title
             tvMessage.text = notification.message
+            if (tvMeta != null) {
+                val sender = notification.senderName.ifBlank { "FitnessKind Cloud" }
+                val rec = notification.recipientUsername.ifBlank { notification.userUid }
+                if (rec.isNotBlank()) {
+                    tvMeta.text = "Von: $sender · Für: @$rec"
+                    tvMeta.visibility = View.VISIBLE
+                } else {
+                    tvMeta.visibility = View.GONE
+                }
+            }
             
             val sdf = SimpleDateFormat("dd.MM, HH:mm", Locale.getDefault())
             tvTime.text = sdf.format(Date(notification.timestamp))

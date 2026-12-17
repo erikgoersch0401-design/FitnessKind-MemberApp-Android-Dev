@@ -85,7 +85,7 @@ class ChatInteractionController(
     fun attach() {
         // 1. Selection & WhatsApp Reaction Banner
         adapter.onBubbleLongClick = { msg, anchor ->
-            if (msg.id.isNotEmpty() && !msg.isUploading) {
+            if (msg.id.isNotEmpty() && !msg.isUploading && !msg.isSystemMessage && !msg.senderUid.equals("system", ignoreCase = true)) {
                 if (adapter.selectedMessageIds.contains(msg.id)) {
                     adapter.selectedMessageIds.remove(msg.id)
                 } else {

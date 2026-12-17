@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -125,11 +126,16 @@ class LoginFormActivity : AppCompatActivity() {
                 val querySnapshot = Firebase.firestore.collection("users")
                     .whereEqualTo("save_username", inputUser)
                     .limit(1)
-                    .get()
+                    .get(Source.SERVER)
                     .await()
                 
                 if (!querySnapshot.isEmpty) {
                     val userDoc = querySnapshot.documents[0]
+                    if (userDoc.getBoolean("isBlocked") == true) {
+                        setLoading(false)
+                        Toast.makeText(this@LoginFormActivity, "Dieses Konto wurde gesperrt.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     val remoteProfile = userDoc.toObject(UserProfile::class.java)
                     val hashedInput = if (isAlreadyHashed) inputPass else SecurityHelper.hashPassword(inputPass)
                     
@@ -185,6 +191,12 @@ class LoginFormActivity : AppCompatActivity() {
                             isGuest = fallbackStatus == AccountStatus.GUEST
                         )
                     )
+                    return@launch
+                } else if (offlineFallbackUser != null && !querySnapshot.metadata.isFromCache) {
+                    db.userDao().deleteUser(offlineFallbackUser)
+                    loadSavedProfiles()
+                    setLoading(false)
+                    Toast.makeText(this@LoginFormActivity, "Dieses Konto existiert nicht mehr in der Datenbank.", Toast.LENGTH_LONG).show()
                     return@launch
                 }
             } catch (e: Exception) {
@@ -262,7 +274,23 @@ class LoginFormActivity : AppCompatActivity() {
                             lifecycleScope.launch {
                                 setLoading(true)
                                 try {
-                                    val doc = Firebase.firestore.collection("users").document(user.uid).get().await()
+                                    var doc = Firebase.firestore.collection("users").document(user.uid).get(Source.SERVER).await()
+                                    if (!doc.exists()) {
+                                        val byUid = Firebase.firestore.collection("users").whereEqualTo("uid", user.uid).limit(1).get(Source.SERVER).await()
+                                        if (!byUid.isEmpty) doc = byUid.documents[0]
+                                    }
+                                    if (!doc.exists()) {
+                                        db.userDao().deleteUser(user)
+                                        loadSavedProfiles()
+                                        setLoading(false)
+                                        Toast.makeText(this@LoginFormActivity, "Dieses Konto existiert nicht mehr in der Datenbank.", Toast.LENGTH_LONG).show()
+                                        return@launch
+                                    }
+                                    if (doc.getBoolean("isBlocked") == true) {
+                                        setLoading(false)
+                                        Toast.makeText(this@LoginFormActivity, "Dieses Konto wurde gesperrt.", Toast.LENGTH_LONG).show()
+                                        return@launch
+                                    }
                                     if (doc.exists()) {
                                         val remote = doc.toObject(UserProfile::class.java)
                                         if (remote != null) {
@@ -387,6 +415,7 @@ class LoginFormActivity : AppCompatActivity() {
             }
 
             FcmHelper.updateToken(user.uid)
+            AccountSessionMonitor.startMonitoring(this@LoginFormActivity)
 
             if (intent.getBooleanExtra("FROM_VOUCHER", false) || intent.getBooleanExtra("FROM_CONTEST", false)) {
                 finish()

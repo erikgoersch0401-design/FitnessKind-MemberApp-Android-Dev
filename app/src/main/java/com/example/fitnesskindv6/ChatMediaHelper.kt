@@ -94,13 +94,18 @@ object ChatMediaHelper {
             }
         }
         val rawStarredBy = (d["starredBy"] as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+        val senderStr = d["sender"]?.toString() ?: ""
+        val senderUidStr = d["senderUid"]?.toString() ?: ""
+        val isSys = ((d["isSystemMessage"] as? Boolean) ?: false) ||
+            senderUidStr.equals("system", ignoreCase = true) ||
+            senderStr.equals("Ticket-System", ignoreCase = true)
         return ChatMessage(
             id = docId,
             text = d["text"]?.toString() ?: "",
             timestamp = (d["timestamp"] as? Number)?.toLong() ?: 0L,
             status = (d["status"] as? Number)?.toInt() ?: 0,
-            sender = d["sender"]?.toString() ?: "",
-            senderUid = d["senderUid"]?.toString() ?: "",
+            sender = senderStr,
+            senderUid = senderUidStr,
             mediaUrls = urls,
             audioUrl = d["audioUrl"]?.toString() ?: "",
             audioDurationMs = (d["audioDurationMs"] as? Number)?.toLong() ?: 0L,
@@ -112,7 +117,10 @@ object ChatMediaHelper {
             replyToSender = d["replyToSender"]?.toString() ?: "",
             replyToText = d["replyToText"]?.toString() ?: "",
             isStarred = (d["isStarred"] as? Boolean) ?: false,
-            starredBy = rawStarredBy
+            starredBy = rawStarredBy,
+            isSystemMessage = isSys,
+            staffName = d["staffName"]?.toString() ?: "",
+            staffLastName = d["staffLastName"]?.toString() ?: ""
         )
     }
 

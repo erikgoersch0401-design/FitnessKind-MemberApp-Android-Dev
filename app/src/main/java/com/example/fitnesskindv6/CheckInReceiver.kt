@@ -46,9 +46,11 @@ class CheckInReceiver : BroadcastReceiver() {
                     notificationManager.cancel(NotificationHelper.CHECKIN_NOTIFICATION_ID)
                     
                     NotificationHelper.showNotification(
-                        context, 
-                        "Check-In erfolgreich", 
-                        "Du bist jetzt bei $studioName eingecheckt."
+                        context,
+                        "Check-In erfolgreich",
+                        "Du bist jetzt bei $studioName eingecheckt.",
+                        type = "checkin",
+                        userUid = currentUser?.uid ?: ""
                     )
                 }
             }

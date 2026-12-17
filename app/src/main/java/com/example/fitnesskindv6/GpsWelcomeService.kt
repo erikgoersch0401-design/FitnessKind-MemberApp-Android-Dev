@@ -126,10 +126,13 @@ class GpsWelcomeService : Service() {
                         // Reset notification state when leaving
                         lastNotifiedStudio = null
                         
+                        val activeUserUid = db.userDao().getCurrentUser()?.uid ?: ""
                         NotificationHelper.showNotification(
                             applicationContext,
                             "Check-Out",
-                            "Du hast ${activeCheckIn.studioName} verlassen. Workout beendet!"
+                            "Du hast ${activeCheckIn.studioName} verlassen. Workout beendet!",
+                            type = "checkin",
+                            userUid = activeUserUid
                         )
                     }
                 }

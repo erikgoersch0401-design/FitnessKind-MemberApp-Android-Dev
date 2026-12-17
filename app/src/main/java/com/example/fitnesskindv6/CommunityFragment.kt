@@ -23,6 +23,7 @@ class CommunityFragment : Fragment() {
         val cvFriends = view.findViewById<View>(R.id.cvFriends)
         val cvMessages = view.findViewById<View>(R.id.cvMessages)
         val cvMap = view.findViewById<View>(R.id.cvMap)
+        val cvExperience = view.findViewById<View>(R.id.cvExperience)
 
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
@@ -57,6 +58,11 @@ class CommunityFragment : Fragment() {
 
         cvMap.setOnClickListener {
             val intent = Intent(requireContext(), CommunityMapActivity::class.java)
+            startActivity(intent)
+        }
+
+        cvExperience.setOnClickListener {
+            val intent = Intent(requireContext(), ExperienceActivity::class.java)
             startActivity(intent)
         }
 

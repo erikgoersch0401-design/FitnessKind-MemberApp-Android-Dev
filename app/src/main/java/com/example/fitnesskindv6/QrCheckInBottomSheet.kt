@@ -1,12 +1,13 @@
 package com.example.fitnesskindv6
 
+import android.animation.ObjectAnimator
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.LinearInterpolator
 import android.widget.ImageView
 import android.widget.ProgressBar
-import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
@@ -20,9 +21,15 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
 
     private lateinit var ivQrCode: ImageView
     private lateinit var pbLoading: ProgressBar
-    private lateinit var tvQrHint: TextView
+    private lateinit var pbQrRefreshTimer: ProgressBar
     private val db = FirebaseFirestore.getInstance()
     private var rotationJob: Job? = null
+    private var progressAnimator: ObjectAnimator? = null
+
+    companion object {
+        private const val REFRESH_INTERVAL_MS = 2500L
+        private const val PROGRESS_MAX = 1000
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -37,7 +44,9 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
 
         ivQrCode = view.findViewById(R.id.ivQrCode)
         pbLoading = view.findViewById(R.id.pbLoading)
-        tvQrHint = view.findViewById(R.id.tvQrHint)
+        pbQrRefreshTimer = view.findViewById(R.id.pbQrRefreshTimer)
+        pbQrRefreshTimer.max = PROGRESS_MAX
+        pbQrRefreshTimer.progress = 0
         val btnClose = view.findViewById<android.widget.ImageButton>(R.id.btnCloseQrSheet)
 
         btnClose.setOnClickListener { dismiss() }
@@ -54,21 +63,32 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
         rotationJob = viewLifecycleOwner.lifecycleScope.launch {
             while (isActive) {
                 val newCode = generateSecureCode(42)
-                
-                // Update Firestore so the scanner can verify it for this specific user
+
+                // Cloud-Update für den Drehkreuz-Scanner dieses Nutzers
                 db.collection("users").document(uid)
                     .update("checkInQrCode", newCode)
                     .addOnFailureListener {
-                        // Silent fail or log
+                        // Silent fail
                     }
 
-                // Update UI locally
+                // QR-Code und 2,5s-Ladebalken aktualisieren
                 updateQrImage(newCode)
-                tvQrHint.text = getString(R.string.qr_security_code, newCode.take(8)) + "\n" + getString(R.string.qr_update_interval)
                 pbLoading.visibility = View.GONE
+                startRefreshProgressBar()
 
-                delay(2600)
+                delay(REFRESH_INTERVAL_MS)
             }
+        }
+    }
+
+    private fun startRefreshProgressBar() {
+        if (!isAdded) return
+        progressAnimator?.cancel()
+        pbQrRefreshTimer.progress = 0
+        progressAnimator = ObjectAnimator.ofInt(pbQrRefreshTimer, "progress", 0, PROGRESS_MAX).apply {
+            duration = REFRESH_INTERVAL_MS
+            interpolator = LinearInterpolator()
+            start()
         }
     }
 
@@ -84,7 +104,7 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
         try {
             val encodedData = URLEncoder.encode(data, "UTF-8")
             val qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=$encodedData"
-            
+
             if (isAdded) {
                 Glide.with(this)
                     .load(qrUrl)
@@ -99,6 +119,8 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        progressAnimator?.cancel()
+        progressAnimator = null
         rotationJob?.cancel()
     }
 

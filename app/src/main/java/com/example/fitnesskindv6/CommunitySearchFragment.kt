@@ -201,7 +201,8 @@ class CommunitySearchFragment : Fragment() {
                         toUid = targetUid,
                         type = "friend_request",
                         senderName = mySaveUsername,
-                        extraData = mapOf("senderSaveUsername" to mySaveUsername)
+                        extraData = mapOf("senderSaveUsername" to mySaveUsername),
+                        senderUid = myUid
                     )
                 }
                 .addOnFailureListener {

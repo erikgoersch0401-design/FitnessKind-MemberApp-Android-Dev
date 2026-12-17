@@ -5,10 +5,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface NotificationDao {
-    @Query("SELECT * FROM notifications WHERE userUid = :userUid ORDER BY timestamp DESC")
+    @Query("SELECT * FROM notifications WHERE userUid = :userUid AND userUid != '' ORDER BY timestamp DESC")
     fun getAllNotifications(userUid: String): Flow<List<NotificationEntity>>
 
-    @Insert
+    @Query("SELECT * FROM notifications WHERE userUid = :userUid AND userUid != '' ORDER BY timestamp DESC")
+    suspend fun getNotificationsList(userUid: String): List<NotificationEntity>
+
+    @Query("SELECT COUNT(*) FROM notifications WHERE userUid = :userUid AND userUid != '' AND isRead = 0")
+    fun getUnreadCountFlow(userUid: String): Flow<Int>
+
+    @Query("SELECT * FROM notifications WHERE cloudId = :cloudId LIMIT 1")
+    suspend fun getByCloudId(cloudId: String): NotificationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(notification: NotificationEntity)
 
     @Update
@@ -16,6 +25,12 @@ interface NotificationDao {
 
     @Delete
     suspend fun delete(notification: NotificationEntity)
+
+    @Query("DELETE FROM notifications WHERE cloudId = :cloudId")
+    suspend fun deleteByCloudId(cloudId: String)
+
+    @Query("DELETE FROM notifications WHERE userUid = ''")
+    suspend fun deleteWhereUserUidBlank()
 
     @Query("DELETE FROM notifications WHERE userUid = :userUid")
     suspend fun deleteAll(userUid: String)

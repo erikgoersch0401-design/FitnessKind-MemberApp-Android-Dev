@@ -11,11 +11,13 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import com.google.firebase.firestore.toObject
 import kotlinx.coroutines.Dispatchers
@@ -119,13 +121,46 @@ class MainActivity : AppCompatActivity() {
             animateProgressTo(540, "Profil & Status werden synchronisiert…", 360L)
 
             // Cloud Sync & Status Update (Gäste haben kein Cloud-Dokument; Offline-Fallback behält lokalen accountStatus)
+            var deletedOrBlockedOnServer = false
             if (currentUser != null && !currentUser.isGuestAccount && currentUser.uid.isNotBlank()) {
                 val user = currentUser
                 try {
                     val userDoc = withTimeoutOrNull(3500L) {
-                        firestore.collection("users").document(user.uid).get().await()
+                        val direct = firestore.collection("users").document(user.uid).get(Source.SERVER).await()
+                        if (direct.exists()) {
+                            direct
+                        } else {
+                            val byUid = firestore.collection("users").whereEqualTo("uid", user.uid).limit(1).get(Source.SERVER).await()
+                            if (!byUid.isEmpty) byUid.documents[0] else direct
+                        }
                     }
-                    if (userDoc != null && userDoc.exists()) {
+                    if (userDoc != null && !userDoc.exists()) {
+                        deletedOrBlockedOnServer = true
+                        withContext(Dispatchers.IO) {
+                            db.userDao().deleteUser(user)
+                            db.userDao().resetCurrentUsers()
+                        }
+                        PrefsHelper.logout(this@MainActivity)
+                        currentUser = null
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Dein Konto ist nicht mehr in der Datenbank. Bitte neu anmelden.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else if (userDoc != null && userDoc.exists() && userDoc.getBoolean("isBlocked") == true) {
+                        deletedOrBlockedOnServer = true
+                        withContext(Dispatchers.IO) {
+                            db.userDao().deleteUser(user)
+                            db.userDao().resetCurrentUsers()
+                        }
+                        PrefsHelper.logout(this@MainActivity)
+                        currentUser = null
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Dein Konto wurde gesperrt.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else if (userDoc != null && userDoc.exists()) {
                         val remoteProfile = userDoc.toObject<UserProfile>()
                         if (remoteProfile != null) {
                             val cloudAccountStatus = AccountStatus.fromFirestoreDocument(userDoc)
@@ -152,38 +187,46 @@ class MainActivity : AppCompatActivity() {
                     Log.e("MainActivity", "Cloud sync failed, keeping local accountStatus", e)
                 }
 
-                animateProgressTo(760, "Benachrichtigungen & Sitzung vorbereiten…", 300L)
+                if (!deletedOrBlockedOnServer && currentUser != null) {
+                    val activeUser = currentUser!!
+                    animateProgressTo(760, "Benachrichtigungen & Sitzung vorbereiten…", 300L)
 
-                // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
-                withContext(Dispatchers.IO) {
-                    val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
-                    db.notificationDao().deleteOldNotifications(threshold, user.uid)
-                    db.userDao().updateOnlineStatus(user.id, true)
+                    // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
+                    withContext(Dispatchers.IO) {
+                        val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)
+                        db.notificationDao().deleteOldNotifications(threshold, activeUser.uid)
+                        db.userDao().updateOnlineStatus(activeUser.id, true)
+                    }
+
+                    firestore.collection("users").document(activeUser.uid)
+                        .update(
+                            "isOnline", true,
+                            "lastActive", System.currentTimeMillis()
+                        )
+                        .addOnFailureListener { }
+
+                    FcmHelper.updateToken(activeUser.uid)
+                    AccountSessionMonitor.startMonitoring(this@MainActivity)
+                } else {
+                    animateProgressTo(760, "Anmeldung wird vorbereitet…", 280L)
                 }
-
-                firestore.collection("users").document(user.uid)
-                    .update(
-                        "isOnline", true,
-                        "lastActive", System.currentTimeMillis()
-                    )
-
-                FcmHelper.updateToken(user.uid)
             } else {
                 animateProgressTo(760, "Anmeldung wird vorbereitet…", 280L)
             }
 
             // 3. Soll der Login bestehen bleiben?
-            val stayLoggedIn = withContext(Dispatchers.IO) {
+            val stayLoggedIn = !deletedOrBlockedOnServer && withContext(Dispatchers.IO) {
                 PrefsHelper.getEncryptedPrefs(this@MainActivity).getBoolean("stay_logged_in", false)
             }
 
-            if (stayLoggedIn && currentUser != null) {
+            val loggedInUser = currentUser
+            if (stayLoggedIn && loggedInUser != null) {
                 // WICHTIG: SharedPreferences vor dem Start synchronisieren
                 sharedPref.edit().apply {
-                    putString("uid", currentUser.uid)
-                    putString("save_username", currentUser.save_username)
-                    putString("view_username", currentUser.view_username)
-                    putString("display_name", currentUser.view_username)
+                    putString("uid", loggedInUser.uid)
+                    putString("save_username", loggedInUser.save_username)
+                    putString("view_username", loggedInUser.view_username)
+                    putString("display_name", loggedInUser.view_username)
                     apply()
                 }
             }
@@ -204,7 +247,7 @@ class MainActivity : AppCompatActivity() {
 
             if (isFinishing || isDestroyed) return@launch
 
-            if (stayLoggedIn && currentUser != null) {
+            if (stayLoggedIn && loggedInUser != null) {
                 val nextIntent = if (notificationType != null && targetUsername != null) {
                     Intent(this@MainActivity, OtherUserProfileActivity::class.java).apply {
                         putExtra("target_username", targetUsername)

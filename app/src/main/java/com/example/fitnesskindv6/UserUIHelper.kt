@@ -577,4 +577,24 @@ object UserUIHelper {
         }
         return result
     }
+
+    fun isLatinNameChar(ch: Char): Boolean {
+        if (!ch.isLetter()) return false
+        val code = ch.code
+        return (code in 0x0041..0x005A) ||
+            (code in 0x0061..0x007A) ||
+            (code in 0x00C0..0x00D6) ||
+            (code in 0x00D8..0x00F6) ||
+            (code in 0x00F8..0x024F) ||
+            (code in 0x1E00..0x1EFF)
+    }
+
+    fun isLatinNameOnly(value: String): Boolean {
+        val trimmed = value.trim()
+        return trimmed.isNotEmpty() && trimmed.all { isLatinNameChar(it) }
+    }
+
+    fun latinNameInputFilter(): android.text.InputFilter = android.text.InputFilter { source, _, _, _, _, _ ->
+        source.filter { isLatinNameChar(it) }
+    }
 }

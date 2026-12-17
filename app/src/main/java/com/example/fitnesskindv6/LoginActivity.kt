@@ -202,6 +202,13 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun checkUserSession() {
+        val forcedReason = intent.getStringExtra(AccountSessionMonitor.EXTRA_FORCED_LOGOUT_REASON)
+        if (!forcedReason.isNullOrBlank()) {
+            lifecycleScope.launch {
+                db.userDao().resetCurrentUsers()
+            }
+            return
+        }
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {

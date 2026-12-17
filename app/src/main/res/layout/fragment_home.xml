@@ -282,35 +282,105 @@
                             android:layout_height="match_parent"
                             android:background="#80000000" />
 
-                        <TextView
-                            android:id="@+id/tvDashboardTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:text="Thema"
-                            android:textColor="#FFFFFF"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            app:layout_constraintEnd_toEndOf="parent"
+                        <View
+                            android:id="@+id/vWidgetAccentBar"
+                            android:layout_width="5dp"
+                            android:layout_height="match_parent"
+                            android:background="#CC0000"
+                            android:visibility="gone"
+                            app:layout_constraintBottom_toBottomOf="parent"
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintTop_toTopOf="parent" />
+
+                        <TextView
+                            android:id="@+id/tvWidgetBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginTop="10dp"
+                            android:background="#33FFFFFF"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="2dp"
+                            android:text="Widget"
+                            android:textColor="#FFFFFF"
+                            android:textSize="10sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent" />
+
+                        <TextView
+                            android:id="@+id/tvDashboardTitle"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginEnd="12dp"
+                            android:layout_marginTop="16dp"
+                            android:ellipsize="end"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:text="Cloud-Inhalte"
+                            android:textColor="#FFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            app:layout_constraintEnd_toStartOf="@id/llWidgetKpiBox"
+                            app:layout_constraintStart_toStartOf="parent"
+                            app:layout_constraintTop_toTopOf="parent"
+                            app:layout_goneMarginEnd="16dp" />
 
                         <TextView
                             android:id="@+id/tvTipText"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginHorizontal="16dp"
-                            android:layout_marginTop="12dp"
+                            android:layout_marginStart="16dp"
+                            android:layout_marginEnd="12dp"
+                            android:layout_marginTop="10dp"
+                            android:ellipsize="end"
                             android:gravity="center"
-                            android:text="Lade Dashboard..."
+                            android:maxLines="3"
+                            android:text="Lade Cloud-Widgets…"
                             android:textColor="#FFFFFF"
-                            android:textSize="14sp"
-                            app:layout_constraintEnd_toEndOf="parent"
+                            android:textSize="13.5sp"
+                            app:layout_constraintEnd_toStartOf="@id/llWidgetKpiBox"
                             app:layout_constraintStart_toStartOf="parent"
-                            app:layout_constraintTop_toBottomOf="@id/tvDashboardTitle" />
+                            app:layout_constraintTop_toBottomOf="@id/tvDashboardTitle"
+                            app:layout_goneMarginEnd="16dp" />
+
+                        <LinearLayout
+                            android:id="@+id/llWidgetKpiBox"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="14dp"
+                            android:background="#26FFFFFF"
+                            android:gravity="end"
+                            android:minWidth="68dp"
+                            android:orientation="vertical"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="6dp"
+                            android:visibility="gone"
+                            app:layout_constraintBottom_toTopOf="@id/llDashboardFooterBar"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintTop_toTopOf="parent">
+
+                            <TextView
+                                android:id="@+id/tvWidgetKpi"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="#FFFFFF"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvWidgetKpiSub"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="#D1D5DB"
+                                android:textSize="10sp" />
+                        </LinearLayout>
 
                         <!-- Bottom Info Overlay (Standard Banner Style) -->
                         <LinearLayout
+                            android:id="@+id/llDashboardFooterBar"
                             android:layout_width="match_parent"
                             android:layout_height="32dp"
                             android:background="#99000000"
@@ -318,9 +388,10 @@
                             app:layout_constraintBottom_toBottomOf="parent">
 
                             <TextView
+                                android:id="@+id/tvDashboardFooter"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Tipp des Tages"
+                                android:text="Cloud-Inhalte"
                                 android:textColor="@android:color/white"
                                 android:textSize="12sp"
                                 android:textStyle="bold" />

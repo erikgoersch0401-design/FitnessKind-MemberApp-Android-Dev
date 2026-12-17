@@ -48,21 +48,29 @@ class HomeFragment : Fragment() {
 
     private var activeCheckIn: CheckInEntity? = null
 
-    // Dashboard Rotator
+    // Cloud-Rotator (100% Cloud-News & einheitliche Banner-Widgets)
     private var currentDashboardIndex = 0
     private var dashboardItems = mutableListOf(
-        DashboardItem("🔥 Tipp des Tages", "0.5L Wasser vor jeder Mahlzeit!\n\nTrinke mindestens 30 Minuten vor dem Essen ein großes Glas Wasser.", "#2D1E05"),
-        DashboardItem("🏋️ Diese Woche", "Lade Daten...\n\nBleib dran, um deine Ziele zu erreichen.", "#1A1A1A"),
-        DashboardItem("🏢 Studio Auslastung", "Lade Daten...\n\nWir ermitteln das passende Studio für dich.", "#1A1A1A"),
-        DashboardItem("🏋️ Letztes Training", "Lade Daten...\n\nKeine Information verfügbar.", "#1A1A1A"),
-        DashboardItem("🔍 Studio Entdecken", "Lade Daten...", "#1A1A1A")
+        DashboardItem(
+            title = "FitnessKind Cloud",
+            content = "Lade aktuelle News und Banner-Widgets…",
+            bgColor = "#1A1A22",
+            badge = "Cloud",
+            accentColor = "#CC0000"
+        )
     )
-    
-    private var studioWeatherItems = mutableListOf<StudioEntity>()
+    private var cachedCloudNews = listOf<NewsEntity>()
+    private var cachedStudiosList = listOf<StudioEntity>()
+    private var liveWeatherCacheKey = ""
+    private var liveWeatherFetchedAt = 0L
+    private var liveWeatherSummary: LiveWeatherSummary? = null
+    private val weatherRepository by lazy { WeatherRepository() }
+
     private var lastLocation: android.location.Location? = null
     private lateinit var fusedLocationClient: FusedLocationProviderClient
     private var rotatorJob: kotlinx.coroutines.Job? = null
-    private var rotatorDurationMs: Long = 5000L
+    private var rebuildJob: kotlinx.coroutines.Job? = null
+    private var rotatorDurationMs: Long = 8000L
     private var dashboardGestureDetector: android.view.GestureDetector? = null
 
     data class DashboardItem(
@@ -70,17 +78,21 @@ class HomeFragment : Fragment() {
         val content: String,
         val bgColor: String,
         val studioName: String? = null,
-        val imageUrl: String? = null
+        val imageUrl: String? = null,
+        val badge: String = "",
+        val accentColor: String = "#CC0000",
+        val kpi: String = "",
+        val kpiSub: String = ""
     )
 
     private fun observeStudios() {
         viewLifecycleOwner.lifecycleScope.launch {
             db.studioDao().getAllStudiosFlow().collect { allStudios ->
-                updateDashboardWithStudios(allStudios)
-                updateDiscoveryDashboard()
+                cachedStudiosList = allStudios
+                scheduleCloudRotatorRebuild()
             }
         }
-        
+
         viewLifecycleOwner.lifecycleScope.launch {
             // Alte lokale News-Einträge ohne Cloud-ID bereinigen
             val legacyNews = db.newsDao().getAllNews().filter { it.cloudId.isBlank() }
@@ -91,13 +103,15 @@ class HomeFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             db.newsDao().getAllNewsFlow().collect { allNews ->
-                updateDashboardWithNews(allNews)
+                cachedCloudNews = allNews
+                scheduleCloudRotatorRebuild()
             }
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 applyCloudDashboardConfig(config)
+                scheduleCloudRotatorRebuild(forceWeatherRefresh = true)
             }
         }
     }
@@ -105,7 +119,6 @@ class HomeFragment : Fragment() {
     private fun applyCloudDashboardConfig(config: GlobalDashboardConfig) {
         val rootView = view
         if (rootView != null && isAdded) {
-            // Optionaler Home Hero-Banner (inkl. animierter GIFs / fkblob://)
             val cardHero = rootView.findViewById<View>(R.id.cardHomeHeroBanner)
             val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
             if (cardHero != null && ivHero != null) {
@@ -125,101 +138,291 @@ class HomeFragment : Fragment() {
 
         if (!config.isLoadedFromCloud) return
 
-        val tipTitle = config.tipOfTheDayTitle.ifBlank { "🔥 Tipp des Tages" }
-        val tipContent = config.tipOfTheDayContent.ifBlank {
-            "0.5L Wasser vor jeder Mahlzeit!\n\nTrinke mindestens 30 Minuten vor dem Essen ein großes Glas Wasser."
-        }
-        val tipBg = config.tipOfTheDayBgColor.ifBlank { "#2D1E05" }
-        dashboardItems[0] = DashboardItem(tipTitle, tipContent, tipBg)
-
         val newDurationMs = config.rotatorIntervalSec.coerceIn(3L, 60L) * 1000L
         val intervalChanged = rotatorDurationMs != newDurationMs
         rotatorDurationMs = newDurationMs
 
-        if (rootView == null || !isAdded) return
+        if (rootView != null && isAdded && intervalChanged) {
+            restartRotator(rootView)
+        }
+    }
 
-        if (currentDashboardIndex == 0) {
+    private fun scheduleCloudRotatorRebuild(forceWeatherRefresh: Boolean = false) {
+        if (!isAdded) return
+        rebuildJob?.cancel()
+        rebuildJob = viewLifecycleOwner.lifecycleScope.launch {
+            rebuildCloudRotatorItems(forceWeatherRefresh)
+        }
+    }
+
+    private suspend fun rebuildCloudRotatorItems(forceWeatherRefresh: Boolean = false) {
+        if (!isAdded) return
+        val config = CloudContentSyncManager.dashboardConfig.value
+        val baseAccent = config.bannerWidgetAccentColor.ifBlank { "#CC0000" }
+        val now = System.currentTimeMillis()
+        val rebuilt = mutableListOf<DashboardItem>()
+
+        // 1. 100% Cloud-News & Home-Banner (Firestore Collection "news")
+        val activeNews = cachedCloudNews.filter {
+            it.cloudId.isNotBlank() && it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now)
+        }
+        activeNews.forEach { news ->
+            rebuilt.add(
+                DashboardItem(
+                    title = news.title.ifBlank { "Studio-News" },
+                    content = news.content,
+                    bgColor = news.bgColor.ifBlank { "#1A1A22" },
+                    imageUrl = news.imageUrl?.ifBlank { null },
+                    badge = "Studio-News",
+                    accentColor = news.bgColor.takeIf { it.startsWith("#") && !it.equals("#1A1A1A", true) } ?: baseAccent
+                )
+            )
+        }
+
+        // Daten für aktive Banner-Widgets laden
+        val allStudios = if (cachedStudiosList.isNotEmpty()) cachedStudiosList else db.studioDao().getAllStudios()
+        val hasLocationPerm = ContextCompat.checkSelfPermission(
+            requireContext(),
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val favoriteStudio = db.studioDao().getFavoriteStudio()
+            ?: if (hasLocationPerm && lastLocation != null) findClosestStudio(allStudios, lastLocation!!) else null
+            ?: allStudios.firstOrNull()
+        val discoverStudio = favoriteStudio?.let { fav ->
+            allStudios.firstOrNull { it.id != fav.id }
+        } ?: allStudios.firstOrNull()
+
+        val cal = Calendar.getInstance().apply {
+            firstDayOfWeek = Calendar.MONDAY
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val checkInCount = db.checkInDao().getCheckInCountForWeek(cal.timeInMillis)
+        val df = SimpleDateFormat("yyyy-MM-dd", Locale.GERMAN)
+        val weekPlans = mutableListOf<String>()
+        val tempCal = Calendar.getInstance().apply {
+            firstDayOfWeek = Calendar.MONDAY
+            set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+        }
+        for (i in 0 until 7) {
+            val plan = db.calendarDao().getPlanForDate(df.format(tempCal.time))
+            if (plan != null) {
+                val dayShort = SimpleDateFormat("E", Locale.GERMAN).format(tempCal.time)
+                weekPlans.add("$dayShort: ${plan.planName}")
+            }
+            tempCal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val allWorkoutLogs = db.workoutLogDao().getAllLogs()
+        val latestWorkout = allWorkoutLogs.firstOrNull()
+        val allCourses = db.courseDao().getAllCourses()
+
+        // 2. Einheitliche Cloud-Banner-Widgets (Sortierung & Sichtbarkeit aus WebTool FK)
+        val activeWidgets = config.bannerWidgets
+            .filter { it.enabled && it.id != "uv_index" && it.id != "air_quality" }
+            .sortedBy { it.order }
+
+        for (w in activeWidgets) {
+            val accent = w.accentColor.ifBlank { baseAccent }
+            val badge = w.badge.ifBlank { "Widget" }
+            when (w.id) {
+                "weather" -> {
+                    val studio = favoriteStudio
+                    if (studio != null) {
+                        val apiCfg = config.widgetApiConfig
+                        val wKey = "${studio.name}|${studio.latitude}|${studio.longitude}|${apiCfg.weatherProvider}|${apiCfg.weatherApiKey}|${apiCfg.weatherUnits}"
+                        val isFresh = !forceWeatherRefresh && wKey == liveWeatherCacheKey && (now - liveWeatherFetchedAt < 300_000L) && liveWeatherSummary != null
+                        val summary = if (isFresh) {
+                            liveWeatherSummary
+                        } else {
+                            liveWeatherCacheKey = wKey
+                            liveWeatherFetchedAt = now
+                            weatherRepository.getLiveStudioWeather(studio.latitude, studio.longitude, apiCfg).also {
+                                liveWeatherSummary = it
+                            }
+                        }
+                        val titleText = w.title.ifBlank { "🌤️ Studio-Wetter" } + " · ${studio.name}"
+                        val bodyText = if (summary != null) {
+                            "${summary.condition} · ${summary.fitnessHint}\n\nStandort: FitnessKind ${studio.name}\nWetterlage: ${summary.condition}\nTemperatur: ${summary.tempDisplay}\nQuelle: ${summary.source}"
+                        } else {
+                            "Standort: ${studio.name} · Wetterdaten über Cloud-API (${apiCfg.weatherProvider})."
+                        }
+                        rebuilt.add(
+                            DashboardItem(
+                                title = titleText,
+                                content = bodyText,
+                                bgColor = "#141D2F",
+                                studioName = studio.name,
+                                badge = badge,
+                                accentColor = accent,
+                                kpi = summary?.tempDisplay ?: "—",
+                                kpiSub = summary?.source ?: studio.name
+                            )
+                        )
+                    }
+                }
+                "studio_occupancy" -> {
+                    val s = favoriteStudio
+                    val status = s?.occupancy?.ifBlank { "gut besucht" } ?: "keine Daten"
+                    val hoursLine = if (!s?.openingHours.isNullOrBlank()) "\nÖffnungszeiten: ${s?.openingHours}" else ""
+                    rebuilt.add(
+                        DashboardItem(
+                            title = w.title.ifBlank { "🏢 Studio Auslastung" },
+                            content = if (s != null) "${s.name}: $status\n\nStandort: ${s.name}\nAdresse: ${s.address}$hoursLine" else "Keine Studios aus der Cloud geladen.",
+                            bgColor = "#1A1A22",
+                            studioName = s?.name,
+                            imageUrl = s?.bannerImageUrl?.ifBlank { null },
+                            badge = badge,
+                            accentColor = accent,
+                            kpi = status,
+                            kpiSub = s?.name ?: "Studio"
+                        )
+                    )
+                }
+                "weekly_training" -> {
+                    val goal = w.weeklyGoal.coerceIn(1, 14)
+                    val summary = if (weekPlans.isEmpty()) {
+                        "$checkInCount von $goal Besuchen diese Woche · ${allWorkoutLogs.size} Workouts\n\nDu warst bisher $checkInCount Mal im Studio. Plane dein nächstes Training im Kalender!"
+                    } else {
+                        "$checkInCount/$goal Besuchen · Geplant: ${weekPlans.joinToString(", ")}\n\nWochenplan:\n${weekPlans.joinToString("\n")}\n\nGym-Check-Ins diese Woche: $checkInCount"
+                    }
+                    rebuilt.add(
+                        DashboardItem(
+                            title = w.title.ifBlank { "🏋️ Diese Woche" },
+                            content = summary,
+                            bgColor = "#132219",
+                            badge = badge,
+                            accentColor = accent,
+                            kpi = "$checkInCount/$goal",
+                            kpiSub = "Wochenziel"
+                        )
+                    )
+                }
+                "last_workout" -> {
+                    val body = if (latestWorkout != null) {
+                        val dateText = SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN).format(Date(latestWorkout.date))
+                        "${latestWorkout.planName} (${latestWorkout.durationMinutes} Min.)\n\nDatum: $dateText\nPlan: ${latestWorkout.planName}\nDauer: ${latestWorkout.durationMinutes} Minuten\nGesamtvolumen: ${latestWorkout.totalVolume.toInt()} kg"
+                    } else {
+                        w.subtitle.ifBlank { "Noch kein Workout protokolliert." } + "\n\nStarte im Reiter Training deine nächste Einheit!"
+                    }
+                    rebuilt.add(
+                        DashboardItem(
+                            title = w.title.ifBlank { "💪 Letztes Training" },
+                            content = body,
+                            bgColor = "#241914",
+                            badge = badge,
+                            accentColor = accent,
+                            kpi = if (latestWorkout != null) "${latestWorkout.durationMinutes} Min" else "Start",
+                            kpiSub = if (latestWorkout != null) "Letzte Einheit" else "Bereit"
+                        )
+                    )
+                }
+                "next_course" -> {
+                    val favName = favoriteStudio?.name.orEmpty()
+                    val matchedCourse = allCourses.firstOrNull {
+                        it.studio.equals(favName, true) || it.studio.equals("Alle Studios", true)
+                    } ?: allCourses.firstOrNull()
+                    val body = if (matchedCourse != null) {
+                        "${matchedCourse.title} · ${matchedCourse.date} ${matchedCourse.time}\n\nTrainer: ${matchedCourse.instructor}\nStudio: ${matchedCourse.studio.ifBlank { "Alle Studios" }}\nDauer: ${matchedCourse.duration}\n\n${matchedCourse.description}"
+                    } else {
+                        w.subtitle.ifBlank { "Aktuelle Studio-Kurse in der Cloud ansehen." }
+                    }
+                    rebuilt.add(
+                        DashboardItem(
+                            title = w.title.ifBlank { "📅 Nächster Kurs" },
+                            content = body,
+                            bgColor = "#1F162A",
+                            imageUrl = matchedCourse?.bannerImageUrl?.ifBlank { null },
+                            badge = badge,
+                            accentColor = accent,
+                            kpi = matchedCourse?.time?.ifBlank { matchedCourse.date } ?: "Kurse",
+                            kpiSub = matchedCourse?.studio?.ifBlank { favName.ifBlank { "Cloud" } } ?: "Cloud"
+                        )
+                    )
+                }
+                "discover_studio" -> {
+                    val s = discoverStudio
+                    if (s != null) {
+                        var distInfo = ""
+                        if (favoriteStudio != null && favoriteStudio.id != s.id) {
+                            val res = FloatArray(1)
+                            android.location.Location.distanceBetween(
+                                favoriteStudio.latitude, favoriteStudio.longitude,
+                                s.latitude, s.longitude, res
+                            )
+                            distInfo = " (${String.format(Locale.GERMAN, "%.1f", res[0] / 1000f)} km entfernt)"
+                        }
+                        rebuilt.add(
+                            DashboardItem(
+                                title = w.title.ifBlank { "🔍 Studio Entdecken" },
+                                content = "FitnessKind ${s.name}$distInfo · ${s.occupancy.ifBlank { "Live-Daten" }}\n\nAdresse: ${s.address}\nÖffnungszeiten: ${s.openingHours}\nAktuelle Auslastung: ${s.occupancy.ifBlank { "gut besucht" }}",
+                                bgColor = "#122325",
+                                studioName = s.name,
+                                imageUrl = s.bannerImageUrl.ifBlank { null },
+                                badge = badge,
+                                accentColor = accent,
+                                kpi = s.name,
+                                kpiSub = s.occupancy.ifBlank { "Standort" }
+                            )
+                        )
+                    }
+                }
+                "training_streak" -> {
+                    rebuilt.add(
+                        DashboardItem(
+                            title = w.title.ifBlank { "🔥 Trainings-Streak" },
+                            content = "${allWorkoutLogs.size} abgeschlossene Workouts · $checkInCount Check-Ins diese Woche\n\nBleib kontinuierlich am Ball, um deinen Trainings-Streak weiter auszubauen!",
+                            bgColor = "#271416",
+                            badge = badge,
+                            accentColor = accent,
+                            kpi = "${allWorkoutLogs.size}×",
+                            kpiSub = "Workouts"
+                        )
+                    )
+                }
+                "studio_tip" -> {
+                    val tipBody = w.customText.ifBlank { config.tipOfTheDayContent }.trim()
+                    if (tipBody.isNotBlank()) {
+                        rebuilt.add(
+                            DashboardItem(
+                                title = config.tipOfTheDayTitle.ifBlank { w.title.ifBlank { "💡 Studio-Hinweis" } },
+                                content = tipBody,
+                                bgColor = config.tipOfTheDayBgColor.ifBlank { "#2D1E05" },
+                                badge = badge,
+                                accentColor = accent
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        if (rebuilt.isEmpty()) {
+            rebuilt.add(
+                DashboardItem(
+                    title = "FitnessKind Cloud",
+                    content = "Keine aktiven Banner oder Widgets im Inhalts-Manager aktiviert.\n\nAktiviere Studio-News oder Banner-Widgets im WebTool FK.",
+                    bgColor = "#1A1A22",
+                    badge = "Cloud",
+                    accentColor = baseAccent
+                )
+            )
+        }
+
+        dashboardItems = rebuilt
+        if (currentDashboardIndex >= dashboardItems.size) {
+            currentDashboardIndex = 0
+        }
+
+        val rootView = view ?: return
+        if (isAdded) {
             val tvTitle = rootView.findViewById<TextView>(R.id.tvDashboardTitle)
             val tvText = rootView.findViewById<TextView>(R.id.tvTipText)
             val cardTip = rootView.findViewById<View>(R.id.cardTip)
             if (tvTitle != null && tvText != null && cardTip != null) {
                 updateDashboardUI(tvTitle, tvText, cardTip)
-            }
-        }
-        if (intervalChanged) {
-            restartRotator(rootView)
-        }
-    }
-
-    private fun updateDashboardWithNews(allNews: List<NewsEntity>) {
-        val now = System.currentTimeMillis()
-        val activeNews = allNews.filter {
-            it.cloudId.isNotBlank() && it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now)
-        }
-        
-        // Remove old news items (keep only the 5 default ones)
-        val defaultCount = 5
-        while (dashboardItems.size > defaultCount) {
-            dashboardItems.removeAt(defaultCount)
-        }
-        
-        activeNews.forEach { news ->
-            dashboardItems.add(
-                DashboardItem(
-                    title = news.title,
-                    content = news.content,
-                    bgColor = news.bgColor.ifBlank { "#1A1A1A" },
-                    imageUrl = news.imageUrl
-                )
-            )
-        }
-        
-        // Trigger rotator update if active
-        val rootView = view ?: return
-        if (isAdded) {
-            val totalItems = dashboardItems.size + studioWeatherItems.size
-            if (currentDashboardIndex >= totalItems) currentDashboardIndex = 0
-            if (currentDashboardIndex < dashboardItems.size) {
-                val tvTitle = rootView.findViewById<TextView>(R.id.tvDashboardTitle)
-                val tvText = rootView.findViewById<TextView>(R.id.tvTipText)
-                val cardTip = rootView.findViewById<View>(R.id.cardTip)
-                if (tvTitle != null && tvText != null && cardTip != null) {
-                    updateDashboardUI(tvTitle, tvText, cardTip)
-                }
-            }
-        }
-    }
-
-    private fun updateDashboardWithStudios(allStudios: List<StudioEntity>) {
-        lifecycleScope.launch {
-            val favorite = db.studioDao().getFavoriteStudio()
-            
-            val hasPermission = ContextCompat.checkSelfPermission(
-                requireContext(),
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-            studioWeatherItems.clear()
-            
-            if (allStudios.isNotEmpty()) {
-                val selectedStudio = when {
-                    favorite != null -> favorite
-                    hasPermission && lastLocation != null -> findClosestStudio(allStudios, lastLocation!!)
-                    else -> allStudios.firstOrNull()
-                }
-                
-                // Nur hinzufügen, wenn wir entweder Favorit haben oder Berechtigung da ist
-                if (favorite != null || hasPermission) {
-                    selectedStudio?.let { studioWeatherItems.add(it) }
-                }
-            }
-            
-            // UI Update triggern
-            val view = view ?: return@launch
-            if (isAdded) {
-                updateOccupancyDashboard()
-                val totalItems = dashboardItems.size + studioWeatherItems.size
-                if (currentDashboardIndex >= totalItems) currentDashboardIndex = 0
             }
         }
     }
@@ -238,105 +441,10 @@ class HomeFragment : Fragment() {
         if (ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                 lastLocation = location
-                lifecycleScope.launch {
-                    val allStudios = db.studioDao().getAllStudios()
-                    updateDashboardWithStudios(allStudios)
-                }
+                scheduleCloudRotatorRebuild()
             }
         }
         view?.let { startDashboardRotator(it) }
-    }
-
-    private fun updateDiscoveryDashboard() {
-        lifecycleScope.launch {
-            val allStudios = db.studioDao().getAllStudios()
-            val favorite = db.studioDao().getFavoriteStudio()
-
-            if (favorite != null && allStudios.size > 1) {
-                val otherStudios = allStudios.filter { it.id != favorite.id }
-                val targetStudio = otherStudios.random()
-
-                val results = FloatArray(1)
-                android.location.Location.distanceBetween(
-                    favorite.latitude, favorite.longitude,
-                    targetStudio.latitude, targetStudio.longitude,
-                    results
-                )
-                val distanceKm = String.format(Locale.GERMAN, "%.1f", results[0] / 1000f)
-
-                // Random stats for flavor
-                val checkIns = (150..400).random()
-                val peakTime = listOf("17:00", "18:30", "19:00", "08:00").random()
-
-                val content = "Ey dein ${favorite.name} ist ja ganz cool es verfügt über soviel das einfach nur Kingtastisch ist. " +
-                        "Aber check doch mal ${targetStudio.name}, es liegt $distanceKm km von deinem Favorit entfernt.\n\n" +
-                        "Hier sind die Top Fakten zu ${targetStudio.name}:\n" +
-                        "Adresse: ${targetStudio.address}\n" +
-                        "Check-Ins letzte Woche: $checkIns\n" +
-                        "Meister Besuch (durchschnitt) um: $peakTime Uhr"
-
-                dashboardItems[4] = DashboardItem(
-                    "🔍 Entdecke mal dieses Studio",
-                    content,
-                    "#1A1A1A",
-                    targetStudio.name
-                )
-            } else {
-                dashboardItems[4] = DashboardItem(
-                    "🔍 Studio Entdecken",
-                    "Speichere mehr Studios, um neue Orte in deiner Nähe zu entdecken!",
-                    "#1A1A1A"
-                )
-            }
-        }
-    }
-
-    private fun updateOccupancyDashboard() {
-        lifecycleScope.launch {
-            var selectedStudio = db.studioDao().getFavoriteStudio()
-            val allStudios = db.studioDao().getAllStudios()
-
-            if (allStudios.isEmpty()) {
-                dashboardItems[2] = DashboardItem("🏢 Studio Auslastung", "Keine Studios gespeichert.\n\nFüge unter 'Studios' deine Lieblingsgyms hinzu.", "#1A1A1A")
-                return@launch
-            }
-
-            val hasPermission = ContextCompat.checkSelfPermission(
-                requireContext(),
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (selectedStudio == null) {
-                if (hasPermission && lastLocation != null) {
-                    selectedStudio = findClosestStudio(allStudios, lastLocation!!)
-                } else {
-                    selectedStudio = allStudios.firstOrNull()
-                }
-            }
-
-            selectedStudio?.let { studio ->
-                val status = studio.occupancy.ifBlank { "gut besucht" }
-                val hoursLine = if (studio.openingHours.isNotBlank()) "\nÖffnungszeiten: ${studio.openingHours}" else ""
-                
-                dashboardItems[2] = DashboardItem(
-                    "🏢 Studio Auslastung",
-                    "${studio.name}: $status\n\nLive-Daten aus der Cloud.$hoursLine",
-                    "#1A1A1A",
-                    studioName = studio.name,
-                    imageUrl = studio.bannerImageUrl.ifBlank { null }
-                )
-            }
-            
-            val view = view ?: return@launch
-            if (currentDashboardIndex == 2) {
-                val tvTitle = view.findViewById<TextView>(R.id.tvDashboardTitle)
-                val tvText = view.findViewById<TextView>(R.id.tvTipText)
-                val cardTip = view.findViewById<View>(R.id.cardTip)
-                if (tvTitle != null && tvText != null && cardTip != null) {
-                    updateDashboardUI(tvTitle, tvText, cardTip)
-                }
-            }
-        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
@@ -354,6 +462,24 @@ class HomeFragment : Fragment() {
 
         btnNotifications.setOnClickListener {
             showNotificationsBottomSheet()
+        }
+
+        if (btnNotifications is ImageView) {
+            viewLifecycleOwner.lifecycleScope.launch {
+                val currentUser = db.userDao().getCurrentUser()
+                if (currentUser != null && !currentUser.isGuestAccount && currentUser.uid.isNotBlank()) {
+                    CloudNotificationManager.startListening(requireContext(), currentUser.uid)
+                    db.notificationDao().getUnreadCountFlow(currentUser.uid).collectLatest { unreadCount ->
+                        if (unreadCount > 0) {
+                            btnNotifications.setColorFilter(Color.parseColor("#EF4444"))
+                        } else {
+                            btnNotifications.clearColorFilter()
+                        }
+                    }
+                } else {
+                    btnNotifications.clearColorFilter()
+                }
+            }
         }
 
         btnBitMe.setOnClickListener {
@@ -440,65 +566,14 @@ class HomeFragment : Fragment() {
         val tvTitle = view.findViewById<TextView>(R.id.tvDashboardTitle) ?: return
         val tvText = view.findViewById<TextView>(R.id.tvTipText) ?: return
 
-        fun refreshData() {
-            lifecycleScope.launch {
-                val cal = Calendar.getInstance()
-                cal.firstDayOfWeek = Calendar.MONDAY
-                cal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-                cal.set(Calendar.HOUR_OF_DAY, 0)
-                cal.set(Calendar.MINUTE, 0)
-                cal.set(Calendar.SECOND, 0)
-                val startOfWeek = cal.timeInMillis
-                
-                val checkInCount = db.checkInDao().getCheckInCountForWeek(startOfWeek)
-                
-                // Kalender-Planung für diese Woche
-                val df = SimpleDateFormat("yyyy-MM-dd", Locale.GERMAN)
-                val weekPlans = mutableListOf<String>()
-                val tempCal = Calendar.getInstance()
-                tempCal.firstDayOfWeek = Calendar.MONDAY
-                tempCal.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
-                for (i in 0 until 7) {
-                    val dateStr = df.format(tempCal.time)
-                    val plan = db.calendarDao().getPlanForDate(dateStr)
-                    if (plan != null) {
-                        val dayNameShort = SimpleDateFormat("E", Locale.GERMAN).format(tempCal.time)
-                        weekPlans.add("$dayNameShort: ${plan.planName}")
-                    }
-                    tempCal.add(Calendar.DAY_OF_YEAR, 1)
-                }
-
-                val weekContent = if (weekPlans.isEmpty()) {
-                    "Kein Training für diese Woche geplant.\n\nDu warst $checkInCount Mal im Gym."
-                } else {
-                    "Diese Woche geplant:\n${weekPlans.joinToString("\n")}\n\nGym-Besuche: $checkInCount"
-                }
-
-                dashboardItems[1] = DashboardItem("🏋️ Diese Woche", weekContent, "#1A1A1A")
-
-                // Letztes Training (Workout History)
-                val lastWorkout = db.calendarDao().getPlanForDate(df.format(Date(System.currentTimeMillis() - 86400000))) // Simple check for yesterday
-                if (lastWorkout != null) {
-                    dashboardItems[3] = DashboardItem("🏋️ Letztes Training", "Gestern: ${lastWorkout.planName}\n\nSaubere Arbeit! Achte heute auf deine Ernährung.", "#1A1A1A")
-                } else {
-                    dashboardItems[3] = DashboardItem("🏋️ Letztes Training", "Kein Training gestern.\n\nBereite dich auf deine nächste Session vor!", "#1A1A1A")
-                }
-
-                if (currentDashboardIndex == 1 || currentDashboardIndex == 3) {
-                    updateDashboardUI(tvTitle, tvText, card)
-                }
-            }
-        }
-
-        refreshData()
-        updateOccupancyDashboard()
+        scheduleCloudRotatorRebuild()
 
         dashboardGestureDetector = android.view.GestureDetector(requireContext(), object : android.view.GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: android.view.MotionEvent): Boolean = true
             override fun onFling(e1: android.view.MotionEvent?, e2: android.view.MotionEvent, velocityX: Float, velocityY: Float): Boolean {
                 if (e1 == null) return false
                 val deltaX = e2.x - e1.x
-                val totalItems = dashboardItems.size + studioWeatherItems.size
+                val totalItems = dashboardItems.size
                 if (totalItems == 0) return false
 
                 if (Math.abs(deltaX) > 100 && Math.abs(velocityX) > 100) {
@@ -515,18 +590,17 @@ class HomeFragment : Fragment() {
             override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
                 val width = card.width
                 val x = e.x
-                val totalItems = dashboardItems.size + studioWeatherItems.size
-                
-                if (x < width * 0.25f) { // Linkes Viertel
+                val totalItems = dashboardItems.size
+                if (totalItems == 0) return true
+
+                if (x < width * 0.25f) {
                     currentDashboardIndex = if (currentDashboardIndex > 0) currentDashboardIndex - 1 else totalItems - 1
                     restartRotator(view)
-                } else if (x > width * 0.75f) { // Rechtes Viertel
+                } else if (x > width * 0.75f) {
                     currentDashboardIndex = (currentDashboardIndex + 1) % totalItems
                     restartRotator(view)
-                } else { // Mitte
-                    if (currentDashboardIndex < dashboardItems.size) {
-                        card.performClick()
-                    }
+                } else {
+                    card.performClick()
                 }
                 return true
             }
@@ -539,14 +613,15 @@ class HomeFragment : Fragment() {
 
         card.setOnClickListener {
             try {
-                val item = dashboardItems[currentDashboardIndex]
+                val item = dashboardItems.getOrNull(currentDashboardIndex) ?: return@setOnClickListener
                 val intent = Intent(requireContext(), NewsDetailActivity::class.java).apply {
                     putExtra("title", item.title)
                     putExtra("content", item.content)
                     putExtra("imageUrl", item.imageUrl)
                 }
                 startActivity(intent)
-            } catch (e: Exception) {}
+            } catch (_: Exception) {
+            }
         }
 
         restartRotator(view)
@@ -559,77 +634,24 @@ class HomeFragment : Fragment() {
             val tvTitle = view.findViewById<TextView>(R.id.tvDashboardTitle) ?: return@launch
             val tvText = view.findViewById<TextView>(R.id.tvTipText) ?: return@launch
             val progressValue = view.findViewById<View>(R.id.progressValue) ?: return@launch
-            val llDashboardContainer = view.findViewById<LinearLayout>(R.id.llDashboardContainer)
 
             while (true) {
                 if (!isAdded) return@launch
-                
-                val totalItems = dashboardItems.size + studioWeatherItems.size
+
+                val totalItems = dashboardItems.size
                 if (totalItems == 0) {
                     delay(1000)
                     continue
                 }
-                
-                // Index korrigieren falls sich die Liste verkleinert hat
+
                 if (currentDashboardIndex >= totalItems) currentDashboardIndex = 0
-
-                val isWeatherItem = currentDashboardIndex >= dashboardItems.size
-                
-                if (isWeatherItem) {
-                    val studioIndex = currentDashboardIndex - dashboardItems.size
-                    val studio = studioWeatherItems.getOrNull(studioIndex)
-                    
-                    if (studio != null) {
-                        card.visibility = View.GONE
-                        val weatherTag = "weather_${studio.id}"
-                        
-                        // Alle Wetter-Views managen
-                        var weatherViewFound = false
-                        for (i in 0 until llDashboardContainer.childCount) {
-                            val child = llDashboardContainer.getChildAt(i)
-                            val tag = child.tag?.toString() ?: ""
-                            if (tag.startsWith("weather_")) {
-                                if (tag == weatherTag) {
-                                    child.visibility = View.VISIBLE
-                                    weatherViewFound = true
-                                    // Touch Listener für Gestensteuerung auf Wetter-View
-                                    child.setOnTouchListener { _, event ->
-                                        dashboardGestureDetector?.onTouchEvent(event) ?: false
-                                        true
-                                    }
-                                } else {
-                                    child.visibility = View.GONE
-                                }
-                            }
-                        }
-
-                        if (!weatherViewFound) {
-                            val newWeatherView = StudioWeatherManager(requireContext()).createWeatherView(llDashboardContainer, studio, lifecycleScope)
-                            newWeatherView.tag = weatherTag
-                            newWeatherView.setOnTouchListener { _, event ->
-                                dashboardGestureDetector?.onTouchEvent(event) ?: false
-                                true
-                            }
-                            llDashboardContainer.addView(newWeatherView, 0)
-                        }
-                    }
-                } else {
-                    card.visibility = View.VISIBLE
-                    // Alle Wetter-Views verstecken
-                    for (i in 0 until llDashboardContainer.childCount) {
-                        val child = llDashboardContainer.getChildAt(i)
-                        if (child.tag?.toString()?.startsWith("weather_") == true) {
-                            child.visibility = View.GONE
-                        }
-                    }
-                    updateDashboardUI(tvTitle, tvText, card)
-                }
+                card.visibility = View.VISIBLE
+                updateDashboardUI(tvTitle, tvText, card)
 
                 val totalSteps = 100
-                val duration = if (isWeatherItem) maxOf(rotatorDurationMs, 8000L) else rotatorDurationMs
+                val duration = rotatorDurationMs.coerceIn(3000L, 60000L)
                 val stepDelay = (duration / totalSteps).coerceAtLeast(25L)
-                
-                // Progress Bar Animation
+
                 for (i in 0..totalSteps) {
                     if (!isAdded) return@launch
                     val cardProgress = view.findViewById<View>(R.id.cardProgress)
@@ -641,8 +663,8 @@ class HomeFragment : Fragment() {
                     }
                     delay(stepDelay)
                 }
-                
-                val nextTotalItems = dashboardItems.size + studioWeatherItems.size
+
+                val nextTotalItems = dashboardItems.size
                 if (nextTotalItems > 0) {
                     currentDashboardIndex = (currentDashboardIndex + 1) % nextTotalItems
                 }
@@ -651,14 +673,89 @@ class HomeFragment : Fragment() {
     }
 
     private fun updateDashboardUI(tvTitle: TextView, tvText: TextView, card: View) {
+        if (dashboardItems.isEmpty()) return
+        if (currentDashboardIndex >= dashboardItems.size) currentDashboardIndex = 0
         val item = dashboardItems[currentDashboardIndex]
+        val config = CloudContentSyncManager.dashboardConfig.value
+        val model = config.bannerWidgetDesignModel.ifBlank { "fitness_dark" }
+        val accentHex = item.accentColor.ifBlank { config.bannerWidgetAccentColor.ifBlank { "#CC0000" } }
+        val accentInt = try { Color.parseColor(accentHex) } catch (_: Exception) { Color.parseColor("#CC0000") }
+
         tvTitle.text = item.title
         tvText.text = item.content.substringBefore("\n\n")
-        
+
+        val vAccentBar = view?.findViewById<View>(R.id.vWidgetAccentBar)
+        val tvBadge = view?.findViewById<TextView>(R.id.tvWidgetBadge)
+        val llKpiBox = view?.findViewById<View>(R.id.llWidgetKpiBox)
+        val tvKpi = view?.findViewById<TextView>(R.id.tvWidgetKpi)
+        val tvKpiSub = view?.findViewById<TextView>(R.id.tvWidgetKpiSub)
+        val tvFooter = view?.findViewById<TextView>(R.id.tvDashboardFooter)
+        val llFooterBar = view?.findViewById<View>(R.id.llDashboardFooterBar)
+
+        if (tvBadge != null) {
+            if (item.badge.isNotBlank()) {
+                tvBadge.text = item.badge
+                tvBadge.visibility = View.VISIBLE
+            } else {
+                tvBadge.visibility = View.GONE
+            }
+        }
+
+        val showKpi = item.kpi.isNotBlank() && (model == "split_kpi" || model == "glass_hero" || model == "fitness_dark")
+        if (llKpiBox != null && tvKpi != null && tvKpiSub != null) {
+            if (showKpi) {
+                tvKpi.text = item.kpi
+                tvKpiSub.text = item.kpiSub
+                llKpiBox.visibility = View.VISIBLE
+            } else {
+                llKpiBox.visibility = View.GONE
+            }
+        }
+
+        if (tvFooter != null) {
+            tvFooter.text = "${item.title} (${currentDashboardIndex + 1}/${dashboardItems.size})"
+        }
+
+        vAccentBar?.visibility = if (model == "split_kpi") View.VISIBLE else View.GONE
+        vAccentBar?.setBackgroundColor(accentInt)
+
+        val isLeftAligned = (model == "split_kpi")
+        tvTitle.gravity = if (isLeftAligned) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+        tvText.gravity = if (isLeftAligned) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+
+        if (card is com.google.android.material.card.MaterialCardView) {
+            val density = resources.displayMetrics.density
+            when (model) {
+                "glass_hero" -> {
+                    card.strokeWidth = (1.5f * density).toInt().coerceAtLeast(1)
+                    card.strokeColor = Color.parseColor("#44FFFFFF")
+                    card.cardElevation = 6f * density
+                }
+                "split_kpi" -> {
+                    card.strokeWidth = (1.5f * density).toInt().coerceAtLeast(1)
+                    card.strokeColor = Color.parseColor("#30FFFFFF")
+                    card.cardElevation = 4f * density
+                }
+                "minimal_clean" -> {
+                    card.strokeWidth = (1f * density).toInt().coerceAtLeast(1)
+                    card.strokeColor = Color.parseColor("#40888888")
+                    card.cardElevation = 1f * density
+                }
+                else -> {
+                    card.strokeWidth = (3f * density).toInt().coerceAtLeast(2)
+                    card.strokeColor = accentInt
+                    card.cardElevation = 4f * density
+                }
+            }
+        }
+        llFooterBar?.setBackgroundColor(
+            if (model == "minimal_clean") Color.parseColor("#66000000") else Color.parseColor("#99000000")
+        )
+
         val ivBanner = view?.findViewById<ImageView>(R.id.ivDashboardBanner)
         val vOverlay = view?.findViewById<View>(R.id.vDashboardOverlay)
 
-        if (item.imageUrl != null) {
+        if (!item.imageUrl.isNullOrBlank()) {
             ivBanner?.let { NewsBannerManager.setBanner(item.title, item.imageUrl, it) }
             ivBanner?.visibility = View.VISIBLE
             vOverlay?.visibility = View.VISIBLE
@@ -679,22 +776,24 @@ class HomeFragment : Fragment() {
         }
 
         val theme = DashboardThemes.getThemeForTitle(item.title, item.content)
-        val effectiveBgColor = if (item.bgColor.isNotBlank() && !item.bgColor.equals("#1A1A1A", ignoreCase = true)) {
-            item.bgColor
-        } else {
-            theme.bgColor
+        val effectiveBgColor = when {
+            model == "glass_hero" -> "#1E2230"
+            model == "split_kpi" -> "#161822"
+            model == "minimal_clean" -> "#1B1B20"
+            item.bgColor.isNotBlank() && !item.bgColor.equals("#1A1A1A", ignoreCase = true) -> item.bgColor
+            else -> theme.bgColor
         }
-        
+
         try {
             if (card is androidx.cardview.widget.CardView) {
                 card.setCardBackgroundColor(Color.parseColor(effectiveBgColor))
             } else {
                 card.setBackgroundColor(Color.parseColor(effectiveBgColor))
             }
-            tvTitle.setTextColor(Color.parseColor(theme.textColor))
-            tvText.setTextColor(Color.parseColor(theme.textColor))
-        } catch (e: Exception) {
-            if (card is androidx.cardview.widget.CardView) card.setCardBackgroundColor(Color.parseColor("#1A1A1A"))
+            tvTitle.setTextColor(Color.WHITE)
+            tvText.setTextColor(Color.parseColor("#F3F4F6"))
+        } catch (_: Exception) {
+            if (card is androidx.cardview.widget.CardView) card.setCardBackgroundColor(Color.parseColor("#1A1A22"))
         }
     }
 
@@ -925,9 +1024,7 @@ class HomeFragment : Fragment() {
             val rvNotifications = view.findViewById<RecyclerView>(R.id.rvNotifications)
 
             val adapter = NotificationAdapter { notification, isProtected ->
-                lifecycleScope.launch {
-                    db.notificationDao().updateProtection(notification.id, isProtected)
-                }
+                CloudNotificationManager.updateProtection(requireContext(), notification, isProtected)
             }
             rvNotifications.layoutManager = LinearLayoutManager(requireContext())
             rvNotifications.adapter = adapter
@@ -935,6 +1032,7 @@ class HomeFragment : Fragment() {
             lifecycleScope.launch {
                 val currentUser = db.userDao().getCurrentUser() ?: return@launch
                 val myUid = currentUser.uid
+                CloudNotificationManager.markAllAsRead(requireContext(), myUid)
 
                 // Bereinigung alter Nachrichten (älter als 24 Stunden, falls nicht geschützt)
                 val threshold = System.currentTimeMillis() - (24 * 60 * 60 * 1000)

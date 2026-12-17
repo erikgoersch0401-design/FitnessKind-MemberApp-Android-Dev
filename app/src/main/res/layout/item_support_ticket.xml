@@ -75,4 +75,53 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Countdown-Balken nur für offene Tickets am unteren Rand -->
+    <LinearLayout
+        android:id="@+id/layoutItemTicketCountdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvItemTicketCountdownText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="⏱ Noch 48 Std. 00 Min. 00 Sek."
+                android:textColor="?attr/text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvItemTicketExpiresAt"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="bis 18.12., 21:37 Uhr"
+                android:textColor="?attr/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <ProgressBar
+            android:id="@+id/pbItemTicketCountdown"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:indeterminate="false"
+            android:max="172800"
+            android:progress="172800"
+            android:progressDrawable="@drawable/bg_ticket_countdown_progress" />
+    </LinearLayout>
+
 </LinearLayout>

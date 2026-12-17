@@ -223,6 +223,9 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
 
         tvTitle.text = "$fieldName ändern"
         etField.setText(currentValue)
+        if (firestoreKey == "firstName" || firestoreKey == "lastName") {
+            etField.filters = arrayOf(UserUIHelper.latinNameInputFilter())
+        }
         etField.requestFocus()
 
         btnClose.setOnClickListener { dialog.dismiss() }
@@ -233,6 +236,10 @@ class OwnMembershipDetailsActivity : AppCompatActivity() {
             val newValue = etField.text.toString().trim()
             if (newValue.isEmpty()) {
                 Toast.makeText(this, "Bitte einen Wert eingeben", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if ((firestoreKey == "firstName" || firestoreKey == "lastName") && !UserUIHelper.isLatinNameOnly(newValue)) {
+                Toast.makeText(this, "Vor- und Nachname dürfen ausschließlich Buchstaben des lateinischen Alphabets enthalten.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             // ... (Deine Validierungs-Logik) ...

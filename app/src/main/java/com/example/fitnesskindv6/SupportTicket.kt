@@ -30,6 +30,9 @@ data class SupportTicket(
     val unreadByAdmin: Int = 0,
     val unreadByCustomer: Int = 0,
     val channel: String = "app_chat",
+    val lastActivityAt: Long = 0L,
+    val autoClosed: Boolean = false,
+    val closedReason: String = "",
     val isLegacyHistory: Boolean = false
 ) {
     val isClosed: Boolean
@@ -39,9 +42,50 @@ data class SupportTicket(
 
     fun statusBadgeColor(): Int = statusColorFor(status)
 
+    fun activityReferenceTimestamp(): Long {
+        if (lastActivityAt > 0L) return lastActivityAt
+        if (lastMessageTimestamp > 0L && !lastMessageSenderUid.equals("system", ignoreCase = true)) {
+            return lastMessageTimestamp
+        }
+        return when {
+            createdAt > 0L -> createdAt
+            updatedAt > 0L -> updatedAt
+            else -> 0L
+        }
+    }
+
+    fun expiresAtMs(): Long {
+        val base = activityReferenceTimestamp()
+        return if (base > 0L) base + AUTO_CLOSE_INACTIVITY_MS else 0L
+    }
+
+    fun remainingMs(nowMs: Long = System.currentTimeMillis()): Long {
+        if (isClosed || isLegacyHistory) return 0L
+        val exp = expiresAtMs()
+        return if (exp <= 0L) AUTO_CLOSE_INACTIVITY_MS else (exp - nowMs).coerceAtLeast(0L)
+    }
+
+    fun remainingSeconds(nowMs: Long = System.currentTimeMillis()): Int {
+        if (isClosed || isLegacyHistory) return 0
+        val rem = remainingMs(nowMs)
+        if (rem <= 0L) return 0
+        return ((rem + 999L) / 1000L).toInt().coerceIn(0, AUTO_CLOSE_SECONDS)
+    }
+
+    fun isExpiredByInactivity(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (isClosed || isLegacyHistory) return false
+        val exp = expiresAtMs()
+        return exp > 0L && nowMs >= exp
+    }
+
     companion object {
         const val COLLECTION = "support_tickets"
         const val LEGACY_HISTORY_ID = "__legacy_history__"
+
+        const val AUTO_CLOSE_INACTIVITY_MS = 48L * 60L * 60L * 1000L
+        const val AUTO_CLOSE_SECONDS = 172_800
+        const val AUTO_CLOSE_REASON = "auto_inactivity_48h"
+        const val AUTO_CLOSE_ACTOR = "Auto-Schließung (48 Std. Inaktivität)"
 
         const val STATUS_OPEN = "offen"
         const val STATUS_IN_PROGRESS = "bearbeitung"
@@ -73,6 +117,25 @@ data class SupportTicket(
             STATUS_ANSWERED -> Color.parseColor("#2563EB")
             STATUS_CLOSED -> Color.parseColor("#16A34A")
             else -> Color.parseColor("#DC2626")
+        }
+
+        fun formatRemainingCountdown(remainingMs: Long): String {
+            if (remainingMs <= 0L) return "0 Std. 00 Min. 00 Sek."
+            val totalSec = (remainingMs + 999L) / 1000L
+            val hours = totalSec / 3600L
+            val mins = (totalSec % 3600L) / 60L
+            val secs = totalSec % 60L
+            return String.format(Locale.GERMANY, "%d Std. %02d Min. %02d Sek.", hours, mins, secs)
+        }
+
+        fun formatExpiresAtFull(expiresAtMs: Long): String {
+            if (expiresAtMs <= 0L) return "—"
+            return SimpleDateFormat("dd.MM.yyyy 'um' HH:mm:ss 'Uhr'", Locale.GERMANY).format(Date(expiresAtMs))
+        }
+
+        fun formatExpiresAtCompact(expiresAtMs: Long): String {
+            if (expiresAtMs <= 0L) return "—"
+            return SimpleDateFormat("dd.MM., HH:mm 'Uhr'", Locale.GERMANY).format(Date(expiresAtMs))
         }
 
         fun generateTicketId(nowMs: Long = System.currentTimeMillis()): String {
@@ -112,7 +175,10 @@ data class SupportTicket(
                 messageCount = (d["messageCount"] as? Number)?.toInt() ?: 0,
                 unreadByAdmin = (d["unreadByAdmin"] as? Number)?.toInt() ?: 0,
                 unreadByCustomer = (d["unreadByCustomer"] as? Number)?.toInt() ?: 0,
-                channel = d["channel"]?.toString() ?: "app_chat"
+                channel = d["channel"]?.toString() ?: "app_chat",
+                lastActivityAt = (d["lastActivityAt"] as? Number)?.toLong() ?: 0L,
+                autoClosed = (d["autoClosed"] as? Boolean) ?: false,
+                closedReason = d["closedReason"]?.toString() ?: ""
             )
         }
     }

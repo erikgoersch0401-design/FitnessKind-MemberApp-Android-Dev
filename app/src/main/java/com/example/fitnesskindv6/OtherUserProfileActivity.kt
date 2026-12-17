@@ -167,7 +167,12 @@ class OtherUserProfileActivity : AppCompatActivity() {
                                         }
 
                                         Toast.makeText(this@OtherUserProfileActivity, "Anfrage angenommen!", Toast.LENGTH_SHORT).show()
-                                        FcmNotificationSender.sendNotification(userProfile.uid, "friend_accepted", currentUser.save_username)
+                                        FcmNotificationSender.sendNotification(
+                                            toUid = userProfile.uid,
+                                            type = "friend_accepted",
+                                            senderName = currentUser.save_username,
+                                            senderUid = myUid
+                                        )
                                     }
                             }
                             "pending" -> Toast.makeText(this@OtherUserProfileActivity, "Anfrage ist noch offen...", Toast.LENGTH_SHORT).show()
@@ -267,7 +272,8 @@ class OtherUserProfileActivity : AppCompatActivity() {
                         toUid = targetUid,
                         type = "friend_request",
                         senderName = myUsername,
-                        extraData = mapOf("senderUsername" to myUsername)
+                        extraData = mapOf("senderUsername" to myUsername),
+                        senderUid = myUid
                     )
                 }
         }

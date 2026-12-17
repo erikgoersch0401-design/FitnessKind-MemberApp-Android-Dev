@@ -550,7 +550,10 @@ class HomeFragment : Fragment() {
         }
 
         view.findViewById<Button>(R.id.btnStudios).setOnClickListener {
-            startActivity(Intent(requireContext(), StudiosActivity::class.java))
+            val mapIntent = Intent(requireContext(), CommunityMapActivity::class.java).apply {
+                putExtra(CommunityMapActivity.EXTRA_MAP_MODE, CommunityMapActivity.MODE_STUDIOS)
+            }
+            startActivity(mapIntent)
         }
 
         parentFragmentManager.setFragmentResultListener("profile_updated", viewLifecycleOwner) { _, _ ->

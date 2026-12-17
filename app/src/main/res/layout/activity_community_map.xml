@@ -7,7 +7,7 @@
     android:background="?attr/app_bg"
     android:fitsSystemWindows="true">
 
-    <!-- Die Karte füllt den oberen Bereich aus -->
+    <!-- Die Karte füllt den oberen Bereich aus (einheitliche Map für Community & Home-Studios) -->
     <com.google.android.gms.maps.MapView
         android:id="@+id/communityMapView"
         android:layout_width="0dp"
@@ -34,17 +34,61 @@
         app:layout_constraintTop_toTopOf="parent"
         app:tint="#FFFFFF" />
 
-    <!-- Information Overlay above Divider (Route Planner) -->
+    <!-- Status- & Fehler-Leiste oben (Quelle, Zeitpunkt & sichtbare Listener-Fehler) -->
+    <LinearLayout
+        android:id="@+id/llMapStatusWrap"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        android:orientation="vertical"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toEndOf="@id/btnBack"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/tvMapStatusMeta"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#CC0E0E14"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp"
+            android:text="Studios werden geladen…"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvMapListenerError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:background="#E6991B1B"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Information Overlay (Route Planner) oberhalb der Studio-Leiste / Trennlinie -->
     <LinearLayout
         android:id="@+id/layoutRouteInfo"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#99000000"
+        android:background="#B3000000"
         android:gravity="center"
         android:orientation="vertical"
         android:padding="8dp"
         android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/dividerMap">
+        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap">
 
         <TextView
             android:id="@+id/tvRouteInstructions"
@@ -86,6 +130,69 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Horizontal verschiebbare Leiste der ausgewählten Studios direkt über der unteren Taskleiste -->
+    <LinearLayout
+        android:id="@+id/llSelectedStudiosStripWrap"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#D909090E"
+        android:orientation="vertical"
+        android:paddingTop="6dp"
+        android:paddingBottom="8dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/dividerMap"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="5dp">
+
+            <TextView
+                android:id="@+id/tvStudiosStripHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Ausgewählte Studios (0)"
+                android:textColor="#E5E7EB"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnManageStudiosStrip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="4dp"
+                android:paddingBottom="2dp"
+                android:text="Studios wählen"
+                android:textColor="#F87171"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvSelectedStudiosStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
+            tools:listitem="@layout/item_studio_map_card" />
+    </LinearLayout>
+
     <!-- Rote Trennlinie -->
     <View
         android:id="@+id/dividerMap"
@@ -94,7 +201,7 @@
         android:background="?attr/selected_red"
         app:layout_constraintBottom_toTopOf="@id/layoutBottomBar" />
 
-    <!-- Schwarzer Balken am unteren Rand -->
+    <!-- Schwarzer Balken am unteren Rand (einheitliche untere Taskleiste wie Community Map) -->
     <LinearLayout
         android:id="@+id/layoutBottomBar"
         android:layout_width="match_parent"
@@ -114,7 +221,7 @@
             android:src="@drawable/ic_menu"
             app:tint="#FFFFFF" />
 
-        <!-- Friends Avatars Bar -->
+        <!-- Friends Avatars Bar (Community Map Modus) -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvFriendAvatars"
             android:layout_width="match_parent"
@@ -124,9 +231,42 @@
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:listitem="@layout/item_friend_avatar_map" />
 
+        <!-- Studios-Taskleisten-Status (Home Studios Modus) -->
+        <LinearLayout
+            android:id="@+id/llStudiosTaskbarContent"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvMapCheckInStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Nicht im Gym"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMapTaskbarSub"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Quelle: Cloud/Room"
+                android:textColor="#9CA3AF"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
     </LinearLayout>
 
-    <!-- Rechte Button-Leiste (Mittig vertikal) -->
+    <!-- Rechte Button-Leiste (Mittig vertikal – inklusive neuem eigenem Check-in-Button) -->
     <LinearLayout
         android:id="@+id/layoutRightButtons"
         android:layout_width="wrap_content"
@@ -134,9 +274,9 @@
         android:layout_marginEnd="16dp"
         android:gravity="center"
         android:orientation="vertical"
-        app:layout_constraintBottom_toTopOf="@id/dividerMap"
+        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/llMapStatusWrap">
 
         <!-- Zentrierung (Eigene Position) -->
         <ImageButton
@@ -156,7 +296,7 @@
             android:id="@+id/btnCompass"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#000000"
             android:contentDescription="Kompass"
@@ -165,18 +305,17 @@
             android:src="@android:drawable/ic_menu_compass"
             app:tint="#FFFFFF" />
 
-        <!-- Gebäude Icon -->
+        <!-- Gebäude Icon (Studios) -->
         <ImageButton
             android:id="@+id/btnBuilding"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_circle_red_border"
-            android:contentDescription="Gebäude"
+            android:contentDescription="Studios anzeigen"
             android:padding="10dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_home"
-            app:layout_constraintTop_toBottomOf="@id/btnCompass"
             app:tint="#FFFFFF" />
 
         <!-- Routenplaner Icon -->
@@ -184,7 +323,7 @@
             android:id="@+id/btnRoutePlanner"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#000000"
             android:contentDescription="Routenplaner"
@@ -193,12 +332,25 @@
             android:src="@android:drawable/ic_menu_directions"
             app:tint="#FFFFFF" />
 
+        <!-- Neuer eigener Check-in-Button in vertikaler Anordnung -->
+        <ImageButton
+            android:id="@+id/btnCheckInMap"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_circle_red_border"
+            android:contentDescription="Einchecken"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_tick"
+            app:tint="#FFFFFF" />
+
         <!-- 3D Avatar Icon -->
         <ImageButton
             android:id="@+id/btnOpenBitMe3D"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#000000"
             android:contentDescription="3D Avatar"

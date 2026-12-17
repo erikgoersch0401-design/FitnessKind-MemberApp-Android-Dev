@@ -65,6 +65,17 @@ class StudiosActivity : AppCompatActivity(), OnMapReadyCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Einheitliche Karten-Anwendung: Home-Studios nutzt ab sofort direkt CommunityMapActivity (keine zweite Map)
+        val unifiedIntent = Intent(this, CommunityMapActivity::class.java).apply {
+            putExtra(CommunityMapActivity.EXTRA_MAP_MODE, CommunityMapActivity.MODE_STUDIOS)
+        }
+        startActivity(unifiedIntent)
+        finish()
+        return
+    }
+
+    @Suppress("unused")
+    private fun legacyOnCreateUnused(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         setContentView(R.layout.activity_studios)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->

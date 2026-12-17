@@ -49,6 +49,17 @@ class StudioMapActivity : AppCompatActivity(), OnMapReadyCallback {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
+        // Einheitliche Karten-Anwendung: keine zweite Map, direkt zu CommunityMapActivity weiterleiten
+        val unifiedIntent = android.content.Intent(this, CommunityMapActivity::class.java).apply {
+            putExtra(CommunityMapActivity.EXTRA_MAP_MODE, CommunityMapActivity.MODE_STUDIOS)
+        }
+        startActivity(unifiedIntent)
+        finish()
+        return
+    }
+
+    @Suppress("unused")
+    private fun legacyOnCreateUnused(savedInstanceState: Bundle?) {
         
         // Absturzsicherung: Maps vorab initialisieren
         try {
@@ -189,36 +200,36 @@ class StudioMapActivity : AppCompatActivity(), OnMapReadyCallback {
     // Unverzichtbare Lifecycle-Methoden für MapView
     override fun onStart() {
         super.onStart()
-        mapView.onStart()
+        if (::mapView.isInitialized) mapView.onStart()
     }
 
     override fun onResume() {
         super.onResume()
-        mapView.onResume()
+        if (::mapView.isInitialized) mapView.onResume()
     }
 
     override fun onPause() {
         super.onPause()
-        mapView.onPause()
+        if (::mapView.isInitialized) mapView.onPause()
     }
 
     override fun onStop() {
         super.onStop()
-        mapView.onStop()
+        if (::mapView.isInitialized) mapView.onStop()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        mapView.onDestroy()
+        if (::mapView.isInitialized) mapView.onDestroy()
     }
 
     override fun onLowMemory() {
         super.onLowMemory()
-        mapView.onLowMemory()
+        if (::mapView.isInitialized) mapView.onLowMemory()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        mapView.onSaveInstanceState(outState)
+        if (::mapView.isInitialized) mapView.onSaveInstanceState(outState)
     }
 }

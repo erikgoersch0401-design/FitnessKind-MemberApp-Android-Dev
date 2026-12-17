@@ -1719,6 +1719,24 @@ class DirectChatActivity : AppCompatActivity() {
             dialog.dismiss()
             exitHistoryViewToActiveTicket()
         }
+        val optServiceBot = view.findViewById<TextView>(R.id.optionOpenServiceBotAndSurveys)
+        val tvBuildStand = view.findViewById<TextView>(R.id.tvTicketMenuBuildStand)
+        tvBuildStand?.text = UnifiedSupportBotManager.APP_STAND_LABEL
+        optServiceBot?.setOnClickListener {
+            dialog.dismiss()
+            val prefs = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+            val displayName = prefs.getString("username", "") ?: ""
+            UnifiedSupportBotManager.showBotAndSurveysSheet(
+                activity = this,
+                db = db,
+                myUid = myUid,
+                myName = displayName,
+                activeTicket = activeOpenTicket
+            ) { msgText ->
+                etMessage.setText(msgText)
+                sendMessage()
+            }
+        }
         optProfile.setOnClickListener {
             dialog.dismiss()
             MenuHelper.showOtherUserProfile(this, targetUser, this)

@@ -275,6 +275,29 @@
         android:background="?attr/divider_color"
         android:visibility="gone" />
 
+    <!-- Option: Service-Bot & Aktuelle Umfragen -->
+    <TextView
+        android:id="@+id/optionOpenServiceBotAndSurveys"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:drawablePadding="14dp"
+        android:focusable="true"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="14dp"
+        android:text="Service-Bot &amp; Umfragen öffnen"
+        android:textColor="?attr/text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        app:drawableStartCompat="@drawable/outline_clinical_notes_24"
+        app:drawableTint="?attr/selected_red" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
     <!-- Option: Kundenservice-Profil ansehen -->
     <TextView
         android:id="@+id/optionViewKsProfile"
@@ -291,5 +314,15 @@
         android:textSize="16sp"
         app:drawableStartCompat="@drawable/ic_person"
         app:drawableTint="?attr/text_primary" />
+
+    <TextView
+        android:id="@+id/tvTicketMenuBuildStand"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center"
+        android:text="Stand: 17.12.2026 19:30 Uhr MEZ · FitnessKindV6"
+        android:textColor="?attr/text_secondary"
+        android:textSize="11sp" />
 
 </LinearLayout>

@@ -1,4 +1,5 @@
 rules_version = '2';
+// WICHTIG: Storage-Regeln im Firebase Console Bereich "Storage -> Regeln" veroeffentlichen (NICHT unter Firestore!).
 service firebase.storage {
   match /b/{bucket}/o {
     // Bestehende Chat- und Experience-Medien
@@ -8,7 +9,7 @@ service firebase.storage {
         && request.resource.size < 25 * 1024 * 1024;
     }
 
-    // Neuer Medienpfad fuer Community-Kommentare (Bilder, GIFs & Sprachnachrichten)
+    // Community-Kommentare (Bilder, GIFs & Sprachnachrichten)
     match /experience_comments/{postId}/{fileName} {
       allow read: if true;
       allow write: if request.resource != null
@@ -19,8 +20,28 @@ service firebase.storage {
         );
     }
 
-    // Profilbilder, Kategorie-Fotos & Ticket-PDF-Archiv
+    // Ticket-Management Kanaele (WhatsApp, Telegram, E-Mail & Chat Anhaenge: Bild, Video, PDF, Audio)
+    match /channel_media/{channel}/{ticketId}/{fileName} {
+      allow read: if true;
+      allow write: if request.resource != null
+        && request.resource.size < 25 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+          || request.resource.contentType.matches('audio/.*')
+          || request.resource.contentType == 'application/pdf'
+        );
+    }
+
+    // Profilbilder, Kategorie-Fotos, interne Studiofotos & Ticket-PDF-Archiv
     match /profile_pics/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+    }
+
+    match /internal_photos/{allPaths=**} {
       allow read: if true;
       allow write: if request.resource != null
         && request.resource.size < 10 * 1024 * 1024
@@ -39,6 +60,21 @@ service firebase.storage {
       allow write: if request.resource != null
         && request.resource.size < 25 * 1024 * 1024
         && request.resource.contentType == 'application/pdf';
+    }
+
+    // Rechnungen & Quittungen als PDF (Bezahl-Bereich)
+    match /payment_pdfs/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource != null
+        && request.resource.size < 15 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
+    }
+
+    // Zentrale Pakete & Builds aus FitnessKind Together Coding
+    match /together_coding_packages/{allPaths=**} {
+      allow read: if true;
+      allow write: if request.resource != null
+        && request.resource.size < 100 * 1024 * 1024;
     }
   }
 }

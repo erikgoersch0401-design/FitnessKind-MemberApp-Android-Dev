@@ -1,0 +1,1801 @@
+rules_version = '2';
+
+// ============================================================================
+// FitnessKind Ecosystem - Cloud Firestore Security Rules (Prototype)
+// Firebase Project: fitnessapp-c2e81
+// Repositories: WebToolFK & FitnessKindV6 (mirrored 1:1)
+//
+// WICHTIG / IMPORTANT DEPLOYMENT NOTICE:
+// Diese Firestore-Sicherheitsregeln MUESSEN in der Firebase Console unter:
+//   "Firestore Database -> Regeln" (Firestore Database -> Rules)
+// veroeffentlicht werden — NICHT unter "Storage -> Regeln"!
+// (Storage-Regeln befinden sich separat in `storage.rules`.)
+// ============================================================================
+//
+// ============================================================================
+// Assumed Data Model
+// ============================================================================
+//
+// Collection: support_tickets/{ticketId}
+//   - ticketId: string (optional, <= 128, immutable)
+//   - ticketNumber: string (optional, <= 64, immutable)
+//   - customerUid: string (required on customer tickets, <= 128, immutable for customers)
+//   - uid: string (optional legacy alias for customerUid, <= 128, immutable for customers)
+//   - customerName / customerUsername / customerAvatar / customerEmail: string (optional, bounded)
+//   - contactUnknown: bool (optional)
+//   - senderKey / senderAddress / senderPhone / telegramId: string (optional, bounded)
+//   - medium / channel / lastMedium: string enum ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone']
+//   - category / subject / source: string (optional, bounded)
+//   - status: string (required) enum ['offen', 'bearbeitung', 'in_bearbeitung', 'beantwortet', 'wartet_auf_kunde', 'erledigt', 'closed', 'geschlossen']
+//   - assignedTo / assignedLastName / assignedToUid / assignedToName / assignedAdminName: string (optional, bounded)
+//   - assignedAt / createdAt / updatedAt / lastActivityAt / lastMessageTimestamp / closedAt / reopenedAt: timestamp | int >= 0
+//   - closedBy / closedReason / reopenReason / chatId: string (optional, bounded)
+//   - lastMessage / lastMessageText / lastMessageSender / lastMessageSenderUid: string (optional, bounded <= 4000)
+//   - messageCount / unreadCount / unreadByAdmin / unreadByCustomer: int (0..100000)
+//   - botPaused / archived / autoClosed / emailCopyEnabled / isLegacyHistory: bool (optional)
+//   - relatedTicketIds: list<string> (optional, <= 20 items)
+//
+// Subcollection: support_tickets/{ticketId}/messages/{msgId}
+//   - timestamp: timestamp | int >= 0 (required, immutable)
+//   - medium: string (optional) enum ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'intern', 'web', 'phone']
+//   - sender / senderUid / senderName / staffName: string (optional, <= 128)
+//   - senderRole: string (optional) enum ['customer', 'staff', 'bot', 'system', 'internal_note']
+//   - text: string (optional, <= 8000)
+//   - mediaUrl: string (optional, http(s) URL <= 2048 or empty)
+//   - mediaType / mediaName: string (optional, bounded)
+//   - mediaSize: int (optional, 0..26214400)
+//   - internalOnly / isSystemMessage: bool (optional; internalOnly hidden from customers)
+//   - deliveryStatus: string (optional) enum ['empfangen', 'gesendet', 'fehlgeschlagen', 'intern', 'ausstehend']
+//   - deliveryError / externalMessageId / ticketId / ticketNumber / replyToId: string (optional, bounded)
+//   - status: int (optional, 0..10)
+//
+// Collection: webtool_channel_connections/{channelId}  (ADMIN-ONLY)
+//   - channelId: string (required, matches doc ID, enum ['whatsapp', 'telegram', 'email', 'chat'])
+//   - connected: bool (optional)
+//   - status: string (optional, <= 64)
+//   - accessTokenMasked / botTokenMasked / webhookSecretMasked: string (optional, <= 128)
+//   - accessToken / botToken / webhookSecret: string (optional, <= 512, admin-only; never readable by customers)
+//   - phoneNumberId / wabaId / businessPhone / botUsername / botDisplayName / verifyToken: string (optional, bounded)
+//   - webhookUrl: string (optional, empty or http(s) URL <= 512)
+//   - lastError: string (optional, <= 1000)
+//   - lastCheckedAt / updatedAt / createdAt: timestamp | int >= 0
+//   - updatedBy: string (optional, <= 128)
+//
+// Collection: webtool_config/{docId}
+//   - unified_bot: bot mode, prompts, channel toggles, approval settings (staff read, admin write; forbids raw API keys)
+//   - bank_details: studio bank accountHolder, iban, bic, bankName (staff/finance read, finance-admin write; forbids card/CVV)
+//   - briefkopf / company_profile: PDF letterhead & studio address (staff read / member read for company_profile, admin write)
+//   - mail_cloud: non-secret mail gateway metadata (admin only; forbids plaintext passwords)
+//   - webseite_live / webseite_schedules: published website content (standard user read, admin write)
+//   - Other config docs (webseite, webseite_builder, webseite_agent_tools, personnel_counter, ticket_pdf_schedule, android_content_log): staff read, admin write
+//
+// Collection: webtool_secrets/{docId}
+//   - Server-side Cloud Functions / Admin SDK ONLY (client read/write denied)
+//
+// Collection: bot_approval_drafts/{draftId}  (STAFF/ADMIN-ONLY)
+//   - ticketId / ticketNumber / medium / customerName / category / incomingText / suggestedReply / finalReply / reason / resolvedBy: string (bounded)
+//   - status: string (required) enum ['pending', 'approved', 'rejected']
+//   - createdAt / resolvedAt / updatedAt: timestamp | int >= 0
+//
+// Collection: bot_surveys/{surveyId}  (+ optional subcollection votes/{voterUid})
+//   - question: string (required, 3..500)
+//   - options: list<map> (required, 2..20)
+//   - targetAudience: string (optional, <= 64)
+//   - anonymous / showResultsToParticipants / allowVoteChange: bool (optional)
+//   - channels: list<string> (optional, <= 10)
+//   - status: string (required) enum ['active', 'closed']
+//   - expiresAt / createdAt / updatedAt / closedAt: timestamp | int >= 0
+//   - createdBy / closedBy: string (optional, <= 128)
+//   - votesByUser: map<uid, {optionId, medium, voterName, votedAt}> (members may only write own UID key while active)
+//
+// Collection: payment_sepa_mandates/{customerId}  (FINANCE-ADMIN ONLY; DELETE DENIED)
+//   - Dedicated protected SEPA IBAN document; forbids ALL raw card number / CVV fields
+//   - customerUid (== customerId), customerName, accountHolder, bic, ibanMasked, ibanLast4, ibanProtected, iban (optional strict IBAN format), mandateRef, creditorId, mandateDate, status, updatedAt, updatedBy, createdAt, createdBy, revokedAt, revokedReason, notes
+//
+// Collection: payment_providers/{providerId}  (FINANCE-ADMIN ONLY)
+//   - Masked payment provider settings ONLY; forbids raw card data and raw unmasked API/webhook secrets
+//   - providerId (== docId), label, enabled, mode, publicKeyMasked, secretKeyMasked, webhookSecretMasked, hasSecretConfigured, webhookUrl, creditorId, accountNote, status, lastCheckedAt, lastError, updatedAt, updatedBy, createdAt
+//
+// Collection: payment_transactions/{txId}  (FINANCE-ADMIN WRITE, CUSTOMER READ OWN; DELETE DENIED)
+//   - invoiceNumber, customerUid, customerName, studio, paymentMethod, providerId, providerLabel, purpose, amount (>0), paidAmount (>=0 && <=amount), currency (3-letter ISO), status, dueDate, dunningLevel (0..10), installmentInfo, note, statusReason, pdfUrl, createdAt, updatedAt, createdBy, updatedBy
+//   - Strictly forbids raw card numbers / CVV fields
+//
+// Collection: payment_audit_log/{logId}  (APPEND-ONLY IMMUTABLE; FINANCE-ADMIN READ/CREATE; UPDATE/DELETE DENIED)
+//   - timestamp, action, providerId, transactionId, invoiceNumber, customerUid, customerName, actorUid, actorName, details, entityType, entityId, reason
+//
+// Collection: access_chip_audit/{logId}  (APPEND-ONLY IMMUTABLE; STAFF READ/CREATE; UPDATE/DELETE DENIED)
+//   - timestamp, action, targetCollection, targetUserType, targetDocId, targetName, actorUid, actorName, previousChipMasked, newChipMasked, chipType, previousStatus, newStatus, reason
+//
+// Collection: access_turnstiles/{turnstileId}  (STAFF READ/HEARTBEAT, ADMIN CREATE/RECONFIG/DELETE)
+//   - studio, name, entrance, vendorId, vendorLabel, protocol, connectionMode, endpointUrl, readerPort, heartbeatIntervalSec (10..600), lastHeartbeatAt, lastHeartbeatSource, lastLatencyMs, lastError, firmware, enabled, notes, createdAt, updatedAt, updatedBy
+//
+// Collection: access_checkin_events/{eventId}  (STAFF READ/CREATE, MEMBER READ/CREATE OWN QR/APP CHECKIN; UPDATE DENIED)
+//   - timestamp, studio, turnstileId, turnstileName, entrance, method, result, reason, userType, userUid, userDocId, userName, studioPhotoUrl, chipType, credentialHint, checkInDocId
+//
+// Collection: together_coding_users/{codingUserId}  (ISOLATED CODING-ONLY POOL)
+//   - uid (== codingUserId), username, displayName, email, role, scopes, allowedRepos, active, isBlocked, codingOnly (must be true), lastLoginAt, createdAt, createdBy, updatedAt, updatedBy, notes
+//   - Coding users are STRICTLY isolated and DENIED on all studio/customer/finance/ticket/bot/access/community collections
+//
+// Collection: together_coding_audit/{logId}  (APPEND-ONLY IMMUTABLE; UPDATE/DELETE DENIED)
+//   - timestamp, action, actorUid, actorName, actorRole, targetRepo, targetPath, packageName, packageVersion, status, details, ipMasked, commitSha
+//
+// Standard Collections:
+//   - users/{userId} (+ training_plans, workout_logs, check_ins, notifications)
+//   - webtool_admins/{adminDocId}
+//   - direct_chats/{chatId} (+ messages) — private user-to-user chats strictly isolated to participants
+//   - studios/{studioId} (+ muscles)
+//   - courses/{courseId}
+//   - memberships/{membershipId}
+//   - experience_posts/{postId} (+ comments)
+//   - experience_comment_reports/{reportId}
+//   - webtool_followups/{followupId}
+//   - webtool_system_mail_templates/{templateId}
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ========================================================================
+    // Core Authentication, Isolation & RBAC Helper Functions
+    // ========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() &&
+        'uid' in resource.data &&
+        resource.data.uid == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        !('uid' in resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Isolated Together-Coding user pool check.
+    // Any user tagged as coding-only via token claims OR present in `together_coding_users`
+    // is strictly blocked from accessing studio, customer, finance, ticket, bot, or access data.
+    function isCodingUser() {
+      return isAuthenticated() && (
+        ('codingOnly' in request.auth.token && request.auth.token.codingOnly == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'together_coding') ||
+        exists(/databases/$(database)/documents/together_coding_users/$(request.auth.uid))
+      );
+    }
+
+    function isActiveCodingUser() {
+      return isCodingUser() && (
+        (
+          exists(/databases/$(database)/documents/together_coding_users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/together_coding_users/$(request.auth.uid)).data.active == true &&
+          (
+            !('isBlocked' in get(/databases/$(database)/documents/together_coding_users/$(request.auth.uid)).data) ||
+            get(/databases/$(database)/documents/together_coding_users/$(request.auth.uid)).data.isBlocked != true
+          )
+        ) ||
+        (
+          'codingOnly' in request.auth.token &&
+          request.auth.token.codingOnly == true &&
+          !exists(/databases/$(database)/documents/together_coding_users/$(request.auth.uid))
+        )
+      );
+    }
+
+    // Standard authenticated studio member (strictly excludes coding-only users)
+    function isStandardUser() {
+      return isAuthenticated() && !isCodingUser();
+    }
+
+    // Trusted internal admin document check (only admins can write `webtool_admins`)
+    function hasActiveWebtoolAdminDoc() {
+      return exists(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)) &&
+        (
+          !('isBlocked' in get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data.isBlocked != true
+        ) &&
+        (
+          !('deleted' in get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data) ||
+          get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data.deleted != true
+        );
+    }
+
+    function getAdminDocData() {
+      return get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data;
+    }
+
+    // Studio Administrator (custom claim or active admin record in `webtool_admins`)
+    function isAdmin() {
+      return isStandardUser() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin']) ||
+        (
+          hasActiveWebtoolAdminDoc() && (
+            ('isAdmin' in getAdminDocData() && getAdminDocData().isAdmin == true) ||
+            ('role' in getAdminDocData() && getAdminDocData().role in ['super_admin', 'admin', 'studio_admin'])
+          )
+        )
+      );
+    }
+
+    // Studio Staff / Support Employee (includes Admins)
+    function isStaff() {
+      return isStandardUser() && (
+        isAdmin() ||
+        ('staff' in request.auth.token && request.auth.token.staff == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']) ||
+        (
+          hasActiveWebtoolAdminDoc() &&
+          'isWebToolAdmin' in getAdminDocData() &&
+          getAdminDocData().isWebToolAdmin == true
+        )
+      );
+    }
+
+    // Finance-Authorized Administrator (matches `hasFinanceRight` in cloud-sync.js + custom claims)
+    function isFinanceAdmin() {
+      return isStandardUser() && (
+        ('financeAdmin' in request.auth.token && request.auth.token.financeAdmin == true) ||
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin', 'finance_admin']) ||
+        (
+          hasActiveWebtoolAdminDoc() && (
+            ('isAdmin' in getAdminDocData() && getAdminDocData().isAdmin == true) ||
+            ('role' in getAdminDocData() && getAdminDocData().role in ['super_admin', 'admin', 'studio_admin', 'finance_admin']) ||
+            (
+              'permissions' in getAdminDocData() &&
+              getAdminDocData().permissions is map && (
+                ('finanzen' in getAdminDocData().permissions && getAdminDocData().permissions.finanzen == true) ||
+                ('finance' in getAdminDocData().permissions && getAdminDocData().permissions.finance == true) ||
+                ('payments' in getAdminDocData().permissions && getAdminDocData().permissions.payments == true) ||
+                ('sepa' in getAdminDocData().permissions && getAdminDocData().permissions.sepa == true)
+              )
+            )
+          )
+        )
+      );
+    }
+
+    // ========================================================================
+    // Generic Validation & Safety Helper Functions
+    // ========================================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(data, field, minLen, maxLen) {
+      return field in data &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen
+      );
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || (
+        data[field] is int &&
+        data[field] >= minVal &&
+        data[field] <= maxVal
+      );
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (
+        data[field] is number &&
+        data[field] >= minVal &&
+        data[field] <= maxVal
+      );
+    }
+
+    function isValidTimestampOrMillis(val) {
+      return val is timestamp || (val is int && val >= 0);
+    }
+
+    function isValidOptionalTimestampOrMillis(data, field) {
+      return !(field in data) || isValidTimestampOrMillis(data[field]);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    function isValidOptionalUrlOrEmpty(data, field) {
+      return !(field in data) || (
+        data[field] is string && (
+          data[field] == '' ||
+          isValidUrl(data[field])
+        )
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 5 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    function isValidOptionalEmailOrEmpty(data, field) {
+      return !(field in data) || (
+        data[field] is string && (
+          data[field] == '' ||
+          isValidEmail(data[field])
+        )
+      );
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
+    }
+
+    // PCI-DSS Guard: Strictly forbids storing raw credit/debit card numbers or CVV/CVC anywhere
+    function hasNoForbiddenPaymentCardFields(data) {
+      return !data.keys().hasAny([
+        'cardNumber', 'card_number', 'pan', 'primaryAccountNumber', 'rawCardNumber',
+        'cvv', 'cvc', 'cvv2', 'cvc2', 'cid', 'securityCode', 'security_code',
+        'cardPin', 'pin', 'trackData', 'track1', 'track2', 'rawCardData', 'expiryCvv'
+      ]);
+    }
+
+    // Secret Guard: Forbids raw unmasked secrets in client-readable/provider/config docs
+    function hasNoRawSecretFields(data) {
+      return !data.keys().hasAny([
+        'rawSecret', 'unmaskedSecret', 'plainPassword', 'passwordPlain',
+        'secretKey', 'liveSecretKey', 'apiSecret', 'apiSecretPlain',
+        'webhookSecret', 'webhookSecretPlain', 'privateKey', 'openAiKey', 'geminiApiKey'
+      ]);
+    }
+
+    // IBAN Separation Guard: Full IBAN must ONLY live in `payment_sepa_mandates/{customerId}`
+    function hasNoFullIbanField(data) {
+      return !data.keys().hasAny(['iban', 'ibanProtected', 'rawIban', 'fullIban']);
+    }
+
+    // ========================================================================
+    // Domain Validators (MUST be called in BOTH create and update rules)
+    // ========================================================================
+
+    // 1. Support Tickets & Messages
+    function isValidSupportTicket(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'ticketId', 'ticketNumber', 'customerUid', 'uid', 'customerName',
+          'customerUsername', 'customerAvatar', 'customerEmail', 'contactUnknown',
+          'senderKey', 'senderAddress', 'senderPhone', 'telegramId',
+          'chatId', 'medium', 'channel', 'lastMedium', 'category', 'subject', 'source',
+          'status', 'assignedTo', 'assignedLastName', 'assignedToUid', 'assignedToName',
+          'assignedAdminName', 'assignedAt', 'botPaused', 'archived', 'relatedTicketIds',
+          'lastMessage', 'lastMessageText', 'lastMessageSender', 'lastMessageSenderUid',
+          'lastMessageTimestamp', 'messageCount', 'unreadCount', 'unreadByAdmin',
+          'unreadByCustomer', 'createdAt', 'updatedAt', 'lastActivityAt', 'closedAt',
+          'closedBy', 'closedReason', 'reopenedAt', 'reopenReason', 'autoClosed',
+          'emailCopyEnabled', 'isLegacyHistory'
+        ]) &&
+        hasRequiredFields(['status']) &&
+        data.status in [
+          'offen', 'bearbeitung', 'in_bearbeitung', 'beantwortet',
+          'wartet_auf_kunde', 'erledigt', 'closed', 'geschlossen'
+        ] &&
+        (!('medium' in data) || data.medium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone']) &&
+        (!('channel' in data) || data.channel in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone']) &&
+        (!('lastMedium' in data) || data.lastMedium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone']) &&
+        isValidOptionalString(data, 'ticketId', 0, 128) &&
+        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
+        isValidOptionalString(data, 'customerUid', 0, 128) &&
+        isValidOptionalString(data, 'uid', 0, 128) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalString(data, 'customerUsername', 0, 80) &&
+        isValidOptionalString(data, 'customerAvatar', 0, 2048) &&
+        isValidOptionalEmailOrEmpty(data, 'customerEmail') &&
+        isValidOptionalBool(data, 'contactUnknown') &&
+        isValidOptionalString(data, 'senderKey', 0, 256) &&
+        isValidOptionalString(data, 'senderAddress', 0, 256) &&
+        isValidOptionalString(data, 'senderPhone', 0, 64) &&
+        isValidOptionalString(data, 'telegramId', 0, 64) &&
+        isValidOptionalString(data, 'chatId', 0, 160) &&
+        isValidOptionalString(data, 'category', 0, 80) &&
+        isValidOptionalString(data, 'subject', 0, 240) &&
+        isValidOptionalString(data, 'source', 0, 64) &&
+        isValidOptionalString(data, 'assignedTo', 0, 128) &&
+        isValidOptionalString(data, 'assignedLastName', 0, 80) &&
+        isValidOptionalString(data, 'assignedToUid', 0, 128) &&
+        isValidOptionalString(data, 'assignedToName', 0, 140) &&
+        isValidOptionalString(data, 'assignedAdminName', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'assignedAt') &&
+        isValidOptionalBool(data, 'botPaused') &&
+        isValidOptionalBool(data, 'archived') &&
+        isValidOptionalList(data, 'relatedTicketIds', 20) &&
+        isValidOptionalString(data, 'lastMessage', 0, 4000) &&
+        isValidOptionalString(data, 'lastMessageText', 0, 4000) &&
+        isValidOptionalString(data, 'lastMessageSender', 0, 140) &&
+        isValidOptionalString(data, 'lastMessageSenderUid', 0, 128) &&
+        isValidOptionalTimestampOrMillis(data, 'lastMessageTimestamp') &&
+        isValidOptionalInt(data, 'messageCount', 0, 100000) &&
+        isValidOptionalInt(data, 'unreadCount', 0, 10000) &&
+        isValidOptionalInt(data, 'unreadByAdmin', 0, 10000) &&
+        isValidOptionalInt(data, 'unreadByCustomer', 0, 10000) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalTimestampOrMillis(data, 'lastActivityAt') &&
+        isValidOptionalTimestampOrMillis(data, 'closedAt') &&
+        isValidOptionalString(data, 'closedBy', 0, 140) &&
+        isValidOptionalString(data, 'closedReason', 0, 160) &&
+        isValidOptionalTimestampOrMillis(data, 'reopenedAt') &&
+        isValidOptionalString(data, 'reopenReason', 0, 240) &&
+        isValidOptionalBool(data, 'autoClosed') &&
+        isValidOptionalBool(data, 'emailCopyEnabled') &&
+        isValidOptionalBool(data, 'isLegacyHistory');
+    }
+
+    function isTicketCustomerOwner(ticketData) {
+      return isStandardUser() && (
+        ('customerUid' in ticketData && ticketData.customerUid == request.auth.uid) ||
+        ('uid' in ticketData && ticketData.uid == request.auth.uid)
+      );
+    }
+
+    function isParentTicketCustomerOwner(ticketId) {
+      return exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+        isTicketCustomerOwner(get(/databases/$(database)/documents/support_tickets/$(ticketId)).data);
+    }
+
+    function isValidSupportTicketMessage(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'timestamp', 'medium', 'sender', 'senderUid', 'senderRole', 'senderName',
+          'staffName', 'text', 'mediaUrl', 'mediaType', 'mediaName', 'mediaSize',
+          'internalOnly', 'isSystemMessage', 'deliveryStatus', 'deliveryError',
+          'externalMessageId', 'ticketId', 'ticketNumber', 'replyToId', 'status'
+        ]) &&
+        hasRequiredFields(['timestamp']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        (!('medium' in data) || data.medium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'intern', 'web', 'phone']) &&
+        (!('senderRole' in data) || data.senderRole in ['customer', 'staff', 'bot', 'system', 'internal_note']) &&
+        (!('deliveryStatus' in data) || data.deliveryStatus in ['empfangen', 'gesendet', 'fehlgeschlagen', 'intern', 'ausstehend']) &&
+        isValidOptionalString(data, 'sender', 0, 140) &&
+        isValidOptionalString(data, 'senderUid', 0, 128) &&
+        isValidOptionalString(data, 'senderName', 0, 140) &&
+        isValidOptionalString(data, 'staffName', 0, 140) &&
+        isValidOptionalString(data, 'text', 0, 8000) &&
+        isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
+        isValidOptionalString(data, 'mediaType', 0, 64) &&
+        isValidOptionalString(data, 'mediaName', 0, 256) &&
+        isValidOptionalInt(data, 'mediaSize', 0, 26214400) &&
+        isValidOptionalBool(data, 'internalOnly') &&
+        isValidOptionalBool(data, 'isSystemMessage') &&
+        isValidOptionalString(data, 'deliveryError', 0, 1000) &&
+        isValidOptionalString(data, 'externalMessageId', 0, 256) &&
+        isValidOptionalString(data, 'ticketId', 0, 128) &&
+        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
+        isValidOptionalString(data, 'replyToId', 0, 128) &&
+        isValidOptionalInt(data, 'status', 0, 10);
+    }
+
+    // 2. Channel Connections (Admin-Only)
+    function isValidChannelConnection(data, channelId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'channelId', 'connected', 'status', 'accessToken', 'accessTokenMasked',
+          'botToken', 'botTokenMasked', 'webhookSecret', 'webhookSecretMasked',
+          'phoneNumberId', 'wabaId', 'businessPhone', 'botUsername', 'botDisplayName',
+          'webhookUrl', 'verifyToken', 'lastError', 'lastCheckedAt',
+          'updatedAt', 'updatedBy', 'createdAt', 'notes'
+        ]) &&
+        hasRequiredFields(['channelId', 'updatedAt']) &&
+        data.channelId == channelId &&
+        data.channelId in ['whatsapp', 'telegram', 'email', 'chat'] &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalBool(data, 'connected') &&
+        isValidOptionalString(data, 'status', 0, 64) &&
+        isValidOptionalString(data, 'accessToken', 0, 512) &&
+        isValidOptionalString(data, 'accessTokenMasked', 0, 128) &&
+        isValidOptionalString(data, 'botToken', 0, 512) &&
+        isValidOptionalString(data, 'botTokenMasked', 0, 128) &&
+        isValidOptionalString(data, 'webhookSecret', 0, 512) &&
+        isValidOptionalString(data, 'webhookSecretMasked', 0, 128) &&
+        isValidOptionalString(data, 'phoneNumberId', 0, 128) &&
+        isValidOptionalString(data, 'wabaId', 0, 128) &&
+        isValidOptionalString(data, 'businessPhone', 0, 64) &&
+        isValidOptionalString(data, 'botUsername', 0, 128) &&
+        isValidOptionalString(data, 'botDisplayName', 0, 140) &&
+        isValidOptionalUrlOrEmpty(data, 'webhookUrl') &&
+        isValidOptionalString(data, 'verifyToken', 0, 256) &&
+        isValidOptionalString(data, 'lastError', 0, 1000) &&
+        isValidOptionalTimestampOrMillis(data, 'lastCheckedAt') &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 128) &&
+        isValidOptionalString(data, 'notes', 0, 1000);
+    }
+
+    // 3. WebTool Config Docs
+    function isValidUnifiedBotConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        !data.keys().hasAny(['apiKey', 'botToken', 'accessToken']) &&
+        data.keys().size() <= 50 &&
+        isValidOptionalBool(data, 'enabled') &&
+        isValidOptionalBool(data, 'autoReplyEnabled') &&
+        isValidOptionalBool(data, 'approvalRequired') &&
+        isValidOptionalString(data, 'mode', 0, 64) &&
+        isValidOptionalString(data, 'systemPrompt', 0, 8000) &&
+        isValidOptionalString(data, 'greetingMessage', 0, 1500) &&
+        isValidOptionalString(data, 'fallbackMessage', 0, 1500) &&
+        isValidOptionalString(data, 'signature', 0, 500) &&
+        isValidOptionalList(data, 'escalationKeywords', 100) &&
+        isValidOptionalList(data, 'channels', 10) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
+    function isValidBankDetailsConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'accountHolder', 'iban', 'bic', 'bankName', 'creditorId',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isValidOptionalString(data, 'accountHolder', 0, 140) &&
+        isValidOptionalString(data, 'iban', 0, 42) &&
+        isValidOptionalString(data, 'bic', 0, 16) &&
+        isValidOptionalString(data, 'bankName', 0, 140) &&
+        isValidOptionalString(data, 'creditorId', 0, 64) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
+    function isValidBriefkopfOrCompanyConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        data.keys().size() <= 40 &&
+        isValidOptionalString(data, 'companyName', 0, 160) &&
+        isValidOptionalString(data, 'department', 0, 160) &&
+        isValidOptionalString(data, 'street', 0, 160) &&
+        isValidOptionalString(data, 'zipCode', 0, 20) &&
+        isValidOptionalString(data, 'city', 0, 120) &&
+        isValidOptionalString(data, 'country', 0, 80) &&
+        isValidOptionalEmailOrEmpty(data, 'email') &&
+        isValidOptionalString(data, 'phone', 0, 64) &&
+        isValidOptionalString(data, 'footerNote', 0, 2000) &&
+        isValidOptionalUrlOrEmpty(data, 'logoUrl') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 128);
+    }
+
+    function isValidGenericWebtoolConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        !data.keys().hasAny(['password', 'imapPassword', 'smtpPassword', 'appPassword']) &&
+        data.keys().size() <= 80;
+    }
+
+    // 4. Bot Approval Drafts (Admin/Staff Only)
+    function isValidBotApprovalDraft(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'ticketId', 'ticketNumber', 'medium', 'customerName', 'category',
+          'incomingText', 'suggestedReply', 'finalReply', 'reason', 'status',
+          'createdAt', 'resolvedAt', 'resolvedBy', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['ticketId', 'medium', 'suggestedReply', 'status', 'createdAt']) &&
+        validStringLength(data, 'ticketId', 1, 128) &&
+        data.medium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram'] &&
+        validStringLength(data, 'suggestedReply', 1, 8000) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isValidTimestampOrMillis(data.createdAt) &&
+        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalString(data, 'category', 0, 80) &&
+        isValidOptionalString(data, 'incomingText', 0, 8000) &&
+        isValidOptionalString(data, 'finalReply', 0, 8000) &&
+        isValidOptionalString(data, 'reason', 0, 500) &&
+        isValidOptionalTimestampOrMillis(data, 'resolvedAt') &&
+        isValidOptionalString(data, 'resolvedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt');
+    }
+
+    // 5. Bot Surveys & Member 1-Vote Protection
+    function isValidBotSurvey(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'question', 'options', 'targetAudience', 'anonymous',
+          'showResultsToParticipants', 'allowVoteChange', 'channels',
+          'status', 'expiresAt', 'createdAt', 'createdBy',
+          'updatedAt', 'closedAt', 'closedBy', 'votesByUser'
+        ]) &&
+        hasRequiredFields(['question', 'options', 'status', 'createdAt']) &&
+        validStringLength(data, 'question', 3, 500) &&
+        data.options is list &&
+        data.options.size() >= 2 &&
+        data.options.size() <= 20 &&
+        data.status in ['active', 'closed'] &&
+        isValidTimestampOrMillis(data.createdAt) &&
+        isValidOptionalString(data, 'targetAudience', 0, 80) &&
+        isValidOptionalBool(data, 'anonymous') &&
+        isValidOptionalBool(data, 'showResultsToParticipants') &&
+        isValidOptionalBool(data, 'allowVoteChange') &&
+        isValidOptionalList(data, 'channels', 10) &&
+        isValidOptionalTimestampOrMillis(data, 'expiresAt') &&
+        isValidOptionalString(data, 'createdBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalTimestampOrMillis(data, 'closedAt') &&
+        isValidOptionalString(data, 'closedBy', 0, 140) &&
+        (!('votesByUser' in data) || data.votesByUser is map);
+    }
+
+    function isValidSurveyVoteEntry(voteEntry) {
+      return voteEntry is map &&
+        voteEntry.keys().hasOnly(['optionId', 'medium', 'voterName', 'votedAt']) &&
+        voteEntry.keys().hasAll(['optionId', 'votedAt']) &&
+        voteEntry.optionId is string &&
+        voteEntry.optionId.size() >= 1 &&
+        voteEntry.optionId.size() <= 64 &&
+        isValidTimestampOrMillis(voteEntry.votedAt) &&
+        (!('medium' in voteEntry) || (voteEntry.medium is string && voteEntry.medium.size() <= 32)) &&
+        (!('voterName' in voteEntry) || (voteEntry.voterName is string && voteEntry.voterName.size() <= 140));
+    }
+
+    function isValidBotSurveyMemberVote() {
+      let uid = request.auth.uid;
+      let prevVotes = ('votesByUser' in resource.data && resource.data.votesByUser is map)
+        ? resource.data.votesByUser
+        : {};
+      let nextVotes = ('votesByUser' in request.resource.data && request.resource.data.votesByUser is map)
+        ? request.resource.data.votesByUser
+        : {};
+      let canChange = ('allowVoteChange' in resource.data && resource.data.allowVoteChange == true);
+      return resource.data.status == 'active' &&
+        (
+          !('expiresAt' in resource.data) ||
+          resource.data.expiresAt == 0 ||
+          (resource.data.expiresAt is int && request.time.toMillis() <= resource.data.expiresAt) ||
+          (resource.data.expiresAt is timestamp && request.time <= resource.data.expiresAt)
+        ) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votesByUser', 'updatedAt']) &&
+        'votesByUser' in request.resource.data &&
+        request.resource.data.votesByUser is map &&
+        uid in nextVotes &&
+        nextVotes.diff(prevVotes).affectedKeys().hasOnly([uid]) &&
+        (canChange || !(uid in prevVotes)) &&
+        isValidSurveyVoteEntry(nextVotes[uid]);
+    }
+
+    function isValidBotSurveyVoteSubdoc(data, voterUid) {
+      return hasOnlyAllowedFields(['uid', 'optionId', 'medium', 'voterName', 'votedAt']) &&
+        hasRequiredFields(['uid', 'optionId', 'votedAt']) &&
+        data.uid == voterUid &&
+        validStringLength(data, 'optionId', 1, 64) &&
+        isValidTimestampOrMillis(data.votedAt) &&
+        isValidOptionalString(data, 'medium', 0, 32) &&
+        isValidOptionalString(data, 'voterName', 0, 140);
+    }
+
+    // 6. Payment SEPA Mandates (Finance-Admin Only, Dedicated IBAN Vault, Zero Card/CVV)
+    function isValidSepaMandate(data, customerId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'customerUid', 'customerName', 'accountHolder', 'bic',
+          'ibanMasked', 'ibanLast4', 'ibanProtected', 'iban',
+          'mandateRef', 'creditorId', 'mandateDate', 'status',
+          'updatedAt', 'updatedBy', 'createdAt', 'createdBy',
+          'revokedAt', 'revokedReason', 'notes'
+        ]) &&
+        hasRequiredFields(['customerUid', 'accountHolder', 'mandateRef', 'status', 'updatedAt']) &&
+        data.customerUid == customerId &&
+        validStringLength(data, 'customerUid', 1, 128) &&
+        validStringLength(data, 'accountHolder', 1, 140) &&
+        validStringLength(data, 'mandateRef', 3, 64) &&
+        data.status in [
+          'aktiv', 'nicht_eingerichtet', 'pausiert', 'widerrufen', 'abgelaufen',
+          'active', 'pending', 'paused', 'revoked', 'expired'
+        ] &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalString(data, 'bic', 0, 16) &&
+        isValidOptionalString(data, 'ibanMasked', 0, 64) &&
+        isValidOptionalString(data, 'ibanLast4', 0, 8) &&
+        isValidOptionalString(data, 'ibanProtected', 0, 256) &&
+        (
+          !('iban' in data) ||
+          data.iban == '' ||
+          (data.iban is string && data.iban.size() >= 15 && data.iban.size() <= 34 && data.iban.matches('^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'))
+        ) &&
+        isValidOptionalString(data, 'creditorId', 0, 64) &&
+        isValidOptionalString(data, 'mandateDate', 0, 32) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalString(data, 'createdBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'revokedAt') &&
+        isValidOptionalString(data, 'revokedReason', 0, 300) &&
+        isValidOptionalString(data, 'notes', 0, 1000);
+    }
+
+    // 7. Payment Providers (Finance-Admin Only, Masked Metadata Only)
+    function isValidPaymentProvider(data, providerId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'providerId', 'label', 'enabled', 'mode',
+          'publicKeyMasked', 'secretKeyMasked', 'webhookSecretMasked',
+          'hasSecretConfigured', 'webhookUrl', 'creditorId', 'accountNote',
+          'status', 'lastCheckedAt', 'lastError', 'updatedAt', 'updatedBy', 'createdAt'
+        ]) &&
+        hasRequiredFields(['providerId', 'label', 'enabled', 'mode', 'updatedAt']) &&
+        data.providerId == providerId &&
+        validStringLength(data, 'providerId', 1, 64) &&
+        validStringLength(data, 'label', 1, 120) &&
+        data.enabled is bool &&
+        data.mode in ['test', 'live', 'sandbox', 'production'] &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'publicKeyMasked', 0, 128) &&
+        isValidOptionalString(data, 'secretKeyMasked', 0, 128) &&
+        isValidOptionalString(data, 'webhookSecretMasked', 0, 128) &&
+        isValidOptionalBool(data, 'hasSecretConfigured') &&
+        isValidOptionalUrlOrEmpty(data, 'webhookUrl') &&
+        isValidOptionalString(data, 'creditorId', 0, 64) &&
+        isValidOptionalString(data, 'accountNote', 0, 500) &&
+        isValidOptionalString(data, 'status', 0, 80) &&
+        isValidOptionalTimestampOrMillis(data, 'lastCheckedAt') &&
+        isValidOptionalString(data, 'lastError', 0, 1000) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    // 8. Payment Transactions (Finance-Admin Write, Customer Read Own, Zero Card/CVV)
+    function isValidPaymentTransaction(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'invoiceNumber', 'customerUid', 'customerName', 'studio',
+          'paymentMethod', 'providerId', 'providerLabel', 'purpose',
+          'amount', 'paidAmount', 'currency', 'status', 'dueDate',
+          'dunningLevel', 'installmentInfo', 'note', 'statusReason',
+          'pdfUrl', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['invoiceNumber', 'customerUid', 'amount', 'currency', 'status', 'createdAt']) &&
+        validStringLength(data, 'invoiceNumber', 2, 64) &&
+        validStringLength(data, 'customerUid', 1, 128) &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
+        (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.amount)) &&
+        data.currency is string && data.currency.matches('^[A-Z]{3}$') &&
+        data.status in ['offen', 'bezahlt', 'fehlgeschlagen', 'rueckgebucht', 'erstattet', 'storniert'] &&
+        isValidTimestampOrMillis(data.createdAt) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalString(data, 'studio', 0, 120) &&
+        isValidOptionalString(data, 'paymentMethod', 0, 64) &&
+        isValidOptionalString(data, 'providerId', 0, 64) &&
+        isValidOptionalString(data, 'providerLabel', 0, 140) &&
+        isValidOptionalString(data, 'purpose', 0, 240) &&
+        isValidOptionalString(data, 'dueDate', 0, 32) &&
+        isValidOptionalInt(data, 'dunningLevel', 0, 10) &&
+        isValidOptionalString(data, 'installmentInfo', 0, 240) &&
+        isValidOptionalString(data, 'note', 0, 1000) &&
+        isValidOptionalString(data, 'statusReason', 0, 500) &&
+        isValidOptionalUrlOrEmpty(data, 'pdfUrl') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalString(data, 'createdBy', 0, 140) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140);
+    }
+
+    // 9. Payment Audit Log (Append-Only Immutable)
+    function isValidPaymentAuditLog(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'timestamp', 'action', 'providerId', 'transactionId', 'invoiceNumber',
+          'customerUid', 'customerName', 'actorUid', 'actorName', 'details',
+          'entityType', 'entityId', 'reason'
+        ]) &&
+        hasRequiredFields(['timestamp', 'action', 'actorName']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        validStringLength(data, 'action', 1, 80) &&
+        validStringLength(data, 'actorName', 1, 140) &&
+        isValidOptionalString(data, 'providerId', 0, 64) &&
+        isValidOptionalString(data, 'transactionId', 0, 128) &&
+        isValidOptionalString(data, 'invoiceNumber', 0, 64) &&
+        isValidOptionalString(data, 'customerUid', 0, 128) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalString(data, 'actorUid', 0, 128) &&
+        isValidOptionalString(data, 'details', 0, 1500) &&
+        isValidOptionalString(data, 'entityType', 0, 64) &&
+        isValidOptionalString(data, 'entityId', 0, 128) &&
+        isValidOptionalString(data, 'reason', 0, 500);
+    }
+
+    // 10. Access Chip Audit (Append-Only Immutable)
+    function isValidAccessChipAudit(data) {
+      return hasOnlyAllowedFields([
+          'timestamp', 'action', 'targetCollection', 'targetUserType',
+          'targetDocId', 'targetName', 'actorUid', 'actorName',
+          'previousChipMasked', 'newChipMasked', 'chipType',
+          'previousStatus', 'newStatus', 'reason'
+        ]) &&
+        hasRequiredFields(['timestamp', 'action', 'targetDocId', 'actorUid']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        validStringLength(data, 'action', 1, 64) &&
+        validStringLength(data, 'targetDocId', 1, 128) &&
+        validStringLength(data, 'actorUid', 1, 128) &&
+        (!('targetCollection' in data) || data.targetCollection in ['users', 'webtool_admins']) &&
+        (!('targetUserType' in data) || data.targetUserType in ['kunde', 'intern']) &&
+        isValidOptionalString(data, 'targetName', 0, 140) &&
+        isValidOptionalString(data, 'actorName', 0, 140) &&
+        isValidOptionalString(data, 'previousChipMasked', 0, 64) &&
+        isValidOptionalString(data, 'newChipMasked', 0, 64) &&
+        isValidOptionalString(data, 'chipType', 0, 64) &&
+        isValidOptionalString(data, 'previousStatus', 0, 32) &&
+        isValidOptionalString(data, 'newStatus', 0, 32) &&
+        isValidOptionalString(data, 'reason', 0, 500);
+    }
+
+    // 11. Access Turnstiles & Check-In Events
+    function isValidAccessTurnstile(data) {
+      return hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'studio', 'name', 'entrance', 'vendorId', 'vendorLabel', 'protocol',
+          'connectionMode', 'endpointUrl', 'readerPort', 'heartbeatIntervalSec',
+          'lastHeartbeatAt', 'lastHeartbeatSource', 'lastLatencyMs', 'lastError',
+          'firmware', 'enabled', 'notes', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['studio', 'name', 'updatedAt']) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        validStringLength(data, 'name', 1, 120) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'entrance', 0, 120) &&
+        isValidOptionalString(data, 'vendorId', 0, 64) &&
+        isValidOptionalString(data, 'vendorLabel', 0, 120) &&
+        isValidOptionalString(data, 'protocol', 0, 64) &&
+        isValidOptionalString(data, 'connectionMode', 0, 64) &&
+        isValidOptionalUrlOrEmpty(data, 'endpointUrl') &&
+        isValidOptionalString(data, 'readerPort', 0, 64) &&
+        isValidOptionalInt(data, 'heartbeatIntervalSec', 10, 600) &&
+        isValidOptionalTimestampOrMillis(data, 'lastHeartbeatAt') &&
+        isValidOptionalString(data, 'lastHeartbeatSource', 0, 64) &&
+        isValidOptionalNumber(data, 'lastLatencyMs', 0, 600000) &&
+        isValidOptionalString(data, 'lastError', 0, 1000) &&
+        isValidOptionalString(data, 'firmware', 0, 64) &&
+        isValidOptionalBool(data, 'enabled') &&
+        isValidOptionalString(data, 'notes', 0, 1000) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 140);
+    }
+
+    function isValidAccessCheckInEvent(data) {
+      return hasOnlyAllowedFields([
+          'timestamp', 'studio', 'turnstileId', 'turnstileName', 'entrance',
+          'method', 'result', 'reason', 'userType', 'userUid', 'userDocId',
+          'userName', 'studioPhotoUrl', 'chipType', 'credentialHint', 'checkInDocId'
+        ]) &&
+        hasRequiredFields(['timestamp', 'studio', 'method', 'result']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        data.method in ['qr', 'chip', 'manual', 'app'] &&
+        data.result in ['allowed', 'denied'] &&
+        (!('userType' in data) || data.userType in ['kunde', 'intern', 'unbekannt']) &&
+        isValidOptionalString(data, 'turnstileId', 0, 128) &&
+        isValidOptionalString(data, 'turnstileName', 0, 120) &&
+        isValidOptionalString(data, 'entrance', 0, 120) &&
+        isValidOptionalString(data, 'reason', 0, 300) &&
+        isValidOptionalString(data, 'userUid', 0, 128) &&
+        isValidOptionalString(data, 'userDocId', 0, 128) &&
+        isValidOptionalString(data, 'userName', 0, 140) &&
+        isValidOptionalString(data, 'studioPhotoUrl', 0, 2048) &&
+        isValidOptionalString(data, 'chipType', 0, 64) &&
+        isValidOptionalString(data, 'credentialHint', 0, 140) &&
+        isValidOptionalString(data, 'checkInDocId', 0, 128);
+    }
+
+    // 12. Together Coding Isolated User Pool & Immutable Audit Trail
+    function isValidTogetherCodingUser(data, codingUserId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'uid', 'username', 'displayName', 'email', 'role', 'scopes',
+          'allowedRepos', 'active', 'isBlocked', 'codingOnly',
+          'lastLoginAt', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'notes'
+        ]) &&
+        hasRequiredFields(['uid', 'username', 'role', 'active', 'codingOnly', 'createdAt']) &&
+        data.uid == codingUserId &&
+        data.codingOnly == true &&
+        validStringLength(data, 'uid', 1, 128) &&
+        validStringLength(data, 'username', 2, 80) &&
+        data.role in ['coder', 'reviewer', 'maintainer', 'coding_admin', 'viewer'] &&
+        data.active is bool &&
+        isValidTimestampOrMillis(data.createdAt) &&
+        isValidOptionalString(data, 'displayName', 0, 120) &&
+        isValidOptionalEmailOrEmpty(data, 'email') &&
+        isValidOptionalList(data, 'scopes', 20) &&
+        isValidOptionalList(data, 'allowedRepos', 10) &&
+        isValidOptionalBool(data, 'isBlocked') &&
+        isValidOptionalTimestampOrMillis(data, 'lastLoginAt') &&
+        isValidOptionalString(data, 'createdBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalString(data, 'notes', 0, 1000);
+    }
+
+    function isValidTogetherCodingAudit(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'timestamp', 'action', 'actorUid', 'actorName', 'actorRole',
+          'targetRepo', 'targetPath', 'packageName', 'packageVersion',
+          'status', 'details', 'ipMasked', 'commitSha'
+        ]) &&
+        hasRequiredFields(['timestamp', 'action', 'actorUid']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        validStringLength(data, 'action', 1, 80) &&
+        validStringLength(data, 'actorUid', 1, 128) &&
+        isValidOptionalString(data, 'actorName', 0, 140) &&
+        isValidOptionalString(data, 'actorRole', 0, 64) &&
+        isValidOptionalString(data, 'targetRepo', 0, 140) &&
+        isValidOptionalString(data, 'targetPath', 0, 512) &&
+        isValidOptionalString(data, 'packageName', 0, 160) &&
+        isValidOptionalString(data, 'packageVersion', 0, 64) &&
+        isValidOptionalString(data, 'status', 0, 64) &&
+        isValidOptionalString(data, 'details', 0, 1500) &&
+        isValidOptionalString(data, 'ipMasked', 0, 64) &&
+        isValidOptionalString(data, 'commitSha', 0, 64);
+    }
+
+    // 13. Standard Existing Collections Validators
+    function userCannotSelfEscalate(data) {
+      return (!('isAdmin' in data) || data.isAdmin == false) &&
+        (!('isWebToolAdmin' in data) || data.isWebToolAdmin == false) &&
+        (!('isStaff' in data) || data.isStaff == false) &&
+        (!('isServiceAccount' in data) || data.isServiceAccount == false) &&
+        (!('role' in data) || data.role in ['member', 'kunde', 'user', 'client', '']) &&
+        !('permissions' in data) &&
+        (!('isBlocked' in data) || data.isBlocked == false);
+    }
+
+    function isValidUserDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().size() <= 100 &&
+        isValidOptionalString(data, 'uid', 0, 128) &&
+        isValidOptionalString(data, 'view_username', 0, 120) &&
+        isValidOptionalString(data, 'save_username', 0, 120) &&
+        isValidOptionalString(data, 'firstName', 0, 100) &&
+        isValidOptionalString(data, 'lastName', 0, 100) &&
+        isValidOptionalEmailOrEmpty(data, 'email') &&
+        isValidOptionalString(data, 'phoneMobile', 0, 64) &&
+        isValidOptionalString(data, 'phoneLandline', 0, 64) &&
+        isValidOptionalString(data, 'whatsappPhone', 0, 64) &&
+        isValidOptionalString(data, 'telegramChatId', 0, 64) &&
+        isValidOptionalString(data, 'telegramLinkCode', 0, 32) &&
+        isValidOptionalString(data, 'profilePicUrl', 0, 2048) &&
+        isValidOptionalString(data, 'internalPhotoUrl', 0, 2048) &&
+        isValidOptionalString(data, 'bio', 0, 1000) &&
+        isValidOptionalString(data, 'studio', 0, 120) &&
+        isValidOptionalString(data, 'sepaStatus', 0, 64) &&
+        isValidOptionalString(data, 'sepaIbanLast4', 0, 8) &&
+        isValidOptionalString(data, 'sepaMandateRef', 0, 64) &&
+        isValidOptionalNumber(data, 'openPayments', 0, 1000000);
+    }
+
+    function isValidWebtoolAdminDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        data.keys().size() <= 80 &&
+        isValidOptionalString(data, 'view_username', 0, 120) &&
+        isValidOptionalString(data, 'save_username', 0, 120) &&
+        isValidOptionalString(data, 'profileName', 0, 120) &&
+        isValidOptionalString(data, 'loginId', 0, 120) &&
+        isValidOptionalString(data, 'firstName', 0, 100) &&
+        isValidOptionalString(data, 'lastName', 0, 100) &&
+        isValidOptionalString(data, 'personnelNumber', 0, 64) &&
+        isValidOptionalEmailOrEmpty(data, 'email') &&
+        isValidOptionalString(data, 'phone', 0, 64) &&
+        isValidOptionalString(data, 'role', 0, 64) &&
+        isValidOptionalBool(data, 'isAdmin') &&
+        isValidOptionalBool(data, 'isWebToolAdmin') &&
+        isValidOptionalBool(data, 'isBlocked') &&
+        isValidOptionalBool(data, 'deleted') &&
+        isValidOptionalList(data, 'categories', 20) &&
+        isValidOptionalList(data, 'backupCategories', 20) &&
+        isValidOptionalString(data, 'notes', 0, 2000);
+    }
+
+    function isValidGenericContentDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        data.keys().size() <= 80 &&
+        isValidOptionalString(data, 'name', 0, 160) &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'description', 0, 4000) &&
+        isValidOptionalString(data, 'notes', 0, 4000) &&
+        isValidOptionalString(data, 'address', 0, 300) &&
+        isValidOptionalString(data, 'studio', 0, 120);
+    }
+
+    function isValidSelfListToggle(prevList, nextList, maxSize) {
+      return nextList is list &&
+        nextList.size() <= maxSize &&
+        (
+          (
+            nextList.size() == prevList.size() + 1 &&
+            nextList.hasAll(prevList) &&
+            request.auth.uid in nextList &&
+            !(request.auth.uid in prevList)
+          ) || (
+            prevList.size() > 0 &&
+            nextList.size() == prevList.size() - 1 &&
+            prevList.hasAll(nextList) &&
+            request.auth.uid in prevList &&
+            !(request.auth.uid in nextList)
+          )
+        );
+    }
+
+    function isValidCourseMemberSelfBooking() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prevP = ('participants' in resource.data && resource.data.participants is list) ? resource.data.participants : [];
+      let prevU = ('participantUids' in resource.data && resource.data.participantUids is list) ? resource.data.participantUids : [];
+      return changed.hasOnly(['participants', 'participantUids', 'updatedAt']) &&
+        (!changed.hasAny(['participants']) || isValidSelfListToggle(prevP, request.resource.data.participants, 200)) &&
+        (!changed.hasAny(['participantUids']) || isValidSelfListToggle(prevU, request.resource.data.participantUids, 200)) &&
+        isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt');
+    }
+
+    function isValidExperiencePostEngagementUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let prevLikesCount = ('likesCount' in resource.data && resource.data.likesCount is int) ? resource.data.likesCount : 0;
+      let prevCommentsCount = ('commentsCount' in resource.data && resource.data.commentsCount is int) ? resource.data.commentsCount : 0;
+      let prevLikedBy = ('likedBy' in resource.data && resource.data.likedBy is list) ? resource.data.likedBy : [];
+      let prevLikesList = ('likes' in resource.data && resource.data.likes is list) ? resource.data.likes : [];
+      let prevLikesInt = ('likes' in resource.data && resource.data.likes is int) ? resource.data.likes : 0;
+      return changed.hasOnly(['likes', 'likedBy', 'likesCount', 'commentsCount', 'updatedAt']) &&
+        (!changed.hasAny(['likesCount']) || (request.resource.data.likesCount is int && math.abs(request.resource.data.likesCount - prevLikesCount) == 1)) &&
+        (!changed.hasAny(['commentsCount']) || (request.resource.data.commentsCount is int && math.abs(request.resource.data.commentsCount - prevCommentsCount) == 1)) &&
+        (!changed.hasAny(['likedBy']) || isValidSelfListToggle(prevLikedBy, request.resource.data.likedBy, 50000)) &&
+        (
+          !changed.hasAny(['likes']) ||
+          (request.resource.data.likes is list && isValidSelfListToggle(prevLikesList, request.resource.data.likes, 50000)) ||
+          (request.resource.data.likes is int && math.abs(request.resource.data.likes - prevLikesInt) == 1)
+        ) &&
+        isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt');
+    }
+
+    function isValidExperiencePost(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        data.keys().size() <= 50 &&
+        isValidOptionalString(data, 'authorUid', 0, 128) &&
+        isValidOptionalString(data, 'authorName', 0, 140) &&
+        isValidOptionalString(data, 'caption', 0, 4000) &&
+        isValidOptionalString(data, 'text', 0, 4000) &&
+        isValidOptionalString(data, 'mediaUrl', 0, 2048) &&
+        isValidOptionalInt(data, 'likesCount', 0, 1000000) &&
+        isValidOptionalInt(data, 'commentsCount', 0, 1000000);
+    }
+
+    function isValidExperienceComment(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        data.keys().size() <= 35 &&
+        isValidOptionalString(data, 'authorUid', 0, 128) &&
+        isValidOptionalString(data, 'authorName', 0, 140) &&
+        isValidOptionalString(data, 'text', 0, 3000) &&
+        isValidOptionalString(data, 'mediaUrl', 0, 2048) &&
+        isValidOptionalString(data, 'mediaType', 0, 32) &&
+        isValidOptionalInt(data, 'reportedCount', 0, 100000);
+    }
+
+    function isValidExperienceCommentReport(data) {
+      return hasOnlyAllowedFields([
+          'postId', 'postAuthorName', 'postCaption', 'commentId',
+          'commentAuthorUid', 'commentAuthorName', 'commentText',
+          'commentMediaType', 'commentMediaUrl', 'reporterUid', 'reporterName',
+          'reason', 'note', 'status', 'timestamp', 'resolvedAt', 'resolvedBy'
+        ]) &&
+        hasRequiredFields(['postId', 'commentId', 'reporterUid', 'reason', 'status', 'timestamp']) &&
+        validStringLength(data, 'postId', 1, 128) &&
+        validStringLength(data, 'commentId', 1, 128) &&
+        validStringLength(data, 'reporterUid', 1, 128) &&
+        validStringLength(data, 'reason', 1, 200) &&
+        data.status in ['open', 'resolved', 'removed'] &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        isValidOptionalString(data, 'postAuthorName', 0, 140) &&
+        isValidOptionalString(data, 'postCaption', 0, 300) &&
+        isValidOptionalString(data, 'commentAuthorUid', 0, 128) &&
+        isValidOptionalString(data, 'commentAuthorName', 0, 140) &&
+        isValidOptionalString(data, 'commentText', 0, 1000) &&
+        isValidOptionalString(data, 'commentMediaType', 0, 32) &&
+        isValidOptionalString(data, 'commentMediaUrl', 0, 2048) &&
+        isValidOptionalString(data, 'reporterName', 0, 140) &&
+        isValidOptionalString(data, 'note', 0, 500) &&
+        isValidOptionalTimestampOrMillis(data, 'resolvedAt') &&
+        isValidOptionalString(data, 'resolvedBy', 0, 140);
+    }
+
+    function isValidWebtoolFollowup(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasOnlyAllowedFields([
+          'id', 'sourceType', 'sourceId', 'sourceNumber', 'sourceSubject',
+          'customerName', 'customerEmail', 'customerUid', 'assignee',
+          'reason', 'dueAt', 'status', 'doneAt', 'doneBy',
+          'createdAt', 'createdBy', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['id', 'status', 'dueAt', 'updatedAt']) &&
+        validStringLength(data, 'id', 1, 128) &&
+        data.status in ['open', 'done'] &&
+        isValidTimestampOrMillis(data.dueAt) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'sourceType', 0, 64) &&
+        isValidOptionalString(data, 'sourceId', 0, 128) &&
+        isValidOptionalString(data, 'sourceNumber', 0, 64) &&
+        isValidOptionalString(data, 'sourceSubject', 0, 240) &&
+        isValidOptionalString(data, 'customerName', 0, 140) &&
+        isValidOptionalEmailOrEmpty(data, 'customerEmail') &&
+        isValidOptionalString(data, 'customerUid', 0, 128) &&
+        isValidOptionalString(data, 'assignee', 0, 140) &&
+        isValidOptionalString(data, 'reason', 0, 1000) &&
+        isValidOptionalTimestampOrMillis(data, 'doneAt') &&
+        isValidOptionalString(data, 'doneBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalString(data, 'createdBy', 0, 140);
+    }
+
+    function isValidSystemMailTemplate(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields([
+          'id', 'name', 'category', 'active', 'fromName', 'fromAddress',
+          'subject', 'body', 'updatedAt', 'updatedBy', 'createdAt'
+        ]) &&
+        hasRequiredFields(['id', 'name', 'subject', 'body', 'updatedAt']) &&
+        validStringLength(data, 'id', 1, 128) &&
+        validStringLength(data, 'name', 1, 140) &&
+        validStringLength(data, 'subject', 0, 240) &&
+        validStringLength(data, 'body', 0, 20000) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'category', 0, 80) &&
+        isValidOptionalBool(data, 'active') &&
+        isValidOptionalString(data, 'fromName', 0, 140) &&
+        isValidOptionalEmailOrEmpty(data, 'fromAddress') &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isDirectChatParticipant(chatData) {
+      return (
+        isStandardUser() &&
+        'participants' in chatData &&
+        chatData.participants is list &&
+        request.auth.uid in chatData.participants
+      ) || (
+        isStaff() &&
+        'participants' in chatData &&
+        chatData.participants is list &&
+        'kundenservice' in chatData.participants
+      );
+    }
+
+    // ========================================================================
+    // 1. CUSTOMER SERVICE TICKETS (Email, Chat, WhatsApp, Telegram)
+    //    Strictly separated from private user-to-user chats (`direct_chats`).
+    // ========================================================================
+
+    match /support_tickets/{ticketId} {
+      allow read: if isStaff() || isTicketCustomerOwner(resource.data);
+
+      allow create: if isValidSupportTicket(request.resource.data) && (
+        isStaff() || (
+          isTicketCustomerOwner(request.resource.data) &&
+          request.resource.data.status == 'offen' &&
+          (!('assignedTo' in request.resource.data) || request.resource.data.assignedTo == '') &&
+          (!('assignedToUid' in request.resource.data) || request.resource.data.assignedToUid == '') &&
+          (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed == false)
+        )
+      );
+
+      allow update: if isValidSupportTicket(request.resource.data) && (
+        (
+          isStaff() &&
+          areImmutableFieldsUnchanged(['ticketId', 'ticketNumber', 'createdAt'])
+        ) || (
+          isTicketCustomerOwner(resource.data) &&
+          areImmutableFieldsUnchanged([
+            'ticketId', 'ticketNumber', 'customerUid', 'uid', 'createdAt',
+            'medium', 'channel', 'assignedTo', 'assignedLastName',
+            'assignedToUid', 'assignedToName', 'assignedAdminName', 'assignedAt',
+            'closedBy', 'closedReason', 'autoClosed', 'botPaused', 'archived',
+            'contactUnknown', 'relatedTicketIds'
+          ]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'lastMessage', 'lastMessageText', 'lastMessageSender', 'lastMessageSenderUid',
+            'lastMessageTimestamp', 'lastActivityAt', 'updatedAt', 'messageCount',
+            'unreadCount', 'unreadByAdmin', 'unreadByCustomer', 'emailCopyEnabled',
+            'customerEmail', 'status'
+          ]) &&
+          (
+            request.resource.data.status == resource.data.status ||
+            (resource.data.status in ['beantwortet', 'wartet_auf_kunde'] && request.resource.data.status == 'offen') ||
+            request.resource.data.status == 'erledigt'
+          )
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        // Internal staff notes (`internalOnly == true` or `senderRole == 'internal_note'`)
+        // are NEVER exposed to customers.
+        allow read: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) && (
+          isStaff() || (
+            isParentTicketCustomerOwner(ticketId) &&
+            (!('internalOnly' in resource.data) || resource.data.internalOnly == false) &&
+            (!('senderRole' in resource.data) || resource.data.senderRole != 'internal_note')
+          )
+        );
+
+        allow create: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          isValidSupportTicketMessage(request.resource.data) && (
+            isStaff() || (
+              isParentTicketCustomerOwner(ticketId) &&
+              (!('senderUid' in request.resource.data) || request.resource.data.senderUid == request.auth.uid) &&
+              (!('senderRole' in request.resource.data) || request.resource.data.senderRole == 'customer') &&
+              (!('internalOnly' in request.resource.data) || request.resource.data.internalOnly == false) &&
+              (!('isSystemMessage' in request.resource.data) || request.resource.data.isSystemMessage == false)
+            )
+          );
+
+        allow update: if isStaff() &&
+          isValidSupportTicketMessage(request.resource.data) &&
+          areImmutableFieldsUnchanged(['timestamp', 'senderUid', 'ticketId']);
+
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ========================================================================
+    // 2. CHANNEL CONNECTIONS (WhatsApp / Telegram / Email) — ADMIN ONLY
+    //    Never allows raw unmasked secret leaks to customers or coding users.
+    // ========================================================================
+
+    match /webtool_channel_connections/{channelId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && isValidChannelConnection(request.resource.data, channelId);
+      allow update: if isAdmin() &&
+        isValidChannelConnection(request.resource.data, channelId) &&
+        areImmutableFieldsUnchanged(['channelId', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 3. WEBTOOL CONFIG & SECRETS
+    // ========================================================================
+
+    match /webtool_config/unified_bot {
+      allow read: if isStaff();
+      allow create, update: if isAdmin() && isValidUnifiedBotConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /webtool_config/bank_details {
+      allow read: if isFinanceAdmin() || isStaff();
+      allow create, update: if isFinanceAdmin() && isValidBankDetailsConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /webtool_config/briefkopf {
+      allow read: if isStaff();
+      allow create, update: if isAdmin() && isValidBriefkopfOrCompanyConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /webtool_config/company_profile {
+      allow read: if isStandardUser();
+      allow create, update: if isAdmin() && isValidBriefkopfOrCompanyConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /webtool_config/mail_cloud {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidGenericWebtoolConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /webtool_config/{docId} {
+      allow read: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud']) && (
+        (docId in ['webseite_live', 'webseite_schedules'] && isStandardUser()) ||
+        (docId in ['webseite', 'webseite_builder', 'webseite_agent_tools', 'personnel_counter', 'ticket_pdf_schedule', 'android_content_log'] && isStaff()) ||
+        isAdmin()
+      );
+      allow create, update: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud']) &&
+        isAdmin() &&
+        isValidGenericWebtoolConfig(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Encrypted server-side secret vault (Cloud Functions Admin SDK only)
+    match /webtool_secrets/{secretId} {
+      allow read, write: if false;
+    }
+
+    // ========================================================================
+    // 4. BOT APPROVAL DRAFTS — ADMIN / STAFF ONLY
+    // ========================================================================
+
+    match /bot_approval_drafts/{draftId} {
+      allow read: if isStaff();
+      allow create: if isStaff() &&
+        isValidBotApprovalDraft(request.resource.data) &&
+        request.resource.data.status == 'pending';
+      allow update: if isStaff() &&
+        isValidBotApprovalDraft(request.resource.data) &&
+        areImmutableFieldsUnchanged(['ticketId', 'ticketNumber', 'medium', 'createdAt']) &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'];
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 5. BOT SURVEYS — MEMBERS READ ACTIVE & SUBMIT 1 VOTE; ADMINS CREATE/CLOSE
+    // ========================================================================
+
+    match /bot_surveys/{surveyId} {
+      allow read: if isStaff() || (isStandardUser() && resource.data.status == 'active');
+
+      allow create: if isAdmin() &&
+        isValidBotSurvey(request.resource.data) &&
+        request.resource.data.status == 'active';
+
+      allow update: if isValidBotSurvey(request.resource.data) && (
+        (
+          isAdmin() &&
+          areImmutableFieldsUnchanged(['createdAt', 'createdBy'])
+        ) || (
+          isStandardUser() &&
+          isValidBotSurveyMemberVote()
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      // Optional atomic 1-vote-per-member subcollection
+      match /votes/{voterUid} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(voterUid));
+        allow create: if isStandardUser() &&
+          isOwner(voterUid) &&
+          exists(/databases/$(database)/documents/bot_surveys/$(surveyId)) &&
+          get(/databases/$(database)/documents/bot_surveys/$(surveyId)).data.status == 'active' &&
+          isValidBotSurveyVoteSubdoc(request.resource.data, voterUid);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ========================================================================
+    // 6. PAYMENTS, SEPA MANDATES & IMMUTABLE FINANCE AUDIT TRAIL
+    //    PCI-DSS: Raw card numbers & CVV fields are forbidden everywhere.
+    // ========================================================================
+
+    match /payment_sepa_mandates/{customerId} {
+      allow read: if isFinanceAdmin();
+      allow create: if isFinanceAdmin() && isValidSepaMandate(request.resource.data, customerId);
+      allow update: if isFinanceAdmin() &&
+        isValidSepaMandate(request.resource.data, customerId) &&
+        areImmutableFieldsUnchanged(['customerUid', 'createdAt']);
+      // Retain SEPA mandate history for legal/GoBD compliance; revoke via status instead of delete.
+      allow delete: if false;
+    }
+
+    match /payment_providers/{providerId} {
+      allow read: if isFinanceAdmin();
+      allow create: if isFinanceAdmin() && isValidPaymentProvider(request.resource.data, providerId);
+      allow update: if isFinanceAdmin() &&
+        isValidPaymentProvider(request.resource.data, providerId) &&
+        areImmutableFieldsUnchanged(['providerId', 'createdAt']);
+      allow delete: if isFinanceAdmin();
+    }
+
+    match /payment_transactions/{txId} {
+      allow read: if isFinanceAdmin() || (
+        isStandardUser() &&
+        'customerUid' in resource.data &&
+        resource.data.customerUid == request.auth.uid
+      );
+      allow create: if isFinanceAdmin() && isValidPaymentTransaction(request.resource.data);
+      allow update: if isFinanceAdmin() &&
+        isValidPaymentTransaction(request.resource.data) &&
+        areImmutableFieldsUnchanged(['invoiceNumber', 'customerUid', 'amount', 'currency', 'createdAt', 'createdBy']);
+      // Financial ledger entries are never hard-deleted from client SDKs.
+      allow delete: if false;
+    }
+
+    match /payment_audit_log/{logId} {
+      allow read: if isFinanceAdmin();
+      allow create: if isFinanceAdmin() && isValidPaymentAuditLog(request.resource.data);
+      // Append-only immutable audit trail
+      allow update, delete: if false;
+    }
+
+    // ========================================================================
+    // 7. ACCESS CONTROL: CHIP AUDIT, TURNSTILES & CHECK-IN EVENTS
+    // ========================================================================
+
+    match /access_chip_audit/{logId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidAccessChipAudit(request.resource.data);
+      // Append-only immutable audit trail
+      allow update, delete: if false;
+    }
+
+    match /access_turnstiles/{turnstileId} {
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidAccessTurnstile(request.resource.data);
+      allow update: if isStaff() && isValidAccessTurnstile(request.resource.data) && (
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastHeartbeatAt', 'lastHeartbeatSource', 'lastLatencyMs',
+          'firmware', 'lastError', 'updatedAt'
+        ])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /access_checkin_events/{eventId} {
+      allow read: if isStaff() || (
+        isStandardUser() && (
+          ('userUid' in resource.data && resource.data.userUid == request.auth.uid) ||
+          ('userDocId' in resource.data && resource.data.userDocId == request.auth.uid)
+        )
+      );
+      allow create: if isValidAccessCheckInEvent(request.resource.data) && (
+        isStaff() || (
+          isStandardUser() &&
+          'userUid' in request.resource.data &&
+          request.resource.data.userUid == request.auth.uid &&
+          (!('userDocId' in request.resource.data) || request.resource.data.userDocId == request.auth.uid) &&
+          (!('userType' in request.resource.data) || request.resource.data.userType == 'kunde') &&
+          request.resource.data.method in ['qr', 'app']
+        )
+      );
+      // Check-in history entries are immutable after creation
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 8. TOGETHER CODING — STRICTLY ISOLATED CODING-ONLY USER POOL & AUDIT
+    //    Coding users CANNOT read or write ANY studio/customer/finance/ticket data.
+    // ========================================================================
+
+    match /together_coding_users/{codingUserId} {
+      allow read: if isAdmin() || (isCodingUser() && isOwner(codingUserId));
+      allow create: if isAdmin() && isValidTogetherCodingUser(request.resource.data, codingUserId);
+      allow update: if isValidTogetherCodingUser(request.resource.data, codingUserId) && (
+        (
+          isAdmin() &&
+          areImmutableFieldsUnchanged(['uid', 'createdAt', 'createdBy'])
+        ) || (
+          isActiveCodingUser() &&
+          isOwner(codingUserId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'lastLoginAt', 'updatedAt']) &&
+          areImmutableFieldsUnchanged(['uid', 'username', 'email', 'role', 'scopes', 'allowedRepos', 'active', 'isBlocked', 'codingOnly', 'createdAt', 'createdBy'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /together_coding_audit/{logId} {
+      allow read: if isAdmin() || (
+        isActiveCodingUser() &&
+        'actorUid' in resource.data &&
+        resource.data.actorUid == request.auth.uid
+      );
+      allow create: if isValidTogetherCodingAudit(request.resource.data) && (
+        isAdmin() || (
+          isActiveCodingUser() &&
+          request.resource.data.actorUid == request.auth.uid
+        )
+      );
+      // Append-only immutable audit trail
+      allow update, delete: if false;
+    }
+
+    // ========================================================================
+    // 9. PRIVATE USER-TO-USER DIRECT CHATS
+    //    Strictly scoped to chat participants — NEVER exposed to unrelated users
+    //    or staff (unless 'kundenservice' is an explicit participant).
+    // ========================================================================
+
+    match /direct_chats/{chatId} {
+      allow read: if isDirectChatParticipant(resource.data);
+      allow create: if isValidGenericContentDoc(request.resource.data) &&
+        isDirectChatParticipant(request.resource.data) &&
+        request.resource.data.participants.size() >= 2 &&
+        request.resource.data.participants.size() <= 10;
+      allow update: if isValidGenericContentDoc(request.resource.data) &&
+        isDirectChatParticipant(resource.data) &&
+        areImmutableFieldsUnchanged(['participants', 'createdAt']);
+      allow delete: if false;
+
+      match /messages/{msgId} {
+        allow read: if exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
+          isDirectChatParticipant(get(/databases/$(database)/documents/direct_chats/$(chatId)).data);
+        allow create: if exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
+          isDirectChatParticipant(get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
+          isValidGenericContentDoc(request.resource.data) &&
+          isValidOptionalString(request.resource.data, 'text', 0, 8000) &&
+          isValidOptionalUrlOrEmpty(request.resource.data, 'mediaUrl');
+        allow update: if exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
+          isDirectChatParticipant(get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
+          isValidGenericContentDoc(request.resource.data) &&
+          isValidOptionalString(request.resource.data, 'text', 0, 8000) &&
+          areImmutableFieldsUnchanged(['senderUid', 'timestamp']);
+        allow delete: if false;
+      }
+    }
+
+    // ========================================================================
+    // 10. STANDARD EXISTING FITNESSKIND COLLECTIONS
+    // ========================================================================
+
+    // Customer Profiles (PII-protected: owner or staff only; service account 'kundenservice' readable by members)
+    match /users/{userId} {
+      allow read: if isStaff() || (
+        isStandardUser() && (isOwner(userId) || userId == 'kundenservice')
+      );
+
+      allow create: if isValidUserDoc(request.resource.data) && (
+        isAdmin() || (
+          isStandardUser() &&
+          isOwner(userId) &&
+          uidUnchanged() &&
+          userCannotSelfEscalate(request.resource.data)
+        )
+      );
+
+      allow update: if isValidUserDoc(request.resource.data) && (
+        (
+          isAdmin() &&
+          uidNotModified()
+        ) || (
+          isFinanceAdmin() &&
+          uidNotModified() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments', 'updatedAt'
+          ])
+        ) || (
+          isStaff() &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged([
+            'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
+            'role', 'permissions', 'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments'
+          ])
+        ) || (
+          isStandardUser() &&
+          isOwner(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged([
+            'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
+            'role', 'permissions', 'isBlocked', 'openPayments',
+            'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef',
+            'chipUid', 'chipUidNormalized', 'chipStatus', 'chipType', 'createdAt'
+          ])
+        )
+      );
+
+      allow delete: if isAdmin();
+
+      match /training_plans/{planId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create, update: if (isStaff() || (isStandardUser() && isOwner(userId))) &&
+          isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
+      }
+
+      match /workout_logs/{logId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create, update: if (isStaff() || (isStandardUser() && isOwner(userId))) &&
+          isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
+      }
+
+      match /check_ins/{checkInId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create, update: if (isStaff() || (isStandardUser() && isOwner(userId))) &&
+          isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin();
+      }
+
+      match /notifications/{notifId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create: if isStaff() && isValidGenericContentDoc(request.resource.data);
+        allow update: if (isStaff() || (isStandardUser() && isOwner(userId))) &&
+          isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
+      }
+    }
+
+    // Internal WebTool Admins & Staff Accounts (strictly separated from customers & coding users)
+    match /webtool_admins/{adminDocId} {
+      allow read: if isAdmin() || (isStaff() && isOwner(adminDocId));
+      allow create: if isAdmin() && isValidWebtoolAdminDoc(request.resource.data);
+      allow update: if isValidWebtoolAdminDoc(request.resource.data) && (
+        (
+          isAdmin() &&
+          areImmutableFieldsUnchanged(['createdAt'])
+        ) || (
+          isStaff() &&
+          isOwner(adminDocId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'lastLoginAt', 'lastCheckIn', 'currentStudio',
+            'profilePicUrl', 'photoUpdatedAt', 'updatedAt'
+          ]) &&
+          areImmutableFieldsUnchanged(['isAdmin', 'isWebToolAdmin', 'role', 'permissions', 'isBlocked', 'deleted', 'personnelNumber', 'createdAt'])
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Studios Directory & Studio Muscle Catalog
+    match /studios/{studioId} {
+      allow read: if isStandardUser();
+      allow create, update: if isAdmin() && isValidGenericContentDoc(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /muscles/{muscleId} {
+        allow read: if isStandardUser();
+        allow create, update: if isAdmin() && isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Studio Courses (Members read & book/unbook themselves only; Staff manage courses)
+    match /courses/{courseId} {
+      allow read: if isStandardUser();
+      allow create: if isStaff() && isValidGenericContentDoc(request.resource.data);
+      allow update: if isValidGenericContentDoc(request.resource.data) && (
+        isStaff() || (
+          isStandardUser() &&
+          isValidCourseMemberSelfBooking()
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Membership Plans / Contracts Catalog
+    match /memberships/{membershipId} {
+      allow read: if isStaff() || (
+        isStandardUser() &&
+        'isActive' in resource.data &&
+        resource.data.isActive == true
+      );
+      allow create, update: if isAdmin() && isValidGenericContentDoc(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Community Experience Posts & Comments
+    match /experience_posts/{postId} {
+      allow read: if isStandardUser();
+      allow create: if isStandardUser() &&
+        isValidExperiencePost(request.resource.data) &&
+        (isStaff() || ('authorUid' in request.resource.data && request.resource.data.authorUid == request.auth.uid));
+      allow update: if isStandardUser() && isValidExperiencePost(request.resource.data) && (
+        (
+          (isStaff() || ('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)) &&
+          areImmutableFieldsUnchanged(['authorUid', 'createdAt', 'timestamp'])
+        ) || (
+          isValidExperiencePostEngagementUpdate()
+        )
+      );
+      allow delete: if isStaff() || (
+        isStandardUser() &&
+        'authorUid' in resource.data &&
+        resource.data.authorUid == request.auth.uid
+      );
+
+      match /comments/{commentId} {
+        allow read: if isStandardUser() &&
+          exists(/databases/$(database)/documents/experience_posts/$(postId));
+        allow create: if isStandardUser() &&
+          exists(/databases/$(database)/documents/experience_posts/$(postId)) &&
+          isValidExperienceComment(request.resource.data) &&
+          (isStaff() || ('authorUid' in request.resource.data && request.resource.data.authorUid == request.auth.uid));
+        allow update: if isStandardUser() &&
+          exists(/databases/$(database)/documents/experience_posts/$(postId)) &&
+          isValidExperienceComment(request.resource.data) && (
+            (
+              (isStaff() || ('authorUid' in resource.data && resource.data.authorUid == request.auth.uid)) &&
+              areImmutableFieldsUnchanged(['authorUid', 'postId', 'createdAt', 'timestamp'])
+            ) || (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportedCount']) &&
+              request.resource.data.reportedCount is int &&
+              request.resource.data.reportedCount == ((('reportedCount' in resource.data && resource.data.reportedCount is int) ? resource.data.reportedCount : 0) + 1)
+            )
+          );
+        allow delete: if isStaff() || (
+          isStandardUser() &&
+          'authorUid' in resource.data &&
+          resource.data.authorUid == request.auth.uid
+        );
+      }
+    }
+
+    // Community Comment Moderation Reports
+    match /experience_comment_reports/{reportId} {
+      allow read: if isStaff() || (
+        isStandardUser() &&
+        'reporterUid' in resource.data &&
+        resource.data.reporterUid == request.auth.uid
+      );
+      allow create: if isStandardUser() &&
+        isValidExperienceCommentReport(request.resource.data) &&
+        request.resource.data.reporterUid == request.auth.uid &&
+        request.resource.data.status == 'open';
+      allow update: if isStaff() &&
+        isValidExperienceCommentReport(request.resource.data) &&
+        areImmutableFieldsUnchanged(['postId', 'commentId', 'reporterUid', 'timestamp']);
+      allow delete: if isAdmin();
+    }
+
+    // StudioManager Follow-Ups (Wiedervorlagen) — Staff/Admin Only
+    match /webtool_followups/{followupId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidWebtoolFollowup(request.resource.data);
+      allow update: if isStaff() &&
+        isValidWebtoolFollowup(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt', 'createdBy']);
+      allow delete: if isStaff();
+    }
+
+    // StudioManager System Mail Templates — Staff Read, Admin Write
+    match /webtool_system_mail_templates/{templateId} {
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidSystemMailTemplate(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSystemMailTemplate(request.resource.data) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // DEFAULT DENY FALLBACK — ALL UNKNOWN PATHS ARE STRICTLY DENIED
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

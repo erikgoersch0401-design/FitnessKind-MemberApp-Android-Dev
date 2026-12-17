@@ -2,6 +2,8 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
+> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 04:39 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (letzter Code-Stand: Commit `f6abdc4` von 04:34 Uhr – 160-Zeichen-Biografie-Limit & direkte Eingabe in leerer Bio-Vorschau).
+
 ---
 
 ## 🏛️ 1. Navigation & Layout-Architektur (4 Haupt-Fragmente)

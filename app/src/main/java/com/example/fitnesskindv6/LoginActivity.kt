@@ -89,6 +89,20 @@ class LoginActivity : AppCompatActivity() {
 
         tvHilfe.setOnClickListener { showHelpBottomSheet() }
         btnMenu.setOnClickListener { showGlobalMenu() }
+
+        val tvMenuUpdateBadge = findViewById<TextView>(R.id.tvMenuUpdateBadge)
+        lifecycleScope.launch {
+            AppUpdateHelper.updateState.collectLatest { st ->
+                if (tvMenuUpdateBadge != null) {
+                    if (st.hasUpdate && st.updateCount > 0) {
+                        tvMenuUpdateBadge.text = if (st.updateCount > 99) "99+" else st.updateCount.toString()
+                        tvMenuUpdateBadge.visibility = View.VISIBLE
+                    } else {
+                        tvMenuUpdateBadge.visibility = View.GONE
+                    }
+                }
+            }
+        }
     }
 
     private fun observeLoginBanner() {

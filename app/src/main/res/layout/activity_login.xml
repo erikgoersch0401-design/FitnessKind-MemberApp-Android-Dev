@@ -31,6 +31,24 @@
             app:tint="?attr/text_primary" />
 
         <TextView
+            android:id="@+id/tvMenuUpdateBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="18dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/bg_update_counter_badge"
+            android:gravity="center"
+            android:minWidth="18dp"
+            android:paddingHorizontal="5dp"
+            android:text="0"
+            android:textColor="#FFFFFF"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="@+id/btnMenu"
+            app:layout_constraintTop_toTopOf="@+id/btnMenu" />
+
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="FitnessKind"

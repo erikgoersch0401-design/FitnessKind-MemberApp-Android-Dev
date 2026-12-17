@@ -78,6 +78,11 @@ data class GlobalDashboardConfig(
     val startupBannerFit: String = "fit",
     val startupBannerBgColor: String = "#000000",
     val startupDurationMs: Long = 1500L,
+    val androidLatestVersionCode: Long = 0L,
+    val androidLatestVersionName: String = "",
+    val androidUpdateCommitCount: Int = 0,
+    val androidApkDownloadUrl: String = "",
+    val androidReleaseNotes: String = "",
     val contentVersion: Long = 0L,
     val updatedAt: Long = 0L,
     val isLoadedFromCloud: Boolean = false
@@ -360,11 +365,17 @@ object CloudContentSyncManager {
                     startupBannerFit = startupFit,
                     startupBannerBgColor = startupBgColor,
                     startupDurationMs = startupDuration,
+                    androidLatestVersionCode = doc.getLongFlex("androidLatestVersionCode", 0L),
+                    androidLatestVersionName = doc.getStringFlex("androidLatestVersionName"),
+                    androidUpdateCommitCount = doc.getLongFlex("androidUpdateCommitCount", 0L).toInt().coerceAtLeast(0),
+                    androidApkDownloadUrl = doc.getStringFlex("androidApkDownloadUrl"),
+                    androidReleaseNotes = doc.getStringFlex("androidReleaseNotes"),
                     contentVersion = doc.getLongFlex("contentVersion", 0L),
                     updatedAt = doc.getLongFlex("updatedAt", 0L),
                     isLoadedFromCloud = true
                 )
                 _dashboardConfig.value = config
+                AppUpdateHelper.applyCloudConfigSnapshot(appContext, config)
 
                 // System-Banner lokal cachen + fkblob GIFs vorladen für den nächsten App-Neustart
                 appContext.getSharedPreferences(PREFS_CLOUD_BANNERS, Context.MODE_PRIVATE).edit()

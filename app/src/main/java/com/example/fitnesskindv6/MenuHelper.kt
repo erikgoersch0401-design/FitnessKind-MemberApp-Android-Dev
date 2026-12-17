@@ -35,6 +35,7 @@ import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.storage
 import com.google.gson.Gson
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -1289,6 +1290,8 @@ object MenuHelper {
     ) {
         MenuFactory.createStandardMenu(activity, R.layout.bottom_sheet_settings) { view, dialog ->
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseAppSettingsSheet)
+            val btnUpdater = view.findViewById<ImageButton>(R.id.btnAppSettingsUpdater)
+            val tvUpdaterBadge = view.findViewById<TextView>(R.id.tvAppSettingsUpdateBadge)
             val menuAppearance = view.findViewById<TextView>(R.id.menu_appearance)
             val menuCommunication = view.findViewById<TextView>(R.id.menu_communication)
             val menuSystemData = view.findViewById<TextView>(R.id.menu_system_data)
@@ -1296,6 +1299,25 @@ object MenuHelper {
             val menuReferral = view.findViewById<TextView>(R.id.menu_referral_entry)
             val menuContest = view.findViewById<TextView>(R.id.menu_settings_contest)
             val menuVoucher = view.findViewById<TextView>(R.id.menu_settings_voucher)
+
+            val updaterBadgeJob = activity.lifecycleScope.launch {
+                AppUpdateHelper.updateState.collectLatest { st ->
+                    if (tvUpdaterBadge != null) {
+                        if (st.hasUpdate && st.updateCount > 0) {
+                            tvUpdaterBadge.text = if (st.updateCount > 99) "99+" else st.updateCount.toString()
+                            tvUpdaterBadge.visibility = View.VISIBLE
+                        } else {
+                            tvUpdaterBadge.visibility = View.GONE
+                        }
+                    }
+                }
+            }
+            dialog.setOnDismissListener { updaterBadgeJob.cancel() }
+
+            btnUpdater?.setOnClickListener {
+                dialog.dismiss()
+                AppUpdateHelper.showUpdaterDialog(activity)
+            }
 
             activity.lifecycleScope.launch {
                 val db = AppDatabase.getDatabase(activity)
@@ -1401,6 +1423,8 @@ object MenuHelper {
     ) {
         MenuFactory.createStandardMenu(activity, R.layout.bottom_sheet_main_menu) { view, dialog ->
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseMainMenuSheet)
+            val btnUpdater = view.findViewById<ImageButton>(R.id.btnMainMenuUpdater)
+            val tvUpdaterBadge = view.findViewById<TextView>(R.id.tvMainMenuUpdateBadge)
             val menuAppearance = view.findViewById<TextView>(R.id.menu_appearance)
             val menuCommunication = view.findViewById<TextView>(R.id.menu_communication)
             val menuSystemData = view.findViewById<TextView>(R.id.menu_system_data)
@@ -1409,6 +1433,25 @@ object MenuHelper {
             val menuContest = view.findViewById<TextView>(R.id.menu_contest)
             val menuVoucher = view.findViewById<TextView>(R.id.menu_voucher)
             val layoutReferral = view.findViewById<View>(R.id.menu_referral)
+
+            val updaterBadgeJob = activity.lifecycleScope.launch {
+                AppUpdateHelper.updateState.collectLatest { st ->
+                    if (tvUpdaterBadge != null) {
+                        if (st.hasUpdate && st.updateCount > 0) {
+                            tvUpdaterBadge.text = if (st.updateCount > 99) "99+" else st.updateCount.toString()
+                            tvUpdaterBadge.visibility = View.VISIBLE
+                        } else {
+                            tvUpdaterBadge.visibility = View.GONE
+                        }
+                    }
+                }
+            }
+            dialog.setOnDismissListener { updaterBadgeJob.cancel() }
+
+            btnUpdater?.setOnClickListener {
+                dialog.dismiss()
+                AppUpdateHelper.showUpdaterDialog(activity)
+            }
 
             val sharedPrefs = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
             val db = AppDatabase.getDatabase(activity)

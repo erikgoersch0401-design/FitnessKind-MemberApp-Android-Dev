@@ -69,6 +69,20 @@ class ProfileActivity : AppCompatActivity() {
         // Sicherstellen, dass Echtzeit-Cloud-Sync aktiv ist
         CloudContentSyncManager.startRealtimeSync(this)
 
+        val tvMenuUpdateBadge = findViewById<TextView>(R.id.tvMenuUpdateBadge)
+        lifecycleScope.launch {
+            AppUpdateHelper.updateState.collectLatest { st ->
+                if (tvMenuUpdateBadge != null) {
+                    if (st.hasUpdate && st.updateCount > 0) {
+                        tvMenuUpdateBadge.text = if (st.updateCount > 99) "99+" else st.updateCount.toString()
+                        tvMenuUpdateBadge.visibility = View.VISIBLE
+                    } else {
+                        tvMenuUpdateBadge.visibility = View.GONE
+                    }
+                }
+            }
+        }
+
         // Foto/GIF-Banner in der oberen Taskleiste live aus der Cloud beobachten
         val cardTopHotbarBanner = findViewById<View>(R.id.cardTopHotbarBanner)
         val ivTopHotbarBanner = findViewById<ImageView>(R.id.ivTopHotbarBanner)

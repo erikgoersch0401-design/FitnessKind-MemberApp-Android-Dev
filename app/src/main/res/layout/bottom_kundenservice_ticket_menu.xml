@@ -157,6 +157,53 @@
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Option: Kundenservice-Antworten zusätzlich per E-Mail erhalten -->
+    <LinearLayout
+        android:id="@+id/layoutTicketEmailCopy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvTicketEmailCopyTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Antworten auch per E-Mail erhalten"
+                android:textColor="?attr/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvTicketEmailCopySubtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="Jede Nachricht vom Kundenservice wird automatisch zusätzlich per E-Mail gesendet."
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchTicketEmailCopy"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="?attr/divider_color" />
+
     <!-- Option: Aktuelles Ticket schließen -->
     <TextView
         android:id="@+id/optionCloseTicket"

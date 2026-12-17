@@ -1,6 +1,7 @@
 package com.example.fitnesskindv6
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -19,6 +20,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -48,7 +50,10 @@ class DirectChatActivity : AppCompatActivity() {
     private var myUsername: String = ""
     private var myUid: String = ""
     private var myDisplayName: String = ""
+    private var myEmail: String = ""
     private var myAvatarUrl: String = ""
+    private var ksEmailCopyEnabled: Boolean = false
+    private var ksEmailPrefListener: ListenerRegistration? = null
     private var chatId: String = ""
     private var myKey: String = ""
     private var targetKey: String = ""
@@ -263,6 +268,24 @@ class DirectChatActivity : AppCompatActivity() {
                 myUid = currentUser?.uid ?: ""
                 myDisplayName = currentUser?.view_username ?: myUsername
                 myAvatarUrl = currentUser?.profileImageUri ?: "default"
+                if (myUid.isNotBlank()) {
+                    val userPrefs = getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                    myEmail = userPrefs.getString("ks_email_addr_$myUid", "")?.trim().orEmpty()
+                    ksEmailCopyEnabled = userPrefs.getBoolean("ks_email_copy_$myUid", false)
+                    db.collection("users").document(myUid).get()
+                        .addOnSuccessListener { uDoc ->
+                            val fetchedEmail = uDoc?.getString("email")?.trim().orEmpty()
+                            if (fetchedEmail.isNotBlank()) {
+                                myEmail = fetchedEmail
+                                userPrefs.edit().putString("ks_email_addr_$myUid", fetchedEmail).apply()
+                            }
+                            val cloudCopy = uDoc?.getBoolean("kundenserviceEmailCopy")
+                            if (cloudCopy != null) {
+                                ksEmailCopyEnabled = cloudCopy
+                                userPrefs.edit().putBoolean("ks_email_copy_$myUid", cloudCopy).apply()
+                            }
+                        }
+                }
                 myKey = myUid // UID ist jetzt der primäre Schlüssel
                 targetKey = targetUser.uid
                 
@@ -435,6 +458,7 @@ class DirectChatActivity : AppCompatActivity() {
         interactionController.voiceRecorder.cancelRecording()
         if (::adapter.isInitialized) adapter.release()
         statusListener?.remove()
+        ksEmailPrefListener?.remove()
         ticketListListener?.remove()
         ticketMessagesListener?.remove()
         stopTypingAnimation()
@@ -939,6 +963,24 @@ class DirectChatActivity : AppCompatActivity() {
     private fun setupKundenserviceTicketSystem() {
         if (myUid.isBlank()) return
 
+        ksEmailPrefListener?.remove()
+        ksEmailPrefListener = db.collection("users").document(myUid)
+            .addSnapshotListener { userDoc, _ ->
+                if (userDoc == null || !userDoc.exists()) return@addSnapshotListener
+                val docEmail = userDoc.getString("email")?.trim().orEmpty()
+                if (docEmail.isNotBlank()) {
+                    myEmail = docEmail
+                    getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                        .edit().putString("ks_email_addr_$myUid", docEmail).apply()
+                }
+                val cloudCopy = userDoc.getBoolean("kundenserviceEmailCopy")
+                if (cloudCopy != null) {
+                    ksEmailCopyEnabled = cloudCopy
+                    getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                        .edit().putBoolean("ks_email_copy_$myUid", cloudCopy).apply()
+                }
+            }
+
         // Einmal prüfen, ob es vor dem Ticketsystem ältere Nachrichten gab (für die Historie)
         lifecycleScope.launch {
             try {
@@ -1224,7 +1266,9 @@ class DirectChatActivity : AppCompatActivity() {
                 messageCount = 1,
                 unreadByAdmin = 1,
                 unreadByCustomer = 0,
-                channel = "app_chat"
+                channel = "app_chat",
+                emailCopyEnabled = ksEmailCopyEnabled,
+                customerEmail = myEmail
             )
             // Optimistisch setzen, damit direkt folgende Nachrichten (z. B. Bild + Text) im selben Ticket landen
             activeOpenTicket = newTicket
@@ -1255,7 +1299,9 @@ class DirectChatActivity : AppCompatActivity() {
                 "messageCount" to 1,
                 "unreadByAdmin" to 1,
                 "unreadByCustomer" to 0,
-                "channel" to "app_chat"
+                "channel" to "app_chat",
+                "emailCopyEnabled" to ksEmailCopyEnabled,
+                "customerEmail" to myEmail
             )
 
             db.collection(SupportTicket.COLLECTION).document(newId).set(ticketPayload)
@@ -1552,7 +1598,62 @@ class DirectChatActivity : AppCompatActivity() {
         val optBackActive = view.findViewById<TextView>(R.id.optionBackToActiveTicket)
         val divBackActive = view.findViewById<View>(R.id.dividerBackToActive)
         val optProfile = view.findViewById<TextView>(R.id.optionViewKsProfile)
+        val switchEmailCopy = view.findViewById<SwitchCompat>(R.id.switchTicketEmailCopy)
+        val tvEmailCopySub = view.findViewById<TextView>(R.id.tvTicketEmailCopySubtitle)
         val btnCloseSheet = view.findViewById<ImageButton>(R.id.btnCloseTicketMenu)
+
+        val updateEmailSub: () -> Unit = {
+            tvEmailCopySub?.text = if (myEmail.isNotBlank()) {
+                "Jede Kundenservice-Nachricht wird automatisch zusätzlich an $myEmail gesendet."
+            } else {
+                "Keine E-Mail-Adresse im Konto hinterlegt."
+            }
+        }
+        updateEmailSub()
+        switchEmailCopy?.let { sw ->
+            sw.setOnCheckedChangeListener(null)
+            sw.isChecked = ksEmailCopyEnabled
+            sw.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked && myEmail.isBlank()) {
+                    sw.setOnCheckedChangeListener(null)
+                    sw.isChecked = false
+                    sw.setOnCheckedChangeListener(null)
+                    Toast.makeText(this, "Bitte zuerst eine E-Mail-Adresse im Konto hinterlegen.", Toast.LENGTH_LONG).show()
+                    dialog.dismiss()
+                    return@setOnCheckedChangeListener
+                }
+                ksEmailCopyEnabled = isChecked
+                if (myUid.isNotBlank()) {
+                    getSharedPreferences("user_data", Context.MODE_PRIVATE)
+                        .edit().putBoolean("ks_email_copy_$myUid", isChecked).apply()
+                    db.collection("users").document(myUid)
+                        .set(
+                            mapOf(
+                                "kundenserviceEmailCopy" to isChecked,
+                                "kundenserviceEmailCopyUpdatedAt" to System.currentTimeMillis()
+                            ),
+                            SetOptions.merge()
+                        )
+                }
+                val openTk = activeOpenTicket?.takeIf { !it.isClosed }
+                if (openTk != null) {
+                    db.collection(SupportTicket.COLLECTION).document(openTk.ticketId)
+                        .set(
+                            mapOf(
+                                "emailCopyEnabled" to isChecked,
+                                "customerEmail" to myEmail
+                            ),
+                            SetOptions.merge()
+                        )
+                }
+                Toast.makeText(
+                    this,
+                    if (isChecked) "E-Mail-Kopie aktiviert: Antworten gehen auch an $myEmail."
+                    else "Automatische E-Mail-Kopie deaktiviert.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
 
         val renderMenuState: () -> Unit = {
             val now = System.currentTimeMillis()

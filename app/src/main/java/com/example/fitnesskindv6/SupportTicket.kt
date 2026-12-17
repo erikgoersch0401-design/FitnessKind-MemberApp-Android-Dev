@@ -33,6 +33,8 @@ data class SupportTicket(
     val lastActivityAt: Long = 0L,
     val autoClosed: Boolean = false,
     val closedReason: String = "",
+    val emailCopyEnabled: Boolean = false,
+    val customerEmail: String = "",
     val isLegacyHistory: Boolean = false
 ) {
     val isClosed: Boolean
@@ -178,7 +180,9 @@ data class SupportTicket(
                 channel = d["channel"]?.toString() ?: "app_chat",
                 lastActivityAt = (d["lastActivityAt"] as? Number)?.toLong() ?: 0L,
                 autoClosed = (d["autoClosed"] as? Boolean) ?: false,
-                closedReason = d["closedReason"]?.toString() ?: ""
+                closedReason = d["closedReason"]?.toString() ?: "",
+                emailCopyEnabled = (d["emailCopyEnabled"] as? Boolean) ?: false,
+                customerEmail = d["customerEmail"]?.toString() ?: ""
             )
         }
     }

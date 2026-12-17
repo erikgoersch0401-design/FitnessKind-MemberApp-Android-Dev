@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 07:36 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (inkl. Android-Update `3d9c05a` von 07:05 Uhr & vollständigem 4-Repository-Abgleich).
+> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 07:43 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (inkl. Android-Update `3d9c05a` von 07:05 Uhr & vollständigem 4-Repository-Abgleich).
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -310,3 +310,4 @@ Offene Punkte: - [ ] Beschreibung
 - [ ] Projekte wieder privat stellen & WebTool-Admins für neue Leute anlegen
 
 - **2026-12-17, ca. 07:30 Uhr CET (Coding Bro):** Coding Bro wertet ab jetzt alle 10 Minuten alle vier FitnessKind-Projekte auf GitHub aus (FitnessKindV6, WebToolFK, WebToolFKWindowsApp, WebAppFKWindowsApp) und gibt Erik eine Zusammenfassung. Ab hier hatte Coding Bro keine neueste Information mehr als die Stände App/WebTool 7-Uhr-Update vom 17.12.2026 und die beiden neu dazugekommenen Windows-Apps. Neue Stände bitte wie bisher mit Zeitstempel hier eintragen, damit die 10-Minuten-Auswertung sie sicher findet.
+- [x] 2026-12-17 07:43 Abschluss 4-Repository-Abgleich (nach Merge mit Coding Bro `fd45b3f`): Browser-WebApp (`WebToolFK/app/webapp.html`, `webapp-experience.js`, `cloud-sync.js`) sowie beide nativen Windows-Desktop-Apps (`WebToolFKWindowsApp` & `WebAppFKWindowsApp`) laufen 1:1 auf dem aktuellen `FitnessKindV6`-Stand; alle Syntax-, UX- und Layout-Tests (26 WebTool-Ansichten × 7 Auflösungen) sind grün und sämtliche 4 Repositories sind synchron auf GitHub gepusht.

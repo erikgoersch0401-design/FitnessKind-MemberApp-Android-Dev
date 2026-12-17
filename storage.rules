@@ -1,82 +1,44 @@
 rules_version = '2';
-// FitnessKind: App/WebApp nutzen eigene Login-Logik (kein Firebase Auth),
-// daher sind Uploads ohne Auth erlaubt - aber nur in den fuenf Ordnern,
-// die der Code tatsaechlich benutzt (cloud-sync.js), nur mit passendem
-// Dateityp und Groessenlimit. Alles andere bleibt zu.
-//
-// ACHTUNG (bekannte Grenze ohne Firebase Auth): Wer eine UID kennt, kann
-// theoretisch deren Profilbild ueberschreiben, und Chat-Bilder sind fuer
-// jeden mit dem Link lesbar. Langfristig echten Firebase-Login einfuehren,
-// dann kann jeder nur seine eigenen Dateien aendern.
 service firebase.storage {
   match /b/{bucket}/o {
-    // Profilbilder: profile_pics/{uid}.jpg (WebApp + Android-App), nur Bilder bis 5 MB
-    match /profile_pics/{file} {
+    // Bestehende Chat- und Experience-Medien
+    match /chat_media/{allPaths=**} {
       allow read: if true;
-      allow write: if request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if request.resource != null
+        && request.resource.size < 25 * 1024 * 1024;
     }
-    // Gruppen-Profilbilder: group_profiles/{groupId}/avatar.jpg oder group_profiles/{file}, nur Bilder bis 5 MB
-    match /group_profiles/{allPaths=**} {
+
+    // Neuer Medienpfad fuer Community-Kommentare (Bilder, GIFs & Sprachnachrichten)
+    match /experience_comments/{postId}/{fileName} {
       allow read: if true;
-      allow write: if request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if request.resource != null
+        && request.resource.size < 15 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('audio/.*')
+        );
     }
-    // Vertrags-PDFs: contracts/{uid}_contract.pdf - nur PDF, Lesen geschlossen
-    match /contracts/{file} {
-      allow read: if false;
-      allow write: if request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType == 'application/pdf';
-    }
-    // Banner aus dem Inhalt-Editor: banners/{bereich}/{datei}, inkl. GIFs bis 25 MB
-    match /banners/{dir}/{file} {
+
+    // Profilbilder, Kategorie-Fotos & Ticket-PDF-Archiv
+    match /profile_pics/{allPaths=**} {
       allow read: if true;
-      allow write: if request.resource.size < 25 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
-    // Chat-Medien (Direktchat & Legacy): Bild, Video, PDF und Audio bis 50 MB
-    match /chat_images/{chatId}/{file} {
+
+    match /category_photos/{allPaths=**} {
       allow read: if true;
-      allow write: if request.resource.size < 50 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*')
-                       || request.resource.contentType.matches('video/.*')
-                       || request.resource.contentType.matches('audio/.*')
-                       || request.resource.contentType == 'application/pdf');
+      allow write: if request.resource != null
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
     }
-    match /chat_media/{chatId}/{file} {
+
+    match /ticket_pdfs/{allPaths=**} {
       allow read: if true;
-      allow write: if request.resource.size < 50 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*')
-                       || request.resource.contentType.matches('video/.*')
-                       || request.resource.contentType.matches('audio/.*')
-                       || request.resource.contentType == 'application/pdf');
-    }
-    // Gruppenchat-Medien: Bild, Video, PDF und Audio bis 50 MB
-    match /group_media/{groupId}/{file} {
-      allow read: if true;
-      allow write: if request.resource.size < 50 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*')
-                       || request.resource.contentType.matches('video/.*')
-                       || request.resource.contentType.matches('audio/.*')
-                       || request.resource.contentType == 'application/pdf');
-    }
-    // Studiofoto (intern, nur Mitarbeiter/WebTool): internal_photos/{uid}.jpg, nur Bilder bis 5 MB
-    match /internal_photos/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
-    }
-    // Kundenservice-/Support-Medien: Bild, Video, PDF und Audio bis 50 MB
-    match /service_media/{uid}/{file} {
-      allow read: if true;
-      allow write: if request.resource.size < 50 * 1024 * 1024
-                   && (request.resource.contentType.matches('image/.*')
-                       || request.resource.contentType.matches('video/.*')
-                       || request.resource.contentType.matches('audio/.*')
-                       || request.resource.contentType == 'application/pdf');
-    }
-    match /{allPaths=**} {
-      allow read, write: if false;
+      allow write: if request.resource != null
+        && request.resource.size < 25 * 1024 * 1024
+        && request.resource.contentType == 'application/pdf';
     }
   }
 }

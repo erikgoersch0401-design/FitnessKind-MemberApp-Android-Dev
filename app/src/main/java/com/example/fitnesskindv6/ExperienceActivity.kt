@@ -29,6 +29,7 @@ class ExperienceActivity : AppCompatActivity() {
         val taggedUsernames: List<String> = emptyList(),
         val timestamp: Long = 0L,
         val likesCount: Long = 0L,
+        val commentsCount: Long = 0L,
         val likedBy: List<String> = emptyList()
     )
 

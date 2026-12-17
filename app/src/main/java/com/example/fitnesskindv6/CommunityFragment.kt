@@ -1506,11 +1506,7 @@ class CommunityFragment : Fragment() {
             val tint = if (liked) redColor else defaultColor
             ivLikeIcon.imageTintList = ColorStateList.valueOf(tint)
             tvLikeLabel.setTextColor(tint)
-            tvLikeLabel.text = if (post.likesCount > 0L) {
-                if (liked) "Gefällt (${post.likesCount})" else "Liken (${post.likesCount})"
-            } else {
-                if (liked) "Gefällt" else "Liken"
-            }
+            tvLikeLabel.text = if (liked) "Gefällt (${post.likesCount})" else "Liken (${post.likesCount})"
         }
 
         fun bindMediaAt(post: ExperiencePost) {
@@ -1825,98 +1821,18 @@ class CommunityFragment : Fragment() {
     }
 
     private fun showMomentCommentsBottomSheet(post: ExperiencePost) {
-        val ctx = context ?: return
+        val hostActivity = activity as? androidx.appcompat.app.AppCompatActivity ?: return
         if (post.id.isBlank()) return
         activeCommentsListener?.remove()
         activeCommentsListener = null
-
-        val density = resources.displayMetrics.density
-        val dialog = MenuFactory.createStandardMenu(ctx, R.layout.bottom_sheet_experience_comments) { view, d ->
-            val btnClose = view.findViewById<ImageButton>(R.id.btnCloseExpComments)
-            val tvEmpty = view.findViewById<TextView>(R.id.tvExpCommentsEmpty)
-            val llList = view.findViewById<LinearLayout>(R.id.llExpCommentsList)
-            val etInput = view.findViewById<EditText>(R.id.etExpCommentInput)
-            val btnSend = view.findViewById<ImageButton>(R.id.btnExpCommentSend)
-
-            btnClose.setOnClickListener { d.dismiss() }
-
-            val commentsRef = firestore.collection("experience_posts")
-                .document(post.id)
-                .collection("comments")
-
-            activeCommentsListener = commentsRef
-                .orderBy("timestamp", Query.Direction.ASCENDING)
-                .limit(100)
-                .addSnapshotListener { snap, _ ->
-                    val safeCtx = context ?: return@addSnapshotListener
-                    if (snap == null || !isUiAlive()) return@addSnapshotListener
-                    llList.removeAllViews()
-                    if (snap.isEmpty) {
-                        tvEmpty.visibility = View.VISIBLE
-                        return@addSnapshotListener
-                    }
-                    tvEmpty.visibility = View.GONE
-                    val primaryColor = resolveAttrColor(R.attr.text_primary, Color.WHITE)
-                    val secondaryColor = resolveAttrColor(R.attr.text_secondary, Color.GRAY)
-                    for (doc in snap.documents) {
-                        val author = doc.getString("authorName")?.ifBlank { "Mitglied" } ?: "Mitglied"
-                        val text = doc.getString("text").orEmpty().trim()
-                        val ts = (doc.get("timestamp") as? Number)?.toLong() ?: 0L
-                        if (text.isBlank()) continue
-                        val row = LinearLayout(safeCtx).apply {
-                            orientation = LinearLayout.VERTICAL
-                            setPadding(0, (6 * density).toInt(), 0, (10 * density).toInt())
-                        }
-                        val timeStr = if (ts > 0L) {
-                            SimpleDateFormat("dd.MM, HH:mm", Locale.GERMAN).format(Date(ts))
-                        } else "gerade eben"
-                        val tvHead = TextView(safeCtx).apply {
-                            this.text = "$author · $timeStr"
-                            textSize = 11.5f
-                            setTextColor(secondaryColor)
-                        }
-                        val tvBody = TextView(safeCtx).apply {
-                            this.text = text
-                            textSize = 14f
-                            setTextColor(primaryColor)
-                        }
-                        row.addView(tvHead)
-                        row.addView(tvBody)
-                        llList.addView(row)
-                    }
-                }
-
-            btnSend.setOnClickListener {
-                val safeCtx = context ?: return@setOnClickListener
-                val commentText = etInput.text.toString().trim()
-                if (commentText.isBlank()) return@setOnClickListener
-                if (currentUserUid.isBlank()) {
-                    Toast.makeText(safeCtx, "Profil wird noch geladen, bitte kurz warten.", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                btnSend.isEnabled = false
-                val data = hashMapOf(
-                    "authorUid" to currentUserUid,
-                    "authorName" to currentUserName,
-                    "text" to commentText,
-                    "timestamp" to System.currentTimeMillis()
-                )
-                commentsRef.add(data)
-                    .addOnSuccessListener {
-                        etInput.setText("")
-                        btnSend.isEnabled = true
-                    }
-                    .addOnFailureListener {
-                        btnSend.isEnabled = true
-                        context?.let { c -> Toast.makeText(c, "Kommentar konnte nicht gesendet werden.", Toast.LENGTH_SHORT).show() }
-                    }
-            }
-        }
-        dialog.setOnDismissListener {
-            activeCommentsListener?.remove()
-            activeCommentsListener = null
-        }
-        dialog.show()
+        ExperienceCommentsController.show(
+            activity = hostActivity,
+            firestore = firestore,
+            initialPost = post,
+            currentUid = currentUserUid,
+            currentUserName = currentUserName,
+            friendUids = acceptedFriendUids
+        )
     }
 
     private fun showMomentDetailDialog(post: ExperiencePost) {
@@ -3129,7 +3045,7 @@ class CommunityFragment : Fragment() {
                         tvTextOnly.text = post.caption.ifBlank { "Moment" }
                     }
                     tvAuthor.tag = true
-                    tvAuthor.text = "${post.authorName} · ${post.likesCount}"
+                    tvAuthor.text = "${post.authorName} · Likes: ${post.likesCount} · Komm.: ${post.commentsCount}"
                     tvAuthor.visibility = if (overlaysVisible) View.GONE else View.VISIBLE
 
                     val profile = profiles[post.authorUid]
@@ -3176,7 +3092,7 @@ class CommunityFragment : Fragment() {
                 btnOverlayLike.setOnClickListener {
                     boundPost = onOverlayLike(boundPost)
                     updateOverlayLikeTint()
-                    boundPost?.let { tvAuthor.text = "${it.authorName} · ${it.likesCount}" }
+                    boundPost?.let { tvAuthor.text = "${it.authorName} · Likes: ${it.likesCount} · Komm.: ${it.commentsCount}" }
                 }
                 btnOverlayShare.setOnClickListener { onOverlayShare(boundPost) }
                 btnOverlayMore.setOnClickListener { onOverlayMore(boundPost) }

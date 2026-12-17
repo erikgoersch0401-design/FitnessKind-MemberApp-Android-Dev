@@ -478,6 +478,7 @@ class ExperiencePostComposeActivity : AppCompatActivity() {
                     "taggedUsernames" to taggedMembers.map { it.username.ifBlank { it.displayName } },
                     "timestamp" to now,
                     "likesCount" to 0L,
+                    "commentsCount" to 0L,
                     "likedBy" to emptyList<String>()
                 )
 

@@ -2,7 +2,11 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 04:39 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (letzter Code-Stand: Commit `f6abdc4` von 04:34 Uhr – 160-Zeichen-Biografie-Limit & direkte Eingabe in leerer Bio-Vorschau).
+> **Letzter GitHub-Upload:** Zuletzt am **17. Dezember 2026 um 07:36 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen (inkl. Android-Update `3d9c05a` von 07:05 Uhr & vollständigem 4-Repository-Abgleich).
+
+> **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
+> Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
+> **GitHub-First-Workflow:** Alle Code- und Doku-Änderungen werden immer direkt gepusht, geprüft und mit aktuellem Zeitstempel in allen beteiligten READMEs festgehalten.
 
 ---
 
@@ -293,6 +297,7 @@ Offene Punkte: - [ ] Beschreibung
 - [x] 2026-12-17 04:50 Automatische E-Mail-Kopie im Kundenservice-Chat (`bottom_kundenservice_ticket_menu.xml`, `DirectChatActivity.kt`, `SupportTicket.kt`): Im Burger-Menü des Kundenservice-Chats lässt sich per Schalter („Antworten auch per E-Mail erhalten“) festlegen, dass jede einzelne Antwort vom Kundenservice automatisch zusätzlich an die eigene Konto-E-Mail versendet wird (`users.kundenserviceEmailCopy` & `support_tickets.emailCopyEnabled` / `customerEmail`); beim Versand folgt im WebTool automatisch die E-Mail-Auslieferung inkl. App-Benachrichtigung.
 - [x] 2026-12-17 04:22 Moments-Vorschau vereinheitlicht (`CommunityFragment.kt`): Kurzes Tippen und Gedrückthalten auf Moments-Kacheln öffnen jetzt beide identisch `showMomentEnlargedPreview`; ungenutzte Einzelpost-Vorschau (`showMomentDetailDialog` / `ExperiencePostAdapter`) bereinigt.
 - [x] 2026-12-17 04:20 Eigenständige Biografie-Vorschau mit „Mehr“ & Social-Media-App-Icons (`dialog_experience_bio_preview.xml`, `ExperienceProfileHelper.kt`, `bottom_other_user_profile.xml`, `OtherUserProfileActivity.kt`, `fragment_community.xml`, `CommunityFragment.kt`): Im Experience-Fremdprofil wurde der `Steckbrief`-Button entfernt (`HomeFragment` behält sein Bottom Sheet bei). Die Biografie bildet im Fremdprofil und in „Mein Bereich“ ein eigenes klickbares Element (`llOtherBioWrap` / `llExpMyBioWrap`), blendet bei voller 5-Zeilen-Grenze automatisch **Mehr** ein und öffnet beim Tippen die vergrößerte Biografie-Vorschau (`dialog_experience_bio_preview.xml` inkl. Blur) im Stil der Beitragsvorschau. Gesetzte Social-Media-Accounts (`instagram`, `tiktok`, `xPlatform`) erscheinen als reine App-Icons vertikal links neben dem Profilbild (`llOtherSocialIcons` / `llExpMySocialIcons`) mit direkter Weiterleitung.
+- [x] 2026-12-17 07:36 Vier-Repository-Abgleich, Browser-WebApp-Angleichung & 10-Minuten-WhatsApp-Monitoring-Regel (`README.md`, `.gitignore`, `WebToolFK`, `WebToolFKWindowsApp`, `WebAppFKWindowsApp`): Stand der Android-App (`3d9c05a` inkl. Experience, Orbit-Blasen, 160-Zeichen-Bio, Highlights, Social-Icons, Erste-Beitrags-Glocke, Kundenservice-E-Mail-Kopie) vollständig auf die Browser-WebApp und beide nativen Windows-Desktop-Apps übertragen sowie Monitoring-/Push-Zeitstempel vereinheitlicht.
 - [ ] Vorschau Datei-Senden: Bildunterschrift, lokale Sofort-Blase, Gruppen-Vorschau
 - [ ] Galerie-Raster mit Mehrfachauswahl, Bild/Video zuschneiden, Video stumm schalten
 - [ ] Echtes Erhalten-am in Medienansicht

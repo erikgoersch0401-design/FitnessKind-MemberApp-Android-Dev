@@ -16,13 +16,18 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.InputFilter
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageButton
@@ -925,7 +930,8 @@ object ExperienceProfileHelper {
     }
 
     /**
-     * Zeigt die vollständige Profil-Biografie als Pop-up im Stil der Beitragsvorschau (mit Hintergrund-Blur).
+     * Zeigt die vollständige Profil-Biografie als Pop-up im Stil der Beitragsvorschau (mit Hintergrund-Blur)
+     * und erlaubt im eigenen Profil direkte Eingabe/Bearbeitung in einem Textfeld.
      */
     fun showBioPreviewPopup(
         activity: Activity,
@@ -934,24 +940,41 @@ object ExperienceProfileHelper {
         handle: String,
         bioText: String,
         profile: UserProfile? = null,
-        avatarUrl: String? = null
+        avatarUrl: String? = null,
+        startInEditMode: Boolean = false,
+        onSaveBio: ((String, (Boolean) -> Unit) -> Unit)? = null
     ) {
         if (activity.isFinishing || activity.isDestroyed) return
         val cleanBio = bioText.trim()
-        if (cleanBio.isBlank()) return
+        val canEdit = onSaveBio != null
+        val initialEditMode = canEdit && (startInEditMode || cleanBio.isBlank())
+        if (!canEdit && cleanBio.isBlank()) return
 
         val dialog = Dialog(activity, android.R.style.Theme_Translucent_NoTitleBar)
         dialog.setContentView(R.layout.dialog_experience_bio_preview)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog.window?.setSoftInputMode(
+            if (initialEditMode) {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+        )
 
         val backdrop = dialog.findViewById<View>(R.id.flBioPreviewBackdrop)
         val previewCard = dialog.findViewById<View>(R.id.cardBioPreviewBox)
         val ivAvatar = dialog.findViewById<ImageView>(R.id.ivBioPreviewAvatar)
         val tvAuthor = dialog.findViewById<TextView>(R.id.tvBioPreviewAuthor)
         val tvHandle = dialog.findViewById<TextView>(R.id.tvBioPreviewHandle)
+        val btnEdit = dialog.findViewById<ImageButton>(R.id.btnBioPreviewEdit)
         val btnClose = dialog.findViewById<ImageButton>(R.id.btnBioPreviewClose)
         val tvBioPreviewText = dialog.findViewById<TextView>(R.id.tvBioPreviewText)
+        val llEditContainer = dialog.findViewById<LinearLayout>(R.id.llBioPreviewEditContainer)
+        val etBioInput = dialog.findViewById<EditText>(R.id.etBioPreviewInput)
+        val tvCharCount = dialog.findViewById<TextView>(R.id.tvBioPreviewCharCount)
+        val btnCancel = dialog.findViewById<Button>(R.id.btnBioPreviewCancel)
+        val btnSave = dialog.findViewById<Button>(R.id.btnBioPreviewSave)
 
         if (profile != null) {
             UserUIHelper.loadProfileAvatar(ivAvatar, profile, 6)
@@ -963,11 +986,94 @@ object ExperienceProfileHelper {
         tvHandle.text = "@$cleanHandle"
         tvBioPreviewText.text = cleanBio
 
-        backdrop.setOnClickListener { dialog.dismiss() }
+        val maxBioLen = MenuHelper.MAX_BIO_LENGTH
+        etBioInput.filters = arrayOf(InputFilter.LengthFilter(maxBioLen))
+
+        fun updateCounter(length: Int) {
+            tvCharCount.text = "$length / $maxBioLen Zeichen"
+            val color = if (length >= maxBioLen) {
+                resolveAttrColor(activity, R.attr.selected_red, Color.parseColor("#CC0000"))
+            } else {
+                resolveAttrColor(activity, R.attr.text_secondary, Color.GRAY)
+            }
+            tvCharCount.setTextColor(color)
+        }
+
+        val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        var isEditing = false
+
+        fun applyMode(editMode: Boolean, focusInput: Boolean) {
+            isEditing = editMode && canEdit
+            if (isEditing) {
+                tvBioPreviewText.visibility = View.GONE
+                btnEdit.visibility = View.GONE
+                llEditContainer.visibility = View.VISIBLE
+                val editableText = cleanBio.take(maxBioLen)
+                if (etBioInput.text.toString() != editableText) {
+                    etBioInput.setText(editableText)
+                }
+                updateCounter(etBioInput.text?.length ?: 0)
+                if (focusInput) {
+                    etBioInput.requestFocus()
+                    etBioInput.setSelection(etBioInput.text?.length ?: 0)
+                    etBioInput.post {
+                        imm?.showSoftInput(etBioInput, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            } else {
+                imm?.hideSoftInputFromWindow(etBioInput.windowToken, 0)
+                llEditContainer.visibility = View.GONE
+                tvBioPreviewText.visibility = View.VISIBLE
+                btnEdit.visibility = if (canEdit) View.VISIBLE else View.GONE
+            }
+        }
+
+        etBioInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                updateCounter(s?.length ?: 0)
+            }
+        })
+
+        btnEdit.setOnClickListener {
+            applyMode(editMode = true, focusInput = true)
+        }
+        btnCancel.setOnClickListener {
+            if (cleanBio.isBlank()) {
+                dialog.dismiss()
+            } else {
+                etBioInput.setText(cleanBio.take(maxBioLen))
+                applyMode(editMode = false, focusInput = false)
+            }
+        }
+        btnSave.setOnClickListener {
+            val saveFn = onSaveBio ?: return@setOnClickListener
+            val candidate = etBioInput.text?.toString().orEmpty().trim().take(maxBioLen)
+            btnSave.isEnabled = false
+            btnCancel.isEnabled = false
+            saveFn(candidate) { success ->
+                if (!dialog.isShowing) return@saveFn
+                btnSave.isEnabled = true
+                btnCancel.isEnabled = true
+                if (success) {
+                    imm?.hideSoftInputFromWindow(etBioInput.windowToken, 0)
+                    dialog.dismiss()
+                }
+            }
+        }
+
+        applyMode(editMode = initialEditMode, focusInput = false)
+
+        backdrop.setOnClickListener { if (!isEditing) dialog.dismiss() }
         previewCard.setOnClickListener { }
-        btnClose.setOnClickListener { dialog.dismiss() }
+        btnClose.setOnClickListener {
+            imm?.hideSoftInputFromWindow(etBioInput.windowToken, 0)
+            dialog.dismiss()
+        }
 
         dialog.setOnDismissListener {
+            imm?.hideSoftInputFromWindow(etBioInput.windowToken, 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 rootToBlur?.setRenderEffect(null)
             }
@@ -988,6 +1094,13 @@ object ExperienceProfileHelper {
             .alpha(1f)
             .setDuration(180L)
             .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                if (initialEditMode && dialog.isShowing) {
+                    etBioInput.requestFocus()
+                    etBioInput.setSelection(etBioInput.text?.length ?: 0)
+                    imm?.showSoftInput(etBioInput, InputMethodManager.SHOW_IMPLICIT)
+                }
+            }
             .start()
     }
 
@@ -1004,26 +1117,59 @@ object ExperienceProfileHelper {
         displayName: String,
         handle: String,
         profile: UserProfile? = null,
-        avatarUrl: String? = null
+        avatarUrl: String? = null,
+        onSaveBio: ((String, (Boolean) -> Unit) -> Unit)? = null
     ) {
         val cleanBio = bioText.trim()
         if (cleanBio.isBlank()) {
             tvBio.text = "Noch keine Biografie hinterlegt."
             tvBio.setTextColor(resolveAttrColor(activity, R.attr.text_secondary, Color.GRAY))
             tvMore.visibility = View.GONE
-            bioWrap.setOnClickListener(null)
-            tvBio.setOnClickListener(null)
-            tvMore.setOnClickListener(null)
-            bioWrap.isClickable = false
-            tvBio.isClickable = false
-            tvMore.isClickable = false
+            if (onSaveBio != null) {
+                val openEmptyEditor = View.OnClickListener {
+                    showBioPreviewPopup(
+                        activity = activity,
+                        rootToBlur = rootToBlur,
+                        displayName = displayName,
+                        handle = handle,
+                        bioText = "",
+                        profile = profile,
+                        avatarUrl = avatarUrl,
+                        startInEditMode = true,
+                        onSaveBio = onSaveBio
+                    )
+                }
+                bioWrap.isClickable = true
+                tvBio.isClickable = true
+                tvMore.isClickable = false
+                bioWrap.setOnClickListener(openEmptyEditor)
+                tvBio.setOnClickListener(openEmptyEditor)
+                tvMore.setOnClickListener(null)
+            } else {
+                bioWrap.setOnClickListener(null)
+                tvBio.setOnClickListener(null)
+                tvMore.setOnClickListener(null)
+                bioWrap.isClickable = false
+                tvBio.isClickable = false
+                tvMore.isClickable = false
+            }
             return
         }
 
         tvBio.text = cleanBio
         tvBio.setTextColor(resolveAttrColor(activity, R.attr.text_primary, Color.WHITE))
         val openBioClick = View.OnClickListener {
-            showBioPreviewPopup(activity, rootToBlur, displayName, handle, cleanBio, profile, avatarUrl)
+            showBioPreviewPopup(
+                activity = activity,
+                rootToBlur = rootToBlur,
+                displayName = displayName,
+                handle = handle,
+                bioText = cleanBio,
+                profile = profile,
+                avatarUrl = avatarUrl,
+                startInEditMode = false,
+                onSaveBio = onSaveBio
+            )
         }
         bioWrap.isClickable = true
         tvBio.isClickable = true

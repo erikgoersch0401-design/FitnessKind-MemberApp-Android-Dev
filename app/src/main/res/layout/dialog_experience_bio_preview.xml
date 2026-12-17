@@ -85,6 +85,18 @@
                 </LinearLayout>
 
                 <ImageButton
+                    android:id="@+id/btnBioPreviewEdit"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Biografie bearbeiten"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_edit_white"
+                    android:visibility="gone"
+                    app:tint="?attr/text_secondary" />
+
+                <ImageButton
                     android:id="@+id/btnBioPreviewClose"
                     android:layout_width="36dp"
                     android:layout_height="36dp"
@@ -128,6 +140,66 @@
                         android:lineSpacingExtra="3dp"
                         android:textColor="?attr/text_primary"
                         android:textSize="15sp" />
+
+                    <LinearLayout
+                        android:id="@+id/llBioPreviewEditContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <EditText
+                            android:id="@+id/etBioPreviewInput"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:minHeight="110dp"
+                            android:background="@drawable/bg_status_input"
+                            android:gravity="top|start"
+                            android:hint="Schreibe etwas über dich..."
+                            android:inputType="textMultiLine|textCapSentences"
+                            android:maxLength="160"
+                            android:padding="12dp"
+                            android:textColor="?attr/text_primary"
+                            android:textColorHint="?attr/text_secondary"
+                            android:textSize="14.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvBioPreviewCharCount"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="end"
+                            android:text="0 / 160 Zeichen"
+                            android:textColor="?attr/text_secondary"
+                            android:textSize="11.5sp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
+                            <Button
+                                android:id="@+id/btnBioPreviewCancel"
+                                style="@style/AppButton.Secondary"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:text="Abbrechen"
+                                android:textAllCaps="false" />
+
+                            <Button
+                                android:id="@+id/btnBioPreviewSave"
+                                style="@style/AppButton.Standard"
+                                android:layout_width="0dp"
+                                android:layout_height="46dp"
+                                android:layout_weight="1"
+                                android:text="Speichern"
+                                android:textAllCaps="false" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
             </androidx.core.widget.NestedScrollView>
 

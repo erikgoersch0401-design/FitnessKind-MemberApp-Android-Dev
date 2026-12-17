@@ -511,7 +511,15 @@ class CommunityFragment : Fragment() {
                             bioText = effectiveBio,
                             displayName = currentUserName,
                             handle = currentUserSaveName,
-                            avatarUrl = currentUserPicUrl
+                            avatarUrl = currentUserPicUrl,
+                            onSaveBio = if (it.isGuest) null else { newBio, onDone ->
+                                val appAct = act as? androidx.appcompat.app.AppCompatActivity
+                                if (appAct != null) {
+                                    MenuHelper.saveUserBio(appAct, newBio) { ok, _ -> onDone(ok) }
+                                } else {
+                                    onDone(false)
+                                }
+                            }
                         )
                     }
                     ExperienceProfileHelper.bindSocialIconRail(

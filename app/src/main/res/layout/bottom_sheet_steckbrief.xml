@@ -44,7 +44,7 @@
             android:gravity="top|start"
             android:hint="Schreibe etwas über dich..."
             android:inputType="textMultiLine"
-            android:maxLength="70"
+            android:maxLength="160"
             android:padding="12dp"
             android:textColor="?attr/text_primary"
             android:textColorHint="?attr/text_secondary" />
@@ -55,7 +55,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:gravity="end"
-            android:text="0 / 70 Zeichen"
+            android:text="0 / 160 Zeichen"
             android:textColor="?attr/text_secondary"
             android:textSize="11.5sp" />
 

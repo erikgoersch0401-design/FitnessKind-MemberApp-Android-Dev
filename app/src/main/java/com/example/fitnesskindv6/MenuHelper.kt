@@ -43,7 +43,68 @@ import java.util.Locale
 
 object MenuHelper {
 
-    private const val MAX_BIO_LENGTH = 70
+    const val MAX_BIO_LENGTH = 160
+
+    fun saveUserBio(
+        activity: AppCompatActivity,
+        rawBio: String,
+        onResult: (Boolean, String) -> Unit = { _, _ -> }
+    ) {
+        val text = rawBio.trim().take(MAX_BIO_LENGTH)
+        persistSteckbriefFields(
+            activity = activity,
+            bioText = text,
+            toastMsg = "Biografie gespeichert",
+            onResult = { ok -> onResult(ok, text) }
+        )
+    }
+
+    private fun persistSteckbriefFields(
+        activity: AppCompatActivity,
+        bioText: String,
+        insta: String? = null,
+        tiktok: String? = null,
+        xPlat: String? = null,
+        toastMsg: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        val cleanBio = bioText.trim().take(MAX_BIO_LENGTH)
+        val sharedPref = activity.getSharedPreferences("user_data", Context.MODE_PRIVATE)
+        sharedPref.edit().putString("steckbrief", cleanBio).apply()
+        val db = AppDatabase.getDatabase(activity)
+
+        activity.lifecycleScope.launch {
+            val user = findCurrentUser(activity, db)
+            if (user != null) {
+                val updatedUser = user.copy(
+                    bio = cleanBio,
+                    instagram = insta ?: user.instagram,
+                    tiktok = tiktok ?: user.tiktok,
+                    xPlatform = xPlat ?: user.xPlatform
+                )
+                db.userDao().updateUser(updatedUser)
+
+                if (user.uid.isNotBlank()) {
+                    val updates = hashMapOf<String, Any>("bio" to cleanBio)
+                    if (insta != null) updates["instagram"] = insta
+                    if (tiktok != null) updates["tiktok"] = tiktok
+                    if (xPlat != null) updates["xPlatform"] = xPlat
+                    Firebase.firestore.collection("users").document(user.uid)
+                        .update(updates)
+                        .addOnFailureListener { e ->
+                            Log.e("MenuHelper", "Steckbrief Firestore sync failed", e)
+                        }
+                }
+
+                Toast.makeText(activity, toastMsg, Toast.LENGTH_SHORT).show()
+                activity.supportFragmentManager.setFragmentResult("profile_updated", Bundle())
+                onResult(true)
+            } else {
+                Toast.makeText(activity, "Fehler beim Speichern", Toast.LENGTH_SHORT).show()
+                onResult(false)
+            }
+        }
+    }
 
     fun showSteckbriefMenu(activity: AppCompatActivity) {
         val db = AppDatabase.getDatabase(activity)
@@ -97,44 +158,20 @@ object MenuHelper {
             }
 
             btnSave.setOnClickListener {
-                val text = etSteckbrief.text.toString().take(MAX_BIO_LENGTH)
+                val text = etSteckbrief.text.toString().trim().take(MAX_BIO_LENGTH)
                 val insta = etInstagram.text.toString().trim().removePrefix("@")
                 val tiktok = etTikTok.text.toString().trim().removePrefix("@")
                 val xPlat = etX.text.toString().trim().removePrefix("@")
 
-                sharedPref.edit().putString("steckbrief", text).apply()
-
-                activity.lifecycleScope.launch {
-                    val user = findCurrentUser(activity, db)
-                    if (user != null) {
-                        val updatedUser = user.copy(
-                            bio = text,
-                            instagram = insta,
-                            tiktok = tiktok,
-                            xPlatform = xPlat
-                        )
-                        db.userDao().updateUser(updatedUser)
-
-                        // Firestore Sync
-                        val docId = user.uid
-                        val updates = mapOf(
-                            "bio" to text,
-                            "instagram" to insta,
-                            "tiktok" to tiktok,
-                            "xPlatform" to xPlat
-                        )
-                        Firebase.firestore.collection("users").document(docId)
-                            .update(updates)
-                            .addOnFailureListener { e ->
-                                Log.e("MenuHelper", "Steckbrief Firestore sync failed", e)
-                            }
-
-                        Toast.makeText(activity, "Steckbrief und Social Media gespeichert", Toast.LENGTH_SHORT).show()
-                        activity.supportFragmentManager.setFragmentResult("profile_updated", Bundle())
-                        dialog.dismiss()
-                    } else {
-                        Toast.makeText(activity, "Fehler beim Speichern", Toast.LENGTH_SHORT).show()
-                    }
+                persistSteckbriefFields(
+                    activity = activity,
+                    bioText = text,
+                    insta = insta,
+                    tiktok = tiktok,
+                    xPlat = xPlat,
+                    toastMsg = "Steckbrief und Social Media gespeichert"
+                ) { ok ->
+                    if (ok) dialog.dismiss()
                 }
             }
             btnClose.setOnClickListener { dialog.dismiss() }

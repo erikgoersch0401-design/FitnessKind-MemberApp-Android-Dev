@@ -88,8 +88,14 @@ data class UserProfile(
     val showStatus: Boolean = false,
     val isTyping: String? = null, // Holds the username of who they are typing to or null
 
-    // QR Check-In
+    // QR Check-In & Backup-Chip (Stammdaten / Zugangskontrolle)
     val checkInQrCode: String = "",
+    val checkInQrUpdatedAt: Long = 0L,
+    val internalPhotoUrl: String = "",
+    val chipUid: String = "",
+    val chipType: String = "card",
+    val chipStatus: String = "none",
+    val isBlocked: Boolean = false,
 
     // BitMe Configuration
     val bitMeConfig: BitMeConfiguration? = null,

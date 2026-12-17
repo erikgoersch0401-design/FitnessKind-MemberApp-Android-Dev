@@ -585,6 +585,37 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                                         "currentStudio" to targetName
                                     )
                                 )
+                            dbFirestore.collection("users").document(docId).get()
+                                .addOnSuccessListener { userSnap ->
+                                    val first = userSnap.getString("firstName").orEmpty().trim()
+                                    val last = userSnap.getString("lastName").orEmpty().trim()
+                                    val displayName = listOf(first, last).filter { it.isNotEmpty() }.joinToString(" ")
+                                        .ifEmpty { userSnap.getString("view_username").orEmpty().ifEmpty { currentUser.username } }
+                                    val internalPhoto = userSnap.getString("internalPhotoUrl").orEmpty().trim()
+                                    val profilePic = userSnap.getString("profilePicUrl").orEmpty().trim()
+                                    val studioPhoto = when {
+                                        internalPhoto.isNotEmpty() && internalPhoto != "default" -> internalPhoto
+                                        profilePic.isNotEmpty() && profilePic != "default" -> profilePic
+                                        else -> ""
+                                    }
+                                    val eventPayload = hashMapOf<String, Any>(
+                                        "timestamp" to now,
+                                        "studio" to targetName,
+                                        "turnstileId" to "",
+                                        "turnstileName" to "Android App QR-Check-in",
+                                        "entrance" to "Haupteingang",
+                                        "method" to "qr",
+                                        "result" to "allowed",
+                                        "reason" to "App QR-Check-in",
+                                        "userType" to "kunde",
+                                        "userUid" to docId,
+                                        "userName" to displayName,
+                                        "studioPhotoUrl" to studioPhoto,
+                                        "chipType" to "",
+                                        "credentialHint" to "QR-Code"
+                                    )
+                                    dbFirestore.collection("access_checkin_events").add(eventPayload)
+                                }
                         }
                     }
                 } catch (_: Exception) {}

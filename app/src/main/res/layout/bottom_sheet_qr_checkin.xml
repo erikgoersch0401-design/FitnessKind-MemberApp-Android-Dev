@@ -56,20 +56,77 @@
 
         <!-- Beschreibung -->
         <TextView
+            android:id="@+id/tvQrSubtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="24dp"
+            android:layout_marginBottom="14dp"
             android:gravity="center"
-            android:text="Nutze diesen QR-Code am Drehkreuz. Es funktioniert wie deine Mitgliedschaftskarte."
+            android:text="Nutze diesen QR-Code am Drehkreuz. QR-Code und dein hinterlegter Backup-Chip führen zum selben Check-in."
             android:textColor="?attr/text_secondary"
-            android:textSize="14sp" />
+            android:textSize="13sp" />
+
+        <!-- Studiofoto & Backup-Chip-Status -->
+        <LinearLayout
+            android:id="@+id/layoutQrIdentityCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_bottom_sheet"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="10dp">
+
+            <ImageView
+                android:id="@+id/ivQrStudioPhoto"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:contentDescription="Studiofoto"
+                android:scaleType="centerCrop"
+                android:src="@drawable/ic_person" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvQrUserName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Mitglied"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvQrPhotoHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Studiofoto für Check-in-Prüfung"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvQrChipStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Backup-Chip: wird geladen…"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
 
         <!-- Quadratischer Kasten für QR-Code -->
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardQrCode"
             android:layout_width="260dp"
             android:layout_height="260dp"
             android:layout_gravity="center"
-            android:layout_marginBottom="24dp"
+            android:layout_marginBottom="18dp"
             app:cardBackgroundColor="#FFFFFF"
             app:cardCornerRadius="12dp"
             app:cardElevation="0dp"
@@ -104,10 +161,21 @@
             android:layout_width="260dp"
             android:layout_height="8dp"
             android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="12dp"
+            android:layout_marginBottom="10dp"
             android:max="1000"
             android:progress="0"
             android:progressDrawable="@drawable/bg_checkin_progress" />
+
+        <!-- Quelle, Zeitpunkt & Fehleranzeige -->
+        <TextView
+            android:id="@+id/tvQrSyncStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:gravity="center"
+            android:text="Quelle: Cloud (users) · Verbindung wird geprüft…"
+            android:textColor="?attr/text_secondary"
+            android:textSize="12sp" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

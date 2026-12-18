@@ -1,8 +1,10 @@
 package com.example.fitnesskindv6.ai
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -17,6 +19,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.LifecycleCoroutineScope
 import com.example.fitnesskindv6.R
@@ -167,7 +170,61 @@ object CrownBotConnectionDialogHelper {
             setPadding(0, dp(8), 0, 0)
         }
         apiKeyBox.addView(tvProviderInfo)
+
+        // Einrichtungsassistent: Wo finde ich den API-Key? (inkl. Direktlinks & Verlaengerung)
+        val guideBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F172A"))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.parseColor("#475569"))
+            }
+        }
+        val tvGuideTitle = TextView(context).apply {
+            text = "Wo finde ich den API-Key? (Einrichtungs-Anleitung)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val tvGuideSteps = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val tvGuideRenewal = TextView(context).apply {
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#93C5FD"))
+            setPadding(0, 0, 0, dp(6))
+        }
+        val btnOpenKeyPortal = Button(context).apply {
+            isAllCaps = false
+            textSize = 12f
+        }
+        val btnOpenBillingPortal = Button(context).apply {
+            isAllCaps = false
+            textSize = 12f
+        }
+        guideBox.addView(tvGuideTitle)
+        guideBox.addView(tvGuideSteps)
+        guideBox.addView(tvGuideRenewal)
+        guideBox.addView(btnOpenKeyPortal)
+        guideBox.addView(btnOpenBillingPortal)
+        apiKeyBox.addView(guideBox)
         root.addView(apiKeyBox)
+
+        fun openUrlSafe(url: String) {
+            if (url.isBlank()) return
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (_: Exception) {
+                Toast.makeText(context, "Link konnte nicht geoeffnet werden: $url", Toast.LENGTH_LONG).show()
+            }
+        }
 
         // Status- & Test-Bereich
         val tvTestStatus = TextView(context).apply {
@@ -209,6 +266,23 @@ object CrownBotConnectionDialogHelper {
             etApiKey.hint = prov.keyHint
             etModel.hint = prov.defaultModel
             etEndpoint.hint = prov.defaultEndpoint
+            tvGuideTitle.text = "Wo finde ich den ${prov.displayName} API-Key?"
+            tvGuideSteps.text = prov.setupSteps.joinToString("\n")
+            tvGuideRenewal.text = prov.renewalHint
+            if (prov.keyPortalUrl.isNotBlank()) {
+                btnOpenKeyPortal.visibility = View.VISIBLE
+                btnOpenKeyPortal.text = "Direktlink: ${prov.keyPortalLabel}"
+                btnOpenKeyPortal.setOnClickListener { openUrlSafe(prov.keyPortalUrl) }
+            } else {
+                btnOpenKeyPortal.visibility = View.GONE
+            }
+            if (prov.billingOrRenewalUrl.isNotBlank()) {
+                btnOpenBillingPortal.visibility = View.VISIBLE
+                btnOpenBillingPortal.text = "Verlaengerung / Guthaben: ${prov.billingOrRenewalLabel}"
+                btnOpenBillingPortal.setOnClickListener { openUrlSafe(prov.billingOrRenewalUrl) }
+            } else {
+                btnOpenBillingPortal.visibility = View.GONE
+            }
         }
 
         when (current.mode) {

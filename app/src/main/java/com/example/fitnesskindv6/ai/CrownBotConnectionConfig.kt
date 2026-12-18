@@ -42,35 +42,85 @@ enum class ExternalAiProvider(
     val displayName: String,
     val defaultModel: String,
     val defaultEndpoint: String,
-    val keyHint: String
+    val keyHint: String,
+    val keyPortalUrl: String,
+    val keyPortalLabel: String,
+    val billingOrRenewalUrl: String,
+    val billingOrRenewalLabel: String,
+    val setupSteps: List<String>,
+    val renewalHint: String
 ) {
     GEMINI(
         key = "gemini",
         displayName = "Google Gemini",
         defaultModel = "gemini-2.0-flash",
         defaultEndpoint = "https://generativelanguage.googleapis.com",
-        keyHint = "AIza..."
+        keyHint = "AIza...",
+        keyPortalUrl = "https://aistudio.google.com/app/apikey",
+        keyPortalLabel = "Google AI Studio (API-Key erstellen)",
+        billingOrRenewalUrl = "https://console.cloud.google.com/billing",
+        billingOrRenewalLabel = "Google Cloud Abrechnung & Kontingente",
+        setupSteps = listOf(
+            "1. Google AI Studio ueber den Link unten oeffnen und mit deinem Google-Konto anmelden.",
+            "2. Auf 'Create API key' (API-Schluessel erstellen) klicken und dein Google-Cloud-Projekt waehlen.",
+            "3. Den erzeugten Schluessel (beginnt mit 'AIza...') kopieren und oben einfuegen.",
+            "4. Auf 'Verbindung testen' und danach auf 'Speichern' tippen."
+        ),
+        renewalHint = "Gueltigkeit & Verlaengerung: Der Gemini-Key laeuft nicht automatisch ab. Bei Limit-Meldungen (HTTP 429) Kontingent/Abrechnung ueber den Billing-Link pruefen oder neuen Key erzeugen."
     ),
     OPENAI(
         key = "openai",
         displayName = "OpenAI (ChatGPT)",
         defaultModel = "gpt-4o-mini",
         defaultEndpoint = "https://api.openai.com/v1/chat/completions",
-        keyHint = "sk-..."
+        keyHint = "sk-...",
+        keyPortalUrl = "https://platform.openai.com/api-keys",
+        keyPortalLabel = "OpenAI Platform (API-Keys)",
+        billingOrRenewalUrl = "https://platform.openai.com/settings/organization/billing/overview",
+        billingOrRenewalLabel = "OpenAI Guthaben & Verlaengerung",
+        setupSteps = listOf(
+            "1. OpenAI Platform ueber den Link unten oeffnen und anmelden.",
+            "2. Auf 'Create new secret key' klicken und einen Namen (z. B. FitnessKind) vergeben.",
+            "3. Den Schluessel ('sk-...') sofort kopieren (wird nur einmal angezeigt) und oben einfuegen.",
+            "4. Auf 'Verbindung testen' und danach auf 'Speichern' tippen."
+        ),
+        renewalHint = "Gueltigkeit & Verlaengerung: Der API-Key laeuft nicht ab, benoetigt aber aktives API-Guthaben (Prepaid-Credits). Bei HTTP 401/429 Credits im Billing-Link aufladen oder neuen Key anlegen."
     ),
     ANTHROPIC(
         key = "anthropic",
         displayName = "Anthropic (Claude)",
         defaultModel = "claude-3-5-sonnet-latest",
         defaultEndpoint = "https://api.anthropic.com/v1/messages",
-        keyHint = "sk-ant-..."
+        keyHint = "sk-ant-...",
+        keyPortalUrl = "https://console.anthropic.com/settings/keys",
+        keyPortalLabel = "Anthropic Console (API-Keys)",
+        billingOrRenewalUrl = "https://console.anthropic.com/settings/billing",
+        billingOrRenewalLabel = "Anthropic Guthaben & Limits",
+        setupSteps = listOf(
+            "1. Anthropic Console ueber den Link unten oeffnen und anmelden.",
+            "2. Unter 'API Keys' auf 'Create Key' klicken und einen Namen vergeben.",
+            "3. Den Schluessel ('sk-ant-...') sofort kopieren und oben einfuegen.",
+            "4. Auf 'Verbindung testen' und danach auf 'Speichern' tippen."
+        ),
+        renewalHint = "Gueltigkeit & Verlaengerung: Key bleibt bis zum manuellen Widerruf gueltig. Bei Limit-Fehlern Guthaben/Plan ueber den Billing-Link verlaengern."
     ),
     CUSTOM(
         key = "custom",
         displayName = "Eigener Anbieter (OpenAI-kompatibel)",
         defaultModel = "gpt-4o-mini",
         defaultEndpoint = "https://api.example.com/v1/chat/completions",
-        keyHint = "Eigener API-Key"
+        keyHint = "Eigener API-Key",
+        keyPortalUrl = "",
+        keyPortalLabel = "",
+        billingOrRenewalUrl = "",
+        billingOrRenewalLabel = "",
+        setupSteps = listOf(
+            "1. Admin-/Entwickler-Portal deines eigenen KI-Anbieters (z. B. Mistral, Groq, OpenRouter, eigener Server) oeffnen.",
+            "2. Neuen API-Token / Bearer-Key erzeugen und oben im API-Key-Feld eintragen.",
+            "3. Vollstaendige Chat-Completions-URL (endet meist auf '/v1/chat/completions') und Modellnamen angeben.",
+            "4. Auf 'Verbindung testen' und danach auf 'Speichern' tippen."
+        ),
+        renewalHint = "Gueltigkeit & Verlaengerung: Ablaufdatum und Token-Rotation richten sich nach deinem Anbieter — abgelaufene Tokens im jeweiligen Portal neu erstellen."
     );
 
     companion object {

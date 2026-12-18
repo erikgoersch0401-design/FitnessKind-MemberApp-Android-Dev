@@ -3,6 +3,10 @@ package com.example.fitnesskindv6.ai
 import com.example.fitnesskindv6.HealthConnectManager
 import com.example.fitnesskindv6.RealHealthSnapshot
 import com.example.fitnesskindv6.VitalMetricReading
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 data class VitalTargets(
@@ -23,7 +27,9 @@ data class VitalLifestyleInsight(
     val statusLabel: String,
     val statusColorHex: String,
     val lifestyleMeaning: String,
-    val concreteTip: String
+    val concreteTip: String,
+    val syncLagMinutes: Long = 0L,
+    val syncLagHint: String = ""
 )
 
 data class VitalCoachingReport(
@@ -35,11 +41,45 @@ data class VitalCoachingReport(
 
 object CrownBotVitalAdvisor {
 
+    private val BERLIN_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
+    private val DATE_ISO_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.GERMANY)
+    private const val SYNC_LAG_WARN_MINUTES = 45L
+
+    fun formatLagDuration(minutes: Long): String {
+        if (minutes < 60L) return "$minutes Min."
+        val hrs = minutes / 60L
+        val remMin = minutes % 60L
+        return if (remMin > 0L) "$hrs Std. $remMin Min." else "$hrs Std."
+    }
+
+    fun computeSyncLagMinutes(reading: VitalMetricReading, snapshotDateIso: String, nowBerlin: ZonedDateTime): Long {
+        val todayIso = nowBerlin.format(DATE_ISO_FMT)
+        if (snapshotDateIso != todayIso) return 0L
+        if (reading.measuredAtMillis <= 0L || reading.isFallbackLatest) return 0L
+        val diffMillis = nowBerlin.toInstant().toEpochMilli() - reading.measuredAtMillis
+        return (diffMillis / 60_000L).coerceAtLeast(0L)
+    }
+
+    fun formatMeasurementWindow(reading: VitalMetricReading): String {
+        val endStr = CrownBotConnectionStore.formatBerlinTimeOnly(reading.measuredAtMillis)
+        if (reading.isFallbackLatest) {
+            return "Letzte Messung: ${CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)}"
+        }
+        return if (reading.windowStartMillis > 0L && reading.measuredAtMillis > reading.windowStartMillis + 60_000L) {
+            val startStr = CrownBotConnectionStore.formatBerlinTimeOnly(reading.windowStartMillis)
+            "Zeitraum: $startStr bis $endStr"
+        } else {
+            "Letzte Messung: $endStr"
+        }
+    }
+
     /**
      * Erzeugt ausschließlich für tatsächlich vorliegende, echte Health-Connect-Werte
-     * verständliche Lebensstil-Erklärungen und konkrete Tipps. Fehlende Werte werden nie erfunden.
+     * verständliche Lebensstil-Erklärungen und konkrete Tipps inklusive Tageszeit- & Sync-Einordnung.
+     * Fehlende Werte werden nie erfunden.
      */
     fun buildReport(snapshot: RealHealthSnapshot, targets: VitalTargets = VitalTargets()): VitalCoachingReport {
+        val nowBerlin = ZonedDateTime.now(BERLIN_ZONE)
         val orderedKeys = listOf(
             HealthConnectManager.KEY_HEART_RATE,
             HealthConnectManager.KEY_RESTING_HEART_RATE,
@@ -55,7 +95,7 @@ object CrownBotVitalAdvisor {
         val insights = mutableListOf<VitalLifestyleInsight>()
         for (key in orderedKeys) {
             val reading = snapshot.metrics[key] ?: continue
-            insights.add(evaluateMetric(reading, targets))
+            insights.add(evaluateMetric(reading, targets, snapshot.dateIso, nowBerlin))
         }
 
         val syncTimeStr = CrownBotConnectionStore.formatBerlinTimestamp(snapshot.syncedAtMillis)
@@ -76,6 +116,7 @@ object CrownBotVitalAdvisor {
 
         val optimalCount = insights.count { it.statusLabel == "Optimal" || it.statusLabel == "Gut" }
         val attentionItems = insights.filter { it.statusLabel == "Hinweis" || it.statusLabel == "Ausbaufaehig" }
+        val staleItems = insights.filter { it.syncLagMinutes >= SYNC_LAG_WARN_MINUTES }
 
         val headline = "CrownBot Analyse fuer ${insights.size} echte Messwerte"
         val summary = buildString {
@@ -86,13 +127,17 @@ object CrownBotVitalAdvisor {
             } else {
                 append("Deine aktuellen Messwerte zeigen eine sehr stimmige Balance aus Bewegung, Erholung und Belastung.")
             }
+            if (staleItems.isNotEmpty()) {
+                val lagMetric = staleItems.maxByOrNull { it.syncLagMinutes }!!
+                append(" Zeit-Hinweis: ${lagMetric.metricLabel} zuletzt von ${CrownBotConnectionStore.formatBerlinTimeOnly(snapshot.metrics[lagMetric.metricKey]?.measuredAtMillis ?: 0L)} (vor ${formatLagDuration(lagMetric.syncLagMinutes)}) uebertragen – falls deine Uhr mehr anzeigt, fehlt dort meist noch der Sync zu Health Connect.")
+            }
         }
 
         return VitalCoachingReport(
             headline = headline,
             summary = summary,
             insights = insights,
-            sourceLabel = "Quelle: $sourceApps · Stand: $syncTimeStr · ${insights.size} echte Werte"
+            sourceLabel = "Quelle: $sourceApps · Abruf: $syncTimeStr · ${insights.size} echte Werte"
         )
     }
 
@@ -100,14 +145,17 @@ object CrownBotVitalAdvisor {
         if (!snapshot.hasAnyRealData) {
             return "Ich habe aktuell noch keine echten Messwerte fuer heute in Health Connect. Erklaere mir kurz, welche Vitalwerte fuer einen gesunden Lebensstil am wichtigsten sind und wie ich sie sinnvoll nutze."
         }
+        val nowBerlin = ZonedDateTime.now(BERLIN_ZONE)
+        val nowStr = CrownBotConnectionStore.formatBerlinTimestamp(nowBerlin.toInstant().toEpochMilli())
         val report = buildReport(snapshot, targets)
         val lines = report.insights.joinToString("\n") {
-            "- ${it.metricLabel}: ${it.measuredDisplay} (${it.sourceAndTime}, Einschaetzung: ${it.statusLabel})"
+            val lagNote = if (it.syncLagHint.isNotBlank()) " | ${it.syncLagHint}" else ""
+            "- ${it.metricLabel}: ${it.measuredDisplay} (${it.sourceAndTime}, Einschaetzung: ${it.statusLabel}$lagNote)"
         }
         return buildString {
-            append("Analysiere bitte meine echten Health-Connect-Vitalwerte fuer ${snapshot.dateIso} (keine Werte dazuerfinden, nur auf diese realen Werte eingehen):\n")
+            append("Analysiere bitte meine echten Health-Connect-Vitalwerte fuer ${snapshot.dateIso} (aktuelle Uhrzeit Europe/Berlin: $nowStr; keine Werte dazuerfinden, beruecksichtige Tageszeit und letzte Messzeitpunkte):\n")
             append(lines)
-            append("\n\nErklaere mir zu jedem vorhandenen Wert kurz, was er fuer meinen gesunden Lebensstil bedeutet, und gib mir konkrete, alltagstaugliche Tipps fuer heute.")
+            append("\n\nErklaere mir zu jedem vorhandenen Wert kurz, was er fuer meinen gesunden Lebensstil bedeutet, ordne ihn zeitlich ein (inkl. Hinweis falls ein Tracker-Sync aelter als 45 Min. ist) und gib mir konkrete, alltagstaugliche Tipps.")
         }
     }
 
@@ -120,7 +168,8 @@ object CrownBotVitalAdvisor {
             low.contains("puls") || low.contains("herz") || low.contains("schlaf") ||
             low.contains("schritt") || low.contains("trink") || low.contains("wasser") ||
             low.contains("kalor") || low.contains("gewicht") || low.contains("sauerstoff") ||
-            low.contains("lebensstil") || low.contains("werte")
+            low.contains("lebensstil") || low.contains("werte") || low.contains("sync") ||
+            low.contains("differenz")
 
         if (asksAboutVitals && snapshot != null && snapshot.hasAnyRealData) {
             val report = buildReport(snapshot)
@@ -129,7 +178,7 @@ object CrownBotVitalAdvisor {
                 append("${report.sourceLabel}\n\n")
                 append("${report.summary}\n")
                 for (item in report.insights) {
-                    append("\n• ${item.metricLabel}: ${item.measuredDisplay} [${item.statusLabel}]\n")
+                    append("\n• ${item.metricLabel}: ${item.measuredDisplay} [${item.statusLabel}] (${item.sourceAndTime})\n")
                     append("  Bedeutung: ${item.lifestyleMeaning}\n")
                     append("  Tipp: ${item.concreteTip}\n")
                 }
@@ -152,12 +201,33 @@ object CrownBotVitalAdvisor {
         return "CrownBot (Lokal auf diesem Geraet): Ich bin offline bereit fuer deine Fragen zu deinen echten Vitalwerten, einem gesunden Lebensstil, Regeneration, Ernaehrung und Trainingsplanung.$memHint"
     }
 
-    private fun evaluateMetric(reading: VitalMetricReading, targets: VitalTargets): VitalLifestyleInsight {
-        val timeText = CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)
+    private fun evaluateMetric(
+        reading: VitalMetricReading,
+        targets: VitalTargets,
+        snapshotDateIso: String,
+        nowBerlin: ZonedDateTime
+    ): VitalLifestyleInsight {
+        val windowText = formatMeasurementWindow(reading)
+        val lagMin = computeSyncLagMinutes(reading, snapshotDateIso, nowBerlin)
+        val syncLagHint = if (lagMin >= SYNC_LAG_WARN_MINUTES && reading.key in setOf(
+                HealthConnectManager.KEY_STEPS,
+                HealthConnectManager.KEY_CALORIES,
+                HealthConnectManager.KEY_HEART_RATE,
+                HealthConnectManager.KEY_DISTANCE
+            )
+        ) {
+            "Tracker-Sync vor ${formatLagDuration(lagMin)} (Stand ${CrownBotConnectionStore.formatBerlinTimeOnly(reading.measuredAtMillis)})"
+        } else ""
+
         val sourceAndTime = buildString {
-            append("Quelle: ${reading.sourceApp} · ")
-            if (reading.isFallbackLatest) append("Letzte Messung: ") else append("Stand: ")
-            append(timeText)
+            append("Quelle: ${reading.sourceApp}")
+            if (reading.sourceBreakdown.isNotBlank()) {
+                append(" (${reading.sourceBreakdown})")
+            }
+            append(" · $windowText")
+            if (syncLagHint.isNotBlank()) {
+                append(" · $syncLagHint")
+            }
         }
 
         return when (reading.key) {
@@ -193,7 +263,9 @@ object CrownBotVitalAdvisor {
                     statusLabel = status,
                     statusColorHex = color,
                     lifestyleMeaning = "Der Herzschlag zeigt, wie stark dein Herz-Kreislauf-System im Alltag und Training arbeitet. Ein ruhiger, stabiler Puls steht langfristig fuer bessere Regeneration, Belastbarkeit und Herzgesundheit.",
-                    concreteTip = tip
+                    concreteTip = tip,
+                    syncLagMinutes = lagMin,
+                    syncLagHint = syncLagHint
                 )
             }
 
@@ -237,26 +309,44 @@ object CrownBotVitalAdvisor {
                 val steps = reading.value.toInt()
                 val goal = targets.steps.coerceAtLeast(1000)
                 val pct = (steps * 100) / goal
-                val (status, color, tip) = when {
+                val todayIso = nowBerlin.format(DATE_ISO_FMT)
+                val isToday = snapshotDateIso == todayIso
+                val hourFloat = nowBerlin.hour + (nowBerlin.minute / 60.0)
+                // Erwarteter Tagesfortschritt zwischen 07:00 und 22:00 Uhr
+                val expectedFraction = if (!isToday) 1.0 else ((hourFloat - 7.0) / 15.0).coerceIn(0.10, 1.0)
+                val expectedByNow = (goal * expectedFraction).toInt()
+                val timeNote = if (isToday && hourFloat < 21.5) {
+                    " (Uhrzeit-Soll aktuell ca. ${String.format(Locale.GERMAN, "%,d", expectedByNow)} Schritte)"
+                } else ""
+                val lagExplanation = if (lagMin >= SYNC_LAG_WARN_MINUTES) {
+                    " Hinweis zur moeglichen Schritt-Differenz: Letzte uebertragene Messung in Health Connect war um ${CrownBotConnectionStore.formatBerlinTimeOnly(reading.measuredAtMillis)} (vor ${formatLagDuration(lagMin)}). Oeffne kurz ${reading.sourceApp}, damit aktuelle Uhr-Schritte nachsynchronisiert werden."
+                } else ""
+
+                val (status, color, baseTip) = when {
                     steps >= goal -> Triple(
                         "Optimal",
                         "#22C55E",
-                        "Stark – dein Tagesziel von $goal Schritten ist erreicht ($pct %). Lockere Dehnung fuer Waden und Huefte rundet den aktiven Tag perfekt ab."
+                        "Stark – dein Tagesziel von ${String.format(Locale.GERMAN, "%,d", goal)} Schritten ist erreicht ($pct %). Lockere Dehnung fuer Waden und Huefte rundet den aktiven Tag perfekt ab."
+                    )
+                    isToday && steps >= (expectedByNow * 0.85).toInt() -> Triple(
+                        "Gut",
+                        "#38BDF8",
+                        "Zeitlich voll im Plan: $pct % vom Tagesziel$timeNote. Bleibe bei kleinen Bewegungspausen, dann erreichst du dein Ziel entspannt."
                     )
                     steps >= (goal * 0.7).toInt() -> Triple(
                         "Gut",
                         "#38BDF8",
-                        "Du bist bei $pct % deines Ziels. Ein zuegiger 15-Minuten-Spaziergang bringt noch ca. 1.500-2.000 Schritte und foerdert die Verdauung."
+                        "Du bist bei $pct % deines Ziels$timeNote. Ein zuegiger 15-Minuten-Spaziergang bringt noch ca. 1.500-2.000 Schritte und foerdert die Verdauung."
                     )
                     steps >= 4000 -> Triple(
                         "Ausbaufaehig",
                         "#F59E0B",
-                        "Guter Grundstock, aber noch Luft nach oben: Nutze heute Treppen, stehe jede Stunde 3 Minuten auf oder plane eine kurze Abendrunde ein."
+                        "Guter Grundstock ($pct % vom Ziel$timeNote), aber noch Luft nach oben: Nutze Treppen, stehe jede Stunde 3 Minuten auf oder plane eine kurze Runde ein."
                     )
                     else -> Triple(
                         "Ausbaufaehig",
                         "#F59E0B",
-                        "Bisher wenig Alltagsbewegung ($steps Schritte). Schon zwei kurze 10-Minuten-Spaziergaenge senken den Blutzuckerspiegel nach Mahlzeiten deutlich."
+                        "Bisher wenig Alltagsbewegung (${String.format(Locale.GERMAN, "%,d", steps)} Schritte$timeNote). Schon zwei kurze 10-Minuten-Spaziergaenge senken den Blutzuckerspiegel nach Mahlzeiten deutlich."
                     )
                 }
                 VitalLifestyleInsight(
@@ -267,7 +357,9 @@ object CrownBotVitalAdvisor {
                     statusLabel = status,
                     statusColorHex = color,
                     lifestyleMeaning = "Taegliche Schritte repraesentieren deine Alltagsbewegung (NEAT). Regelmaessiges Gehen staerkt Stoffwechsel, Gelenke, Kreislauf und mentale Ausgeglichenheit – auch an trainingsfreien Tagen.",
-                    concreteTip = tip
+                    concreteTip = baseTip + lagExplanation,
+                    syncLagMinutes = lagMin,
+                    syncLagHint = syncLagHint
                 )
             }
 
@@ -368,7 +460,9 @@ object CrownBotVitalAdvisor {
                     statusLabel = status,
                     statusColorHex = color,
                     lifestyleMeaning = "Der Kalorienverbrauch zeigt deinen Energieumsatz aus Grundumsatz und Aktivitaet. Im Verhaeltnis zur Energiezufuhr steuert er Koerperzusammensetzung und Trainingsenergie.",
-                    concreteTip = tip
+                    concreteTip = tip,
+                    syncLagMinutes = lagMin,
+                    syncLagHint = syncLagHint
                 )
             }
 
@@ -449,7 +543,9 @@ object CrownBotVitalAdvisor {
                     statusLabel = status,
                     statusColorHex = color,
                     lifestyleMeaning = "Die zurueckgelegte Distanz zeigt dein aktives Bewegungsvolumen aus Gehen, Laufen oder Ausdauereinheiten und staerkt nachhaltig deine Grundausdauer.",
-                    concreteTip = tip
+                    concreteTip = tip,
+                    syncLagMinutes = lagMin,
+                    syncLagHint = syncLagHint
                 )
             }
 

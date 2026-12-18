@@ -370,6 +370,8 @@ class VitalwerteActivity : AppCompatActivity() {
                 "unit" to reading.unit,
                 "sourceApp" to reading.sourceApp,
                 "measuredAtMillis" to reading.measuredAtMillis,
+                "windowStartMillis" to reading.windowStartMillis,
+                "sourceBreakdown" to reading.sourceBreakdown,
                 "isFallbackLatest" to reading.isFallbackLatest
             )
         }
@@ -401,7 +403,7 @@ class VitalwerteActivity : AppCompatActivity() {
 
         val syncTime = CrownBotConnectionStore.formatBerlinTimestamp(snapshot.syncedAtMillis)
         val sourceStr = if (snapshot.detectedSources.isNotEmpty()) snapshot.detectedSources.joinToString(", ") else "Health Connect"
-        tvStatus.text = "Quelle: $sourceStr · Stand: $syncTime · ${snapshot.metrics.size} echte Messwerte"
+        tvStatus.text = "Quelle: $sourceStr · Abruf: $syncTime · ${snapshot.metrics.size} echte Messwerte"
 
         if (!snapshot.errorMessage.isNullOrBlank()) {
             tvError.visibility = View.VISIBLE
@@ -552,6 +554,44 @@ class VitalwerteActivity : AppCompatActivity() {
                 animateSingleIndicator(ui.progress, progress)
             }
         }
+        updateCircleCardMetaTimestamp(key, reading)
+    }
+
+    private fun updateCircleCardMetaTimestamp(key: String, reading: VitalMetricReading) {
+        val card = vitalCardsByKey[key] ?: return
+        val density = resources.displayMetrics.density
+        val tagName = "vital_card_meta_tv"
+        val metaTv = (card.findViewWithTag<TextView>(tagName)) ?: TextView(this).apply {
+            tag = tagName
+            gravity = Gravity.CENTER_HORIZONTAL
+            textSize = 10.5f
+            setPadding((6 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (2 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            card.addView(this)
+        }
+
+        val nowBerlin = ZonedDateTime.now(berlinZone)
+        val snapDateIso = latestSnapshot?.dateIso ?: selectedDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.GERMANY))
+        val lagMin = CrownBotVitalAdvisor.computeSyncLagMinutes(reading, snapDateIso, nowBerlin)
+        val timeLabel = if (reading.isFallbackLatest) {
+            CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)
+        } else {
+            CrownBotConnectionStore.formatBerlinTimeOnly(reading.measuredAtMillis)
+        }
+        val showLag = lagMin >= 45L && key in setOf(
+            HealthConnectManager.KEY_STEPS,
+            HealthConnectManager.KEY_CALORIES,
+            HealthConnectManager.KEY_HEART_RATE
+        )
+        metaTv.text = if (showLag) {
+            "Stand: $timeLabel · ${reading.sourceApp}\nSync vor ${CrownBotVitalAdvisor.formatLagDuration(lagMin)}"
+        } else {
+            "Stand: $timeLabel · ${reading.sourceApp}"
+        }
+        metaTv.setTextColor(Color.parseColor(if (showLag) "#F59E0B" else "#94A3B8"))
     }
 
     private fun buildExtraMetricRow(reading: VitalMetricReading): View {
@@ -911,10 +951,15 @@ class VitalwerteActivity : AppCompatActivity() {
 
         val reading = latestSnapshot?.metrics?.get(metricKey)
         if (reading != null) {
-            val timeStr = CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)
+            val winStr = CrownBotVitalAdvisor.formatMeasurementWindow(reading)
+            val nowBerlin = ZonedDateTime.now(berlinZone)
+            val snapDateIso = latestSnapshot?.dateIso ?: selectedDate.format(DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.GERMANY))
+            val lagMin = CrownBotVitalAdvisor.computeSyncLagMinutes(reading, snapDateIso, nowBerlin)
+            val breakdownPart = if (reading.sourceBreakdown.isNotBlank()) "\nAufschluesselung: ${reading.sourceBreakdown}" else ""
+            val lagPart = if (lagMin >= 45L) "\nHinweis: Letzter Tracker-Sync vor ${CrownBotVitalAdvisor.formatLagDuration(lagMin)} – falls deine Uhr mehr anzeigt, oeffne kurz ${reading.sourceApp}." else ""
             val tvSourceHint = TextView(this).apply {
-                text = "Echter Messwert: ${reading.formattedValue} · Quelle: ${reading.sourceApp} · Stand: $timeStr"
-                setTextColor(Color.parseColor("#38BDF8"))
+                text = "Echter Messwert: ${reading.formattedValue} · Quelle: ${reading.sourceApp} · $winStr$breakdownPart$lagPart"
+                setTextColor(Color.parseColor(if (lagMin >= 45L) "#F59E0B" else "#38BDF8"))
                 textSize = 12f
                 setPadding(0, 0, 0, 16)
             }

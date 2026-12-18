@@ -119,8 +119,18 @@ rules_version = '2';
 // Collection: together_coding_audit/{logId}  (APPEND-ONLY IMMUTABLE; UPDATE/DELETE DENIED)
 //   - timestamp, action, actorUid, actorName, actorRole, targetRepo, targetPath, packageName, packageVersion, status, details, ipMasked, commitSha
 //
+// Collection: crownbot_config/{docId}  (STANDARD USER READ, ADMIN WRITE; ZERO SECRETS/CARD DATA)
+//   - Non-secret CrownBot client configuration (<= 50 keys; raw secrets & card/CVV forbidden; coding users denied)
+//
+// Collection: crownbot_status/{logId}  (APPEND-ONLY IMMUTABLE; STAFF READ, STANDARD USER CREATE; UPDATE/DELETE DENIED)
+//   - timestamp (required, timestamp|int >= 0), status (required, 1..64), details (optional, <= 500), device (optional, <= 120), version (optional, <= 64)
+//
+// Collection: crownbot_shared_knowledge/{entryId}  (OPT-IN ANONYMIZED COMMUNITY LEARNING DB; ZERO PII)
+//   - category (required, 2..32), insight (required, 10..280), sourceApp (optional, <= 32), anonymized (required, must be true), createdAt (required, immutable)
+//   - Strictly NO uid, authorUid, email, name, or phone allowed; standard user read/create, staff update/delete
+//
 // Standard Collections:
-//   - users/{userId} (+ training_plans, workout_logs, check_ins, notifications)
+//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat)
 //   - webtool_admins/{adminDocId}
 //   - direct_chats/{chatId} (+ messages) — private user-to-user chats strictly isolated to participants
 //   - studios/{studioId} (+ muscles)
@@ -1010,7 +1020,43 @@ service cloud.firestore {
         isValidOptionalString(data, 'sepaStatus', 0, 64) &&
         isValidOptionalString(data, 'sepaIbanLast4', 0, 8) &&
         isValidOptionalString(data, 'sepaMandateRef', 0, 64) &&
-        isValidOptionalNumber(data, 'openPayments', 0, 1000000);
+        isValidOptionalNumber(data, 'openPayments', 0, 1000000) &&
+        isValidOptionalBool(data, 'crownBotShareKnowledgeConsent') &&
+        isValidOptionalTimestampOrMillis(data, 'crownBotShareKnowledgeUpdatedAt') &&
+        isValidOptionalString(data, 'aiMemory', 0, 2000);
+    }
+
+    // 14. CrownBot Config, Status & Opt-In Anonymized Shared Knowledge Validators
+    function isValidCrownBotConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        !data.keys().hasAny(['apiKey', 'botToken', 'accessToken']) &&
+        data.keys().size() <= 50;
+    }
+
+    function isValidCrownBotStatus(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasOnlyAllowedFields(['timestamp', 'status', 'details', 'device', 'version']) &&
+        hasRequiredFields(['timestamp', 'status']) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        validStringLength(data, 'status', 1, 64) &&
+        (!('details' in data) || data.details == null || (data.details is string && data.details.size() <= 500)) &&
+        (!('device' in data) || data.device == null || (data.device is string && data.device.size() <= 120)) &&
+        (!('version' in data) || data.version == null || (data.version is string && data.version.size() <= 64));
+    }
+
+    function isValidCrownBotSharedKnowledge(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields(['category', 'insight', 'sourceApp', 'anonymized', 'createdAt']) &&
+        hasRequiredFields(['category', 'insight', 'anonymized', 'createdAt']) &&
+        validStringLength(data, 'category', 2, 32) &&
+        validStringLength(data, 'insight', 10, 280) &&
+        data.anonymized == true &&
+        isValidOptionalString(data, 'sourceApp', 0, 32) &&
+        isValidTimestampOrMillis(data.createdAt);
     }
 
     function isValidWebtoolAdminDoc(data) {
@@ -1647,6 +1693,25 @@ service cloud.firestore {
           isValidGenericContentDoc(request.resource.data);
         allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
       }
+
+      match /vital_snapshots/{snapshotId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create, update: if isStandardUser() &&
+          isOwner(userId) &&
+          isValidGenericContentDoc(request.resource.data);
+        allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
+      }
+
+      match /assistant_chat/{msgId} {
+        allow read: if isStaff() || (isStandardUser() && isOwner(userId));
+        allow create: if isStandardUser() &&
+          isOwner(userId) &&
+          isValidGenericContentDoc(request.resource.data) &&
+          isValidOptionalString(request.resource.data, 'role', 1, 32) &&
+          isValidOptionalString(request.resource.data, 'text', 0, 8000);
+        allow update: if false;
+        allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
+      }
     }
 
     // Internal WebTool Admins & Staff Accounts (strictly separated from customers & coding users)
@@ -1789,6 +1854,34 @@ service cloud.firestore {
         isValidSystemMailTemplate(request.resource.data) &&
         areImmutableFieldsUnchanged(['id', 'createdAt']);
       allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 11. CROWNBOT CONFIG, STATUS & OPT-IN ANONYMIZED SHARED KNOWLEDGE
+    //     Strictly excludes coding-only users (`isStandardUser()`), zero raw
+    //     secrets, and zero PII in `crownbot_shared_knowledge`.
+    // ========================================================================
+
+    match /crownbot_config/{docId} {
+      allow read: if isStandardUser();
+      allow create, update: if isAdmin() && isValidCrownBotConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /crownbot_status/{logId} {
+      allow read: if isStaff();
+      allow create: if isStandardUser() && isValidCrownBotStatus(request.resource.data);
+      // Append-only immutable telemetry log
+      allow update, delete: if false;
+    }
+
+    match /crownbot_shared_knowledge/{entryId} {
+      allow read: if isStandardUser();
+      allow create: if isStandardUser() && isValidCrownBotSharedKnowledge(request.resource.data);
+      allow update: if isStaff() &&
+        isValidCrownBotSharedKnowledge(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isStaff();
     }
 
     // ========================================================================

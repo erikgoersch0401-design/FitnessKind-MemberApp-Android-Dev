@@ -136,7 +136,9 @@ data class CrownBotConnectionSettings(
     val customModel: String,
     val customEndpoint: String,
     val lastTestStatus: String,
-    val lastTestAtMillis: Long
+    val lastTestAtMillis: Long,
+    val shareCommunityKnowledge: Boolean = false,
+    val shareKnowledgeUpdatedAtMillis: Long = 0L
 ) {
     val effectiveModel: String
         get() = customModel.trim().ifBlank { provider.defaultModel }
@@ -163,13 +165,21 @@ object CrownBotConnectionStore {
     private const val KEY_LOCAL_MEMORY = "local_device_memory"
     private const val KEY_LAST_TEST_STATUS = "last_test_status"
     private const val KEY_LAST_TEST_AT = "last_test_at_millis"
+    private const val KEY_SHARE_KNOWLEDGE = "share_community_knowledge_opt_in"
+    private const val KEY_SHARE_KNOWLEDGE_AT = "share_community_knowledge_updated_at"
 
     private val BERLIN_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
     private val TIMESTAMP_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm 'Uhr'", Locale.GERMAN)
+    private val TIME_ONLY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm 'Uhr'", Locale.GERMAN)
 
     fun formatBerlinTimestamp(millis: Long): String {
         if (millis <= 0L) return "Noch nicht geprueft"
         return Instant.ofEpochMilli(millis).atZone(BERLIN_ZONE).format(TIMESTAMP_FMT)
+    }
+
+    fun formatBerlinTimeOnly(millis: Long): String {
+        if (millis <= 0L) return "--:-- Uhr"
+        return Instant.ofEpochMilli(millis).atZone(BERLIN_ZONE).format(TIME_ONLY_FMT)
     }
 
     fun maskApiKey(key: String): String {
@@ -190,7 +200,9 @@ object CrownBotConnectionStore {
             customModel = prefs.getString(KEY_CUSTOM_MODEL, "") ?: "",
             customEndpoint = prefs.getString(KEY_CUSTOM_ENDPOINT, "") ?: "",
             lastTestStatus = prefs.getString(KEY_LAST_TEST_STATUS, "") ?: "",
-            lastTestAtMillis = prefs.getLong(KEY_LAST_TEST_AT, 0L)
+            lastTestAtMillis = prefs.getLong(KEY_LAST_TEST_AT, 0L),
+            shareCommunityKnowledge = prefs.getBoolean(KEY_SHARE_KNOWLEDGE, false),
+            shareKnowledgeUpdatedAtMillis = prefs.getLong(KEY_SHARE_KNOWLEDGE_AT, 0L)
         )
     }
 
@@ -200,16 +212,22 @@ object CrownBotConnectionStore {
         provider: ExternalAiProvider,
         apiKey: String,
         customModel: String,
-        customEndpoint: String
+        customEndpoint: String,
+        shareCommunityKnowledge: Boolean? = null
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_MODE, mode.key)
             .putString(KEY_PROVIDER, provider.key)
             .putString(KEY_API_KEY, apiKey.trim())
             .putString(KEY_CUSTOM_MODEL, customModel.trim())
             .putString(KEY_CUSTOM_ENDPOINT, customEndpoint.trim())
-            .apply()
+        if (shareCommunityKnowledge != null) {
+            val effectiveShare = if (mode == CrownBotConnectionMode.LOCAL_DEVICE) false else shareCommunityKnowledge
+            editor.putBoolean(KEY_SHARE_KNOWLEDGE, effectiveShare)
+            editor.putLong(KEY_SHARE_KNOWLEDGE_AT, System.currentTimeMillis())
+        }
+        editor.apply()
     }
 
     fun saveLastTestResult(context: Context, status: String) {

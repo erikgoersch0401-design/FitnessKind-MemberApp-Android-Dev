@@ -120,10 +120,17 @@ class CrownbotClient(
     private var chatSession: Chat? = null
     private var cloudSystemInstruction: String? = null
     private var cloudFallbacks: Map<String, List<String>> = emptyMap()
+    private var sharedCommunityKnowledgeSummary: String = ""
+    private var sharedCommunityKnowledgeCount: Int = 0
+    private var sharedKnowledgeLoadedAtMillis: Long = 0L
+    private var sharedKnowledgeLastError: String? = null
     private var currentModelName: String = "gemini-2.0-flash"
     private var responseStyle: String = "ausgewogen"
     private var useFitnessContext: Boolean = true
     private var cachedApiKeyForModel: String = apiKey
+
+    fun getSharedKnowledgeStats(): Triple<Int, Long, String?> =
+        Triple(sharedCommunityKnowledgeCount, sharedKnowledgeLoadedAtMillis, sharedKnowledgeLastError)
 
     fun getConnectionSettings(): CrownBotConnectionSettings {
         return appContext?.let { CrownBotConnectionStore.load(it) }
@@ -134,7 +141,9 @@ class CrownbotClient(
                 customModel = "",
                 customEndpoint = "",
                 lastTestStatus = "",
-                lastTestAtMillis = 0L
+                lastTestAtMillis = 0L,
+                shareCommunityKnowledge = false,
+                shareKnowledgeUpdatedAtMillis = 0L
             )
     }
 
@@ -190,7 +199,7 @@ class CrownbotClient(
             Du führst den Nutzer nicht durch ein starres Menü, sondern durch ein natürliches Gespräch.
 
             DEINE KERNkompetenzen:
-            1. Echte Vitalwerte aus Health Connect erklären: Wenn der Nutzer echte Messwerte (z.B. Herzschlag, Ruhepuls, Schritte, Schlaf, Kalorien, Trinken, Gewicht, SpO2, Distanz) mitgibt, erkläre zu JEDEM vorhandenen Wert verständlich, was er für einen gesunden Lebensstil bedeutet, und gib konkrete, umsetzbare Tipps. Erfinde NIEMALS fehlende Werte!
+            1. Echte Vitalwerte aus Health Connect erklären: Wenn der Nutzer echte Messwerte (z.B. Herzschlag, Ruhepuls, Schritte, Schlaf, Kalorien, Trinken, Gewicht, SpO2, Distanz) mitgibt, erkläre zu JEDEM vorhandenen Wert verständlich, was er für einen gesunden Lebensstil bedeutet, ordne ihn zeitlich (Uhrzeit Europe/Berlin & letzter Sync-Zeitpunkt) ein und gib konkrete, umsetzbare Tipps. Erfinde NIEMALS fehlende Werte!
             2. Trainingspläne gemeinsam erstellen (Ort, Fokus, Übungen, Sätze/Wiederholungen, Pausenzeit, Warmup/Cooldown, Planname).
             3. Ernährung, Regeneration und Alltagsgewohnheiten verständlich und alltagstauglich beraten.
 
@@ -204,7 +213,10 @@ class CrownbotClient(
             - Bleibe beim Thema Fitness, Vitalwerte & gesunder Lebensstil.
             - Keine medizinischen Diagnosen stellen; bei auffälligen oder anhaltend bedenklichen Werten sachlich auf ärztliche Abklärung hinweisen.
         """.trimIndent())
-        return base + styleNote
+        val sharedNote = if (sharedCommunityKnowledgeSummary.isNotBlank() && getConnectionSettings().mode != CrownBotConnectionMode.LOCAL_DEVICE) {
+            "\n\nANONYMISIERTES GEMEINSCHAFTSWISSEN (FitnessKind Community Opt-in):\n$sharedCommunityKnowledgeSummary"
+        } else ""
+        return base + sharedNote + styleNote
     }
 
     private fun createGenerativeModel(
@@ -251,11 +263,12 @@ class CrownbotClient(
 
         try {
             val firestore = Firebase.firestore
+            var needsReload = false
             val configDoc = firestore.collection("crownbot_config").document("settings").get().await()
             val remotePrompt = configDoc.getString("systemInstruction")
             if (!remotePrompt.isNullOrBlank()) {
                 cloudSystemInstruction = remotePrompt
-                reloadConnectionSettings()
+                needsReload = true
             }
 
             val responsesDoc = firestore.collection("crownbot_config").document("responses").get().await()
@@ -270,10 +283,95 @@ class CrownbotClient(
                 cloudFallbacks = newFallbacks
             }
 
-            logStatusToCloud("CONFIG_UPDATED", "Remote config loaded (mode=${cfg.mode.key})")
+            // Anonymisiertes Gemeinschaftswissen laden (Opt-in Community-Datenbank)
+            try {
+                val sharedSnap = firestore.collection("crownbot_shared_knowledge")
+                    .orderBy("createdAt", Query.Direction.DESCENDING)
+                    .limit(25)
+                    .get()
+                    .await()
+                val insights = sharedSnap.documents.mapNotNull { d ->
+                    val text = d.getString("insight")?.trim().orEmpty()
+                    val cat = d.getString("category")?.trim().orEmpty().ifBlank { "allgemein" }
+                    if (text.length >= 6) "- [$cat] $text" else null
+                }
+                sharedCommunityKnowledgeCount = insights.size
+                sharedCommunityKnowledgeSummary = insights.joinToString("\n").take(2500)
+                sharedKnowledgeLoadedAtMillis = System.currentTimeMillis()
+                sharedKnowledgeLastError = null
+                if (insights.isNotEmpty()) needsReload = true
+            } catch (sharedEx: Exception) {
+                sharedKnowledgeLastError = sharedEx.localizedMessage ?: sharedEx.javaClass.simpleName
+                Log.w("Crownbot", "Gemeinschaftswissen konnte nicht geladen werden: ${sharedEx.message}")
+            }
+
+            if (needsReload) {
+                reloadConnectionSettings()
+            }
+
+            logStatusToCloud("CONFIG_UPDATED", "Remote config loaded (mode=${cfg.mode.key}, shared=${sharedCommunityKnowledgeCount})")
         } catch (e: Exception) {
             logStatusToCloud("CONFIG_ERROR", "Failed to load remote config: ${e.message}")
         }
+    }
+
+    /**
+     * Synchronisiert die Opt-in-Einwilligung fuer anonymisiertes Gemeinschaftswissen im Nutzerprofil.
+     */
+    suspend fun syncShareKnowledgeConsentToCloud(enabled: Boolean) {
+        val cfg = getConnectionSettings()
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) return
+        try {
+            val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
+            val uid = currentUser?.uid?.takeIf { it.isNotBlank() } ?: return
+            Firebase.firestore.collection("users").document(uid)
+                .update(
+                    mapOf(
+                        "crownBotShareKnowledgeConsent" to enabled,
+                        "crownBotShareKnowledgeUpdatedAt" to System.currentTimeMillis()
+                    )
+                ).await()
+        } catch (e: Exception) {
+            Log.w("Crownbot", "Consent-Sync fehlgeschlagen: ${e.message}")
+        }
+    }
+
+    /**
+     * Bereinigt eine Erkenntnis streng von personenbezogenen Daten (keine Namen, E-Mails, Telefonnummern, UIDs)
+     * und speichert sie NUR bei explizitem Nutzer-Opt-in in `crownbot_shared_knowledge`.
+     */
+    suspend fun contributeSharedKnowledgeIfPermitted(category: String, rawFact: String): Boolean {
+        val cfg = getConnectionSettings()
+        if (!cfg.shareCommunityKnowledge || cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) return false
+        val sanitized = sanitizeForSharedKnowledge(rawFact)
+        if (sanitized.length < 10) return false
+        return try {
+            val payload = hashMapOf(
+                "category" to category.trim().lowercase(Locale.GERMAN).ifBlank { "training" }.take(32),
+                "insight" to sanitized,
+                "sourceApp" to "android",
+                "anonymized" to true,
+                "createdAt" to System.currentTimeMillis()
+            )
+            Firebase.firestore.collection("crownbot_shared_knowledge").add(payload).await()
+            true
+        } catch (e: Exception) {
+            Log.w("Crownbot", "Shared Knowledge Beitrag fehlgeschlagen: ${e.message}")
+            false
+        }
+    }
+
+    private fun sanitizeForSharedKnowledge(input: String): String {
+        var clean = input.trim()
+            .replace(Regex("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"), "[entfernt]")
+            .replace(Regex("https?://\\S+"), "")
+            .replace(Regex("@[a-zA-Z0-9_.-]+"), "")
+            .replace(Regex("\\+?\\d[\\d\\s/()-]{6,}\\d"), "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (clean.contains("[entfernt]")) return ""
+        if (clean.length > 240) clean = clean.take(240).trim()
+        return clean
     }
 
     private suspend fun logStatusToCloud(status: String, details: String? = null) {
@@ -458,10 +556,15 @@ class CrownbotClient(
             return CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, localMem)
         }
 
-        // Echten Vital-Kontext-Block bauen (nur reale vorhandene Werte)
+        // Echten Vital-Kontext-Block bauen (nur reale vorhandene Werte inkl. Messzeitpunkt)
         val vitalContextBlock = if (realSnapshot != null && realSnapshot.hasAnyRealData) {
-            val list = realSnapshot.metrics.values.joinToString("; ") { "${it.label}: ${it.formattedValue} (${it.sourceApp})" }
-            "\n(Echte Health-Connect-Vitalwerte fuer ${realSnapshot.dateIso}: $list. Erfinde keine fehlenden Werte!)"
+            val nowBerlin = CrownBotConnectionStore.formatBerlinTimestamp(System.currentTimeMillis())
+            val list = realSnapshot.metrics.values.joinToString("; ") {
+                val timePart = CrownBotVitalAdvisor.formatMeasurementWindow(it)
+                val br = if (it.sourceBreakdown.isNotBlank()) " [${it.sourceBreakdown}]" else ""
+                "${it.label}: ${it.formattedValue} (${it.sourceApp}$br, $timePart)"
+            }
+            "\n(Aktuelle Uhrzeit Europe/Berlin: $nowBerlin. Echte Health-Connect-Vitalwerte fuer ${realSnapshot.dateIso}: $list. Erfinde keine fehlenden Werte und ordne Werte zeitlich ein!)"
         } else ""
 
         // MODUS 2: CLOUD VIA API-KEYS (Externer Herausgeber)
@@ -832,6 +935,10 @@ class CrownbotClient(
 
             firestore.collection("users").document(uid)
                 .update("aiMemory", trimmedMemory).await()
+
+            if (cfg.shareCommunityKnowledge) {
+                contributeSharedKnowledgeIfPermitted("training", newFact)
+            }
 
             "Information wurde erfolgreich im Langzeitgedächtnis gespeichert."
         } catch (e: Exception) {

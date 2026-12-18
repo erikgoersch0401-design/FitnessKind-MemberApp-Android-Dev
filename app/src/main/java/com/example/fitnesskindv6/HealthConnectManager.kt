@@ -9,11 +9,13 @@ import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.reflect.KClass
 
 data class VitalMetricReading(
     val key: String,
@@ -23,7 +25,9 @@ data class VitalMetricReading(
     val unit: String,
     val sourceApp: String,
     val measuredAtMillis: Long,
-    val isFallbackLatest: Boolean = false
+    val isFallbackLatest: Boolean = false,
+    val windowStartMillis: Long = 0L,
+    val sourceBreakdown: String = ""
 )
 
 data class RealHealthSnapshot(
@@ -108,6 +112,29 @@ class HealthConnectManager(private val context: Context) {
         return getGrantedPermissions().isNotEmpty()
     }
 
+    private suspend fun <T : Record> readAllRecordsPaged(
+        recordType: KClass<T>,
+        timeRangeFilter: TimeRangeFilter,
+        maxPages: Int = 20
+    ): List<T> {
+        val all = mutableListOf<T>()
+        var pageToken: String? = null
+        var pages = 0
+        do {
+            val response = healthConnectClient.readRecords(
+                ReadRecordsRequest(
+                    recordType = recordType,
+                    timeRangeFilter = timeRangeFilter,
+                    pageToken = pageToken
+                )
+            )
+            all.addAll(response.records)
+            pageToken = response.pageToken
+            pages++
+        } while (!pageToken.isNullOrBlank() && pages < maxPages)
+        return all
+    }
+
     /**
      * Liest ausschließlich echte, vorhandene Messwerte aus Health Connect für den gewählten Tag.
      * Fehlende oder 0-Werte werden NICHT erzeugt oder simuliert und fehlen vollständig in [RealHealthSnapshot.metrics].
@@ -116,8 +143,12 @@ class HealthConnectManager(private val context: Context) {
         val syncedAt = System.currentTimeMillis()
         val targetDate = date.withZoneSameInstant(BERLIN_ZONE).truncatedTo(ChronoUnit.DAYS)
         val dateIso = targetDate.format(DATE_ISO_FMT)
+        val startLocal: LocalDateTime = targetDate.toLocalDate().atStartOfDay()
+        val endLocal: LocalDateTime = startLocal.plusDays(1)
         val startOfDay = targetDate.toInstant()
-        val endOfDay = startOfDay.plus(1, ChronoUnit.DAYS)
+        val endOfDay = targetDate.plusDays(1).toInstant()
+        val localDayFilter = TimeRangeFilter.between(startLocal, endLocal)
+        val instantDayFilter = TimeRangeFilter.between(startOfDay, endOfDay)
         val isToday = targetDate.isEqual(ZonedDateTime.now(BERLIN_ZONE).truncatedTo(ChronoUnit.DAYS))
 
         val granted = try {
@@ -148,27 +179,24 @@ class HealthConnectManager(private val context: Context) {
         val sources = linkedSetOf<String>()
         val errors = mutableListOf<String>()
 
-        fun hasPerm(cls: kotlin.reflect.KClass<out Record>): Boolean =
+        fun hasPerm(cls: KClass<out Record>): Boolean =
             granted.contains(HealthPermission.getReadPermission(cls))
 
-        // 1. Herzschlag (echte Samples)
+        // 1. Herzschlag (echte Samples, vollstaendig paginiert)
         if (hasPerm(HeartRateRecord::class)) {
             try {
-                val readResp = healthConnectClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = HeartRateRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                    )
-                )
-                val samples = readResp.records.flatMap { rec ->
+                val hrRecords = readAllRecordsPaged(HeartRateRecord::class, instantDayFilter)
+                val samples = hrRecords.flatMap { rec ->
                     val origin = resolveOriginDisplayName(rec.metadata.dataOrigin.packageName)
                     rec.samples.map { Triple(it.beatsPerMinute, it.time.toEpochMilli(), origin) }
                 }.filter { it.first > 0L }
 
                 if (samples.isNotEmpty()) {
                     val avgBpm = (samples.sumOf { it.first } / samples.size.toDouble())
+                    val earliest = samples.minByOrNull { it.second }!!
                     val latest = samples.maxByOrNull { it.second }!!
-                    sources.add(latest.third)
+                    val uniqueSources = samples.map { it.third }.distinct()
+                    uniqueSources.forEach { sources.add(it) }
                     metrics[KEY_HEART_RATE] = VitalMetricReading(
                         key = KEY_HEART_RATE,
                         label = "Herzschlag",
@@ -176,7 +204,9 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = "${avgBpm.toInt()} BPM",
                         unit = "BPM",
                         sourceApp = latest.third,
-                        measuredAtMillis = latest.second
+                        measuredAtMillis = latest.second,
+                        windowStartMillis = earliest.second,
+                        sourceBreakdown = "${samples.size} Messpunkte (${uniqueSources.joinToString(", ")})"
                     )
                 }
             } catch (e: Exception) {
@@ -259,7 +289,7 @@ class HealthConnectManager(private val context: Context) {
             }
         }
 
-        // 4. Kalorien (Total ODER Active + Basal – nur wenn echter Wert > 0)
+        // 4. Kalorien (Total ODER Active + Basal – vollstaendig paginiert, nur echter Wert > 0)
         val hasTotalCalPerm = hasPerm(TotalCaloriesBurnedRecord::class)
         val hasActiveCalPerm = hasPerm(ActiveCaloriesBurnedRecord::class)
         val hasBasalCalPerm = hasPerm(BasalMetabolicRateRecord::class)
@@ -267,6 +297,7 @@ class HealthConnectManager(private val context: Context) {
             try {
                 var kcalTotal = 0.0
                 var calSource = "Health Connect"
+                var calStart = 0L
                 var calTime = syncedAt
 
                 if (hasTotalCalPerm) {
@@ -274,22 +305,18 @@ class HealthConnectManager(private val context: Context) {
                         healthConnectClient.aggregate(
                             AggregateRequest(
                                 metrics = setOf(TotalCaloriesBurnedRecord.ENERGY_TOTAL),
-                                timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                                timeRangeFilter = localDayFilter
                             )
                         )[TotalCaloriesBurnedRecord.ENERGY_TOTAL]?.inKilocalories ?: 0.0
                     }.getOrDefault(0.0)
 
                     val recs = runCatching {
-                        healthConnectClient.readRecords(
-                            ReadRecordsRequest(
-                                recordType = TotalCaloriesBurnedRecord::class,
-                                timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                            )
-                        ).records
+                        readAllRecordsPaged(TotalCaloriesBurnedRecord::class, localDayFilter)
                     }.getOrDefault(emptyList())
 
                     val recSum = recs.sumOf { it.energy.inKilocalories }
                     kcalTotal = if (aggTotal > 0.0) aggTotal else recSum
+                    recs.minByOrNull { it.startTime }?.let { calStart = it.startTime.toEpochMilli() }
                     recs.maxByOrNull { it.endTime }?.let {
                         calSource = resolveOriginDisplayName(it.metadata.dataOrigin.packageName)
                         calTime = it.endTime.toEpochMilli()
@@ -301,14 +328,10 @@ class HealthConnectManager(private val context: Context) {
                     var basalSum = 0.0
                     if (hasActiveCalPerm) {
                         val activeRecs = runCatching {
-                            healthConnectClient.readRecords(
-                                ReadRecordsRequest(
-                                    recordType = ActiveCaloriesBurnedRecord::class,
-                                    timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                                )
-                            ).records
+                            readAllRecordsPaged(ActiveCaloriesBurnedRecord::class, localDayFilter)
                         }.getOrDefault(emptyList())
                         activeSum = activeRecs.sumOf { it.energy.inKilocalories }
+                        activeRecs.minByOrNull { it.startTime }?.let { calStart = it.startTime.toEpochMilli() }
                         activeRecs.maxByOrNull { it.endTime }?.let {
                             calSource = resolveOriginDisplayName(it.metadata.dataOrigin.packageName)
                             calTime = it.endTime.toEpochMilli()
@@ -319,7 +342,7 @@ class HealthConnectManager(private val context: Context) {
                             healthConnectClient.aggregate(
                                 AggregateRequest(
                                     metrics = setOf(BasalMetabolicRateRecord.BASAL_CALORIES_TOTAL),
-                                    timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                                    timeRangeFilter = localDayFilter
                                 )
                             )[BasalMetabolicRateRecord.BASAL_CALORIES_TOTAL]?.inKilocalories ?: 0.0
                         }.getOrDefault(0.0)
@@ -336,7 +359,8 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = "${kcalTotal.toInt()} kcal",
                         unit = "kcal",
                         sourceApp = calSource,
-                        measuredAtMillis = calTime
+                        measuredAtMillis = calTime,
+                        windowStartMillis = calStart
                     )
                 }
             } catch (e: Exception) {
@@ -348,21 +372,22 @@ class HealthConnectManager(private val context: Context) {
         if (hasPerm(SleepSessionRecord::class)) {
             try {
                 val searchStart = startOfDay.minus(1, ChronoUnit.DAYS)
-                val sleepResp = healthConnectClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = SleepSessionRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(searchStart, endOfDay)
-                    )
+                val sleepRecords = readAllRecordsPaged(
+                    SleepSessionRecord::class,
+                    TimeRangeFilter.between(searchStart, endOfDay)
                 )
                 var totalMillis = 0L
+                var earliestStart = Long.MAX_VALUE
                 var latestEnd = 0L
                 var sleepOrigin = "Health Connect"
 
-                for (record in sleepResp.records) {
+                for (record in sleepRecords) {
                     val overlapStart = if (record.startTime.isBefore(startOfDay)) startOfDay else record.startTime
                     val overlapEnd = if (record.endTime.isAfter(endOfDay)) endOfDay else record.endTime
                     if (overlapStart.isBefore(overlapEnd)) {
                         totalMillis += Duration.between(overlapStart, overlapEnd).toMillis()
+                        val stMs = record.startTime.toEpochMilli()
+                        if (stMs < earliestStart) earliestStart = stMs
                         if (record.endTime.toEpochMilli() >= latestEnd) {
                             latestEnd = record.endTime.toEpochMilli()
                             sleepOrigin = resolveOriginDisplayName(record.metadata.dataOrigin.packageName)
@@ -379,7 +404,8 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = String.format(Locale.GERMAN, "%.1f h", hours),
                         unit = "h",
                         sourceApp = sleepOrigin,
-                        measuredAtMillis = if (latestEnd > 0L) latestEnd else syncedAt
+                        measuredAtMillis = if (latestEnd > 0L) latestEnd else syncedAt,
+                        windowStartMillis = if (earliestStart < Long.MAX_VALUE) earliestStart else 0L
                     )
                 }
             } catch (e: Exception) {
@@ -387,33 +413,49 @@ class HealthConnectManager(private val context: Context) {
             }
         }
 
-        // 6. Schritte (echte Aggregation + Record-Quelle)
+        // 6. Schritte (LocalDateTime-Tagesgrenzen + vollstaendige Paginierung + Quellen-Aufschluesselung)
         if (hasPerm(StepsRecord::class)) {
             try {
                 val aggSteps = runCatching {
                     healthConnectClient.aggregate(
                         AggregateRequest(
                             metrics = setOf(StepsRecord.COUNT_TOTAL),
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                            timeRangeFilter = localDayFilter
                         )
                     )[StepsRecord.COUNT_TOTAL] ?: 0L
                 }.getOrDefault(0L)
 
                 val stepRecs = runCatching {
-                    healthConnectClient.readRecords(
-                        ReadRecordsRequest(
-                            recordType = StepsRecord::class,
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                        )
-                    ).records
+                    readAllRecordsPaged(StepsRecord::class, localDayFilter)
                 }.getOrDefault(emptyList())
 
-                val totalSteps = if (aggSteps > 0L) aggSteps else stepRecs.sumOf { it.count }
+                val bySource = linkedMapOf<String, Long>()
+                for (rec in stepRecs) {
+                    val src = resolveOriginDisplayName(rec.metadata.dataOrigin.packageName)
+                    bySource[src] = (bySource[src] ?: 0L) + rec.count
+                }
+                val maxSingleSourceSum = bySource.values.maxOrNull() ?: 0L
+                val totalSteps = when {
+                    aggSteps > 0L -> aggSteps
+                    maxSingleSourceSum > 0L -> maxSingleSourceSum
+                    else -> stepRecs.sumOf { it.count }
+                }
+
                 if (totalSteps > 0L) {
+                    val earliestRec = stepRecs.minByOrNull { it.startTime }
                     val latestRec = stepRecs.maxByOrNull { it.endTime }
                     val origin = resolveOriginDisplayName(latestRec?.metadata?.dataOrigin?.packageName)
                     val measuredAt = latestRec?.endTime?.toEpochMilli() ?: syncedAt
-                    sources.add(origin)
+                    val windowStart = earliestRec?.startTime?.toEpochMilli() ?: 0L
+                    bySource.keys.forEach { sources.add(it) }
+                    if (bySource.isEmpty()) sources.add(origin)
+
+                    val breakdownStr = if (bySource.isNotEmpty()) {
+                        bySource.entries.joinToString(" · ") { (k, v) ->
+                            "$k: ${String.format(Locale.GERMAN, "%,d", v)}"
+                        }
+                    } else ""
+
                     metrics[KEY_STEPS] = VitalMetricReading(
                         key = KEY_STEPS,
                         label = "Schritte",
@@ -421,7 +463,9 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = String.format(Locale.GERMAN, "%,d", totalSteps),
                         unit = "Schritte",
                         sourceApp = origin,
-                        measuredAtMillis = measuredAt
+                        measuredAtMillis = measuredAt,
+                        windowStartMillis = windowStart,
+                        sourceBreakdown = breakdownStr
                     )
                 }
             } catch (e: Exception) {
@@ -429,29 +473,25 @@ class HealthConnectManager(private val context: Context) {
             }
         }
 
-        // 7. Trinken / Hydration (echte Liter > 0)
+        // 7. Trinken / Hydration (vollstaendig paginiert, echte Liter > 0)
         if (hasPerm(HydrationRecord::class)) {
             try {
                 val aggHydration = runCatching {
                     healthConnectClient.aggregate(
                         AggregateRequest(
                             metrics = setOf(HydrationRecord.VOLUME_TOTAL),
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                            timeRangeFilter = localDayFilter
                         )
                     )[HydrationRecord.VOLUME_TOTAL]?.inLiters ?: 0.0
                 }.getOrDefault(0.0)
 
                 val hydRecs = runCatching {
-                    healthConnectClient.readRecords(
-                        ReadRecordsRequest(
-                            recordType = HydrationRecord::class,
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                        )
-                    ).records
+                    readAllRecordsPaged(HydrationRecord::class, localDayFilter)
                 }.getOrDefault(emptyList())
 
                 val liters = if (aggHydration > 0.0) aggHydration else hydRecs.sumOf { it.volume.inLiters }
                 if (liters >= 0.05) {
+                    val earliestRec = hydRecs.minByOrNull { it.startTime }
                     val latestRec = hydRecs.maxByOrNull { it.endTime }
                     val origin = resolveOriginDisplayName(latestRec?.metadata?.dataOrigin?.packageName)
                     val measuredAt = latestRec?.endTime?.toEpochMilli() ?: syncedAt
@@ -463,7 +503,8 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = String.format(Locale.GERMAN, "%.2f L", liters),
                         unit = "L",
                         sourceApp = origin,
-                        measuredAtMillis = measuredAt
+                        measuredAtMillis = measuredAt,
+                        windowStartMillis = earliestRec?.startTime?.toEpochMilli() ?: 0L
                     )
                 }
             } catch (e: Exception) {
@@ -474,13 +515,8 @@ class HealthConnectManager(private val context: Context) {
         // 8. Blutsauerstoff SpO2 (nur falls echte Messwerte vorliegen)
         if (hasPerm(OxygenSaturationRecord::class)) {
             try {
-                val spo2Resp = healthConnectClient.readRecords(
-                    ReadRecordsRequest(
-                        recordType = OxygenSaturationRecord::class,
-                        timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                    )
-                )
-                val latestRec = spo2Resp.records.filter { it.percentage.value > 0.0 }.maxByOrNull { it.time }
+                val spo2Records = readAllRecordsPaged(OxygenSaturationRecord::class, instantDayFilter)
+                val latestRec = spo2Records.filter { it.percentage.value > 0.0 }.maxByOrNull { it.time }
                 if (latestRec != null) {
                     val pct = latestRec.percentage.value
                     val origin = resolveOriginDisplayName(latestRec.metadata.dataOrigin.packageName)
@@ -500,30 +536,26 @@ class HealthConnectManager(private val context: Context) {
             }
         }
 
-        // 9. Distanz (nur falls echte Distanz >= 50m vorliegt)
+        // 9. Distanz (vollstaendig paginiert, nur falls echte Distanz >= 50m vorliegt)
         if (hasPerm(DistanceRecord::class)) {
             try {
                 val aggMeters = runCatching {
                     healthConnectClient.aggregate(
                         AggregateRequest(
                             metrics = setOf(DistanceRecord.DISTANCE_TOTAL),
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                            timeRangeFilter = localDayFilter
                         )
                     )[DistanceRecord.DISTANCE_TOTAL]?.inMeters ?: 0.0
                 }.getOrDefault(0.0)
 
                 val distRecs = runCatching {
-                    healthConnectClient.readRecords(
-                        ReadRecordsRequest(
-                            recordType = DistanceRecord::class,
-                            timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                        )
-                    ).records
+                    readAllRecordsPaged(DistanceRecord::class, localDayFilter)
                 }.getOrDefault(emptyList())
 
                 val meters = if (aggMeters > 0.0) aggMeters else distRecs.sumOf { it.distance.inMeters }
                 if (meters >= 50.0) {
                     val km = meters / 1000.0
+                    val earliestRec = distRecs.minByOrNull { it.startTime }
                     val latestRec = distRecs.maxByOrNull { it.endTime }
                     val origin = resolveOriginDisplayName(latestRec?.metadata?.dataOrigin?.packageName)
                     sources.add(origin)
@@ -534,7 +566,8 @@ class HealthConnectManager(private val context: Context) {
                         formattedValue = String.format(Locale.GERMAN, "%.2f km", km),
                         unit = "km",
                         sourceApp = origin,
-                        measuredAtMillis = latestRec?.endTime?.toEpochMilli() ?: syncedAt
+                        measuredAtMillis = latestRec?.endTime?.toEpochMilli() ?: syncedAt,
+                        windowStartMillis = earliestRec?.startTime?.toEpochMilli() ?: 0L
                     )
                 }
             } catch (_: Exception) {
@@ -598,24 +631,20 @@ class HealthConnectManager(private val context: Context) {
 
     suspend fun getStepsForDay(date: ZonedDateTime): Long {
         return try {
-            val startOfDay = date.truncatedTo(ChronoUnit.DAYS).toInstant()
-            val endOfDay = startOfDay.plus(1, ChronoUnit.DAYS)
+            val startLocal = date.withZoneSameInstant(BERLIN_ZONE).toLocalDate().atStartOfDay()
+            val endLocal = startLocal.plusDays(1)
+            val filter = TimeRangeFilter.between(startLocal, endLocal)
             val response = healthConnectClient.aggregate(
                 AggregateRequest(
                     metrics = setOf(StepsRecord.COUNT_TOTAL),
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
+                    timeRangeFilter = filter
                 )
             )
             val total = response[StepsRecord.COUNT_TOTAL]
             if (total != null && total > 0) return total
 
-            val readResponse = healthConnectClient.readRecords(
-                ReadRecordsRequest(
-                    recordType = StepsRecord::class,
-                    timeRangeFilter = TimeRangeFilter.between(startOfDay, endOfDay)
-                )
-            )
-            readResponse.records.sumOf { it.count }
+            val records = readAllRecordsPaged(StepsRecord::class, filter)
+            records.sumOf { it.count }
         } catch (_: Exception) {
             0L
         }

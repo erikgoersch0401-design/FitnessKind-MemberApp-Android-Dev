@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 22:32 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** **API-Key Einrichtungs-Anleitungen mit Direktlinks & Verlängerungshinweisen:** In `CrownBotConnectionConfig.kt` und `CrownBotConnectionDialogHelper.kt` zeigt der CrownBot-Dialog jetzt pro Anbieter (Google Gemini, OpenAI, Anthropic, Custom) eine Schritt-für-Schritt-Anleitung, direkte Portal-Buttons (Key-Erstellung & Guthaben/Verlängerung) sowie klare Gültigkeits-Hinweise. Synchron über alle 5 Repositories.
+> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:28 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** Health Connect Paginierung & Zeitstempel + CrownBot Tageszeit-Analyse & Opt-in Gemeinschaftswissen.
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -254,6 +254,12 @@ The primary UI container (`ProfileActivity`) hosts the bottom navigation bar man
 
 ## Update-Log (immer pflegen)
 
+- [x] **18.12.2026, 23:28 Uhr MEZ – Health Connect Genauigkeit & Zeitstempel + CrownBot Tageszeit-Analyse & Opt-in Gemeinschaftswissen (Goal erreicht):**
+  - `HealthConnectManager.kt`: Vollstaendige `pageToken`-Paginierung (`readAllRecordsPaged`), exakte `LocalDateTime`-Tagesgrenzen (`Europe/Berlin`), Messzeitraum (`windowStartMillis`) und Quellen-Aufschluesselung (`sourceBreakdown`) verhindern abgeschnittene Schritt-/Vital-Records.
+  - `VitalwerteActivity.kt`: Jede sichtbare Vital-Kreiskarte und Detailansicht zeigt jetzt direkt den letzten Messzeitpunkt (`Stand: HH:mm Uhr`), die Datenquelle sowie bei Verzoegerung > 45 Min. einen deutlichen Tracker-Sync-Hinweis (`Sync vor X Std. Y Min.`). Sync in Firestore enthaelt nun auch `windowStartMillis` & `sourceBreakdown`.
+  - `CrownBotVitalAdvisor.kt`: Tageszeit-Soll-Einordnung (`Europe/Berlin`, 07:00–22:00 Uhr) fuer Schritte sowie klare Sync-Lag-Erklaerung bei Schritt-Differenzen zwischen Uhr/Tracker und Health Connect.
+  - `CrownBotConnectionConfig.kt`, `CrownBotConnectionDialogHelper.kt`, `CrownbotClient.kt`: Direkt im bestehenden Dialog **CrownBot Verbindung** (ohne neues Menue) 1-Klick-Opt-in-Freigabe (`Standard: Aus`) fuer anonymisiertes Gemeinschaftswissen (`crownbot_shared_knowledge`, streng ohne Name/E-Mail/UID/Einzelmesswerte) inkl. Live-Zaehler (Quelle + Zeitstempel) und Firestore-Regeln (`firestore.rules`).
+  - Verifiziert via `bash gradlew :app:compileDebugKotlin --no-daemon` (`BUILD SUCCESSFUL`).
 Regel: Jede erledigte Arbeit hier eintragen und mit Zeitstempel abhaken.
 Format: - [x] YYYY-MM-DD HH:MM Beschreibung
 Offene Punkte: - [ ] Beschreibung

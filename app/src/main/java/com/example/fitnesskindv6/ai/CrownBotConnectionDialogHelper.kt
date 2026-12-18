@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -226,6 +227,61 @@ object CrownBotConnectionDialogHelper {
             }
         }
 
+        // Lernen & Gemeinschaftswissen (Opt-in) direkt im bestehenden Verbindungs-Dialog
+        val learningBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18202C"))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(1), Color.parseColor("#334155"))
+            }
+        }
+        val tvLearningTitle = TextView(context).apply {
+            text = "Wie lernt CrownBot? · Gemeinschaftswissen (Opt-in)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        val tvLearningDesc = TextView(context).apply {
+            text = "Dein persoenliches Gedaechtnis (Ziele, Vorlieben) bleibt immer nur bei dir. Wenn du zustimmst, teilt CrownBot zusaetzlich streng anonymisierte Trainings- und Lebensstil-Erkenntnisse (ohne Namen, E-Mail, UID oder persoenliche Einzelmesswerte) mit der FitnessKind-Wissensdatenbank, damit alle Mitglieder bessere Tipps erhalten."
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            setPadding(0, dp(4), 0, dp(6))
+        }
+        val cbShareKnowledge = CheckBox(context).apply {
+            text = "Anonymisiertes Wissen fuer die Community freigeben (Opt-in)"
+            textSize = 12.5f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            isChecked = current.shareCommunityKnowledge && current.mode != CrownBotConnectionMode.LOCAL_DEVICE
+        }
+        val (sharedCount, sharedLoadedAt, sharedErr) = crownbotClient.getSharedKnowledgeStats()
+        val tvSharedStatus = TextView(context).apply {
+            val consentTime = if (current.shareKnowledgeUpdatedAtMillis > 0L) {
+                CrownBotConnectionStore.formatBerlinTimestamp(current.shareKnowledgeUpdatedAtMillis)
+            } else "Standard: Aus"
+            val dbInfo = if (!sharedErr.isNullOrBlank()) {
+                "Wissensdatenbank-Hinweis: $sharedErr"
+            } else if (sharedLoadedAt > 0L) {
+                "Gemeinschaftsdatenbank: $sharedCount Eintraege (Quelle: Firestore · Stand: ${CrownBotConnectionStore.formatBerlinTimestamp(sharedLoadedAt)})"
+            } else {
+                "Gemeinschaftsdatenbank: $sharedCount Eintraege (Quelle: Firestore)"
+            }
+            text = "Freigabe-Stand: $consentTime\n$dbInfo"
+            textSize = 11f
+            setTextColor(if (!sharedErr.isNullOrBlank()) Color.parseColor("#F59E0B") else Color.parseColor("#93C5FD"))
+            setPadding(0, dp(4), 0, 0)
+        }
+        learningBox.addView(tvLearningTitle)
+        learningBox.addView(tvLearningDesc)
+        learningBox.addView(cbShareKnowledge)
+        learningBox.addView(tvSharedStatus)
+        root.addView(learningBox)
+
         // Status- & Test-Bereich
         val tvTestStatus = TextView(context).apply {
             val ts = CrownBotConnectionStore.formatBerlinTimestamp(current.lastTestAtMillis)
@@ -283,6 +339,14 @@ object CrownBotConnectionDialogHelper {
             } else {
                 btnOpenBillingPortal.visibility = View.GONE
             }
+            val isLocal = mode == CrownBotConnectionMode.LOCAL_DEVICE
+            cbShareKnowledge.isEnabled = !isLocal
+            if (isLocal) {
+                cbShareKnowledge.isChecked = false
+                cbShareKnowledge.text = "Im Lokal-Modus deaktiviert (keine Cloud-Uebertragung)"
+            } else {
+                cbShareKnowledge.text = "Anonymisiertes Wissen fuer die Community freigeben (Opt-in)"
+            }
         }
 
         when (current.mode) {
@@ -307,7 +371,8 @@ object CrownBotConnectionDialogHelper {
                 provider = selectedProvider(),
                 apiKey = etApiKey.text.toString(),
                 customModel = etModel.text.toString(),
-                customEndpoint = etEndpoint.text.toString()
+                customEndpoint = etEndpoint.text.toString(),
+                shareCommunityKnowledge = cbShareKnowledge.isChecked
             )
             crownbotClient.reloadConnectionSettings()
             btnTest.isEnabled = false
@@ -327,7 +392,7 @@ object CrownBotConnectionDialogHelper {
             isFillViewport = true
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(420)
+                dp(440)
             )
             addView(root)
         }
@@ -336,15 +401,24 @@ object CrownBotConnectionDialogHelper {
             .setTitle("CrownBot Verbindung")
             .setView(scrollContainer)
             .setPositiveButton("Speichern & Aktivieren") { _, _ ->
+                val mode = selectedMode()
+                val shareOptIn = mode != CrownBotConnectionMode.LOCAL_DEVICE && cbShareKnowledge.isChecked
                 CrownBotConnectionStore.save(
                     context = context,
-                    mode = selectedMode(),
+                    mode = mode,
                     provider = selectedProvider(),
                     apiKey = etApiKey.text.toString(),
                     customModel = etModel.text.toString(),
-                    customEndpoint = etEndpoint.text.toString()
+                    customEndpoint = etEndpoint.text.toString(),
+                    shareCommunityKnowledge = shareOptIn
                 )
                 crownbotClient.reloadConnectionSettings()
+                lifecycleScope.launch {
+                    crownbotClient.syncShareKnowledgeConsentToCloud(shareOptIn)
+                    if (mode != CrownBotConnectionMode.LOCAL_DEVICE) {
+                        crownbotClient.refreshCloudConfig()
+                    }
+                }
                 onSaved(CrownBotConnectionStore.load(context))
             }
             .setNegativeButton("Abbrechen", null)

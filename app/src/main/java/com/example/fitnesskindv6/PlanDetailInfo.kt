@@ -11,6 +11,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.toColorInt
+import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 data class ParsedExercise(
@@ -233,6 +235,171 @@ class PlanDetailInfoController(
             muscles.forEach { muscle ->
                 addRow(muscle, "Primäre Zielmuskulatur", "#2196F3")
             }
+        }
+    }
+}
+
+/**
+ * Lädt Profilbild, Profilbildrahmen, Verifizierungs-/Rollen-Status und Online-Status
+ * für den Ersteller eines Trainingsplans. Falls der Ersteller ein System-/offizieller
+ * Nutzer oder unbekannt ist (oder kein eigenes Foto hat), wird automatisch das
+ * zentrale Kundenservice-Profilbild geladen.
+ */
+object PlanCreatorAvatarBinder {
+    private val SYSTEM_NAMES = setOf(
+        "", "fitnesskind", "fitnesskind team", "system", "admin", "kundenservice", "offiziell", "ersteller"
+    )
+
+    private fun isSystemOrOfficialCreator(plan: TrainingPlanEntity): Boolean {
+        val uidLower = plan.creatorUid.trim().lowercase(java.util.Locale.ROOT)
+        val nameLower = plan.creatorName.trim().lowercase(java.util.Locale.ROOT)
+        return plan.isOfficial ||
+            uidLower.isEmpty() ||
+            uidLower == "kundenservice" ||
+            uidLower == "system" ||
+            uidLower == "fitnesskind" ||
+            uidLower == "admin" ||
+            nameLower in SYSTEM_NAMES
+    }
+
+    private fun kundenserviceFallbackProfile(existing: UserProfile? = null): UserProfile {
+        return existing ?: UserProfile(
+            uid = "kundenservice",
+            save_username = "kundenservice",
+            view_username = "Kundenservice",
+            profileName = "Kundenservice",
+            isServiceAccount = true,
+            isVerified = true,
+            isOnline = true,
+            userLabel = "Kundenservice",
+            categories = listOf("kundenservice")
+        )
+    }
+
+    fun bind(
+        root: View,
+        plan: TrainingPlanEntity,
+        scope: kotlinx.coroutines.CoroutineScope
+    ): () -> Unit {
+        val ivAvatar = root.findViewById<android.widget.ImageView>(R.id.ivCreatorAvatar)
+        val cardFrame = root.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardCreatorAvatarFrame)
+        val cardOnlineDot = root.findViewById<com.google.android.material.card.MaterialCardView>(R.id.cardCreatorOnlineDot)
+        val tvCreatorInfo = root.findViewById<TextView>(R.id.tvCreatorInfo)
+        val ivVerified = root.findViewById<android.widget.ImageView>(R.id.ivCreatorVerified)
+        val tvStatus = root.findViewById<TextView>(R.id.tvCreatorStatus)
+
+        if (ivAvatar == null) return {}
+
+        val context = root.context
+        val selectedRed = ThemeHelper.getColorFromAttr(context, R.attr.selected_red)
+        val goldColor = Color.parseColor("#FFD700")
+        val onlineGreen = Color.parseColor("#4CAF50")
+        val offlineGrey = Color.parseColor("#64748B")
+        val staffLabels = setOf("Trainer", "Studioleitung", "Admin", "Kundenservice", "Redakteur", "Empfang", "Service")
+
+        var loadedCreator: UserProfile? = null
+        var loadedKundenservice: UserProfile? = null
+        val isOfficialFallback = isSystemOrOfficialCreator(plan)
+
+        fun applyVisuals() {
+            val act = context as? android.app.Activity
+            if (act != null && (act.isFinishing || act.isDestroyed)) return
+
+            val ksProfile = kundenserviceFallbackProfile(loadedKundenservice)
+            val creator = loadedCreator
+
+            // 1. Foto: Bei echtem Nutzer mit Foto dessen Foto, sonst Kundenservice-Profilbild
+            val (creatorUrl, creatorVer) = if (!isOfficialFallback && creator != null) {
+                UserUIHelper.resolveProfilePhoto(creator)
+            } else {
+                "" to 0L
+            }
+            val (ksUrl, ksVer) = UserUIHelper.resolveProfilePhoto(ksProfile)
+
+            if (creatorUrl.isNotBlank()) {
+                UserUIHelper.loadProfileAvatarUrl(ivAvatar, creatorUrl, creatorVer, defaultPaddingDp = 12)
+            } else if (ksUrl.isNotBlank()) {
+                UserUIHelper.loadProfileAvatarUrl(ivAvatar, ksUrl, ksVer, defaultPaddingDp = 12)
+            } else {
+                UserUIHelper.loadProfileAvatarUrl(ivAvatar, null, 0L, defaultPaddingDp = 12)
+            }
+
+            // 2. Rahmenfarbe, Verified-Haken, Status-Badge & Online-Punkt
+            if (!isOfficialFallback && creator != null) {
+                val hasStaffLabel = creator.userLabel in staffLabels ||
+                    creator.statusList.any { it in staffLabels } ||
+                    creator.isAdmin ||
+                    creator.isServiceAccount
+                val verified = creator.isVerified || hasStaffLabel
+                val displayName = creator.view_username.ifBlank {
+                    creator.profileName.ifBlank { plan.creatorName.ifBlank { "Mitglied" } }
+                }
+                tvCreatorInfo?.text = "Von: $displayName"
+                ivVerified?.visibility = if (verified) View.VISIBLE else View.GONE
+                cardFrame?.strokeColor = if (verified) goldColor else selectedRed
+                cardOnlineDot?.setCardBackgroundColor(if (creator.isOnline) onlineGreen else offlineGrey)
+                cardOnlineDot?.visibility = View.VISIBLE
+
+                val roleText = creator.statusList.firstOrNull { it.isNotBlank() && it != "Keines" }
+                    ?: creator.userLabel.takeIf { it.isNotBlank() && it != "Keines" && it != "Verifiziert" }
+                    ?: if (creator.isAdmin) "Admin" else if (creator.isMember) "Mitglied" else "Community"
+                val onlineSuffix = if (creator.isOnline) " · Online" else ""
+                tvStatus?.text = "$roleText$onlineSuffix"
+                tvStatus?.visibility = View.VISIBLE
+            } else {
+                val displayName = plan.creatorName.ifBlank { "FitnessKind Kundenservice" }
+                tvCreatorInfo?.text = "Von: $displayName"
+                ivVerified?.visibility = View.VISIBLE
+                cardFrame?.strokeColor = goldColor
+                cardOnlineDot?.setCardBackgroundColor(onlineGreen)
+                cardOnlineDot?.visibility = View.VISIBLE
+                tvStatus?.text = if (plan.isOfficial) "Kundenservice · Offiziell" else "Kundenservice"
+                tvStatus?.visibility = View.VISIBLE
+            }
+        }
+
+        // Sofort initial rendern (mit vorhandenem Kategorie-Foto-Cache)
+        UserUIHelper.ensureCategoryPhotoSync()
+        applyVisuals()
+
+        val observer: () -> Unit = { applyVisuals() }
+        UserUIHelper.addCategoryPhotoObserver(observer)
+
+        // Live aus Firestore + lokalem User-Cache nachladen
+        val job = scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val fs = com.google.firebase.Firebase.firestore
+                val uidsToFetch = mutableListOf("kundenservice")
+                val rawUid = plan.creatorUid.trim()
+                if (rawUid.isNotEmpty() && !isOfficialFallback) {
+                    uidsToFetch.add(rawUid)
+                }
+                val fetched = UserUIHelper.fetchUsersByUids(fs, uidsToFetch)
+                loadedKundenservice = fetched["kundenservice"]
+                if (rawUid.isNotEmpty() && !isOfficialFallback) {
+                    loadedCreator = fetched[rawUid]
+                }
+                // Fallback für eigene lokale Pläne ohne creatorUid: aktuellen angemeldeten Nutzer prüfen
+                if (loadedCreator == null && !isOfficialFallback && plan.isCustom) {
+                    try {
+                        val localUser = AppDatabase.getDatabase(context).userDao().getCurrentUser()
+                        if (localUser != null && (plan.creatorName.isBlank() ||
+                                localUser.view_username.equals(plan.creatorName, ignoreCase = true) ||
+                                localUser.save_username.equals(plan.creatorName, ignoreCase = true))) {
+                            val localFetched = UserUIHelper.fetchUsersByUids(fs, listOf(localUser.uid))
+                            loadedCreator = localFetched[localUser.uid]
+                        }
+                    } catch (_: Exception) {}
+                }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    applyVisuals()
+                }
+            } catch (_: Exception) {}
+        }
+
+        return {
+            UserUIHelper.removeCategoryPhotoObserver(observer)
+            job.cancel()
         }
     }
 }

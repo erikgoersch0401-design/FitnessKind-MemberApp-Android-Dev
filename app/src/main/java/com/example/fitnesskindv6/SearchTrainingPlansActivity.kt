@@ -155,7 +155,11 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
             tvDescription.text = plan.description
 
             val info = PlanDetailInfoController(view, plan)
-            dialog.setOnDismissListener { info.stop() }
+            val cleanupAvatar = PlanCreatorAvatarBinder.bind(view, plan, lifecycleScope)
+            dialog.setOnDismissListener {
+                info.stop()
+                cleanupAvatar()
+            }
 
             fun updateAboIcon(isSubscribed: Boolean) {
                 if (isSubscribed) {

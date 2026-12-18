@@ -463,7 +463,11 @@ class TrainingsplaeneActivity : AppCompatActivity() {
             tvDescription.text = plan.description
 
             val info = PlanDetailInfoController(view, plan)
-            dialog.setOnDismissListener { info.stop() }
+            val cleanupAvatar = PlanCreatorAvatarBinder.bind(view, plan, lifecycleScope)
+            dialog.setOnDismissListener {
+                info.stop()
+                cleanupAvatar()
+            }
 
             // Abo-Logik mit Icon
             fun updateAboIcon(isSubscribed: Boolean) {

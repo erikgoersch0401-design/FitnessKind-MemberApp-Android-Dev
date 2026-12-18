@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:48 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** Trainingsplaner-Kern vereinheitlicht (TrainingPlanDomain.kt, Dual-JSON-Codec, Geräte-Katalog & Biomechanik-Prüfung) inkl. Voll-Backup in Memory.
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 00:12 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Plandetails-Header (Ersteller, PDF, Play, Abo, Kalender, Info/Muskeln) fixiert (nur Inhalt unter Info/Muskeln scrollt) + Ersteller-Profilbildrahmen, Online-/Verifiziert-Status & automatisches Kundenservice-Profilbild-Fallback.**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -253,6 +253,8 @@ The primary UI container (`ProfileActivity`) hosts the bottom navigation bar man
 ---
 
 ## Update-Log (immer pflegen)
+
+- **19.12.2026, 00:12 Uhr (MEZ) · Goal erreicht:** Plandetails (`bottom_sheet_plan_details.xml`, `PlanDetailInfo.kt`, `TrainingsplaeneActivity.kt`, `SearchTrainingPlansActivity.kt`) optimiert: Ersteller-Bereich, PDF/Play/Abo/Kalender und Info/Muskeln-Tabs bleiben fest oben stehen (nur noch der Inhalt unterhalb von Info & Muskeln scrollt), plus `PlanCreatorAvatarBinder` für Profilbildrahmen, Online-/Verifiziert-/Rollen-Status und automatisches Kundenservice-Profilbild-Fallback bei System-/offiziellen oder foto-losen Erstellern. Gradle `:app:compileDebugKotlin` erfolgreich.
 
 - [x] **18.12.2026, 23:48 Uhr MEZ – Trainingsplaner-Kern vereinheitlicht & Voll-Backup in Memory gesichert (Goal erreicht):**
   - Vollständiges Rollback-Backup aller Originaldateien vorab gesichert unter `docs/memory/trainingsplan-backup-2026-12-18/` + Anleitung in `docs/memory/TRAININGSPLAN_BACKUP_2026-12-18.md` (Pre-Refactor Commit `5b89c30`).

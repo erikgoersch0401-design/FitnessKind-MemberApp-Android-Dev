@@ -108,34 +108,11 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
 
     inner class TrainingAgent {
         fun analyze(ctx: AssistantContext): AgentReport? {
-            // Logik: Wissenschaftlicher Check
-            if (ctx.selectedExercises.size > 8 && ctx.userLevel == "Anfänger") {
-                return AgentReport("Training", "Wissenschaftlicher Einwand: 8+ Übungen sind für Anfänger oft zu viel. Fokus auf 5-6 Grundübungen bringt meist bessere Erfolge.", 1)
-            }
-            
-            if (ctx.location.contains("Home") && ctx.selectedExercises.any { it.contains("Matrix") || it.contains("Gerät") }) {
-                val studioEx = ctx.selectedExercises.filter { it.contains("Matrix") || it.contains("Gerät") }
-                val alternatives = studioEx.mapNotNull { ex ->
-                    when {
-                        ex.contains("Brustpresse") -> "Liegestütze"
-                        ex.contains("Latzug") -> "Klimmzüge (an Türreck) oder Rudern mit Wasserflaschen"
-                        ex.contains("Beinpresse") -> "Ausfallschritte oder Kniebeugen"
-                        else -> null
-                    }
-                }.distinct()
-                
-                val altText = if (alternatives.isNotEmpty()) 
-                    "\nAlternative Vorschläge für zuhause: ${alternatives.joinToString(", ")}." 
-                    else ""
-                
-                return AgentReport("Training", "Wichtiger Hinweis: Du hast Studio-Geräte gewählt, trainierst aber zuhause. Hast du diese Geräte wirklich dort?$altText", 2)
-            }
-
-            if (ctx.selectedExercises.any { it.contains("Bankdrücken") } && 
-                !ctx.selectedExercises.any { it.contains("Rücken") || it.contains("Latzug") || it.contains("Rudern") }) {
-                return AgentReport("Training", "Biomechanik-Check: Dein Plan ist sehr brustlastig. Ich empfehle dringend 'Matrix G3 Latzug' oder 'Rudern' als Gegenspieler hinzuzufügen.", 1)
-            }
-            return null
+            val topHint = TrainingPlanValidator
+                .validate(ctx.selectedExercises, ctx.location, ctx.userLevel)
+                .maxByOrNull { it.severity }
+                ?: return null
+            return AgentReport("Training", "${topHint.title}: ${topHint.message}", topHint.severity)
         }
     }
 
@@ -1432,37 +1409,39 @@ class TrainingPlanAssistantActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch(Dispatchers.IO) {
-            val exStr = selectedExercises.joinToString(";") { exName ->
-                val stats = exerciseStatsMap[exName] ?: "3 x 12 - 0kg"
-                "$exName|$stats"
+            val domainItems = selectedExercises.map { exName ->
+                val rawStats = exerciseStatsMap[exName] ?: "3 x 12 - 0kg"
+                TrainingPlanCodec.parseToItems("$exName|$rawStats").firstOrNull()
+                    ?: PlanExerciseItem(name = exName)
             }
 
             val sharedPref = getSharedPreferences("user_data", android.content.Context.MODE_PRIVATE)
             val currentUsername = sharedPref.getString("view_username", "Unbekannt") ?: "Unbekannt"
             val currentUid = sharedPref.getString("uid", "") ?: ""
 
-            val newPlan = TrainingPlanEntity(
+            val newPlan = TrainingPlanBuilder.buildEntity(
                 name = planName.ifEmpty { "Mein Trainingsplan" },
                 category = selectedCategory,
-                exercisesJson = exStr,
-                musclesJson = selectedMuscles.joinToString(", "),
-                warmupMinutes = warmupMinutes,
-                cooldownMinutes = cooldownMinutes,
-                restSeconds = restSeconds,
-                isSubscribed = true,
-                isCustom = true,
+                exercises = domainItems,
+                muscles = selectedMuscles.toList(),
+                location = selectedLocation,
                 creatorUid = currentUid,
                 creatorName = currentUsername,
-                publishDate = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+                warmupMinutes = warmupMinutes,
+                cooldownMinutes = cooldownMinutes,
+                restBasicSeconds = restSeconds,
+                restIsoSeconds = restSeconds.coerceAtMost(90),
+                isCustom = true,
+                isSubscribed = true
             )
             db.trainingPlanDao().insertPlan(newPlan)
-            
+
             withContext(Dispatchers.Main) {
-                addMessage(ChatMessage("Dein Plan '$planName' wurde erfolgreich gespeichert! 🎉 Viel Erfolg beim Training!", false))
-                
-                rvChat.postDelayed({ 
+                addMessage(ChatMessage("Dein Plan '${newPlan.name}' wurde erfolgreich gespeichert (${domainItems.size} Übungen). Viel Erfolg beim Training!", false))
+
+                rvChat.postDelayed({
                     setResult(RESULT_OK)
-                    finish() 
+                    finish()
                 }, 2500)
             }
         }

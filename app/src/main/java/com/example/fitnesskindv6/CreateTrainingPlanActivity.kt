@@ -452,7 +452,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         exerciseStatsMap[item.originalName] = item
     }
 
-    private fun isIsolation(name: String) = name.contains("Isolation", true)
+    private fun isIsolation(name: String) = MachineSettingsCatalog.isIsolationExercise(name)
 
     private fun saveTrainingPlan() {
         val planName = findViewById<EditText>(R.id.etPlanName).text.toString()
@@ -466,56 +466,61 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             return
         }
 
+        val validationHints = TrainingPlanValidator.validate(selectedExercises, selectedLocation, "")
+        validationHints.firstOrNull { it.severity >= 1 }?.let { hint ->
+            Toast.makeText(this, "${hint.title}: ${hint.message}", Toast.LENGTH_LONG).show()
+        }
+
         lifecycleScope.launch {
             val warmup = findViewById<TextView>(R.id.tvWarmValue).text.toString().toIntOrNull() ?: 5
             val cooldown = findViewById<TextView>(R.id.tvCoolValue).text.toString().toIntOrNull() ?: 5
             val restBasic = findViewById<TextView>(R.id.tvRestBasicValue).text.toString().toIntOrNull() ?: 120
             val restIso = findViewById<TextView>(R.id.tvRestIsoValue).text.toString().toIntOrNull() ?: 60
             val autoAdvance = findViewById<CheckBox>(R.id.cbAutoAdvance).isChecked
-            val weekdaysJson = Gson().toJson(selectedWeekdays.toList())
 
             // Fetch user metadata for "Deine TP" visibility and creator info
             val sharedPref = getSharedPreferences("user_data", android.content.Context.MODE_PRIVATE)
             val uid = sharedPref.getString("uid", "") ?: ""
             val creator = sharedPref.getString("display_name", "") ?: sharedPref.getString("save_username", "") ?: "User"
-            val currentDate = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date())
+            val notAvailableLabel = getString(R.string.machine_setting_not_available)
 
-            val exercisesString = selectedExercises.map { name ->
+            val domainItems = selectedExercises.map { name ->
                 val stat = exerciseStatsMap[name] ?: EditableExercise(name, "3", "12", "60.0", "0")
-                
-                val settings = if (stat.machineSettings.isNotEmpty()) {
-                    val filtered = stat.machineSettings.entries
-                        .filter { it.value.isNotBlank() && it.value != getString(R.string.machine_setting_not_available) }
-                    if (filtered.isNotEmpty()) {
-                        "[" + filtered.joinToString("|") { "${it.key}:${it.value}" } + "]"
-                    } else ""
-                } else ""
-                
-                val note = if (stat.note.isNotEmpty()) "{${stat.note}}" else ""
-                "$name|${stat.sets} x ${stat.reps} - ${stat.weight}kg$settings$note"
-            }.joinToString(";")
+                val cleanedSettings = linkedMapOf<String, String>()
+                stat.machineSettings.forEach { (k, v) ->
+                    if (v.isNotBlank() && v != notAvailableLabel) cleanedSettings[k] = v
+                }
+                PlanExerciseItem(
+                    name = name,
+                    sets = stat.sets,
+                    reps = stat.reps,
+                    weight = stat.weight,
+                    time = stat.time,
+                    machineSettings = cleanedSettings,
+                    note = stat.note,
+                    category = stat.category,
+                    hasUserOverriddenValues = stat.hasUserOverriddenValues
+                )
+            }
 
-            val newPlan = TrainingPlanEntity(
+            val newPlan = TrainingPlanBuilder.buildEntity(
                 name = planName,
-                location = selectedLocation,
-                musclesJson = Gson().toJson(selectedMuscles),
-                exercisesJson = exercisesString,
                 category = "Benutzerdefiniert",
+                exercises = domainItems,
+                muscles = selectedMuscles,
+                location = selectedLocation,
                 creatorUid = uid,
                 creatorName = creator,
-                publishDate = currentDate,
-                isSubscribed = true,
-                isCustom = true,
-                metricsGoal = "",
                 warmupMinutes = warmup,
                 cooldownMinutes = cooldown,
                 restBasicSeconds = restBasic,
                 restIsoSeconds = restIso,
-                restSeconds = restBasic,
                 autoAdvanceEnabled = autoAdvance,
-                weekdaysJson = weekdaysJson
+                weekdays = selectedWeekdays,
+                isCustom = true,
+                isSubscribed = true
             )
-            
+
             db.trainingPlanDao().insertPlan(newPlan)
             finish()
         }

@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:28 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** Health Connect Paginierung & Zeitstempel + CrownBot Tageszeit-Analyse & Opt-in Gemeinschaftswissen.
+> **Letzter GitHub-Upload:** Zuletzt am **18. Dezember 2026 um 23:48 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht:** Trainingsplaner-Kern vereinheitlicht (TrainingPlanDomain.kt, Dual-JSON-Codec, Geräte-Katalog & Biomechanik-Prüfung) inkl. Voll-Backup in Memory.
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -254,6 +254,10 @@ The primary UI container (`ProfileActivity`) hosts the bottom navigation bar man
 
 ## Update-Log (immer pflegen)
 
+- [x] **18.12.2026, 23:48 Uhr MEZ – Trainingsplaner-Kern vereinheitlicht & Voll-Backup in Memory gesichert (Goal erreicht):**
+  - Vollständiges Rollback-Backup aller Originaldateien vorab gesichert unter `docs/memory/trainingsplan-backup-2026-12-18/` + Anleitung in `docs/memory/TRAININGSPLAN_BACKUP_2026-12-18.md` (Pre-Refactor Commit `5b89c30`).
+  - Neue zentrale Single Source of Truth `TrainingPlanDomain.kt`: einheitliches `PlanExerciseItem`, gemeinsamer `MachineSettingsCatalog` (Geräte-Polster & Isolation), rückwärtskompatibler Dual-Codec `TrainingPlanCodec` (liest Legacy-Pipe-Strings UND strukturiertes JSON, schreibt sauberes JSON ohne Trennzeichen-Fehler), `TrainingPlanValidator` (Umfang-, Home-vs.-Studio- & Push/Pull-Checks) und `TrainingPlanBuilder`.
+  - Angebunden in `TrainingsplaeneActivity.kt`, `CreateTrainingPlanActivity.kt`, `TrainingPlanAssistantActivity.kt`, `PlanDetailInfo.kt` (inkl. `ActiveTrainingActivity.kt`), `TrainingPlanPdfGenerator.kt` und `CrownbotClient.kt`.
 - [x] **18.12.2026, 23:28 Uhr MEZ – Health Connect Genauigkeit & Zeitstempel + CrownBot Tageszeit-Analyse & Opt-in Gemeinschaftswissen (Goal erreicht):**
   - `HealthConnectManager.kt`: Vollstaendige `pageToken`-Paginierung (`readAllRecordsPaged`), exakte `LocalDateTime`-Tagesgrenzen (`Europe/Berlin`), Messzeitraum (`windowStartMillis`) und Quellen-Aufschluesselung (`sourceBreakdown`) verhindern abgeschnittene Schritt-/Vital-Records.
   - `VitalwerteActivity.kt`: Jede sichtbare Vital-Kreiskarte und Detailansicht zeigt jetzt direkt den letzten Messzeitpunkt (`Stand: HH:mm Uhr`), die Datenquelle sowie bei Verzoegerung > 45 Min. einen deutlichen Tracker-Sync-Hinweis (`Sync vor X Std. Y Min.`). Sync in Firestore enthaelt nun auch `windowStartMillis` & `sourceBreakdown`.

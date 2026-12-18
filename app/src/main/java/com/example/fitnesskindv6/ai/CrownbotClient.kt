@@ -956,26 +956,18 @@ class CrownbotClient(
 
     private suspend fun handleCreateTrainingPlan(name: String, json: String): String = withContext(Dispatchers.IO) {
         try {
-            val listType = object : TypeToken<List<Map<String, Any>>>() {}.type
-            val exercises: List<Map<String, Any>> = Gson().fromJson(json, listType)
-            val formattedExercises = exercises.joinToString(";") { ex ->
-                val exName = ex["name"]?.toString() ?: "Übung"
-                val sets = (ex["sets"] as? Number)?.toInt() ?: 3
-                val reps = (ex["reps"] as? Number)?.toInt() ?: 12
-                val weight = (ex["weight"] as? Number)?.toInt() ?: 0
-                "$exName|$sets x $reps - ${weight}kg[]"
-            } + ";"
-
-            val plan = TrainingPlanEntity(
+            val items = com.example.fitnesskindv6.TrainingPlanCodec.parseToItems(json)
+            val plan = com.example.fitnesskindv6.TrainingPlanBuilder.buildEntity(
                 name = name,
                 category = "KI-Coach",
-                description = "Gemerkt für dich am ${java.util.Date()}",
-                exercisesJson = formattedExercises,
+                exercises = items,
+                description = "Erstellt mit CrownBot am ${java.text.SimpleDateFormat("dd.MM.yyyy", Locale.GERMAN).format(java.util.Date())}",
+                creatorName = "CrownBot",
                 isCustom = true,
                 isSubscribed = true
             )
             db.trainingPlanDao().insertPlan(plan)
-            "Der Plan '$name' wurde erfolgreich gespeichert."
+            "Der Plan '${plan.name}' wurde erfolgreich gespeichert (${items.size} Übungen)."
         } catch (e: Exception) {
             "Fehler: ${e.message}"
         }

@@ -147,37 +147,22 @@ object TrainingPlanPdfGenerator {
         val rightBoxWidth = 210f
         val leftBoxWidth = contentWidth - rightBoxWidth - 6f // 6f Abstand zwischen den Boxen
 
-        // Übungsliste aus Entity parsen
-        val rawExercises = plan.exercisesJson.split(";").filter { it.isNotBlank() }
-        val exerciseList = if (rawExercises.isNotEmpty()) {
-            rawExercises.map { item ->
-                val name = item.substringBefore("|").trim()
-                val rest = item.substringAfter("|", "")
-                
-                val noteMatch = Regex("\\{(.*?)\\}").find(rest)
-                val note = noteMatch?.groupValues?.get(1) ?: ""
-                val restNoNote = rest.replace("{$note}", "").trim()
-
-                val settingsMatch = Regex("\\[(.*?)\\]").find(restNoNote)
-                val settings = settingsMatch?.groupValues?.get(1)
-                    ?.replace("|", " | ")
-                    ?.replace(":", ": ") ?: "Keine Einstellungen"
-                val statsPart = restNoNote.replace("[$settings]", "").trim()
-
-                // Format: "3 x 12 - 50kg"
-                val sets = Regex("(\\d+)\\s*x").find(statsPart)?.groupValues?.get(1) ?: "-"
-                val reps = Regex("x\\s*(\\d+)").find(statsPart)?.groupValues?.get(1) ?: "-"
-                val weight = Regex("-\\s*([\\d.]+)\\s*kg").find(statsPart)?.groupValues?.get(1) ?: "-"
-                
-                ExercisePdfData(name, settings, sets, reps, weight, note)
+        // Übungsliste aus Entity über den zentralen Dual-Codec (JSON & Legacy) parsen
+        val parsedItems = TrainingPlanCodec.parseToItems(plan.exercisesJson)
+        val exerciseList = if (parsedItems.isNotEmpty()) {
+            parsedItems.map { item ->
+                val settings = item.formattedMachineSettings(" | ").ifBlank { "Keine Einstellungen" }
+                ExercisePdfData(
+                    name = item.name,
+                    settings = settings,
+                    sets = item.sets.ifBlank { "-" },
+                    reps = item.reps.ifBlank { "-" },
+                    weight = item.weight.ifBlank { "-" },
+                    note = item.note
+                )
             }
         } else {
-            listOf(
-                ExercisePdfData("1. Brustpresse (Gerät)", "Sitz: 4", "3", "10-12", "45", ""),
-                ExercisePdfData("2. Latzug sitzend", "Beinpolster: 2", "4", "8-10", "50", ""),
-                ExercisePdfData("3. Beinstrecker (Gerät)", "Rücken: 3 | Rolle: 2", "3", "12-15", "40", ""),
-                ExercisePdfData("4. Rudern am Kabelzug", "Bruststütze: 2", "3", "10-12", "35", "")
-            )
+            emptyList()
         }
 
         exerciseList.forEachIndexed { index, item ->

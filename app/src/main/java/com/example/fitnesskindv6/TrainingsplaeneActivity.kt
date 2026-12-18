@@ -55,30 +55,8 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         return typedValue.data
     }
 
-    private val machineConfigs = mapOf(
-        "Beinstrecker" to mapOf("Rückenpolster" to (1..8), "Fußpolster" to (1..4)),
-        "Latzug" to mapOf("Beinpolster" to (1..4)),
-        "Rückenzug (Latzug)" to mapOf("Beinpolster" to (1..4)),
-        "Beinbeuger, liegend" to mapOf("Fußpolster" to (1..5), "Armpolster" to (1..4), "Hüftradius" to (1..5)),
-        "Rückenstrecker" to mapOf("Beinpolster" to (1..8), "Hüftradius" to (1..5), "Schulterpolster" to (1..5)),
-        "Abduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
-        "Adduktionsmaschine" to mapOf("Fußpolster" to (1..6)),
-        "Butterfly" to mapOf("Griffe" to (1..6), "Sitzpolster" to (1..8)),
-        "Rotatory Torso" to mapOf("Winkel" to (0..70 step 10)),
-        "Butterfly und Reverse" to mapOf("Sitzpolster" to (1..7), "Vorne" to (0..4), "Hinten" to (0..4)),
-        "Rudern, sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
-        "Rudern sitzend" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (1..8)),
-        "Brustpresse" to mapOf("Sitzpolster" to (1..7)),
-        "Bauchmuskelmaschine" to mapOf("Sitzpolster" to (1..7), "Brustpolster" to (-1..4)),
-        "Bauchmuskelmaschine MX-S51" to mapOf("Sitzpolster" to (1..7)),
-        "Wadenpresse" to mapOf("Sitzpolster" to (1..8)),
-        "Trizepsstrecker" to mapOf("Sitzpolster" to (1..8)),
-        "Trizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
-        "Bizepsmaschine" to mapOf("Sitzpolster" to (1..8)),
-        "Schulterdrücken" to mapOf("Sitzpolster" to (1..7)),
-        "Schulterpresse" to mapOf("Sitzpolster" to (1..7)),
-        "Seitehebemaschine" to mapOf("Sitzpolster" to (1..8))
-    )
+    private val machineConfigs: Map<String, Map<String, IntProgression>>
+        get() = MachineSettingsCatalog.machineConfigs
 
     private lateinit var db: AppDatabase
     private lateinit var adapter: TrainingPlanAdapter
@@ -223,69 +201,37 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         }
     }
 
-    // FEHLERBEHEBUNG: Diese Funktion hat komplett gefehlt!
     private fun parseExercises(json: String): MutableList<EditableExercise> {
-        if (json.isBlank()) return mutableListOf()
-        
-        // Check if it's the old JSON format
-        if (json.startsWith("[") && json.endsWith("]")) {
-            try {
-                val listType = object : com.google.gson.reflect.TypeToken<List<ExerciseEntry>>() {}.type
-                val legacyList: List<ExerciseEntry> = com.google.gson.Gson().fromJson(json, listType)
-                return legacyList.map { 
-                    EditableExercise(
-                        originalName = it.name,
-                        sets = it.sets,
-                        reps = it.reps,
-                        weight = it.weight,
-                        time = it.time,
-                        machineSettings = it.machineSettings.replace("; ", "|"),
-                        note = it.note
-                    )
-                }.toMutableList()
-            } catch (e: Exception) {
-                // Fallback to normal parsing if JSON parsing fails
-            }
-        }
-
-        return json.split(";").filter { it.isNotBlank() }.map { part ->
-            // Format: "Name|Sets x Reps - Weightkg[Key:Val|Key:Val]{Note}"
-            val name = part.substringBefore("|").trim()
-            val rest = part.substringAfter("|", "")
-
-            val noteMatch = Regex("\\{(.*?)\\}").find(rest)
-            val note = noteMatch?.groupValues?.get(1) ?: ""
-            val restNoNote = rest.replace(Regex("\\{.*?\\}"), "")
-
-            val settingsMatch = Regex("\\[(.*?)\\]").find(restNoNote)
-            val machineSettings = settingsMatch?.groupValues?.get(1) ?: ""
-            val statsPart = restNoNote.replace(Regex("\\[.*?\\]"), "").trim()
-
-            val sets = Regex("(\\d+)\\s*x").find(statsPart)?.groupValues?.get(1) ?: "3"
-            val reps = Regex("x\\s*(\\d+)").find(statsPart)?.groupValues?.get(1) ?: "12"
-            val weight = Regex("-\\s*([\\d.]+)\\s*kg").find(statsPart)?.groupValues?.get(1) ?: "0"
-
-            EditableExercise(name, sets, reps, weight, "60", machineSettings, note)
+        return TrainingPlanCodec.parseToItems(json).map { item ->
+            EditableExercise(
+                originalName = item.name,
+                sets = item.sets,
+                reps = item.reps,
+                weight = item.weight,
+                time = item.time,
+                machineSettings = item.compactMachineSettingsKeyValue(),
+                note = item.note
+            )
         }.toMutableList()
     }
 
     private fun serializeExercises(items: List<EditableExercise>): String {
-        return items.joinToString(";") { it ->
-            val settings = if (it.machineSettings.isNotEmpty()) "[${it.machineSettings}]" else ""
-            val note = if (it.note.isNotEmpty()) "{${it.note}}" else ""
-            "${it.originalName}|${it.sets} x ${it.reps} - ${it.weight}kg$settings$note"
+        val domainItems = items.map { ex ->
+            PlanExerciseItem(
+                name = ex.originalName,
+                sets = ex.sets,
+                reps = ex.reps,
+                weight = ex.weight,
+                time = ex.time,
+                machineSettings = TrainingPlanCodec.parseSettingsStringToMap(ex.machineSettings),
+                note = ex.note
+            )
         }
+        return TrainingPlanCodec.serializeToJson(domainItems)
     }
 
-    private fun isIsolation(name: String): Boolean {
-        val isoExercises = listOf(
-            "Butterfly", "Beinstrecker", "Bizepsmaschine", "Beinbeuger", "Adduktor",
-            "Abduktor", "Trizepsmaschine", "Trizepsstrecker", "Seitehebemaschine",
-            "Seitenheben", "Butterfly/Reverse", "Bauchmuskelmaschine", "Rotary Torso",
-            "Wadenpresse", "Beinbeuger (liegend)"
-        )
-        return isoExercises.any { name.contains(it, ignoreCase = true) }
-    }
+    private fun isIsolation(name: String): Boolean =
+        MachineSettingsCatalog.isIsolationExercise(name)
 
     private fun showEditMenu(plan: TrainingPlanEntity) {
         MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_edit_plan) { view, dialog ->

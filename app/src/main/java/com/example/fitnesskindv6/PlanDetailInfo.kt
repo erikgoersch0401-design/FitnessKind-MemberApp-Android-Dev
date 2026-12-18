@@ -24,26 +24,12 @@ data class ParsedExercise(
 }
 
 object ExerciseParser {
-    private val settingsRegex = Regex("\\[(.*?)\\]")
-    private val noteRegex = Regex("\\{(.*?)\\}")
-
-    fun parse(raw: String): ParsedExercise {
-        val name = raw.substringBefore("|").trim()
-        val rest = raw.substringAfter("|", "")
-        
-        val note = noteRegex.find(rest)?.groupValues?.get(1) ?: ""
-        val restNoNote = rest.replace(noteRegex, "").trim()
-
-        val settings = settingsRegex.find(restNoNote)?.groupValues?.get(1)
-            ?.replace("|", " | ")
-            ?.replace(":", ": ") ?: ""
-        val stats = restNoNote.replace(settingsRegex, "").trim()
-        
-        return ParsedExercise(name, stats, settings, note)
-    }
+    fun parse(raw: String): ParsedExercise =
+        TrainingPlanCodec.parseToParsedExercises(raw).firstOrNull()
+            ?: ParsedExercise(raw.trim(), "", "", "")
 
     fun parseAll(json: String): List<ParsedExercise> =
-        json.split(";").filter { it.isNotBlank() && it.contains("|") }.map { parse(it) }
+        TrainingPlanCodec.parseToParsedExercises(json)
 }
 
 class PlanInfoSwitcher(

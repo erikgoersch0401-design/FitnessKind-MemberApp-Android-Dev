@@ -44,6 +44,13 @@ import java.util.Locale
 class ActiveTrainingActivity : AppCompatActivity() {
     private lateinit var db: AppDatabase
     private var totalStartTime: Long = 0
+    private var pausedTotalAccumulatedMs: Long = 0L
+    private var pauseStartedAtMs: Long = 0L
+    private var isWorkoutPaused: Boolean = false
+    private var pausedCountdownRemainingMs: Long = 0L
+    private var pausedCountdownOnFinish: (() -> Unit)? = null
+    private var activeCountdownOnFinish: (() -> Unit)? = null
+    private var activeCountdownRemainingMs: Long = 0L
     private var isTrainingRunning = false
     private lateinit var adapter: ActiveExerciseAdapter
     private val allExercises = mutableListOf<ActiveExerciseAdapter.ActiveExercise>()
@@ -69,6 +76,8 @@ class ActiveTrainingActivity : AppCompatActivity() {
     private lateinit var tvStartNextLabel: TextView
     private lateinit var tvTimerLabel: TextView
     private lateinit var tvActiveSubtitle: TextView
+    private var btnPauseResumeWorkout: Button? = null
+    private var btnPrevExerciseStep: Button? = null
 
     private val CHANNEL_ID = "workout_channel"
     private val NOTIFICATION_ID = 101
@@ -97,6 +106,7 @@ class ActiveTrainingActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_active_training)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         createNotificationChannel()
         db = AppDatabase.getDatabase(this)
         planId = intent.getLongExtra("PLAN_ID", -1L)
@@ -117,6 +127,8 @@ class ActiveTrainingActivity : AppCompatActivity() {
         tvStartNextLabel = findViewById(R.id.tvStartNextLabel)
         tvTimerLabel = findViewById(R.id.tvTimerLabel)
         tvActiveSubtitle = findViewById(R.id.tvActiveSubtitle)
+        btnPauseResumeWorkout = findViewById(R.id.btnPauseResumeWorkout)
+        btnPrevExerciseStep = findViewById(R.id.btnPrevExerciseStep)
 
         val drawerLayout = findViewById<androidx.drawerlayout.widget.DrawerLayout>(R.id.drawerLayout)
         val btnOpenDrawer = findViewById<View>(R.id.btnOpenDrawer)
@@ -141,8 +153,12 @@ class ActiveTrainingActivity : AppCompatActivity() {
         rv.adapter = adapter
 
         btnStartNext.setOnClickListener { handleStartNext() }
-        findViewById<LinearLayout>(R.id.btnFinishTraining).setOnClickListener { finishWorkout() }
-        findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
+        btnPauseResumeWorkout?.setOnClickListener { togglePauseWorkout() }
+        btnPrevExerciseStep?.setOnClickListener { moveToPreviousExerciseOrSet() }
+        findViewById<LinearLayout>(R.id.btnFinishTraining).setOnClickListener { confirmFinishWorkout() }
+        findViewById<ImageButton>(R.id.btnBack).setOnClickListener {
+            if (isTrainingRunning) confirmFinishWorkout() else finish()
+        }
 
         findViewById<Button>(R.id.btnTabWarmup).setOnClickListener { switchTab(TabMode.WARMUP) }
         findViewById<Button>(R.id.btnTabExercises).setOnClickListener { switchTab(TabMode.EXERCISES) }
@@ -242,19 +258,18 @@ class ActiveTrainingActivity : AppCompatActivity() {
         }
     }
 
+    private fun formatPersistentStats(ex: ActiveExerciseAdapter.ActiveExercise): String {
+        val parts = mutableListOf<String>()
+        if (ex.baseStats.isNotBlank()) parts.add(ex.baseStats)
+        if (!ex.machineSettings.isNullOrBlank()) parts.add(ex.machineSettings!!)
+        if (!ex.note.isNullOrBlank()) parts.add(ex.note!!)
+        return parts.joinToString(" · ")
+    }
+
     private fun updateUIForSlide(slideIndex: Int) {
-        val slideType = slides.getOrNull(slideIndex) ?: 0
         tvActiveSubtitle.visibility = View.GONE
-        
         allExercises.forEach { ex ->
-            ex.displayedStats = when (slideType) {
-                0 -> ex.baseStats
-                1 -> if (!ex.machineSettings.isNullOrBlank()) ex.machineSettings else ex.baseStats
-                2 -> plan?.musclesJson?.replace(",", " | ")
-                3 -> plan?.description
-                4 -> if (!ex.note.isNullOrBlank()) ex.note else ex.baseStats
-                else -> ex.baseStats
-            }
+            ex.displayedStats = formatPersistentStats(ex)
         }
         adapter.notifyDataSetChanged()
     }
@@ -263,24 +278,110 @@ class ActiveTrainingActivity : AppCompatActivity() {
         totalStartTime = System.currentTimeMillis()
         totalTimerRunnable = object : Runnable {
             override fun run() {
-                val elapsed = System.currentTimeMillis() - totalStartTime
-                val seconds = (elapsed / 1000) % 60
-                val minutes = (elapsed / (1000 * 60)) % 60
-                val hours = (elapsed / (1000 * 60 * 60))
-                tvTotalDuration.text = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+                if (!isWorkoutPaused) {
+                    val elapsed = (System.currentTimeMillis() - totalStartTime - pausedTotalAccumulatedMs).coerceAtLeast(0L)
+                    val seconds = (elapsed / 1000) % 60
+                    val minutes = (elapsed / (1000 * 60)) % 60
+                    val hours = (elapsed / (1000 * 60 * 60))
+                    tvTotalDuration.text = String.format(Locale.getDefault(), "%02d:%02d:%02d", hours, minutes, seconds)
+                }
                 totalTimerHandler.postDelayed(this, 1000)
             }
         }
     }
 
+    private fun togglePauseWorkout() {
+        if (!isTrainingRunning) {
+            Toast.makeText(this, "Starte zuerst das Training.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!isWorkoutPaused) {
+            isWorkoutPaused = true
+            pauseStartedAtMs = System.currentTimeMillis()
+            if (exerciseTimer != null && activeCountdownRemainingMs > 0L) {
+                pausedCountdownRemainingMs = activeCountdownRemainingMs
+                pausedCountdownOnFinish = activeCountdownOnFinish
+                exerciseTimer?.cancel()
+                exerciseTimer = null
+            }
+            autoAdvanceRunnable?.let { autoAdvanceHandler.removeCallbacks(it) }
+            btnPauseResumeWorkout?.text = "Fortsetzen"
+            tvTimerLabel.text = "Pausiert"
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            Toast.makeText(this, "Training pausiert", Toast.LENGTH_SHORT).show()
+        } else {
+            isWorkoutPaused = false
+            if (pauseStartedAtMs > 0L) {
+                pausedTotalAccumulatedMs += (System.currentTimeMillis() - pauseStartedAtMs).coerceAtLeast(0L)
+                pauseStartedAtMs = 0L
+            }
+            btnPauseResumeWorkout?.text = "Pause"
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            val resumeMs = pausedCountdownRemainingMs
+            val resumeCb = pausedCountdownOnFinish
+            pausedCountdownRemainingMs = 0L
+            pausedCountdownOnFinish = null
+            if (resumeMs > 0L && resumeCb != null) {
+                tvTimerLabel.text = "Pause"
+                startCountDown(resumeMs, resumeCb)
+            } else if (currentExerciseIndex in displayedExercises.indices) {
+                val cur = displayedExercises[currentExerciseIndex]
+                tvTimerLabel.text = if (cur.type == ActiveExerciseAdapter.Type.EXERCISE) "Satz ${cur.currentSet}" else cur.name
+            }
+            Toast.makeText(this, "Training fortgesetzt", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun moveToPreviousExerciseOrSet() {
+        if (!isTrainingRunning || allExercises.isEmpty()) return
+        if (isWorkoutPaused) togglePauseWorkout()
+        exerciseTimer?.cancel()
+        exerciseTimer = null
+        activeCountdownRemainingMs = 0L
+        activeCountdownOnFinish = null
+        autoAdvanceRunnable?.let { autoAdvanceHandler.removeCallbacks(it) }
+
+        val currentAbsIndex = if (currentExerciseIndex == -1) -1 else {
+            val currentItem = displayedExercises.getOrNull(currentExerciseIndex)
+            allExercises.indexOf(currentItem)
+        }
+        if (currentAbsIndex <= 0) {
+            Toast.makeText(this, "Du bist bereits am Anfang des Trainings.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val current = allExercises[currentAbsIndex]
+        if (current.type == ActiveExerciseAdapter.Type.EXERCISE && current.currentSet > 1) {
+            current.currentSet = (current.currentSet - 1).coerceAtLeast(1)
+            current.completedSets = (current.completedSets - 1).coerceAtLeast(0)
+            tvTimerLabel.text = "Satz ${current.currentSet}"
+            tvStartNextLabel.text = "Satz beenden"
+            tvExerciseCountdown.text = "00:00"
+            pbExerciseTimer.progress = 0
+            adapter.notifyDataSetChanged()
+            updateNotification()
+            return
+        }
+        current.isActive = false
+        val prevIndex = (currentAbsIndex - 1).coerceAtLeast(0)
+        allExercises[prevIndex].isCompleted = false
+        allExercises[prevIndex].progress = 0
+        startExerciseAbs(prevIndex)
+    }
+
     private fun handleStartNext() {
         autoAdvanceRunnable?.let { autoAdvanceHandler.removeCallbacks(it) }
+        if (isWorkoutPaused) {
+            togglePauseWorkout()
+            return
+        }
         
         if (!isTrainingRunning) {
             isTrainingRunning = true
+            totalStartTime = System.currentTimeMillis()
+            pausedTotalAccumulatedMs = 0L
             totalTimerHandler.post(totalTimerRunnable)
+            updateUIForSlide(0)
             moveToNextExerciseOrSet()
-            if (slides.size > 1) switcher.start()
             return
         }
 
@@ -497,24 +598,53 @@ class ActiveTrainingActivity : AppCompatActivity() {
         autoAdvanceHandler.postDelayed(autoAdvanceRunnable!!, delay)
     }
 
+    private fun playTimerFinishedCue() {
+        try {
+            val tg = android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 85)
+            tg.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2, 300)
+            Handler(Looper.getMainLooper()).postDelayed({ try { tg.release() } catch (_: Exception) {} }, 450)
+        } catch (_: Exception) {}
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager
+                vm?.defaultVibrator?.vibrate(android.os.VibrationEffect.createOneShot(220, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                val v = getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v?.vibrate(android.os.VibrationEffect.createOneShot(220, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v?.vibrate(220)
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
     private fun startCountDown(millis: Long, onFinish: () -> Unit) {
         exerciseTimer?.cancel()
-        val totalSeconds = (millis / 1000).toInt()
+        val totalSeconds = (millis / 1000).toInt().coerceAtLeast(1)
         pbExerciseTimer.max = totalSeconds
         pbExerciseTimer.progress = 0
+        activeCountdownRemainingMs = millis
+        activeCountdownOnFinish = onFinish
         
         exerciseTimer = object : CountDownTimer(millis, 1000) {
             override fun onTick(millisUntilFinished: Long) {
+                activeCountdownRemainingMs = millisUntilFinished
                 val secondsRemaining = (millisUntilFinished / 1000).toInt()
                 tvExerciseCountdown.text = String.format(Locale.getDefault(), "%02d:%02d", secondsRemaining / 60, secondsRemaining % 60)
-                // Fill up the progress bar
-                pbExerciseTimer.progress = totalSeconds - secondsRemaining
+                pbExerciseTimer.progress = (totalSeconds - secondsRemaining).coerceIn(0, totalSeconds)
                 updateNotification()
             }
 
             override fun onFinish() {
+                activeCountdownRemainingMs = 0L
+                activeCountdownOnFinish = null
+                exerciseTimer = null
                 tvExerciseCountdown.text = "00:00"
                 pbExerciseTimer.progress = totalSeconds
+                playTimerFinishedCue()
                 onFinish()
             }
         }.start()
@@ -628,50 +758,102 @@ class ActiveTrainingActivity : AppCompatActivity() {
         notificationManager.cancel(NOTIFICATION_ID)
     }
     private fun showExerciseInfo(exercise: ActiveExerciseAdapter.ActiveExercise) {
-        val bottomSheet = BottomSheetDialog(this)
-        val view = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_exercise_info, null)
-        val tvName = view.findViewById<TextView>(R.id.tvBottomSheetName)
-        val tvSubtitle = view.findViewById<TextView>(R.id.tvBottomSheetSubtitle)
-        val tvMainInfo = view.findViewById<TextView>(R.id.tvBottomSheetMainInfo)
-        val tvExtraInfo = view.findViewById<TextView>(R.id.tvBottomSheetExtraInfo)
-
-        tvName.text = exercise.name
-        tvName.isSelected = true 
+        if (exercise.type != ActiveExerciseAdapter.Type.EXERCISE) {
+            val bottomSheet = BottomSheetDialog(this)
+            val view = LayoutInflater.from(this).inflate(R.layout.bottom_sheet_exercise_info, null)
+            view.findViewById<TextView>(R.id.tvBottomSheetName).apply {
+                text = exercise.name
+                isSelected = true
+            }
+            view.findViewById<TextView>(R.id.tvBottomSheetSubtitle).visibility = View.GONE
+            view.findViewById<TextView>(R.id.tvBottomSheetMainInfo).text = exercise.baseStats
+            view.findViewById<TextView>(R.id.tvBottomSheetExtraInfo).text = ""
+            view.findViewById<ImageButton>(R.id.btnCloseBottomSheet).setOnClickListener { bottomSheet.dismiss() }
+            bottomSheet.setContentView(view)
+            bottomSheet.show()
+            return
+        }
 
         val rest = if (exercise.isIsolation) restIsoSeconds else restBasicSeconds
-        tvExtraInfo.text = "Pause: ${rest}s"
+        val pad = (18 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad / 2)
+        }
 
-        val infoHandler = Handler(Looper.getMainLooper())
-        var infoState = 0 // 0: Stats, 1: Settings
+        val infoLines = mutableListOf<String>()
+        infoLines.add("Aktuell: ${exercise.totalSets} Sätze · ${exercise.reps} Wdh. · ${exercise.weight} kg · Pause ${rest}s")
+        if (!exercise.machineSettings.isNullOrBlank()) infoLines.add("Gerät: ${exercise.machineSettings}")
+        if (!exercise.note.isNullOrBlank()) infoLines.add("Notiz: ${exercise.note}")
+        val tvSummary = TextView(this).apply {
+            text = infoLines.joinToString("\n")
+            textSize = 14f
+            setPadding(0, 0, 0, pad / 2)
+        }
+        container.addView(tvSummary)
 
-        val infoRunnable = object : Runnable {
-            override fun run() {
-                tvSubtitle.visibility = View.GONE
-                if (infoState == 0) {
-                    tvMainInfo.text = exercise.baseStats
-                    if (!exercise.machineSettings.isNullOrBlank()) {
-                        infoState = 1
-                    }
-                } else {
-                    tvMainInfo.text = exercise.machineSettings ?: ""
-                    infoState = 0
-                }
-                infoHandler.postDelayed(this, 5000)
+        val lblWeight = TextView(this).apply { text = "Gewicht (kg) live anpassen:"; textSize = 12f }
+        val etWeight = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(if (exercise.weight == exercise.weight.toLong().toDouble()) exercise.weight.toLong().toString() else exercise.weight.toString())
+        }
+        val lblReps = TextView(this).apply { text = "Wiederholungen live anpassen:"; textSize = 12f; setPadding(0, pad / 3, 0, 0) }
+        val etReps = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(exercise.reps.toString())
+        }
+
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, pad / 3, 0, 0)
+        }
+        fun addQuickBtn(label: String, onTap: () -> Unit) {
+            val b = Button(this).apply {
+                text = label
+                textSize = 11f
+                setOnClickListener { onTap() }
             }
+            quickRow.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        addQuickBtn("-2,5 kg") {
+            val v = ((etWeight.text.toString().replace(",", ".").toDoubleOrNull() ?: exercise.weight) - 2.5).coerceAtLeast(0.0)
+            etWeight.setText(if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString())
+        }
+        addQuickBtn("+2,5 kg") {
+            val v = (etWeight.text.toString().replace(",", ".").toDoubleOrNull() ?: exercise.weight) + 2.5
+            etWeight.setText(if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString())
+        }
+        addQuickBtn("-1 Wdh.") {
+            val r = ((etReps.text.toString().toIntOrNull() ?: exercise.reps) - 1).coerceAtLeast(1)
+            etReps.setText(r.toString())
+        }
+        addQuickBtn("+1 Wdh.") {
+            val r = (etReps.text.toString().toIntOrNull() ?: exercise.reps) + 1
+            etReps.setText(r.toString())
         }
 
-        infoRunnable.run()
+        container.addView(lblWeight)
+        container.addView(etWeight)
+        container.addView(lblReps)
+        container.addView(etReps)
+        container.addView(quickRow)
 
-        bottomSheet.setOnDismissListener {
-            infoHandler.removeCallbacks(infoRunnable)
-        }
-
-        view.findViewById<ImageButton>(R.id.btnCloseBottomSheet).setOnClickListener {
-            bottomSheet.dismiss()
-        }
-
-        bottomSheet.setContentView(view)
-        bottomSheet.show()
+        AlertDialog.Builder(this)
+            .setTitle(exercise.name)
+            .setView(container)
+            .setPositiveButton("Übernehmen") { _, _ ->
+                val newWeight = etWeight.text.toString().replace(",", ".").toDoubleOrNull() ?: exercise.weight
+                val newReps = (etReps.text.toString().toIntOrNull() ?: exercise.reps).coerceAtLeast(1)
+                exercise.weight = newWeight
+                exercise.reps = newReps
+                val wText = if (newWeight == newWeight.toLong().toDouble()) "${newWeight.toLong()}kg" else "${newWeight}kg"
+                exercise.baseStats = "${exercise.totalSets} x ${exercise.reps} - $wText"
+                exercise.displayedStats = formatPersistentStats(exercise)
+                adapter.notifyDataSetChanged()
+                Toast.makeText(this, "Live aktualisiert: ${exercise.baseStats}", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Schließen", null)
+            .show()
     }
 
     private fun setupDragAndDrop(rv: RecyclerView) {
@@ -891,14 +1073,29 @@ class ActiveTrainingActivity : AppCompatActivity() {
 
             allExercises.clear()
             allExercises.addAll(rawExercises)
+            allExercises.forEach { it.displayedStats = formatPersistentStats(it) }
             
             filterExercises()
             updateTabSelectionUI()
         }
     }
 
+    private fun confirmFinishWorkout() {
+        val completedSets = allExercises.filter { it.type == ActiveExerciseAdapter.Type.EXERCISE }.sumOf { it.completedSets }
+        val totalSets = allExercises.filter { it.type == ActiveExerciseAdapter.Type.EXERCISE }.sumOf { it.totalSets }
+        val pausedExtra = if (isWorkoutPaused && pauseStartedAtMs > 0L) (System.currentTimeMillis() - pauseStartedAtMs) else 0L
+        val elapsedMin = ((System.currentTimeMillis() - totalStartTime - pausedTotalAccumulatedMs - pausedExtra).coerceAtLeast(0L) / 60000).toInt()
+        AlertDialog.Builder(this)
+            .setTitle("Training beenden?")
+            .setMessage("Bisher abgeschlossen: $completedSets von $totalSets Sätzen (aktive Dauer: $elapsedMin Min).\nMöchtest du das Training jetzt speichern und beenden?")
+            .setPositiveButton("Speichern & beenden") { _, _ -> finishWorkout() }
+            .setNegativeButton("Weitertrainieren", null)
+            .show()
+    }
+
     private fun finishWorkout() {
-        val elapsedMillis = System.currentTimeMillis() - totalStartTime
+        val pausedExtra = if (isWorkoutPaused && pauseStartedAtMs > 0L) (System.currentTimeMillis() - pauseStartedAtMs) else 0L
+        val elapsedMillis = (System.currentTimeMillis() - totalStartTime - pausedTotalAccumulatedMs - pausedExtra).coerceAtLeast(0L)
         val durationMin = (elapsedMillis / 60000).toInt()
 
         val currentAbsIndex = if (currentExerciseIndex == -1) -1 else {

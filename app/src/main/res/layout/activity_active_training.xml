@@ -150,7 +150,7 @@
                     <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="16dp"
+                        android:layout_marginStart="12dp"
                         android:orientation="vertical"
                         android:gravity="center">
 
@@ -207,6 +207,39 @@
                                 tools:ignore="SmallSp" />
                         </LinearLayout>
                     </LinearLayout>
+                </LinearLayout>
+
+                <!-- Quick Controls: Zurück, Pause/Fortsetzen, Live-Gewicht Hinweis -->
+                <LinearLayout
+                    android:id="@+id/llQuickWorkoutControls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="6dp">
+
+                    <Button
+                        android:id="@+id/btnPrevExerciseStep"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="36dp"
+                        android:layout_marginEnd="6dp"
+                        android:backgroundTint="@color/button_grey"
+                        android:text="Zurück"
+                        android:textColor="@color/white"
+                        android:textSize="11sp" />
+
+                    <Button
+                        android:id="@+id/btnPauseResumeWorkout"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="6dp"
+                        android:backgroundTint="?attr/selected_red"
+                        android:text="Pause"
+                        android:textColor="@color/white"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <TextView

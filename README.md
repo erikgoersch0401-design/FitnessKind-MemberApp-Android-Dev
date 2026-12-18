@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 00:12 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Plandetails-Header (Ersteller, PDF, Play, Abo, Kalender, Info/Muskeln) fixiert (nur Inhalt unter Info/Muskeln scrollt) + Ersteller-Profilbildrahmen, Online-/Verifiziert-Status & automatisches Kundenservice-Profilbild-Fallback.**
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 00:26 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Trainingsplan-Erstellung auf 3 kompakte Schritte mit Split-Vorlagen & Live-Suche vereinfacht + Play-Ablauf (ActiveTrainingActivity) um Pause/Fortsetzen, Zurück, Ton/Vibration, Wakelock, Live-Gewicht/-Wdh. & Beenden-Abfrage erweitert.**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  
@@ -253,6 +253,8 @@ The primary UI container (`ProfileActivity`) hosts the bottom navigation bar man
 ---
 
 ## Update-Log (immer pflegen)
+
+- **19.12.2026, 00:26 Uhr (MEZ) · Goal erreicht:** Trainingsplan-Erstellung (`CreateTrainingPlanActivity.kt`, `activity_create_training_plan.xml`) von 5 auf **3 kompakte Schritte** vereinfacht (1: Ort + 1-Klick-Split-Vorlagen + Live-Muskel-Suche, 2: Übungen mit Live-Suche & Auswählen/Anpassen-Tabs, 3: Details + Live-Übersicht + Biomechanik-Prüfung + Speichern); zusätzlich Play-Ablauf (`ActiveTrainingActivity.kt`, `activity_active_training.xml`, `ActiveExerciseAdapter.kt`) um echten Pause/Fortsetzen-Button, Zurück-Schritt, Ton/Vibration bei Pausenende, Display-Wakelock, dauerhaft sichtbare Gewichte/Gerätewerte, Live-Gewichts-/Wdh.-Anpassung und Beenden-Sicherheitsabfrage erweitert. (Original-Backup weiterhin sicher in `docs/memory/trainingsplan-backup-2026-12-18/`.)
 
 - **19.12.2026, 00:12 Uhr (MEZ) · Goal erreicht:** Plandetails (`bottom_sheet_plan_details.xml`, `PlanDetailInfo.kt`, `TrainingsplaeneActivity.kt`, `SearchTrainingPlansActivity.kt`) optimiert: Ersteller-Bereich, PDF/Play/Abo/Kalender und Info/Muskeln-Tabs bleiben fest oben stehen (nur noch der Inhalt unterhalb von Info & Muskeln scrollt), plus `PlanCreatorAvatarBinder` für Profilbildrahmen, Online-/Verifiziert-/Rollen-Status und automatisches Kundenservice-Profilbild-Fallback bei System-/offiziellen oder foto-losen Erstellern. Gradle `:app:compileDebugKotlin` erfolgreich.
 

@@ -29,7 +29,7 @@ class ActiveExerciseAdapter(
 
     data class ActiveExercise(
         val name: String,
-        val baseStats: String,
+        var baseStats: String,
         val type: Type,
         var description: String = "Keine Beschreibung verfügbar.",
         var modelPath: String? = null,

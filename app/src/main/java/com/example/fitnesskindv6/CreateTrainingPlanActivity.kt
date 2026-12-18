@@ -59,8 +59,9 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         db = AppDatabase.getDatabase(this)
         initMachineConfigs()
         setupSteps()
+        selectLocation("Gym")
         updateStepVisibility()
-        
+
         findViewById<View>(R.id.btnCancelProcess).setOnClickListener {
             finish()
         }
@@ -73,25 +74,30 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.btnNextStep).setOnClickListener {
-            if (currentStep < 5) {
+            if (currentStep < 3) {
                 currentStep++
-                if (currentStep == 4) {
+                if (currentStep == 3) {
                     suggestPlanName()
                 }
                 updateStepVisibility()
             }
         }
-        
-        findViewById<View>(R.id.btnStep3Suggestions).setOnClickListener {
+
+        val showSelectMode: (View) -> Unit = {
             isStep3EditMode = false
             updateStepVisibility()
         }
-        
-        findViewById<View>(R.id.btnStep3EditSelected).setOnClickListener {
+        val showEditMode: (View) -> Unit = {
             isStep3EditMode = true
             updateStepVisibility()
         }
-        
+        findViewById<View?>(R.id.btnStep3Suggestions)?.setOnClickListener(showSelectMode)
+        findViewById<View?>(R.id.btnStep3EditSelected)?.setOnClickListener(showEditMode)
+        findViewById<View?>(R.id.btnTabModeSelectA)?.setOnClickListener(showSelectMode)
+        findViewById<View?>(R.id.btnTabModeEditA)?.setOnClickListener(showEditMode)
+        findViewById<View?>(R.id.btnTabModeSelectB)?.setOnClickListener(showSelectMode)
+        findViewById<View?>(R.id.btnTabModeEditB)?.setOnClickListener(showEditMode)
+
         findViewById<Button>(R.id.btnAddCreatedPlan).setOnClickListener {
             saveTrainingPlan()
         }
@@ -145,10 +151,14 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         findViewById<View>(plusId).setOnClickListener {
             val cur = tv.text.toString().toIntOrNull() ?: initial
             tv.text = (cur + step).toString()
+            if (currentStep == 3) setupStep5Summary()
         }
         findViewById<View>(minusId).setOnClickListener {
             val cur = tv.text.toString().toIntOrNull() ?: initial
-            if (cur >= step) tv.text = (cur - step).toString()
+            if (cur >= step) {
+                tv.text = (cur - step).toString()
+                if (currentStep == 3) setupStep5Summary()
+            }
         }
     }
 
@@ -199,22 +209,43 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
     }
 
     private fun setupSteps() {
-        // Step 1: Location Selection
+        // Step 1: Ort + Schnellvorlagen + Muskelgruppen (Live-Suche)
         findViewById<View>(R.id.cbGym).setOnClickListener { selectLocation("Gym") }
         findViewById<View>(R.id.cbOutdoor).setOnClickListener { selectLocation("Outdoor") }
         findViewById<View>(R.id.cbHome).setOnClickListener { selectLocation("Home") }
 
-        // Step 2: Muscle Groups
         val muscles = listOf("Brust", "Arme", "Beine", "Rücken", "Schultern", "Bauch")
         val rv = findViewById<RecyclerView>(R.id.rvMuscleGrid)
         rv.layoutManager = GridLayoutManager(this@CreateTrainingPlanActivity, 2)
-        rv.adapter = MuscleSelectionAdapter(muscles)
+        val muscleAdapter = MuscleSelectionAdapter(muscles)
+        rv.adapter = muscleAdapter
 
-        findViewById<View>(R.id.btnConfirmSearchMuscle).setOnClickListener {
+        fun applyMusclePreset(presetMuscles: List<String>) {
+            selectedMuscles.clear()
+            selectedMuscles.addAll(presetMuscles)
+            muscleAdapter.notifyDataSetChanged()
+            Toast.makeText(this, "Auswahl: ${presetMuscles.joinToString(", ")}", Toast.LENGTH_SHORT).show()
+        }
+        findViewById<View?>(R.id.chipPresetGanzkoerper)?.setOnClickListener {
+            applyMusclePreset(listOf("Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch"))
+        }
+        findViewById<View?>(R.id.chipPresetOberkoerper)?.setOnClickListener {
+            applyMusclePreset(listOf("Brust", "Rücken", "Schultern", "Arme"))
+        }
+        findViewById<View?>(R.id.chipPresetUnterkoerper)?.setOnClickListener {
+            applyMusclePreset(listOf("Beine", "Bauch"))
+        }
+        findViewById<View?>(R.id.chipPresetPush)?.setOnClickListener {
+            applyMusclePreset(listOf("Brust", "Schultern", "Arme"))
+        }
+        findViewById<View?>(R.id.chipPresetPull)?.setOnClickListener {
+            applyMusclePreset(listOf("Rücken", "Arme", "Bauch"))
+        }
+
+        val filterMuscles = {
             val query = findViewById<EditText>(R.id.etSearchMuscle).text.toString().trim()
             val filtered = if (query.isEmpty()) muscles else muscles.filter { it.contains(query, ignoreCase = true) }
-            (rv.adapter as? MuscleSelectionAdapter)?.updateData(filtered)
-            
+            muscleAdapter.updateData(filtered)
             val tvNoResults = findViewById<TextView>(R.id.tvNoMuscleResults)
             if (filtered.isEmpty()) {
                 tvNoResults.text = getString(R.string.create_plan_no_results, query)
@@ -223,20 +254,31 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                 tvNoResults.visibility = View.GONE
             }
         }
+        findViewById<View>(R.id.btnConfirmSearchMuscle).setOnClickListener { filterMuscles() }
+        findViewById<EditText>(R.id.etSearchMuscle).addTextChangedListener { filterMuscles() }
 
-        // Step 3 initialization (Vertical Overview, Horizontal Edit)
+        // Step 2: Übungen auswählen & anpassen (Live-Suche)
         findViewById<RecyclerView>(R.id.rvExerciseSelection).apply {
             layoutManager = LinearLayoutManager(this@CreateTrainingPlanActivity, LinearLayoutManager.VERTICAL, false)
             adapter = ExerciseSelectionAdapter(emptyList())
         }
-        
-        findViewById<View>(R.id.btnConfirmSearchEx).setOnClickListener {
-            updateExerciseList()
+
+        findViewById<View>(R.id.btnConfirmSearchEx).setOnClickListener { updateExerciseList() }
+        findViewById<EditText>(R.id.etSearchExercise).addTextChangedListener {
+            if (currentStep == 2 && !isStep3EditMode) updateExerciseList()
         }
 
         findViewById<RecyclerView>(R.id.rvStep3EditSlider).apply {
             layoutManager = LinearLayoutManager(this@CreateTrainingPlanActivity, LinearLayoutManager.HORIZONTAL, false)
             adapter = ExerciseSliderAdapter(mutableListOf())
+        }
+
+        // Step 3: Live-Zusammenfassung bei Änderung von Name oder Schwierigkeit aktualisieren
+        findViewById<EditText>(R.id.etPlanName).addTextChangedListener {
+            if (currentStep == 3) setupStep5Summary()
+        }
+        findViewById<ChipGroup?>(R.id.cgPlanCategories)?.setOnCheckedStateChangeListener { _, _ ->
+            if (currentStep == 3) setupStep5Summary()
         }
     }
 
@@ -269,7 +311,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             h.indicator.visibility = View.GONE
             h.btnEdit.visibility = View.GONE
             h.tvStats.visibility = View.GONE
-            
+
             val isSelected = selectedMuscles.contains(muscle)
             val typedValue = android.util.TypedValue()
             h.itemView.context.theme.resolveAttribute(R.attr.surface_bg, typedValue, true)
@@ -278,7 +320,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
 
             h.cbSelect.setOnCheckedChangeListener(null)
             h.cbSelect.isChecked = isSelected
-            
+
             val toggle = {
                 if (selectedMuscles.contains(muscle)) {
                     selectedMuscles.remove(muscle)
@@ -298,46 +340,61 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         findViewById<CheckBox>(R.id.cbGym).isChecked = (loc == "Gym")
         findViewById<CheckBox>(R.id.cbOutdoor).isChecked = (loc == "Outdoor")
         findViewById<CheckBox>(R.id.cbHome).isChecked = (loc == "Home")
-        updateStepVisibility()
     }
 
     private fun updateStepVisibility() {
         findViewById<View>(R.id.layoutStep1).visibility = if (currentStep == 1) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.layoutStep2).visibility = if (currentStep == 2) View.VISIBLE else View.GONE
-        
-        val showStep3Selection = currentStep == 3 && !isStep3EditMode
-        val showStep3Edit = currentStep == 3 && isStep3EditMode
-        
-        findViewById<View>(R.id.layoutStep3).visibility = if (showStep3Selection) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.layoutStep3EditSelected).visibility = if (showStep3Edit) View.VISIBLE else View.GONE
-        
-        findViewById<View>(R.id.layoutStep4).visibility = if (currentStep == 4) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.layoutStep5).visibility = if (currentStep == 5) View.VISIBLE else View.GONE
+        findViewById<View?>(R.id.layoutStep2)?.visibility = View.GONE
+
+        val showStep2Selection = currentStep == 2 && !isStep3EditMode
+        val showStep2Edit = currentStep == 2 && isStep3EditMode
+
+        findViewById<View>(R.id.layoutStep3).visibility = if (showStep2Selection) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.layoutStep3EditSelected).visibility = if (showStep2Edit) View.VISIBLE else View.GONE
+
+        findViewById<View>(R.id.layoutStep4).visibility = if (currentStep == 3) View.VISIBLE else View.GONE
+        findViewById<View?>(R.id.layoutStep5)?.visibility = View.GONE
 
         findViewById<View>(R.id.btnPrevStep).visibility = if (currentStep > 1) View.VISIBLE else View.INVISIBLE
-        findViewById<View>(R.id.btnNextStep).visibility = if (currentStep < 5) View.VISIBLE else View.GONE
-        
-        findViewById<View>(R.id.layoutStep3Extras).visibility = if (currentStep == 3) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.btnNextStep).visibility = if (currentStep < 3) View.VISIBLE else View.GONE
 
-        findViewById<TextView>(R.id.tvStepTitle).text = getString(R.string.create_plan_step_format, currentStep)
+        findViewById<View>(R.id.layoutStep3Extras).visibility = if (currentStep == 2) View.VISIBLE else View.GONE
 
-        // Update Step 3 Mode Buttons color
+        val stepSubtitle = when (currentStep) {
+            1 -> "Schritt 1 / 3 · Ort & Muskeln"
+            2 -> "Schritt 2 / 3 · Übungen"
+            else -> "Schritt 3 / 3 · Details & Speichern"
+        }
+        findViewById<TextView>(R.id.tvStepTitle).text = stepSubtitle
+
+        // Update Step 2 Mode Buttons color & labels
         val btnEdit = findViewById<ImageButton>(R.id.btnStep3EditSelected)
         val btnSugg = findViewById<ImageButton>(R.id.btnStep3Suggestions)
         val activeColor = ContextCompat.getColor(this, R.color.selected_red)
         val inactiveColor = ContextCompat.getColor(this, android.R.color.transparent)
-        
         btnEdit.backgroundTintList = ColorStateList.valueOf(if (isStep3EditMode) activeColor else inactiveColor)
         btnSugg.backgroundTintList = ColorStateList.valueOf(if (!isStep3EditMode) activeColor else inactiveColor)
 
-        if (showStep3Selection) {
+        val editLabel = "Anpassen (${selectedExercises.size})"
+        findViewById<Button?>(R.id.btnTabModeEditA)?.text = editLabel
+        findViewById<Button?>(R.id.btnTabModeEditB)?.text = editLabel
+
+        if (showStep2Selection) {
             updateExerciseList()
         }
-        if (showStep3Edit) {
+        if (showStep2Edit) {
             setupStep3()
         }
-        if (currentStep == 5) {
+        if (currentStep == 3) {
             setupStep5Summary()
+        }
+    }
+
+    private fun selectedDifficultyLabel(): String {
+        return when (findViewById<ChipGroup?>(R.id.cgPlanCategories)?.checkedChipId) {
+            R.id.chipCatFortgeschritten -> "Fortgeschritten"
+            R.id.chipCatProfi -> "Profi"
+            else -> "Anfänger"
         }
     }
 
@@ -347,15 +404,27 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
         val tvLocation = findViewById<TextView>(R.id.tvSummaryCategory)
         val tvWarmup = findViewById<TextView>(R.id.tvSummaryWarmup)
         val tvCooldown = findViewById<TextView>(R.id.tvSummaryCooldown)
-        
-        tvName.text = findViewById<EditText>(R.id.etPlanName).text.toString()
-        tvMuscles.text = getString(R.string.create_plan_summary_muscles_label, selectedMuscles.joinToString(", "))
-        tvLocation.text = getString(R.string.create_plan_summary_location, selectedLocation)
-        
+        val tvValBanner = findViewById<TextView?>(R.id.tvValidationBanner)
+
+        val currentName = findViewById<EditText>(R.id.etPlanName).text.toString().trim()
+        tvName.text = currentName.ifEmpty { "Mein Trainingsplan" }
+        tvMuscles.text = getString(R.string.create_plan_summary_muscles_label, selectedMuscles.joinToString(", ").ifEmpty { "Alle / Individuell" })
+        tvLocation.text = "${getString(R.string.create_plan_summary_location, selectedLocation.ifEmpty { "Gym" })} · ${selectedDifficultyLabel()}"
+
         val warmupVal = findViewById<TextView>(R.id.tvWarmValue).text.toString().toIntOrNull() ?: 5
         val coolVal = findViewById<TextView>(R.id.tvCoolValue).text.toString().toIntOrNull() ?: 5
         tvWarmup.text = getString(R.string.create_plan_summary_warmup, warmupVal)
         tvCooldown.text = getString(R.string.create_plan_summary_cooldown, coolVal)
+
+        if (tvValBanner != null) {
+            val hints = TrainingPlanValidator.validate(selectedExercises, selectedLocation, selectedDifficultyLabel())
+            if (hints.isNotEmpty()) {
+                tvValBanner.text = hints.joinToString("\n") { "${it.title}: ${it.message}" }
+                tvValBanner.visibility = View.VISIBLE
+            } else {
+                tvValBanner.visibility = View.GONE
+            }
+        }
 
         val rv = findViewById<RecyclerView>(R.id.rvPlanSummaryExercises)
         rv.layoutManager = LinearLayoutManager(this)
@@ -363,10 +432,10 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             inner class VH(v: View) : RecyclerView.ViewHolder(v) {
                 val tv = v as TextView
             }
-            override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(TextView(p.context).apply { 
-                setPadding(16, 8, 16, 8)
-                setTextColor(ContextCompat.getColor(this@CreateTrainingPlanActivity, android.R.color.white))
-                textSize = 16f
+            override fun onCreateViewHolder(p: ViewGroup, t: Int) = VH(TextView(p.context).apply {
+                setPadding(12, 6, 12, 6)
+                setTextColor(ThemeHelper.getColorFromAttr(this@CreateTrainingPlanActivity, R.attr.text_primary))
+                textSize = 14f
             })
             override fun onBindViewHolder(h: RecyclerView.ViewHolder, p: Int) {
                 val name = selectedExercises[p]
@@ -376,7 +445,7 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
                 } else if (stat != null) {
                     getString(R.string.create_plan_value_placeholder)
                 } else ""
-                (h as VH).tv.text = if (detail.isNotEmpty()) "$name ($detail)" else name
+                (h as VH).tv.text = if (detail.isNotEmpty()) "• $name ($detail)" else "• $name"
             }
             override fun getItemCount() = selectedExercises.size
         }
@@ -387,8 +456,12 @@ class CreateTrainingPlanActivity : AppCompatActivity() {
             val allEx = allExercisesFromDb ?: db.getExerciseDaoWorkaround().also { allExercisesFromDb = it }
             val query = findViewById<EditText>(R.id.etSearchExercise).text.toString().trim()
             
-            var filtered = allEx.filter { ex -> 
-                selectedMuscles.any { m -> ex.muskelgruppe.contains(m, ignoreCase = true) }
+            var filtered = if (selectedMuscles.isEmpty()) {
+                allEx
+            } else {
+                allEx.filter { ex ->
+                    selectedMuscles.any { m -> ex.muskelgruppe.contains(m, ignoreCase = true) }
+                }
             }
             
             if (query.isNotEmpty()) {

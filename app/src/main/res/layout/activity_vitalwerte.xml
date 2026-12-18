@@ -28,6 +28,7 @@
                     android:layout_height="40dp"
                     android:layout_marginStart="16dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Zurueck"
                     android:src="@drawable/ic_back"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
@@ -52,6 +53,7 @@
                     android:layout_height="40dp"
                     android:layout_marginEnd="16dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Vitalwerte Einstellungen"
                     android:src="@android:drawable/ic_dialog_info"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
@@ -72,10 +74,10 @@
             android:id="@+id/llDateNav"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:background="?attr/background_primary"
             android:gravity="center"
             android:orientation="horizontal"
-            android:padding="16dp"
-            android:background="?attr/background_primary"
+            android:padding="14dp"
             app:layout_constraintTop_toBottomOf="@id/topHotbar">
 
             <ImageButton
@@ -83,21 +85,21 @@
                 style="@style/BitMeSelectionSquare"
                 android:layout_width="45dp"
                 android:layout_height="45dp"
-                android:src="@drawable/ic_arrow_back"
+                android:contentDescription="Vorheriger Tag"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                app:tint="@color/white"
-                android:contentDescription="Vorheriger Tag" />
+                android:src="@drawable/ic_arrow_back"
+                app:tint="@color/white" />
 
             <LinearLayout
                 android:id="@+id/llDateSelection"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:gravity="center"
-                android:orientation="horizontal"
                 android:clickable="false"
                 android:focusable="false"
+                android:gravity="center"
+                android:orientation="horizontal"
                 android:paddingHorizontal="8dp"
                 android:paddingVertical="4dp">
 
@@ -116,11 +118,11 @@
                 style="@style/BitMeSelectionSquare"
                 android:layout_width="45dp"
                 android:layout_height="45dp"
-                android:src="@drawable/ic_arrow_forward"
+                android:contentDescription="Naechster Tag"
                 android:padding="10dp"
                 android:scaleType="fitCenter"
-                app:tint="@color/white"
-                android:contentDescription="Nächster Tag" />
+                android:src="@drawable/ic_arrow_forward"
+                app:tint="@color/white" />
 
         </LinearLayout>
 
@@ -136,14 +138,107 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:padding="16dp">
 
-                <!-- Reihe 1: Herzschlag & Gewicht -->
-                <LinearLayout
+                <!-- Transparenz-Status: Quelle & Zeitstempel (Europe/Berlin) -->
+                <TextView
+                    android:id="@+id/tvVitalDataStatus"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
+                    android:layout_marginBottom="10dp"
+                    android:gravity="center"
+                    android:text="Quelle: Health Connect · Lade echte Messwerte..."
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="12sp" />
+
+                <!-- Sichtbare Fehleranzeige bei Health-Connect-Problemen -->
+                <TextView
+                    android:id="@+id/tvVitalErrorBanner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp"
+                    android:background="#33EF4444"
+                    android:padding="12dp"
+                    android:textColor="#FCA5A5"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <!-- Ehrlicher Leerzustand, wenn Health Connect verbunden ist aber keine echten Werte fuer den Tag vorliegen -->
+                <LinearLayout
+                    android:id="@+id/llNoRealVitalsCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="14dp"
+                    android:background="@drawable/bg_bottom_sheet"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="18dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:text="Keine echten Messwerte fuer diesen Tag"
+                        android:textColor="?attr/text_primary"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvNoRealVitalsHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="Es werden ausschliesslich echte Werte aus Health Connect angezeigt (keine Simulationen). Pruefe, ob deine Uhr oder Fitness-App Daten an Health Connect uebertraegt."
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnOpenHealthConnectEmpty"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="?attr/selected_red"
+                            android:text="Health Connect"
+                            android:textAllCaps="false"
+                            android:textColor="@android:color/white"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnRefreshVitalsEmpty"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:text="Aktualisieren"
+                            android:textAllCaps="false"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Dynamisches 2-Spalten-Raster: enthaelt NUR echte vorhandene Vital-Karten (keine Luecken!) -->
+                <LinearLayout
+                    android:id="@+id/llDynamicVitalsGrid"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <!-- Template-Pool (unsichtbar gehalten; nur vorhandene Karten werden in llDynamicVitalsGrid eingehaengt) -->
+                <LinearLayout
+                    android:id="@+id/llVitalCardPool"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
 
                     <LinearLayout
                         android:id="@+id/btnVitalHeart"
@@ -182,7 +277,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -242,7 +337,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -272,15 +367,6 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <!-- Reihe 2: Kalorien & Schlaf -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
 
                     <LinearLayout
                         android:id="@+id/btnVitalCalories"
@@ -319,7 +405,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -379,7 +465,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -401,15 +487,6 @@
                             android:textSize="13sp"
                             android:textStyle="bold" />
                     </LinearLayout>
-                </LinearLayout>
-
-                <!-- Reihe 3: Schritte & Trinken -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal"
-                    android:weightSum="2">
 
                     <LinearLayout
                         android:id="@+id/btnVitalSteps"
@@ -448,7 +525,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -508,7 +585,7 @@
                                     android:layout_height="wrap_content"
                                     android:text="--"
                                     android:textColor="?attr/text_primary"
-                                    android:textSize="16sp"
+                                    android:textSize="15sp"
                                     android:textStyle="bold" />
 
                                 <TextView
@@ -532,6 +609,126 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Weitere echte Messwerte aus Health Connect (Ruhepuls, SpO2, Distanz – nur wenn real vorhanden) -->
+                <LinearLayout
+                    android:id="@+id/llExtraRealMetrics"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="vertical"
+                    android:visibility="gone" />
+
+                <!-- CrownBot Vital-Coach & 3-Modi-Verbindung -->
+                <LinearLayout
+                    android:id="@+id/llCrownBotVitalSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:layout_marginBottom="20dp"
+                    android:background="@drawable/bg_bottom_sheet"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="CrownBot Vital-Coach"
+                                android:textColor="?attr/text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvCrownBotModeBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="Modus: InternCloud (FitnessKind)"
+                                android:textColor="?attr/selected_red"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <Button
+                            android:id="@+id/btnCrownBotConnectConfig"
+                            android:layout_width="wrap_content"
+                            android:layout_height="38dp"
+                            android:minWidth="0dp"
+                            android:paddingHorizontal="12dp"
+                            android:text="Verbindung"
+                            android:textAllCaps="false"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvCrownBotVitalSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:text="CrownBot analysiert deine echten Health-Connect-Werte und erklaert, was sie fuer einen gesunden Lebensstil bedeuten."
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/tvCrownBotVitalError"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="#26F59E0B"
+                        android:padding="8dp"
+                        android:textColor="#FCD34D"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+
+                    <!-- Dynamische Liste der CrownBot Lebensstil-Tipps fuer jeden vorhandenen echten Messwert -->
+                    <LinearLayout
+                        android:id="@+id/llCrownBotInsightsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:orientation="vertical" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnCrownBotRefreshTips"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:text="Live-Analyse"
+                            android:textAllCaps="false"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnAskCrownBotVitals"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="?attr/selected_red"
+                            android:text="CrownBot fragen"
+                            android:textAllCaps="false"
+                            android:textColor="@android:color/white"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
             </LinearLayout>
         </androidx.core.widget.NestedScrollView>
 
@@ -552,7 +749,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="Um deine Vitalwerte hier im Überblick haben zu können, muss Du eine Synchronisierung mit Health Connect durch führen."
+                android:text="Verbinde Health Connect, um ausschliesslich deine echten Vitalwerte zu sehen und persoenliche Lebensstil-Tipps von CrownBot zu erhalten."
                 android:textColor="?attr/text_primary"
                 android:textSize="16sp" />
 

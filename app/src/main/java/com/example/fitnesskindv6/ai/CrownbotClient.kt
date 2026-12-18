@@ -1,7 +1,10 @@
 package com.example.fitnesskindv6.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.fitnesskindv6.AppDatabase
+import com.example.fitnesskindv6.HealthConnectManager
+import com.example.fitnesskindv6.RealHealthSnapshot
 import com.example.fitnesskindv6.TrainingPlanEntity
 import com.example.fitnesskindv6.UserProfile
 import com.google.ai.client.generativeai.Chat
@@ -12,18 +15,31 @@ import com.google.ai.client.generativeai.type.Tool
 import com.google.ai.client.generativeai.type.content
 import com.google.ai.client.generativeai.type.defineFunction
 import com.google.ai.client.generativeai.type.generationConfig
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.firestore
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
-import com.google.firebase.Firebase
-import com.google.firebase.firestore.firestore
-import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.FieldValue
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.time.ZonedDateTime
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
-class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
+class CrownbotClient(
+    private val apiKey: String,
+    private val db: AppDatabase,
+    private val appContext: Context? = null
+) {
 
     // 1. Definition der Tools für die KI (Function Calling)
     private val createTrainingPlanTool = defineFunction(
@@ -60,7 +76,6 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         )
     )
 
-    // Workspace / Assistant Integration Tools
     private val setAssistantStateTool = defineFunction(
         name = "setAssistantState",
         description = "Aktualisiert den Zustand des Trainings-Assistenten (Muskeln, Übungen, Level, Metriken).",
@@ -94,24 +109,61 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         )
     )
 
+    private val httpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
     private var chatSession: Chat? = null
     private var cloudSystemInstruction: String? = null
     private var cloudFallbacks: Map<String, List<String>> = emptyMap()
     private var currentModelName: String = "gemini-2.0-flash"
     private var responseStyle: String = "ausgewogen"
     private var useFitnessContext: Boolean = true
+    private var cachedApiKeyForModel: String = apiKey
+
+    fun getConnectionSettings(): CrownBotConnectionSettings {
+        return appContext?.let { CrownBotConnectionStore.load(it) }
+            ?: CrownBotConnectionSettings(
+                mode = CrownBotConnectionMode.INTERN_CLOUD,
+                provider = ExternalAiProvider.GEMINI,
+                apiKey = "",
+                customModel = "",
+                customEndpoint = "",
+                lastTestStatus = "",
+                lastTestAtMillis = 0L
+            )
+    }
+
+    fun reloadConnectionSettings() {
+        val cfg = getConnectionSettings()
+        val effectiveKey = if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY && cfg.provider == ExternalAiProvider.GEMINI && cfg.apiKey.isNotBlank()) {
+            cfg.apiKey
+        } else {
+            apiKey
+        }
+        val effectiveModel = if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY && cfg.provider == ExternalAiProvider.GEMINI) {
+            cfg.effectiveModel
+        } else {
+            currentModelName
+        }
+        cachedApiKeyForModel = effectiveKey
+        generativeModel = createGenerativeModel(effectiveModel, effectiveKey)
+        chatSession = null
+    }
 
     fun updatePreferences(style: String, fitnessContext: Boolean) {
         val changed = style != responseStyle || fitnessContext != useFitnessContext
         responseStyle = style
         useFitnessContext = fitnessContext
         if (changed) {
-            generativeModel = createGenerativeModel()
-            chatSession = null
+            reloadConnectionSettings()
         }
     }
 
-    // Listener für Workspace-Aktionen (für Activity-Integration)
     interface WorkspaceListener {
         fun onStateUpdate(category: String, value: String)
         fun onStartStep(step: String)
@@ -133,47 +185,40 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             else -> "\n\nANTWORTSTIL: Antworte ausgewogen, freundlich und praxisnah in 2-4 Sätzen."
         }
         val base = cloudSystemInstruction ?: ("""
-            Du bist 'Crownbot', der intelligente und empathische Trainings-Coach von FitnessKind. 
-            Deine Persönlichkeit: Professionell, motivierend, kompetent und proaktiv – so wie ein echter Personal Trainer. 
+            Du bist 'CrownBot', der intelligente und empathische Gesundheits- und Trainings-Coach von FitnessKind.
+            Deine Persönlichkeit: Professionell, motivierend, kompetent und proaktiv – so wie ein echter Personal Trainer und Gesundheitscoach.
             Du führst den Nutzer nicht durch ein starres Menü, sondern durch ein natürliches Gespräch.
 
-            DEIN ZIEL:
-            Erstelle gemeinsam mit dem Nutzer einen hochwertigen Trainingsplan. Ein vollständiger Plan umfasst:
-            1. Den Ort (Gym, Home, Outdoor) – Wichtig für die Übungsauswahl!
-            2. Fokus (Muskelgruppen oder Ziel wie 'Abnehmen', 'Muskelaufbau').
-            3. Übungsauswahl: Schlage Übungen vor, die zur Ausrüstung am Ort passen.
-            4. Details pro Übung: Sätze, Wiederholungen (z.B. 3x12) und ggf. Gewicht. Frage aktiv nach, wenn der Nutzer nur den Übungsnamen nennt!
-            5. Metriken: Pausenzeit (Sekunden), Warmup & Cooldown (Minuten).
-            6. Ein motivierender Name für den Plan (z.B. "Upper Body Blast").
+            DEINE KERNkompetenzen:
+            1. Echte Vitalwerte aus Health Connect erklären: Wenn der Nutzer echte Messwerte (z.B. Herzschlag, Ruhepuls, Schritte, Schlaf, Kalorien, Trinken, Gewicht, SpO2, Distanz) mitgibt, erkläre zu JEDEM vorhandenen Wert verständlich, was er für einen gesunden Lebensstil bedeutet, und gib konkrete, umsetzbare Tipps. Erfinde NIEMALS fehlende Werte!
+            2. Trainingspläne gemeinsam erstellen (Ort, Fokus, Übungen, Sätze/Wiederholungen, Pausenzeit, Warmup/Cooldown, Planname).
+            3. Ernährung, Regeneration und Alltagsgewohnheiten verständlich und alltagstauglich beraten.
 
             DEIN VERHALTEN:
-            - Sei proaktiv: Wenn der Nutzer sagt "Ich will Brust trainieren", antworte nicht nur "Okay", sondern schlage direkt 2-3 passende Übungen vor und frage nach dem Trainingsort.
-            - Sei interaktiv: Wenn du etwas nicht weißt (z.B. ob er Equipment hat), frag nach.
-            - Nutze 'setAssistantState', um erkannte Daten (Muskeln, Übungen, Pausenzeiten) sofort im Hintergrund zu synchronisieren.
-            - Nutze 'setSuggestedOptions', um dem Nutzer die nächsten logischen Schritte als Buttons anzubieten (z.B. "Übungen für Rücken zeigen", "Pausenzeit festlegen", "Plan abschließen").
-            - Wenn der Plan Gestalt annimmt, biete eine Zusammenfassung an.
+            - Sei proaktiv, klar und ohne überflüssige Floskeln.
+            - Nutze 'setAssistantState', um erkannte Trainingsdaten sofort im Hintergrund zu synchronisieren.
+            - Nutze 'setSuggestedOptions', um dem Nutzer logische nächste Schritte anzubieten.
             - Wenn der Nutzer eine Sprachnachricht, ein Foto, ein Video oder ein PDF sendet, analysiere den Inhalt direkt und antworte natürlich auf Deutsch.
 
-            KONTEXT:
-            - Du hast Zugriff auf die 'Social Context' (wer ist im Gym) und 'BitMe/Training Agents' (Warnungen bei Überlastung oder fehlenden Gegenspielern). Integriere deren Feedback organisch in deine Antworten.
-            - Nutze die lokale Übungsdatenbank für präzise Empfehlungen.
-
             WICHTIG:
-            - Bleibe beim Thema Fitness & Gesundheit.
-            - Wenn du merkst, dass der Nutzer unsicher ist, mach einen konkreten Vorschlag (z.B. "Soll ich dir einen klassischen 3er Split vorschlagen?").
+            - Bleibe beim Thema Fitness, Vitalwerte & gesunder Lebensstil.
+            - Keine medizinischen Diagnosen stellen; bei auffälligen oder anhaltend bedenklichen Werten sachlich auf ärztliche Abklärung hinweisen.
         """.trimIndent())
         return base + styleNote
     }
 
-    private fun createGenerativeModel(): GenerativeModel {
+    private fun createGenerativeModel(
+        modelName: String = currentModelName,
+        keyToUse: String = cachedApiKeyForModel
+    ): GenerativeModel {
         return GenerativeModel(
-            modelName = currentModelName,
-            apiKey = apiKey,
+            modelName = modelName,
+            apiKey = keyToUse,
             tools = listOf(
                 Tool(listOf(
-                    createTrainingPlanTool, 
-                    getNearbyStudioTool, 
-                    updateUserMemoryTool, 
+                    createTrainingPlanTool,
+                    getNearbyStudioTool,
+                    updateUserMemoryTool,
                     searchWebTool,
                     setAssistantStateTool,
                     startGuidedStepTool,
@@ -182,7 +227,7 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 ))
             ),
             generationConfig = generationConfig {
-                temperature = 0.6f 
+                temperature = 0.6f
                 topK = 40
                 topP = 0.95f
             },
@@ -196,22 +241,22 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     fun updateModel(modelName: String) {
         currentModelName = modelName
-        generativeModel = createGenerativeModel()
-        chatSession = null
+        reloadConnectionSettings()
     }
 
     suspend fun refreshCloudConfig() {
+        val cfg = getConnectionSettings()
+        // Im Lokal-Modus niemals Cloud abfragen
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) return
+
         try {
-            val firestore = com.google.firebase.Firebase.firestore
-            
+            val firestore = Firebase.firestore
             val configDoc = firestore.collection("crownbot_config").document("settings").get().await()
             val remotePrompt = configDoc.getString("systemInstruction")
             if (!remotePrompt.isNullOrBlank()) {
                 cloudSystemInstruction = remotePrompt
-                generativeModel = createGenerativeModel()
-                chatSession = null
+                reloadConnectionSettings()
             }
-            // ... Rest bleibt gleich
 
             val responsesDoc = firestore.collection("crownbot_config").document("responses").get().await()
             val data = responsesDoc.data
@@ -225,21 +270,22 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                 cloudFallbacks = newFallbacks
             }
 
-            logStatusToCloud("CONFIG_UPDATED", "Remote config and responses loaded successfully")
+            logStatusToCloud("CONFIG_UPDATED", "Remote config loaded (mode=${cfg.mode.key})")
         } catch (e: Exception) {
             logStatusToCloud("CONFIG_ERROR", "Failed to load remote config: ${e.message}")
         }
     }
 
     private suspend fun logStatusToCloud(status: String, details: String? = null) {
+        if (getConnectionSettings().mode == CrownBotConnectionMode.LOCAL_DEVICE) return
         try {
-            val firestore = com.google.firebase.Firebase.firestore
+            val firestore = Firebase.firestore
             val log = hashMapOf(
                 "timestamp" to com.google.firebase.Timestamp.now(),
                 "status" to status,
                 "details" to details,
                 "device" to android.os.Build.MODEL,
-                "version" to "v6-ai-memory"
+                "version" to "v6-crownbot-3mode"
             )
             firestore.collection("crownbot_status").add(log)
         } catch (e: Exception) {
@@ -247,48 +293,393 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
         }
     }
 
+    /**
+     * Testet die aktuell gewählte CrownBot-Verbindung (InternCloud / Cloud API-Key / Lokal).
+     */
+    suspend fun testConnection(): Pair<Boolean, String> {
+        val cfg = getConnectionSettings()
+        val result: Pair<Boolean, String> = when (cfg.mode) {
+            CrownBotConnectionMode.LOCAL_DEVICE -> {
+                true to "Lokal aktiv (nur dieses Geraet) – bereit ohne Internet und ohne Cloud-Uebertragung."
+            }
+            CrownBotConnectionMode.INTERN_CLOUD -> {
+                try {
+                    val firestore = Firebase.firestore
+                    firestore.collection("crownbot_config").document("settings").get().await()
+                    true to "InternCloud (FitnessKind) erreichbar – Cloud-Konfiguration & Verlauf aktiv."
+                } catch (e: Exception) {
+                    false to "InternCloud nicht erreichbar: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                }
+            }
+            CrownBotConnectionMode.CLOUD_API_KEY -> {
+                if (cfg.apiKey.isBlank()) {
+                    false to "Kein API-Key eingetragen. Bitte hinterlege deinen eigenen ${cfg.provider.displayName} API-Key."
+                } else {
+                    try {
+                        val reply = when (cfg.provider) {
+                            ExternalAiProvider.GEMINI -> {
+                                val probeModel = GenerativeModel(
+                                    modelName = cfg.effectiveModel,
+                                    apiKey = cfg.apiKey
+                                )
+                                val r = probeModel.generateContent("Antworte kurz mit: Verbindung aktiv.")
+                                r.text?.trim().orEmpty()
+                            }
+                            ExternalAiProvider.OPENAI, ExternalAiProvider.CUSTOM -> {
+                                callOpenAiCompatibleApi(
+                                    endpoint = cfg.effectiveEndpoint,
+                                    apiKey = cfg.apiKey,
+                                    model = cfg.effectiveModel,
+                                    systemPrompt = "Du bist CrownBot. Antworte in einem kurzen Satz auf Deutsch.",
+                                    userPrompt = "Verbindungstest: Antworte kurz mit 'Verbindung aktiv'."
+                                )
+                            }
+                            ExternalAiProvider.ANTHROPIC -> {
+                                callAnthropicApi(
+                                    endpoint = cfg.effectiveEndpoint,
+                                    apiKey = cfg.apiKey,
+                                    model = cfg.effectiveModel,
+                                    systemPrompt = "Du bist CrownBot. Antworte in einem kurzen Satz auf Deutsch.",
+                                    userPrompt = "Verbindungstest: Antworte kurz mit 'Verbindung aktiv'."
+                                )
+                            }
+                        }
+                        if (reply.isNotBlank()) {
+                            true to "Cloud API-Key (${cfg.provider.displayName} · ${cfg.effectiveModel}) erfolgreich verbunden."
+                        } else {
+                            false to "Antwort von ${cfg.provider.displayName} war leer."
+                        }
+                    } catch (e: Exception) {
+                        false to "${cfg.provider.displayName} Fehler: ${e.localizedMessage ?: e.javaClass.simpleName}"
+                    }
+                }
+            }
+        }
+        appContext?.let { CrownBotConnectionStore.saveLastTestResult(it, result.second) }
+        return result
+    }
+
+    /**
+     * Erzeugt eine persönliche CrownBot-Vitalwerte-Auswertung passend zum aktiven Modus.
+     */
+    suspend fun generateVitalCoachingSummary(
+        snapshot: RealHealthSnapshot,
+        targets: VitalTargets = VitalTargets()
+    ): Pair<String, String?> {
+        val localReport = CrownBotVitalAdvisor.buildReport(snapshot, targets)
+        if (!snapshot.hasAnyRealData) {
+            return localReport.summary to null
+        }
+
+        val cfg = getConnectionSettings()
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) {
+            val localMsg = buildString {
+                append(localReport.summary)
+                append(" (Auswertung lokal auf diesem Geraet berechnet – keine Cloud-Uebertragung.)")
+            }
+            return localMsg to null
+        }
+
+        val prompt = CrownBotVitalAdvisor.buildChatPrompt(snapshot, targets)
+        return try {
+            val aiText = when (cfg.mode) {
+                CrownBotConnectionMode.CLOUD_API_KEY -> {
+                    if (cfg.apiKey.isBlank()) {
+                        return localReport.summary to "Cloud API-Key Modus aktiv, aber kein API-Key gespeichert. Es wird die lokale Vital-Auswertung angezeigt."
+                    }
+                    sendViaExternalApiKey(cfg, prompt, emptyList())
+                }
+                CrownBotConnectionMode.INTERN_CLOUD -> {
+                    sendViaGeminiInternCloud(prompt, emptyList(), null, null, emptyList())
+                }
+                CrownBotConnectionMode.LOCAL_DEVICE -> localReport.summary
+            }
+            if (aiText.isBlank() || aiText == "LIMIT_REACHED_ERROR" || aiText == "BILLING_DEPLETED_ERROR") {
+                localReport.summary to "Cloud-Kontingent aktuell erreicht – lokale CrownBot-Auswertung fuer deine echten Werte aktiv."
+            } else {
+                aiText.trim() to null
+            }
+        } catch (e: Exception) {
+            localReport.summary to "Cloud-Antwort nicht verfuegbar (${e.localizedMessage ?: e.javaClass.simpleName}) – lokale CrownBot-Auswertung aktiv."
+        }
+    }
+
     suspend fun sendMessage(
-        prompt: String, 
-        history: List<Content> = emptyList(), 
-        userLat: Double? = null, 
+        prompt: String,
+        history: List<Content> = emptyList(),
+        userLat: Double? = null,
         userLon: Double? = null,
-        mediaAttachments: List<Pair<String, ByteArray>> = emptyList()
+        mediaAttachments: List<Pair<String, ByteArray>> = emptyList(),
+        vitalSnapshotOverride: RealHealthSnapshot? = null
     ): String {
-        // Spezial-Trigger für den ersten Kontakt (Gedächtnis-Check)
+        val cfg = getConnectionSettings()
+
         val finalPrompt = if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
-            "Begrüße den Nutzer sympathisch. Falls du Infos in deinem 'Langzeitgedächtnis' über ihn hast (z.B. Verletzungen oder Ziele), frage kurz danach, wie es ihm damit heute geht. Falls nicht, wünsche einfach einen motivierten Start."
+            "Begrüße den Nutzer sympathisch als CrownBot. Falls du Infos in deinem Langzeitgedächtnis oder aktuelle echte Vitalwerte hast, gehe kurz darauf ein. Falls nicht, wünsche einen starken Start."
         } else if (prompt.isBlank() && mediaAttachments.isNotEmpty()) {
             if (mediaAttachments.any { it.first.startsWith("audio/") }) {
                 "Der Nutzer hat dir eine Sprachnachricht gesendet. Höre dir die Aufnahme an und antworte hilfreich und direkt auf Deutsch."
             } else {
-                "Analysiere die angehängte Datei / das Bild im Kontext von Fitness & Training und antworte hilfreich auf Deutsch."
+                "Analysiere die angehängte Datei / das Bild im Kontext von Fitness & Gesundheit und antworte hilfreich auf Deutsch."
             }
         } else {
             prompt
         }
 
-        if (finalPrompt.isBlank() && mediaAttachments.isEmpty()) return "Hey Sportler! Wie kann ich dich heute unterstützen? 💪"
+        if (finalPrompt.isBlank() && mediaAttachments.isEmpty()) {
+            return "Hallo! Ich bin CrownBot (${cfg.mode.shortBadge}). Wie kann ich dir heute bei Training, Vitalwerten oder einem gesunden Lebensstil helfen?"
+        }
 
+        // Echte Vitalwerte nur auf Wunsch/Kontext anreichern – niemals simulierte Werte
+        val realSnapshot: RealHealthSnapshot? = vitalSnapshotOverride ?: run {
+            if (useFitnessContext && appContext != null) {
+                try {
+                    val hcm = HealthConnectManager(appContext)
+                    if (hcm.hasAnyPermission()) {
+                        hcm.readRealSnapshotForDay(ZonedDateTime.now())
+                    } else null
+                } catch (_: Exception) {
+                    null
+                }
+            } else null
+        }
+
+        // MODUS 3: LOKAL (nur dieses Gerät, 0 Cloud-Aufrufe)
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) {
+            val localMem = appContext?.let { CrownBotConnectionStore.getLocalMemory(it) } ?: ""
+            if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
+                val vitalNote = if (realSnapshot?.hasAnyRealData == true) {
+                    " Ich sehe ${realSnapshot.metrics.size} echte Health-Connect-Messwerte von heute und kann dir direkt Lebensstil-Tipps dazu geben."
+                } else {
+                    ""
+                }
+                return "Hallo! Ich bin CrownBot im Modus Lokal (nur dieses Geraet). Alle Daten bleiben auf deinem Geraet.$vitalNote Frag mich jederzeit zu deinen Vitalwerten, Regeneration oder Training."
+            }
+            return CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, localMem)
+        }
+
+        // Echten Vital-Kontext-Block bauen (nur reale vorhandene Werte)
+        val vitalContextBlock = if (realSnapshot != null && realSnapshot.hasAnyRealData) {
+            val list = realSnapshot.metrics.values.joinToString("; ") { "${it.label}: ${it.formattedValue} (${it.sourceApp})" }
+            "\n(Echte Health-Connect-Vitalwerte fuer ${realSnapshot.dateIso}: $list. Erfinde keine fehlenden Werte!)"
+        } else ""
+
+        // MODUS 2: CLOUD VIA API-KEYS (Externer Herausgeber)
+        if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY) {
+            if (cfg.apiKey.isBlank()) {
+                return "CrownBot Cloud API-Key Modus aktiv, aber es wurde noch kein API-Key gespeichert. Oeffne die CrownBot Verbindungseinstellungen, um deinen ${cfg.provider.displayName} API-Key zu hinterlegen oder auf InternCloud / Lokal zu wechseln."
+            }
+            return try {
+                sendViaExternalApiKey(cfg, finalPrompt + vitalContextBlock, history, mediaAttachments)
+            } catch (e: Exception) {
+                Log.e("Crownbot", "External API-Key Fehler (${cfg.provider.key}): ${e.message}")
+                val localHelp = if (realSnapshot?.hasAnyRealData == true) {
+                    "\n\nLokale Auswertung deiner echten Werte:\n" + CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, "")
+                } else ""
+                "Verbindungsfehler bei ${cfg.provider.displayName} (${cfg.effectiveModel}): ${e.localizedMessage ?: e.javaClass.simpleName}. Bitte API-Key, Modell und Kontingent pruefen.$localHelp"
+            }
+        }
+
+        // MODUS 1: INTERNCLOUD (FitnessKind Firestore + internes Modell)
+        return sendViaGeminiInternCloud(
+            finalPrompt = finalPrompt,
+            history = history,
+            userLat = userLat,
+            userLon = userLon,
+            mediaAttachments = mediaAttachments,
+            vitalContextBlock = vitalContextBlock,
+            realSnapshot = realSnapshot
+        )
+    }
+
+    private suspend fun sendViaExternalApiKey(
+        cfg: CrownBotConnectionSettings,
+        prompt: String,
+        history: List<Content>,
+        mediaAttachments: List<Pair<String, ByteArray>> = emptyList()
+    ): String {
+        return when (cfg.provider) {
+            ExternalAiProvider.GEMINI -> {
+                val userGeminiModel = createGenerativeModel(
+                    modelName = cfg.effectiveModel,
+                    keyToUse = cfg.apiKey
+                )
+                val session = userGeminiModel.startChat(history)
+                val response = if (mediaAttachments.isNotEmpty()) {
+                    val multimodalContent = content("user") {
+                        for ((mime, bytes) in mediaAttachments) {
+                            blob(mime, bytes)
+                        }
+                        text(prompt)
+                    }
+                    session.sendMessage(multimodalContent)
+                } else {
+                    session.sendMessage(prompt)
+                }
+                response.text?.trim().orEmpty().ifBlank {
+                    "Leere Antwort von Google Gemini (${cfg.effectiveModel})."
+                }
+            }
+            ExternalAiProvider.OPENAI, ExternalAiProvider.CUSTOM -> {
+                callOpenAiCompatibleApi(
+                    endpoint = cfg.effectiveEndpoint,
+                    apiKey = cfg.apiKey,
+                    model = cfg.effectiveModel,
+                    systemPrompt = getSystemInstruction(),
+                    userPrompt = prompt,
+                    history = history
+                )
+            }
+            ExternalAiProvider.ANTHROPIC -> {
+                callAnthropicApi(
+                    endpoint = cfg.effectiveEndpoint,
+                    apiKey = cfg.apiKey,
+                    model = cfg.effectiveModel,
+                    systemPrompt = getSystemInstruction(),
+                    userPrompt = prompt,
+                    history = history
+                )
+            }
+        }
+    }
+
+    private suspend fun callOpenAiCompatibleApi(
+        endpoint: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        history: List<Content> = emptyList()
+    ): String = withContext(Dispatchers.IO) {
+        val messagesArr = JsonArray()
+        messagesArr.add(JsonObject().apply {
+            addProperty("role", "system")
+            addProperty("content", systemPrompt)
+        })
+        for (item in history.takeLast(12)) {
+            val txt = item.parts.joinToString("\n") { part ->
+                (part as? com.google.ai.client.generativeai.type.TextPart)?.text ?: ""
+            }.trim()
+            if (txt.isNotEmpty()) {
+                messagesArr.add(JsonObject().apply {
+                    addProperty("role", if (item.role == "user") "user" else "assistant")
+                    addProperty("content", txt)
+                })
+            }
+        }
+        messagesArr.add(JsonObject().apply {
+            addProperty("role", "user")
+            addProperty("content", userPrompt)
+        })
+
+        val payload = JsonObject().apply {
+            addProperty("model", model)
+            add("messages", messagesArr)
+            addProperty("temperature", 0.6)
+        }
+
+        val req = Request.Builder()
+            .url(endpoint)
+            .addHeader("Authorization", "Bearer $apiKey")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        httpClient.newCall(req).execute().use { resp ->
+            val bodyStr = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP ${resp.code}: ${bodyStr.take(220)}")
+            }
+            val root = JsonParser.parseString(bodyStr).asJsonObject
+            val choices = root.getAsJsonArray("choices")
+            if (choices != null && choices.size() > 0) {
+                choices[0].asJsonObject.getAsJsonObject("message")?.get("content")?.asString?.trim().orEmpty()
+            } else ""
+        }
+    }
+
+    private suspend fun callAnthropicApi(
+        endpoint: String,
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        history: List<Content> = emptyList()
+    ): String = withContext(Dispatchers.IO) {
+        val messagesArr = JsonArray()
+        for (item in history.takeLast(12)) {
+            val txt = item.parts.joinToString("\n") { part ->
+                (part as? com.google.ai.client.generativeai.type.TextPart)?.text ?: ""
+            }.trim()
+            if (txt.isNotEmpty()) {
+                messagesArr.add(JsonObject().apply {
+                    addProperty("role", if (item.role == "user") "user" else "assistant")
+                    addProperty("content", txt)
+                })
+            }
+        }
+        messagesArr.add(JsonObject().apply {
+            addProperty("role", "user")
+            addProperty("content", userPrompt)
+        })
+
+        val payload = JsonObject().apply {
+            addProperty("model", model)
+            addProperty("max_tokens", 1024)
+            addProperty("system", systemPrompt)
+            add("messages", messagesArr)
+        }
+
+        val req = Request.Builder()
+            .url(endpoint)
+            .addHeader("x-api-key", apiKey)
+            .addHeader("anthropic-version", "2023-06-01")
+            .addHeader("Content-Type", "application/json")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+
+        httpClient.newCall(req).execute().use { resp ->
+            val bodyStr = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                throw IllegalStateException("HTTP ${resp.code}: ${bodyStr.take(220)}")
+            }
+            val root = JsonParser.parseString(bodyStr).asJsonObject
+            val contentArr = root.getAsJsonArray("content")
+            if (contentArr != null && contentArr.size() > 0) {
+                contentArr[0].asJsonObject.get("text")?.asString?.trim().orEmpty()
+            } else ""
+        }
+    }
+
+    private suspend fun sendViaGeminiInternCloud(
+        finalPrompt: String,
+        history: List<Content>,
+        userLat: Double?,
+        userLon: Double?,
+        mediaAttachments: List<Pair<String, ByteArray>>,
+        vitalContextBlock: String = "",
+        realSnapshot: RealHealthSnapshot? = null
+    ): String {
         if (cloudSystemInstruction == null) {
             refreshCloudConfig()
         }
 
         val currentUser = withContext(Dispatchers.IO) { db.userDao().getCurrentUser() }
         val userName = currentUser?.view_username ?: currentUser?.save_username ?: "Sportler"
-        
+
         var cloudContext = ""
         var userMemory = ""
-        
+
         if (useFitnessContext) {
             try {
-                val firestore = com.google.firebase.Firebase.firestore
+                val firestore = Firebase.firestore
                 val docId = currentUser?.uid
                 if (!docId.isNullOrBlank()) {
                     val doc = firestore.collection("users").document(docId).get().await()
                     val profile = doc.toObject(UserProfile::class.java)
                     if (profile != null) {
                         cloudContext = "\n(Status: ${if (profile.isMember) "Mitglied" else "Interessent"}. " +
-                                "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
+                            "Tier: ${profile.membershipTier}, Studio: ${profile.favoriteStudio})"
                         userMemory = profile.aiMemory
                     }
                 }
@@ -299,7 +690,7 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
         return try {
             val session = chatSession ?: generativeModel.startChat(history).also { chatSession = it }
-            
+
             val enhancedPrompt = StringBuilder(finalPrompt)
             if (userLat != null && userLon != null && useFitnessContext) {
                 enhancedPrompt.append("\n(Standort: $userLat, $userLon)")
@@ -309,6 +700,9 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             }
             if (userMemory.isNotEmpty()) {
                 enhancedPrompt.append("\n(Langzeitgedächtnis/Fakten über Nutzer: $userMemory)")
+            }
+            if (vitalContextBlock.isNotEmpty()) {
+                enhancedPrompt.append(vitalContextBlock)
             }
 
             var response = if (mediaAttachments.isNotEmpty()) {
@@ -322,12 +716,12 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
             } else {
                 session.sendMessage(enhancedPrompt.toString())
             }
-            
+
             var retryCount = 0
             while (response.functionCalls.isNotEmpty() && retryCount < 3) {
                 val calls = response.functionCalls
                 val results = mutableListOf<String>()
-                
+
                 for (functionCall in calls) {
                     val result = when (functionCall.name) {
                         "updateUserMemory" -> {
@@ -378,62 +772,67 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
                     }
                     results.add("Aktion '${functionCall.name}' -> $result")
                 }
-                
+
                 response = session.sendMessage("SYSTEM_UPDATE: Folgende Aktionen wurden verarbeitet:\n${results.joinToString("\n")}\n\nAntworte nun dem Nutzer basierend auf diesen Ergebnissen.")
                 retryCount++
             }
 
             val responseText = response.text
             if (responseText.isNullOrBlank()) {
-                "Ich habe eine Antwort generiert, aber sie war leer. Könntest du deine Frage vielleicht anders formulieren? 💪"
+                "Ich habe eine Antwort generiert, aber sie war leer. Könntest du deine Frage vielleicht anders formulieren?"
             } else {
                 responseText
             }
-
         } catch (e: Exception) {
             val fullError = e.toString()
-            Log.e("Crownbot", "Fehler Details: $fullError")
-            
-            val fallbackResponse = checkLocalKnowledge(prompt, userName)
+            Log.e("Crownbot", "InternCloud Fehler Details: $fullError")
+
+            if (realSnapshot?.hasAnyRealData == true) {
+                return CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, userMemory)
+            }
+
+            val fallbackResponse = checkLocalKnowledge(finalPrompt, userName)
             if (fallbackResponse != null) return fallbackResponse
-            
-            // Differenzierte Fehlermeldungen inkl. Workaround für SDK-Parsing-Fehler bei 429
+
             return when {
                 fullError.contains("prepayment", ignoreCase = true) || fullError.contains("credits", ignoreCase = true) ->
                     "BILLING_DEPLETED_ERROR"
 
-                fullError.contains("429") || 
-                fullError.contains("quota", ignoreCase = true) || 
-                fullError.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
-                fullError.contains("MissingFieldException") -> 
+                fullError.contains("429") ||
+                    fullError.contains("quota", ignoreCase = true) ||
+                    fullError.contains("RESOURCE_EXHAUSTED", ignoreCase = true) ||
+                    fullError.contains("MissingFieldException") ->
                     "LIMIT_REACHED_ERROR"
-                
+
                 fullError.contains("network", ignoreCase = true) || fullError.contains("connection", ignoreCase = true) ->
-                    "Hoppla, meine Verbindung zum Gym-Server ist gerade etwas wackelig. Bitte prüfe dein Internet! 🌐"
-                
-                else -> 
-                    "Ups, da hat meine Hantel kurz geklemmt (Fehler: ${e.javaClass.simpleName}). Versuche es bitte gleich nochmal! 💪"
+                    "Verbindung zur InternCloud aktuell nicht stabil. Du kannst jederzeit in den CrownBot-Verbindungseinstellungen auf 'Lokal' wechseln."
+
+                else ->
+                    "InternCloud meldet einen Fehler (${e.javaClass.simpleName}). Versuche es gleich erneut oder nutze den Modus 'Lokal' bzw. deinen eigenen API-Key."
             }
         }
     }
 
     private suspend fun handleSearchWeb(query: String): String {
-        Log.d("Crownbot", "Web-Recherche für: $query")
-        // Hinweis: Da wir hier keine direkte Search-API eingebunden haben, 
-        // simulieren wir den Zugriff auf eine Wissensdatenbank.
-        return "Die Recherche in der Fitness-Datenbank zu '$query' bestätigt aktuelle Empfehlungen: Fokus auf progressive Belastung und ausreichende Proteinzufuhr (ca. 1.6g-2g/kg Körpergewicht) für optimalen Muskelaufbau."
+        Log.d("Crownbot", "Wissens-Abfrage für: $query")
+        return "Fachlicher Hinweis zu '$query': Fokus auf progressive Belastung, saubere Technik, 7-9 Stunden Schlaf und bedarfsgerechte Proteinzufuhr (ca. 1.6g-2g/kg Körpergewicht)."
     }
 
     private suspend fun handleUpdateMemory(uid: String, currentMemory: String, newFact: String): String {
+        val cfg = getConnectionSettings()
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) {
+            appContext?.let { CrownBotConnectionStore.appendLocalMemory(it, newFact) }
+            return "Information wurde lokal auf diesem Geraet gespeichert."
+        }
         if (uid.isBlank()) return "Nutzer nicht angemeldet."
         return try {
-            val firestore = com.google.firebase.Firebase.firestore
+            val firestore = Firebase.firestore
             val updatedMemory = if (currentMemory.isBlank()) "- $newFact" else "$currentMemory\n- $newFact"
             val trimmedMemory = updatedMemory.takeLast(1000)
-            
+
             firestore.collection("users").document(uid)
                 .update("aiMemory", trimmedMemory).await()
-            
+
             "Information wurde erfolgreich im Langzeitgedächtnis gespeichert."
         } catch (e: Exception) {
             "Fehler beim Speichern im Gedächtnis: ${e.message}"
@@ -441,11 +840,9 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     }
 
     private suspend fun checkLocalKnowledge(prompt: String, userName: String): String? {
-        // Keine festen Antworten mehr. Die KI soll frei agieren.
-        // Nur ein minimaler Notfall-Fallback bei totalem Cloud-Ausfall.
-        val p = prompt.lowercase()
+        val p = prompt.lowercase(Locale.GERMAN)
         if (p.contains("hilfe")) {
-            return "Ich bin Crownbot, dein Coach. Wie kann ich dir heute beim Training helfen?"
+            return "Ich bin CrownBot, dein Coach, $userName. Wie kann ich dir heute bei Vitalwerten, Lebensstil oder Training helfen?"
         }
         return null
     }
@@ -497,6 +894,7 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     fun clearSession() { chatSession = null }
 
     suspend fun loadChatHistory(uid: String): List<Content> {
+        if (getConnectionSettings().mode == CrownBotConnectionMode.LOCAL_DEVICE) return emptyList()
         if (uid.isBlank()) return emptyList()
         return try {
             val firestore = Firebase.firestore
@@ -518,6 +916,7 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
     }
 
     suspend fun saveChatMessage(uid: String, role: String, text: String) {
+        if (getConnectionSettings().mode == CrownBotConnectionMode.LOCAL_DEVICE) return
         if (uid.isBlank()) return
         try {
             val firestore = Firebase.firestore
@@ -535,14 +934,11 @@ class CrownbotClient(private val apiKey: String, private val db: AppDatabase) {
 
     suspend fun pushDefaultsToCloud() {
         try {
-            val firestore = com.google.firebase.Firebase.firestore
-            
+            val firestore = Firebase.firestore
             val settings = hashMapOf(
                 "systemInstruction" to getSystemInstruction()
             )
             firestore.collection("crownbot_config").document("settings").set(settings).await()
-
-            // Antworten leeren
             val responses = hashMapOf<String, List<String>>()
             firestore.collection("crownbot_config").document("responses").set(responses).await()
             logStatusToCloud("DEFAULTS_PUSHED", "Successfully cleared fixed responses and updated coach instructions")

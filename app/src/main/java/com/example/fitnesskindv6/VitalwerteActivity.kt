@@ -1,45 +1,62 @@
 package com.example.fitnesskindv6
 
 import android.animation.ValueAnimator
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.PermissionController
-import androidx.health.connect.client.permission.HealthPermission
+import com.example.fitnesskindv6.ai.CrownBotConnectionDialogHelper
+import com.example.fitnesskindv6.ai.CrownBotConnectionMode
+import com.example.fitnesskindv6.ai.CrownBotConnectionStore
+import com.example.fitnesskindv6.ai.CrownBotVitalAdvisor
+import com.example.fitnesskindv6.ai.CrownbotClient
+import com.example.fitnesskindv6.ai.VitalTargets
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
-import androidx.health.connect.client.records.*
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.launch
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 class VitalwerteActivity : AppCompatActivity() {
 
     private lateinit var healthConnectManager: HealthConnectManager
-    private var selectedDate: ZonedDateTime = ZonedDateTime.now()
+    private lateinit var crownBotClient: CrownbotClient
+    private var selectedDate: ZonedDateTime = ZonedDateTime.now(ZoneId.of("Europe/Berlin"))
     private val dateFormatter = DateTimeFormatter.ofPattern("dd. MMMM yyyy", Locale.GERMAN)
-    
-    // Korrigierter Methodenname für Health Connect 1.1.0
+    private val berlinZone: ZoneId = ZoneId.of("Europe/Berlin")
+
+    private val vitalPrefs by lazy {
+        getSharedPreferences("vital_targets_prefs", Context.MODE_PRIVATE)
+    }
+
     private val requestPermissions = registerForActivityResult<Set<String>, Set<String>>(
         PermissionController.createRequestPermissionResultContract()
     ) { granted: Set<String> ->
-        // Loader ausblenden, falls noch sichtbar
         findViewById<View>(R.id.syncLoader)?.visibility = View.GONE
         findViewById<Button>(R.id.btnStartSync)?.visibility = View.VISIBLE
         findViewById<TextView>(R.id.tvSyncHint)?.visibility = View.VISIBLE
@@ -48,49 +65,39 @@ class VitalwerteActivity : AppCompatActivity() {
             completeSync(pendingSyncAppName)
             isSyncingWithHealthConnect = false
             if (!granted.containsAll(healthConnectManager.permissions)) {
-                Toast.makeText(this, "Synchronisierung teilweise aktiv (einige Berechtigungen fehlen).", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Health Connect verbunden (teilweise Berechtigungen aktiv).", Toast.LENGTH_SHORT).show()
             }
         } else {
             isSyncingWithHealthConnect = true
-            Snackbar.make(findViewById(android.R.id.content),
-                "Health Connect Zugriff erforderlich. Bitte aktiviere die Berechtigungen für 'FitnessKind'.",
-                Snackbar.LENGTH_LONG)
-                .setAction("Einstellungen") {
-                    try {
-                        val intent = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-                        startActivity(intent)
-                    } catch (e: Exception) {
-                        Toast.makeText(this, "Einstellungen konnten nicht geöffnet werden", Toast.LENGTH_SHORT).show()
-                    }
-                }.show()
+            Snackbar.make(
+                findViewById(android.R.id.content),
+                "Health Connect Zugriff erforderlich. Bitte aktiviere die Berechtigungen fuer 'FitnessKind'.",
+                Snackbar.LENGTH_LONG
+            )
+                .setAction("Einstellungen") { openHealthConnectSettings() }
+                .show()
             showSyncOverlay()
         }
     }
 
-    private var currentWeight = 85f
-    private var targetWeight = 75f
-    private var weightMode = "Abnehmen"
-    private var startWeight = 90f
-
-    private var isDataSynced = false
-    private var syncedAppName = ""
-    private var isSyncingWithHealthConnect = false
-    private var pendingSyncAppName = "Health Connect"
-    private var grantedPermissions: Set<String> = emptySet()
-
-    private var primaryHeartRate = 0
-    private var primarySteps = 0
-    private var primaryCalories = 0
-    private var primarySleep = 0f
-    private var primaryDrink = 0f
-
+    // Nutzer-Ziele (lokal gespeichert, KEINE simulierten Messwerte!)
     private var targetHeartRate = 75
     private var targetSteps = 10000
     private var targetCalories = 2500
     private var targetSleep = 8.0f
-    private var targetDrink = 3.0f
+    private var targetDrink = 2.5f
+    private var targetWeight = 75f
+    private var weightMode = "Halten"
+
+    // Echter Health-Connect-Stand (null = keine Daten, niemals Platzhalter)
+    private var latestSnapshot: RealHealthSnapshot? = null
+    private var isDataSynced = false
+    private var syncedAppName = "Health Connect"
+    private var isSyncingWithHealthConnect = false
+    private var pendingSyncAppName = "Health Connect"
 
     private lateinit var vitalElements: Map<String, VitalUI>
+    private lateinit var vitalCardsByKey: Map<String, LinearLayout>
     private lateinit var db: AppDatabase
     private var currentUser: User? = null
     private var minDate: ZonedDateTime? = null
@@ -100,8 +107,12 @@ class VitalwerteActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContentView(R.layout.activity_vitalwerte)
+
         db = AppDatabase.getDatabase(this)
         healthConnectManager = HealthConnectManager(this)
+        crownBotClient = CrownbotClient(getString(R.string.gemini_api_key), db, applicationContext)
+
+        loadSavedTargets()
 
         val topHotbar = findViewById<View>(R.id.topHotbar)
         ViewCompat.setOnApplyWindowInsetsListener(topHotbar) { v, insets ->
@@ -115,29 +126,30 @@ class VitalwerteActivity : AppCompatActivity() {
 
         findViewById<ImageButton>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<ImageButton>(R.id.btnVitalInfo).setOnClickListener { showLegendDialog() }
-        
+
         setupVitals()
+        setupCrownBotControls()
         checkSyncStatus()
-        
+
         val timestamp = intent.getLongExtra("selected_timestamp", -1L)
         if (timestamp != -1L) {
-            selectedDate = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(timestamp), java.time.ZoneId.systemDefault())
+            selectedDate = ZonedDateTime.ofInstant(Instant.ofEpochMilli(timestamp), berlinZone)
                 .truncatedTo(ChronoUnit.DAYS)
         }
 
         setupDateSelection()
 
-        findViewById<Button>(R.id.btnStartSync).setOnClickListener {
-            startHealthSyncProcess()
-        }
-        findViewById<TextView>(R.id.tvSyncHint).setOnClickListener {
-            startHealthSyncProcess()
-        }
+        findViewById<Button>(R.id.btnStartSync).setOnClickListener { startHealthSyncProcess() }
+        findViewById<TextView>(R.id.tvSyncHint).setOnClickListener { startHealthSyncProcess() }
+        findViewById<Button>(R.id.btnOpenHealthConnectEmpty).setOnClickListener { openHealthConnectSettings() }
+        findViewById<Button>(R.id.btnRefreshVitalsEmpty).setOnClickListener { refreshDataForSelectedDate() }
     }
 
     override fun onResume() {
         super.onResume()
-        // Falls der User aus den Einstellungen zurückkehrt, prüfen wir ob Berechtigungen jetzt da sind
+        crownBotClient.reloadConnectionSettings()
+        updateCrownBotModeBadge()
+
         if (isSyncingWithHealthConnect) {
             lifecycleScope.launch {
                 val granted = healthConnectManager.getGrantedPermissions()
@@ -147,34 +159,113 @@ class VitalwerteActivity : AppCompatActivity() {
                 }
             }
         } else if (isDataSynced) {
-            // Automatischer Refresh bei jedem Resume für Health Connect
             lifecycleScope.launch {
-                fetchRealHealthData()
-                updateValuesDisplay()
+                fetchRealHealthDataAndRender()
             }
+        }
+    }
+
+    private fun loadSavedTargets() {
+        targetHeartRate = vitalPrefs.getInt("target_hr", 75)
+        targetSteps = vitalPrefs.getInt("target_steps", 10000)
+        targetCalories = vitalPrefs.getInt("target_cal", 2500)
+        targetSleep = vitalPrefs.getFloat("target_sleep", 8.0f)
+        targetDrink = vitalPrefs.getFloat("target_drink", 2.5f)
+        targetWeight = vitalPrefs.getFloat("target_weight", 75f)
+        weightMode = vitalPrefs.getString("weight_mode", "Halten") ?: "Halten"
+    }
+
+    private fun saveTargets() {
+        vitalPrefs.edit()
+            .putInt("target_hr", targetHeartRate)
+            .putInt("target_steps", targetSteps)
+            .putInt("target_cal", targetCalories)
+            .putFloat("target_sleep", targetSleep)
+            .putFloat("target_drink", targetDrink)
+            .putFloat("target_weight", targetWeight)
+            .putString("weight_mode", weightMode)
+            .apply()
+    }
+
+    private fun currentTargets(): VitalTargets = VitalTargets(
+        heartRateBpm = targetHeartRate,
+        steps = targetSteps,
+        caloriesKcal = targetCalories,
+        sleepHours = targetSleep,
+        hydrationLiters = targetDrink,
+        weightKg = targetWeight,
+        weightMode = weightMode
+    )
+
+    private fun setupCrownBotControls() {
+        updateCrownBotModeBadge()
+
+        findViewById<Button>(R.id.btnCrownBotConnectConfig).setOnClickListener {
+            CrownBotConnectionDialogHelper.show(
+                context = this,
+                lifecycleScope = lifecycleScope,
+                crownbotClient = crownBotClient
+            ) { updated ->
+                updateCrownBotModeBadge()
+                Toast.makeText(this, "CrownBot Modus aktiv: ${updated.mode.displayName}", Toast.LENGTH_SHORT).show()
+                latestSnapshot?.let { renderCrownBotVitalSection(it, triggerLiveAi = false) }
+            }
+        }
+
+        findViewById<Button>(R.id.btnCrownBotRefreshTips).setOnClickListener {
+            val snap = latestSnapshot
+            if (snap == null || !snap.hasAnyRealData) {
+                Toast.makeText(this, "Noch keine echten Health-Connect-Werte fuer diesen Tag vorhanden.", Toast.LENGTH_SHORT).show()
+            } else {
+                renderCrownBotVitalSection(snap, triggerLiveAi = true)
+            }
+        }
+
+        findViewById<Button>(R.id.btnAskCrownBotVitals).setOnClickListener {
+            val snap = latestSnapshot
+            val prompt = if (snap != null) {
+                CrownBotVitalAdvisor.buildChatPrompt(snap, currentTargets())
+            } else {
+                "Erklaere mir bitte, welche Vitalwerte fuer einen gesunden Lebensstil wichtig sind."
+            }
+            val intent = Intent(this, ProfileActivity::class.java).apply {
+                putExtra("NAVIGATE_TO", "CROWNBOT")
+                putExtra("EXTRA_CROWNBOT_PROMPT", prompt)
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+            startActivity(intent)
+        }
+    }
+
+    private fun updateCrownBotModeBadge() {
+        val cfg = CrownBotConnectionStore.load(this)
+        val badge = findViewById<TextView>(R.id.tvCrownBotModeBadge)
+        badge.text = when (cfg.mode) {
+            CrownBotConnectionMode.INTERN_CLOUD -> "Modus: InternCloud (FitnessKind)"
+            CrownBotConnectionMode.CLOUD_API_KEY -> {
+                val keyState = if (cfg.apiKey.isBlank()) "kein Key" else cfg.effectiveModel
+                "Modus: Cloud API-Key (${cfg.provider.displayName} · $keyState)"
+            }
+            CrownBotConnectionMode.LOCAL_DEVICE -> "Modus: Lokal (nur dieses Geraet)"
         }
     }
 
     private fun checkSyncStatus() {
         lifecycleScope.launch {
             currentUser = db.userDao().getCurrentUser()
-            currentUser?.let { user ->
-                if (user.isVitalSynced) {
-                    isDataSynced = true
-                    syncedAppName = user.vitalSyncedApp ?: "Health Connect"
-                    
-                    // Wir zeigen die UI sofort, wenn die App als synchronisiert markiert ist
-                    showVitalsUI()
+            val granted = healthConnectManager.getGrantedPermissions()
+            val userSynced = currentUser?.isVitalSynced == true
 
-                    fetchRealHealthData()
-                    
-                    updateValuesDisplay()
-                    findViewById<View>(android.R.id.content).post {
-                        animateVitals(vitalElements.values.toList())
-                    }
-                } else {
-                    showSyncOverlay()
-                }
+            if (userSynced && granted.isNotEmpty()) {
+                isDataSynced = true
+                syncedAppName = currentUser?.vitalSyncedApp ?: "Health Connect"
+                showVitalsUI()
+                fetchRealHealthDataAndRender()
+            } else if (granted.isNotEmpty() && currentUser != null) {
+                completeSync("Health Connect")
+            } else {
+                isDataSynced = false
+                showSyncOverlay()
             }
         }
     }
@@ -182,7 +273,7 @@ class VitalwerteActivity : AppCompatActivity() {
     private fun setupDateSelection() {
         val btnPrev = findViewById<ImageButton>(R.id.btnPrevDay)
         val btnNext = findViewById<ImageButton>(R.id.btnNextDay)
-        
+
         updateDateDisplay()
 
         btnPrev.setOnClickListener {
@@ -196,7 +287,7 @@ class VitalwerteActivity : AppCompatActivity() {
 
         btnNext.setOnClickListener {
             val newDate = selectedDate.plusDays(1)
-            if (!newDate.isAfter(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS))) {
+            if (!newDate.isAfter(ZonedDateTime.now(berlinZone).truncatedTo(ChronoUnit.DAYS))) {
                 selectedDate = newDate
                 updateDateDisplay()
                 refreshDataForSelectedDate()
@@ -208,9 +299,9 @@ class VitalwerteActivity : AppCompatActivity() {
         val tvSelectedDate = findViewById<TextView>(R.id.tvSelectedDate)
         val btnPrev = findViewById<ImageButton>(R.id.btnPrevDay)
         val btnNext = findViewById<ImageButton>(R.id.btnNextDay)
-        val today = ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS)
+        val today = ZonedDateTime.now(berlinZone).truncatedTo(ChronoUnit.DAYS)
         val target = selectedDate.truncatedTo(ChronoUnit.DAYS)
-        
+
         tvSelectedDate.text = when {
             target.isEqual(today) -> "Heute"
             target.isEqual(today.minusDays(1)) -> "Gestern"
@@ -219,7 +310,7 @@ class VitalwerteActivity : AppCompatActivity() {
 
         btnNext.isEnabled = !target.isEqual(today)
         btnNext.alpha = if (btnNext.isEnabled) 1.0f else 0.3f
-        
+
         btnPrev.isEnabled = minDate == null || !target.isEqual(minDate!!.truncatedTo(ChronoUnit.DAYS))
         btnPrev.alpha = if (btnPrev.isEnabled) 1.0f else 0.3f
     }
@@ -227,117 +318,407 @@ class VitalwerteActivity : AppCompatActivity() {
     private fun refreshDataForSelectedDate() {
         lifecycleScope.launch {
             if (isDataSynced) {
-                fetchRealHealthData()
-                updateValuesDisplay()
-                animateVitals(vitalElements.values.toList())
+                fetchRealHealthDataAndRender()
             }
         }
     }
 
-    private suspend fun fetchRealHealthData() {
-        grantedPermissions = healthConnectManager.getGrantedPermissions()
-        
+    private suspend fun fetchRealHealthDataAndRender() {
         if (minDate == null) {
             minDate = healthConnectManager.getHealthConnectStartDate()
+            updateDateDisplay()
         }
 
-        // Wir prüfen zuerst ob wir überhaupt Leserechte haben
-        if (grantedPermissions.isEmpty()) return
+        val snapshot = healthConnectManager.readRealSnapshotForDay(selectedDate)
+        latestSnapshot = snapshot
 
-        var dataFound = false
+        if (snapshot.grantedPermissions.isEmpty()) {
+            isDataSynced = false
+            showSyncOverlay()
+            return
+        }
 
-        if (isPermissionGranted(StepsRecord::class)) {
-            primarySteps = healthConnectManager.getStepsForDay(selectedDate).toInt()
-            if (primarySteps > 0) dataFound = true
+        if (snapshot.detectedSources.isNotEmpty()) {
+            syncedAppName = snapshot.detectedSources.joinToString(", ")
         }
-        if (isPermissionGranted(HeartRateRecord::class)) {
-            primaryHeartRate = healthConnectManager.getHeartRateForDay(selectedDate)
-            if (primaryHeartRate > 0) dataFound = true
+
+        renderRealSnapshotUI(snapshot)
+        renderCrownBotVitalSection(snapshot, triggerLiveAi = false)
+        syncSnapshotToCloudIfAllowed(snapshot)
+    }
+
+    /**
+     * Synchronisiert den echten Health-Connect-Stand (ohne Simulationen) in den Nutzer-Account,
+     * sofern CrownBot nicht im reinen Lokal-Modus läuft. So sehen WebApp & Windows Member App
+     * dieselben echten Werte.
+     */
+    private fun syncSnapshotToCloudIfAllowed(snapshot: RealHealthSnapshot) {
+        val cfg = CrownBotConnectionStore.load(this)
+        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) return
+        val uid = currentUser?.uid?.takeIf { it.isNotBlank() } ?: return
+        val isToday = selectedDate.truncatedTo(ChronoUnit.DAYS)
+            .isEqual(ZonedDateTime.now(berlinZone).truncatedTo(ChronoUnit.DAYS))
+        if (!isToday) return
+
+        val metricsPayload = hashMapOf<String, Any>()
+        snapshot.metrics.forEach { (key, reading) ->
+            metricsPayload[key] = hashMapOf(
+                "key" to reading.key,
+                "label" to reading.label,
+                "value" to reading.value,
+                "formattedValue" to reading.formattedValue,
+                "unit" to reading.unit,
+                "sourceApp" to reading.sourceApp,
+                "measuredAtMillis" to reading.measuredAtMillis,
+                "isFallbackLatest" to reading.isFallbackLatest
+            )
         }
-        if (isPermissionGranted(TotalCaloriesBurnedRecord::class) || isPermissionGranted(ActiveCaloriesBurnedRecord::class)) {
-            primaryCalories = healthConnectManager.getCaloriesForDay(selectedDate)
-            if (primaryCalories > 0) dataFound = true
+
+        val docPayload = hashMapOf(
+            "dateIso" to snapshot.dateIso,
+            "syncedAtMillis" to snapshot.syncedAtMillis,
+            "deviceModel" to "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            "detectedSources" to snapshot.detectedSources,
+            "metrics" to metricsPayload,
+            "metricCount" to snapshot.metrics.size
+        )
+
+        Firebase.firestore
+            .collection("users")
+            .document(uid)
+            .collection("vital_snapshots")
+            .document("latest")
+            .set(docPayload)
+    }
+
+    private fun renderRealSnapshotUI(snapshot: RealHealthSnapshot) {
+        val tvStatus = findViewById<TextView>(R.id.tvVitalDataStatus)
+        val tvError = findViewById<TextView>(R.id.tvVitalErrorBanner)
+        val emptyCard = findViewById<LinearLayout>(R.id.llNoRealVitalsCard)
+        val dynamicGrid = findViewById<LinearLayout>(R.id.llDynamicVitalsGrid)
+        val pool = findViewById<LinearLayout>(R.id.llVitalCardPool)
+        val extraContainer = findViewById<LinearLayout>(R.id.llExtraRealMetrics)
+
+        val syncTime = CrownBotConnectionStore.formatBerlinTimestamp(snapshot.syncedAtMillis)
+        val sourceStr = if (snapshot.detectedSources.isNotEmpty()) snapshot.detectedSources.joinToString(", ") else "Health Connect"
+        tvStatus.text = "Quelle: $sourceStr · Stand: $syncTime · ${snapshot.metrics.size} echte Messwerte"
+
+        if (!snapshot.errorMessage.isNullOrBlank()) {
+            tvError.visibility = View.VISIBLE
+            tvError.text = "Hinweis / Lesefehler: ${snapshot.errorMessage}"
+        } else {
+            tvError.visibility = View.GONE
         }
-        if (isPermissionGranted(SleepSessionRecord::class)) {
-            primarySleep = healthConnectManager.getSleepDurationForDay(selectedDate)
-            if (primarySleep > 0) dataFound = true
+
+        // Alle 6 Kreis-Karten sauber zurück in den Pool lösen
+        vitalCardsByKey.values.forEach { card ->
+            (card.parent as? ViewGroup)?.removeView(card)
+            card.visibility = View.GONE
+            pool.addView(card)
         }
-        if (isPermissionGranted(HydrationRecord::class)) {
-            primaryDrink = healthConnectManager.getHydrationForDay(selectedDate)
-            if (primaryDrink > 0) dataFound = true
+        dynamicGrid.removeAllViews()
+        extraContainer.removeAllViews()
+
+        // Nur tatsächlich vorliegende echte Kreis-Werte befüllen & sichtbar machen
+        val visibleCircleCards = mutableListOf<Pair<String, LinearLayout>>()
+        val circleKeys = listOf(
+            HealthConnectManager.KEY_HEART_RATE,
+            HealthConnectManager.KEY_WEIGHT,
+            HealthConnectManager.KEY_CALORIES,
+            HealthConnectManager.KEY_SLEEP,
+            HealthConnectManager.KEY_STEPS,
+            HealthConnectManager.KEY_HYDRATION
+        )
+
+        for (key in circleKeys) {
+            val reading = snapshot.metrics[key] ?: continue
+            val card = vitalCardsByKey[key] ?: continue
+            bindCircleCard(key, reading)
+            (card.parent as? ViewGroup)?.removeView(card)
+            card.visibility = View.VISIBLE
+            visibleCircleCards.add(key to card)
         }
-        if (isPermissionGranted(WeightRecord::class)) {
-            primaryWeightForDay = healthConnectManager.getWeightForDay(selectedDate)
-            if (primaryWeightForDay > 0) {
-                currentWeight = primaryWeightForDay
-                dataFound = true
-            } else if (selectedDate.truncatedTo(ChronoUnit.DAYS).isEqual(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS))) {
-                // Wenn für heute kein Gewicht da ist, nimm das letzte bekannte
-                val latest = healthConnectManager.getLatestWeight()
-                if (latest > 0) {
-                    currentWeight = latest
+
+        // Sichtbare Karten lückenlos in 2-Spalten-Reihen anordnen
+        val density = resources.displayMetrics.density
+        var index = 0
+        while (index < visibleCircleCards.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (index > 0) topMargin = (12 * density).toInt()
                 }
+                weightSum = if (index + 1 < visibleCircleCards.size) 2f else 1f
             }
+
+            val firstCard = visibleCircleCards[index].second
+            firstCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            row.addView(firstCard)
+
+            if (index + 1 < visibleCircleCards.size) {
+                val secondCard = visibleCircleCards[index + 1].second
+                secondCard.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                row.addView(secondCard)
+            }
+
+            dynamicGrid.addView(row)
+            index += 2
         }
 
-        // Falls wir verbunden sind aber NULL Daten finden
-        // Wir zeigen einen kleinen Hinweis-Button auf dem Dashboard anstatt das ganze Dashboard zu sperren
-        if (!dataFound && isDataSynced && selectedDate.truncatedTo(ChronoUnit.DAYS).isEqual(ZonedDateTime.now().truncatedTo(ChronoUnit.DAYS))) {
-            runOnUiThread {
-                showNoDataBanner()
+        // Zusätzliche echte Messwerte (Ruhepuls, Blutsauerstoff, Distanz – nur wenn real vorhanden)
+        val extraKeys = listOf(
+            HealthConnectManager.KEY_RESTING_HEART_RATE,
+            HealthConnectManager.KEY_SPO2,
+            HealthConnectManager.KEY_DISTANCE
+        )
+        val extraReadings = extraKeys.mapNotNull { snapshot.metrics[it] }
+        if (extraReadings.isNotEmpty()) {
+            extraContainer.visibility = View.VISIBLE
+            for (reading in extraReadings) {
+                extraContainer.addView(buildExtraMetricRow(reading))
             }
         } else {
-            runOnUiThread {
-                hideNoDataBanner()
+            extraContainer.visibility = View.GONE
+        }
+
+        emptyCard.visibility = if (snapshot.hasAnyRealData) View.GONE else View.VISIBLE
+    }
+
+    private fun bindCircleCard(key: String, reading: VitalMetricReading) {
+        when (key) {
+            HealthConnectManager.KEY_HEART_RATE -> {
+                val ui = vitalElements["Herzschlag"] ?: return
+                val bpm = reading.value.toInt()
+                val progress = ((bpm.toFloat() / targetHeartRate.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                ui.valueText.text = "$bpm BPM"
+                ui.targetText?.text = "Ziel: $targetHeartRate BPM"
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
+            }
+            HealthConnectManager.KEY_STEPS -> {
+                val ui = vitalElements["Schritte"] ?: return
+                val steps = reading.value.toInt()
+                val progress = ((steps.toFloat() / targetSteps.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                ui.valueText.text = String.format(Locale.GERMAN, "%,d", steps)
+                ui.targetText?.text = "Ziel: $targetSteps"
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
+            }
+            HealthConnectManager.KEY_CALORIES -> {
+                val ui = vitalElements["Kalorien"] ?: return
+                val kcal = reading.value.toInt()
+                val progress = ((kcal.toFloat() / targetCalories.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                ui.valueText.text = "$kcal kcal"
+                ui.targetText?.text = "Ziel: $targetCalories kcal"
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
+            }
+            HealthConnectManager.KEY_SLEEP -> {
+                val ui = vitalElements["Schlaf"] ?: return
+                val hours = reading.value.toFloat()
+                val progress = ((hours / targetSleep) * 100f).toInt().coerceIn(0, 100)
+                ui.valueText.text = String.format(Locale.GERMAN, "%.1f h", hours)
+                ui.targetText?.text = String.format(Locale.GERMAN, "Ziel: %.1f h", targetSleep)
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
+            }
+            HealthConnectManager.KEY_HYDRATION -> {
+                val ui = vitalElements["Trinken"] ?: return
+                val liters = reading.value.toFloat()
+                val progress = ((liters / targetDrink) * 100f).toInt().coerceIn(0, 100)
+                ui.valueText.text = String.format(Locale.GERMAN, "%.2f L", liters)
+                ui.targetText?.text = String.format(Locale.GERMAN, "Ziel: %.1f L", targetDrink)
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
+            }
+            HealthConnectManager.KEY_WEIGHT -> {
+                val ui = vitalElements["Gewicht"] ?: return
+                val kg = reading.value.toFloat()
+                ui.valueText.text = String.format(Locale.GERMAN, "%.1f kg", kg)
+                ui.targetText?.text = String.format(Locale.GERMAN, "Ziel: %.0f kg", targetWeight)
+                ui.modeTagText?.visibility = View.VISIBLE
+                ui.modeTagText?.text = "| $weightMode"
+                when (weightMode) {
+                    "Abnehmen" -> ui.modeTagText?.setTextColor(Color.parseColor("#4CAF50"))
+                    "Aufbau" -> ui.modeTagText?.setTextColor(Color.parseColor("#2196F3"))
+                    else -> ui.modeTagText?.setTextColor(Color.GRAY)
+                }
+                val diff = kotlin.math.abs(kg - targetWeight)
+                val progress = (100 - (diff * 5f).toInt()).coerceIn(15, 100)
+                updateCircleColor(ui.progress, progress)
+                animateSingleIndicator(ui.progress, progress)
             }
         }
     }
 
-    private var activeNoDataSnackbar: Snackbar? = null
+    private fun buildExtraMetricRow(reading: VitalMetricReading): View {
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
 
-    private fun showNoDataBanner() {
-        if (activeNoDataSnackbar?.isShownOrQueued == true) return
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#18202C"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.parseColor("#334155"))
+            }
+        }
 
-        activeNoDataSnackbar = Snackbar.make(findViewById(R.id.scrollVitals), 
-            "Keine Daten von Health Connect erhalten. Export in Fitness-App aktiv?", 
-            Snackbar.LENGTH_INDEFINITE)
-            .setAction("Prüfen") {
-                try {
-                    val intent = Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)
-                    startActivity(intent)
-                } catch (e: Exception) {
-                    Toast.makeText(this, "Einstellungen nicht erreichbar", Toast.LENGTH_SHORT).show()
+        val left = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        left.addView(TextView(this).apply {
+            text = reading.label
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        })
+        left.addView(TextView(this).apply {
+            val timeStr = CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)
+            text = "Quelle: ${reading.sourceApp} · $timeStr"
+            textSize = 11f
+            setTextColor(Color.parseColor("#94A3B8"))
+        })
+
+        val rightVal = TextView(this).apply {
+            text = reading.formattedValue
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(Color.parseColor("#38BDF8"))
+        }
+
+        row.addView(left)
+        row.addView(rightVal)
+        return row
+    }
+
+    private fun renderCrownBotVitalSection(snapshot: RealHealthSnapshot, triggerLiveAi: Boolean) {
+        updateCrownBotModeBadge()
+        val tvSummary = findViewById<TextView>(R.id.tvCrownBotVitalSummary)
+        val tvErr = findViewById<TextView>(R.id.tvCrownBotVitalError)
+        val container = findViewById<LinearLayout>(R.id.llCrownBotInsightsContainer)
+        val btnRefresh = findViewById<Button>(R.id.btnCrownBotRefreshTips)
+
+        val report = CrownBotVitalAdvisor.buildReport(snapshot, currentTargets())
+        tvSummary.text = "${report.headline}\n${report.summary}\n${report.sourceLabel}"
+        tvErr.visibility = View.GONE
+        container.removeAllViews()
+
+        val density = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        for (insight in report.insights) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#111827"))
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), Color.parseColor("#2A3446"))
                 }
             }
-        activeNoDataSnackbar?.show()
+
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            topRow.addView(TextView(this).apply {
+                text = "${insight.metricLabel}: ${insight.measuredDisplay}"
+                textSize = 14f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            topRow.addView(TextView(this).apply {
+                text = insight.statusLabel
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(Color.parseColor(insight.statusColorHex))
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1E293B"))
+                    cornerRadius = dp(6).toFloat()
+                }
+            })
+            card.addView(topRow)
+
+            card.addView(TextView(this).apply {
+                text = insight.sourceAndTime
+                textSize = 11f
+                setTextColor(Color.parseColor("#94A3B8"))
+                setPadding(0, dp(3), 0, dp(6))
+            })
+
+            card.addView(TextView(this).apply {
+                text = "Bedeutung fuer deinen Lebensstil: ${insight.lifestyleMeaning}"
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#CBD5E1"))
+                setPadding(0, 0, 0, dp(5))
+            })
+
+            card.addView(TextView(this).apply {
+                text = "CrownBot Tipp: ${insight.concreteTip}"
+                textSize = 12.5f
+                setTextColor(Color.parseColor("#E2E8F0"))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+
+            container.addView(card)
+        }
+
+        if (triggerLiveAi && snapshot.hasAnyRealData) {
+            btnRefresh.isEnabled = false
+            btnRefresh.text = "Analysiere..."
+            lifecycleScope.launch {
+                val (summaryText, warningText) = crownBotClient.generateVitalCoachingSummary(snapshot, currentTargets())
+                tvSummary.text = summaryText
+                if (!warningText.isNullOrBlank()) {
+                    tvErr.visibility = View.VISIBLE
+                    tvErr.text = warningText
+                } else {
+                    tvErr.visibility = View.GONE
+                }
+                btnRefresh.isEnabled = true
+                btnRefresh.text = "Live-Analyse"
+            }
+        }
     }
 
-    private fun hideNoDataBanner() {
-        activeNoDataSnackbar?.dismiss()
-        activeNoDataSnackbar = null
-    }
-
-    private var primaryWeightForDay = 0f
-
-    private fun isPermissionGranted(recordClass: kotlin.reflect.KClass<out Record>): Boolean {
-        if (!isDataSynced) return false
-        return grantedPermissions.contains(HealthPermission.getReadPermission(recordClass))
+    private fun openHealthConnectSettings() {
+        try {
+            startActivity(Intent(HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS))
+        } catch (_: Exception) {
+            Toast.makeText(this, "Health Connect Einstellungen konnten nicht geoeffnet werden.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun showVitalsUI() {
         findViewById<View>(R.id.syncOverlay).visibility = View.GONE
         findViewById<View>(R.id.scrollVitals).visibility = View.VISIBLE
-        // Falls wir im "Verbunden aber keine Daten" Zustand sind, Snackbars prüfen
     }
 
     private fun showSyncOverlay() {
         findViewById<View>(R.id.syncOverlay).visibility = View.VISIBLE
         findViewById<View>(R.id.scrollVitals).visibility = View.GONE
-        
+
         val tvSyncHint = findViewById<TextView>(R.id.tvSyncHint)
         val btnStartSync = findViewById<Button>(R.id.btnStartSync)
 
-        tvSyncHint.text = "Um deine Vitalwerte hier im Überblick haben zu können, muss Du eine Synchronisierung mit Health Connect durch führen."
+        tvSyncHint.text = "Verbinde Health Connect, um ausschliesslich deine echten Vitalwerte zu sehen und persoenliche Lebensstil-Tipps von CrownBot zu erhalten."
         btnStartSync.visibility = View.VISIBLE
         btnStartSync.text = "Jetzt Verbinden"
         btnStartSync.setOnClickListener { startHealthSyncProcess() }
@@ -354,21 +735,20 @@ class VitalwerteActivity : AppCompatActivity() {
         loader.visibility = View.VISIBLE
 
         lifecycleScope.launch {
-            // Check if Health Connect is available
             val availabilityStatus = try {
                 HealthConnectClient.getSdkStatus(this@VitalwerteActivity)
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 HealthConnectClient.SDK_UNAVAILABLE
             }
-            
+
             when (availabilityStatus) {
                 HealthConnectClient.SDK_UNAVAILABLE -> {
                     loader.visibility = View.GONE
                     btnSync.visibility = View.VISIBLE
                     tvHint.visibility = View.VISIBLE
                     showErrorDialog(
-                        "Health Connect nicht verfügbar",
-                        "Health Connect ist auf diesem Gerät nicht verfügbar. Bitte installiere die Health Connect App aus dem Play Store."
+                        "Health Connect nicht verfuegbar",
+                        "Health Connect ist auf diesem Geraet nicht verfuegbar. Bitte installiere die Health Connect App aus dem Play Store."
                     )
                     return@launch
                 }
@@ -378,14 +758,13 @@ class VitalwerteActivity : AppCompatActivity() {
                     tvHint.visibility = View.VISIBLE
                     showErrorDialog(
                         "Update erforderlich",
-                        "Für Health Connect ist ein Update erforderlich. Bitte aktualisiere die App im Play Store.",
+                        "Fuer Health Connect ist ein Update erforderlich. Bitte aktualisiere die App im Play Store.",
                         true
                     )
                     return@launch
                 }
             }
 
-            // Prüfen, ob bereits Berechtigungen vorhanden sind (mindestens eine reicht für den Start)
             val currentGranted = healthConnectManager.getGrantedPermissions()
             if (currentGranted.isNotEmpty()) {
                 completeSync(appName)
@@ -394,16 +773,16 @@ class VitalwerteActivity : AppCompatActivity() {
                 return@launch
             }
 
-            // Rationale Dialog anzeigen, bevor die Systemabfrage kommt
             AlertDialog.Builder(this@VitalwerteActivity)
                 .setTitle("Health Connect Verbindung")
-                .setMessage("1. Klicke auf 'Weiter'\n2. Wähle 'FitnessKind' in der Liste aus\n3. Aktiviere 'Alle erlauben'\n\nNur so können wir deine Schritte und Vitalwerte automatisch aktualisieren.")
+                .setMessage("1. Klicke auf 'Weiter'\n2. Waehle 'FitnessKind' in der Liste aus\n3. Aktiviere die gewuenschten Leseberechtigungen\n\nFitnessKind zeigt anschliessend nur echte vorhandene Messwerte ohne Simulationen an.")
                 .setPositiveButton("Weiter") { _, _ ->
                     try {
                         requestPermissions.launch(healthConnectManager.permissions)
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         loader.visibility = View.GONE
                         btnSync.visibility = View.VISIBLE
+                        tvHint.visibility = View.VISIBLE
                         Toast.makeText(this@VitalwerteActivity, "Fehler beim Starten der Anfrage", Toast.LENGTH_SHORT).show()
                     }
                 }
@@ -425,7 +804,7 @@ class VitalwerteActivity : AppCompatActivity() {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata"))
                 try {
                     startActivity(intent)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.google.android.apps.healthdata")))
                 }
             }
@@ -442,29 +821,21 @@ class VitalwerteActivity : AppCompatActivity() {
                 )
                 db.userDao().updateUser(updatedUser)
                 currentUser = updatedUser
-                
-                isDataSynced = true
-                syncedAppName = appName
-                
-                fetchRealHealthData()
-                
-                updateValuesDisplay()
-                showVitalsUI()
-                animateVitals(vitalElements.values.toList())
-                
-                Toast.makeText(this@VitalwerteActivity, "Synchronisierung mit $appName erfolgreich!", Toast.LENGTH_LONG).show()
             }
+
+            isDataSynced = true
+            syncedAppName = appName
+            showVitalsUI()
+            fetchRealHealthDataAndRender()
+            Toast.makeText(this@VitalwerteActivity, "Verbunden mit $appName – echte Werte geladen.", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun triggerInitialSync(appName: String) {
-        // Bridge-Logik: Erkläre, dass Tracker via Health Connect kommen
         AlertDialog.Builder(this)
             .setTitle("$appName verbinden")
-            .setMessage("FitnessKind nutzt Health Connect als sichere Schnittstelle für $appName.\n\n1. Stelle sicher, dass $appName seine Daten in den Health Connect Einstellungen freigibt.\n2. Erlaube FitnessKind im nächsten Schritt den Zugriff.")
-            .setPositiveButton("Weiter") { _, _ ->
-                startHealthSyncProcess(appName)
-            }
+            .setMessage("FitnessKind nutzt Health Connect als sichere Schnittstelle fuer $appName.\n\n1. Stelle sicher, dass $appName Daten an Health Connect freigibt.\n2. Erlaube FitnessKind im naechsten Schritt den Lesezugriff.")
+            .setPositiveButton("Weiter") { _, _ -> startHealthSyncProcess(appName) }
             .setNegativeButton("Abbrechen", null)
             .show()
     }
@@ -479,121 +850,53 @@ class VitalwerteActivity : AppCompatActivity() {
             "Trinken" to VitalUI(findViewById(R.id.progressDrink), findViewById(R.id.tvValDrink), findViewById(R.id.tvTargetDrink), null, targetDrink.toInt(), "L")
         )
 
-        updateWeightUI()
-        updateValuesDisplay()
-        findViewById<View>(android.R.id.content).post { animateVitals(vitalElements.values.toList()) }
-
-        val clickMap = mapOf(
-            R.id.btnVitalHeart to "Herzschlag",
-            R.id.btnVitalSleep to "Schlaf",
-            R.id.btnVitalCalories to "Kalorien",
-            R.id.btnVitalWeight to "Gewicht",
-            R.id.btnVitalSteps to "Schritte",
-            R.id.btnVitalDrink to "Trinken"
+        vitalCardsByKey = mapOf(
+            HealthConnectManager.KEY_HEART_RATE to findViewById(R.id.btnVitalHeart),
+            HealthConnectManager.KEY_WEIGHT to findViewById(R.id.btnVitalWeight),
+            HealthConnectManager.KEY_CALORIES to findViewById(R.id.btnVitalCalories),
+            HealthConnectManager.KEY_SLEEP to findViewById(R.id.btnVitalSleep),
+            HealthConnectManager.KEY_STEPS to findViewById(R.id.btnVitalSteps),
+            HealthConnectManager.KEY_HYDRATION to findViewById(R.id.btnVitalDrink)
         )
 
-        for ((id, name) in clickMap) {
+        val clickMap = mapOf(
+            R.id.btnVitalHeart to ("Herzschlag" to HealthConnectManager.KEY_HEART_RATE),
+            R.id.btnVitalSleep to ("Schlaf" to HealthConnectManager.KEY_SLEEP),
+            R.id.btnVitalCalories to ("Kalorien" to HealthConnectManager.KEY_CALORIES),
+            R.id.btnVitalWeight to ("Gewicht" to HealthConnectManager.KEY_WEIGHT),
+            R.id.btnVitalSteps to ("Schritte" to HealthConnectManager.KEY_STEPS),
+            R.id.btnVitalDrink to ("Trinken" to HealthConnectManager.KEY_HYDRATION)
+        )
+
+        for ((id, meta) in clickMap) {
             findViewById<LinearLayout>(id).setOnClickListener {
-                vitalElements[name]?.let { ui -> showDetailDialog(name, ui) }
+                vitalElements[meta.first]?.let { ui -> showDetailDialog(meta.first, meta.second, ui) }
             }
         }
     }
 
-    private fun updateValuesDisplay() {
-        vitalElements["Herzschlag"]?.let { 
-            val granted = isPermissionGranted(HeartRateRecord::class)
-            val progress = ((primaryHeartRate.toFloat() / targetHeartRate.toFloat()) * 100).toInt()
-            it.valueText.text = if (granted) "$primaryHeartRate BPM" else "N/A"
-            it.targetText?.text = if (granted) "Ziel: $targetHeartRate BPM" else "Kein Zugriff"
-            updateCircleColor(it.progress, progress, granted)
-            it.progress.setProgress(if (granted) progress else 0, true)
-        }
-        vitalElements["Schritte"]?.let { 
-            val granted = isPermissionGranted(StepsRecord::class)
-            val progress = ((primarySteps.toFloat() / targetSteps.toFloat()) * 100).toInt()
-            it.valueText.text = if (granted) primarySteps.toString() else "N/A"
-            it.targetText?.text = if (granted) "Ziel: $targetSteps" else "Kein Zugriff"
-            updateCircleColor(it.progress, progress, granted)
-            it.progress.setProgress(if (granted) progress else 0, true)
-        }
-        vitalElements["Kalorien"]?.let { 
-            val granted = isPermissionGranted(TotalCaloriesBurnedRecord::class)
-            val progress = ((primaryCalories.toFloat() / targetCalories.toFloat()) * 100).toInt()
-            it.valueText.text = if (granted) primaryCalories.toString() else "N/A"
-            it.targetText?.text = if (granted) "Ziel: $targetCalories kcal" else "Kein Zugriff"
-            updateCircleColor(it.progress, progress, granted)
-            it.progress.setProgress(if (granted) progress else 0, true)
-        }
-        vitalElements["Schlaf"]?.let { 
-            val granted = isPermissionGranted(SleepSessionRecord::class)
-            val progress = ((primarySleep / targetSleep) * 100).toInt()
-            it.valueText.text = if (granted) String.format(Locale.GERMAN, "%.1f", primarySleep) else "N/A"
-            it.targetText?.text = if (granted) String.format(Locale.GERMAN, "Ziel: %.1f h", targetSleep) else "Kein Zugriff"
-            updateCircleColor(it.progress, progress, granted)
-            it.progress.setProgress(if (granted) progress else 0, true)
-        }
-        vitalElements["Trinken"]?.let { 
-            val granted = isPermissionGranted(HydrationRecord::class)
-            val progress = ((primaryDrink / targetDrink) * 100).toInt()
-            it.valueText.text = if (granted) String.format(Locale.GERMAN, "%.1f", primaryDrink) else "N/A"
-            it.targetText?.text = if (granted) String.format(Locale.GERMAN, "Ziel: %.1f L", targetDrink) else "Kein Zugriff"
-            updateCircleColor(it.progress, progress, granted)
-            it.progress.setProgress(if (granted) progress else 0, true)
-        }
-        updateWeightUI()
-    }
-
-    private fun updateCircleColor(indicator: CircularProgressIndicator, progress: Int, isGranted: Boolean = true) {
-        if (!isGranted) {
-            indicator.setIndicatorColor(Color.parseColor("#E0E0E0"))
-            indicator.alpha = 0.4f
-            return
-        }
+    private fun updateCircleColor(indicator: CircularProgressIndicator, progress: Int) {
         indicator.alpha = 1.0f
         val color = when {
-            progress >= 100 -> Color.parseColor("#FFD700") // Gold bei Erfolg
-            progress >= 80 -> Color.parseColor("#4CAF50")  // Grün bei > 80%
-            progress > 0 -> Color.parseColor("#2196F3")   // Blau bei Fortschritt
-            else -> Color.parseColor("#BDBDBD")           // Grau bei 0%
+            progress >= 100 -> Color.parseColor("#FFD700")
+            progress >= 80 -> Color.parseColor("#4CAF50")
+            progress > 0 -> Color.parseColor("#2196F3")
+            else -> Color.parseColor("#BDBDBD")
         }
         indicator.setIndicatorColor(color)
     }
 
-    private fun updateWeightUI() {
-        val ui = vitalElements["Gewicht"] ?: return
-        val granted = isPermissionGranted(WeightRecord::class)
-        
-        ui.valueText.text = if (granted) currentWeight.toInt().toString() + " kg" else "N/A"
-        ui.targetText?.text = if (granted) String.format(Locale.GERMAN, "Ziel: %.0f kg", targetWeight) else "Kein Zugriff"
-        ui.modeTagText?.visibility = if (granted) View.VISIBLE else View.GONE
-        ui.modeTagText?.text = "| $weightMode"
-
-        if (granted) {
-            when(weightMode) {
-                "Abnehmen" -> ui.modeTagText?.setTextColor(Color.parseColor("#4CAF50"))
-                "Aufbau" -> ui.modeTagText?.setTextColor(Color.parseColor("#2196F3"))
-                else -> ui.modeTagText?.setTextColor(Color.GRAY)
-            }
+    private fun animateSingleIndicator(indicator: CircularProgressIndicator, targetProgress: Int) {
+        val clamped = targetProgress.coerceIn(0, 100)
+        val animator = ValueAnimator.ofInt(0, clamped)
+        animator.duration = 700
+        animator.addUpdateListener {
+            indicator.setProgress(it.animatedValue as Int, true)
         }
-
-        val progress = if (!granted) 0 else when(weightMode) {
-            "Aufbau" -> {
-                if (currentWeight >= targetWeight) 100
-                else if (currentWeight <= startWeight) 0
-                else (((currentWeight - startWeight) / (targetWeight - startWeight)) * 100).toInt()
-            }
-            "Abnehmen" -> {
-                if (currentWeight <= targetWeight) 100
-                else if (currentWeight >= startWeight) 0
-                else (((startWeight - currentWeight) / (startWeight - targetWeight)) * 100).toInt()
-            }
-            else -> 100
-        }
-        updateCircleColor(ui.progress, progress, granted)
-        ui.progress.setProgress(progress, true)
+        animator.start()
     }
 
-    private fun showDetailDialog(title: String, vitalUI: VitalUI) {
+    private fun showDetailDialog(title: String, metricKey: String, vitalUI: VitalUI) {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_vital_detail, null)
 
@@ -606,10 +909,12 @@ class VitalwerteActivity : AppCompatActivity() {
 
         tvTitle.text = title
 
-        if (isDataSynced && title != "Gewicht") {
+        val reading = latestSnapshot?.metrics?.get(metricKey)
+        if (reading != null) {
+            val timeStr = CrownBotConnectionStore.formatBerlinTimestamp(reading.measuredAtMillis)
             val tvSourceHint = TextView(this).apply {
-                text = "Datenquelle: $syncedAppName (Primär)"
-                setTextColor(Color.parseColor("#00BCD4"))
+                text = "Echter Messwert: ${reading.formattedValue} · Quelle: ${reading.sourceApp} · Stand: $timeStr"
+                setTextColor(Color.parseColor("#38BDF8"))
                 textSize = 12f
                 setPadding(0, 0, 0, 16)
             }
@@ -620,72 +925,67 @@ class VitalwerteActivity : AppCompatActivity() {
 
         if (title == "Gewicht") {
             llWeightMode.visibility = View.VISIBLE
-            when(weightMode) {
+            when (weightMode) {
                 "Abnehmen" -> view.findViewById<RadioButton>(R.id.rbLose).isChecked = true
                 "Aufbau" -> view.findViewById<RadioButton>(R.id.rbGain).isChecked = true
-                "Halten" -> view.findViewById<RadioButton>(R.id.rbHold).isChecked = true
+                else -> view.findViewById<RadioButton>(R.id.rbHold).isChecked = true
             }
             rgWeightMode.setOnCheckedChangeListener { _, checkedId ->
-                weightMode = when(checkedId) {
+                weightMode = when (checkedId) {
                     R.id.rbLose -> "Abnehmen"
                     R.id.rbGain -> "Aufbau"
                     else -> "Halten"
                 }
-                updateWeightUI()
+                saveTargets()
+                latestSnapshot?.let {
+                    renderRealSnapshotUI(it)
+                    renderCrownBotVitalSection(it, triggerLiveAi = false)
+                }
             }
         }
 
         when (title) {
             "Herzschlag" -> setupSlider(slider, 40f, 110f, 1f, targetHeartRate.toFloat())
             "Schlaf" -> setupSlider(slider, 3f, 12f, 0.5f, targetSleep)
-            "Kalorien" -> setupSlider(slider, 1800f, 5300f, 10f, targetCalories.toFloat())
+            "Kalorien" -> setupSlider(slider, 1500f, 5300f, 10f, targetCalories.toFloat())
             "Schritte" -> setupSlider(slider, 1000f, 40000f, 100f, targetSteps.toFloat())
             "Trinken" -> setupSlider(slider, 1f, 6f, 0.25f, targetDrink)
             "Gewicht" -> setupSlider(slider, 40f, 200f, 1f, targetWeight)
         }
 
-        fun formatValue(v: Float): String {
-            return when (title) {
-                "Schritte" -> if (v <= 1000) "< 1000" else if (v >= 40000) "> 40000" else v.toInt().toString()
-                "Trinken" -> if (v <= 1f) "< 1.0L" else if (v >= 6f) "> 6.0L" else String.format(Locale.GERMAN, "%.2fL", v)
-                "Schlaf" -> String.format(Locale.GERMAN, "%.1fh", v)
-                "Kalorien" -> "${v.toInt()} kcal"
-                "Herzschlag" -> "${v.toInt()} BPM"
-                "Gewicht" -> "${v.toInt()} kg"
-                else -> v.toString()
-            }
+        fun formatValue(v: Float): String = when (title) {
+            "Schritte" -> v.toInt().toString()
+            "Trinken" -> String.format(Locale.GERMAN, "%.2f L", v)
+            "Schlaf" -> String.format(Locale.GERMAN, "%.1f h", v)
+            "Kalorien" -> "${v.toInt()} kcal"
+            "Herzschlag" -> "${v.toInt()} BPM"
+            "Gewicht" -> "${v.toInt()} kg"
+            else -> v.toString()
         }
 
         tvValueDisplay.text = formatValue(slider.value)
         slider.addOnChangeListener { _, value, _ ->
             tvValueDisplay.text = formatValue(value)
             when (title) {
-                "Gewicht" -> {
-                    targetWeight = value
-                    updateWeightUI()
-                }
+                "Gewicht" -> targetWeight = value
                 "Herzschlag" -> targetHeartRate = value.toInt()
                 "Schlaf" -> targetSleep = value
                 "Kalorien" -> targetCalories = value.toInt()
                 "Schritte" -> targetSteps = value.toInt()
                 "Trinken" -> targetDrink = value
             }
-            if (title != "Gewicht") {
-                vitalUI.targetText?.text = "Ziel: ${formatValue(value)}"
-                // Sofortiges Update der Progressbar
-                val current = when(title) {
-                    "Herzschlag" -> primaryHeartRate.toFloat()
-                    "Schlaf" -> primarySleep
-                    "Kalorien" -> primaryCalories.toFloat()
-                    "Schritte" -> primarySteps.toFloat()
-                    "Trinken" -> primaryDrink
-                    else -> 0f
-                }
-                vitalUI.progress.setProgress(((current / value) * 100).toInt(), true)
+            saveTargets()
+            vitalUI.targetText?.text = "Ziel: ${formatValue(value)}"
+            latestSnapshot?.metrics?.get(metricKey)?.let { r ->
+                bindCircleCard(metricKey, r)
             }
+            latestSnapshot?.let { renderCrownBotVitalSection(it, triggerLiveAi = false) }
         }
 
-        view.findViewById<Button>(R.id.btnSaveTarget).setOnClickListener { dialog.dismiss() }
+        view.findViewById<Button>(R.id.btnSaveTarget).setOnClickListener {
+            saveTargets()
+            dialog.dismiss()
+        }
         dialog.setContentView(view)
         dialog.show()
     }
@@ -694,52 +994,15 @@ class VitalwerteActivity : AppCompatActivity() {
         slider.valueFrom = min
         slider.valueTo = max
         slider.stepSize = step
-        slider.value = start
-    }
-
-    private fun animateVitals(elements: List<VitalUI>) {
-        for (element in elements) {
-            val title = vitalElements.filterValues { it == element }.keys.firstOrNull() ?: continue
-            if (title == "Gewicht") continue
-
-            val current = when(title) {
-                "Herzschlag" -> primaryHeartRate.toFloat()
-                "Schlaf" -> primarySleep
-                "Kalorien" -> primaryCalories.toFloat()
-                "Schritte" -> primarySteps.toFloat()
-                "Trinken" -> primaryDrink
-                else -> 0f
-            }
-            val target = when(title) {
-                "Herzschlag" -> targetHeartRate.toFloat()
-                "Schlaf" -> targetSleep
-                "Kalorien" -> targetCalories.toFloat()
-                "Schritte" -> targetSteps.toFloat()
-                "Trinken" -> targetDrink
-                else -> 100f
-            }
-
-            val targetProgress = ((current / target) * 100).toInt()
-            val animator = ValueAnimator.ofInt(0, targetProgress)
-            animator.duration = 1200
-            animator.addUpdateListener {
-                val value = it.animatedValue as Int
-                element.progress.setProgress(value, true)
-            }
-            animator.start()
-        }
+        slider.value = start.coerceIn(min, max)
     }
 
     private fun showLegendDialog() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_vital_settings_menu, null)
-        
+
         val tvSyncSub = view.findViewById<TextView>(R.id.tvSyncStatusSubtext)
-        if (isDataSynced) {
-            tvSyncSub.text = "Verbunden mit $syncedAppName"
-        } else {
-            tvSyncSub.text = "Nicht synchronisiert"
-        }
+        tvSyncSub.text = if (isDataSynced) "Verbunden mit $syncedAppName" else "Nicht synchronisiert"
 
         view.findViewById<LinearLayout>(R.id.btnMenuSync).setOnClickListener {
             showSyncInfoDialog()
@@ -764,15 +1027,19 @@ class VitalwerteActivity : AppCompatActivity() {
     private fun showSyncInfoDialog() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_vital_sync_info, null)
-        
+
         val tvAppTitle = view.findViewById<TextView>(R.id.tvSyncAppTitle)
         val tvLastTime = view.findViewById<TextView>(R.id.tvSyncLastTime)
         val btnRemove = view.findViewById<Button>(R.id.btnRemoveSyncSub)
         val ivIcon = view.findViewById<ImageView>(R.id.ivSyncIconLarge)
 
         if (isDataSynced) {
+            val syncTime = latestSnapshot?.syncedAtMillis?.let {
+                CrownBotConnectionStore.formatBerlinTimestamp(it)
+            } ?: "Noch nicht synchronisiert"
+            val count = latestSnapshot?.metrics?.size ?: 0
             tvAppTitle.text = syncedAppName
-            tvLastTime.text = "Zuletzt synchronisiert: Gerade eben"
+            tvLastTime.text = "Stand: $syncTime · $count echte Messwerte geladen"
             btnRemove.visibility = View.VISIBLE
         } else {
             tvAppTitle.text = "Nicht synchronisiert"
@@ -785,7 +1052,7 @@ class VitalwerteActivity : AppCompatActivity() {
         btnRemove.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Synchronisierung aufheben?")
-                .setMessage("Möchtest du die Verbindung zu $syncedAppName wirklich trennen?")
+                .setMessage("Moechtest du die Verbindung zu $syncedAppName wirklich trennen?")
                 .setPositiveButton("Aufheben") { _, _ ->
                     removeSync()
                     dialog.dismiss()
@@ -794,12 +1061,8 @@ class VitalwerteActivity : AppCompatActivity() {
                 .show()
         }
 
-        view.findViewById<ImageButton>(R.id.btnCloseSyncInfo).setOnClickListener {
-            dialog.dismiss()
-        }
-
+        view.findViewById<ImageButton>(R.id.btnCloseSyncInfo).setOnClickListener { dialog.dismiss() }
         view.findViewById<Button>(R.id.btnDoneSync).setOnClickListener { dialog.dismiss() }
-        
         dialog.setContentView(view)
         dialog.show()
     }
@@ -807,12 +1070,10 @@ class VitalwerteActivity : AppCompatActivity() {
     private fun showVitalLegendOnlyDialog() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_vital_legend, null)
-        
-        // In der reinen Legende verstecken wir die Sync-Sektionen, die wir jetzt im Hauptmenü haben
+
         view.findViewById<View>(R.id.llSyncInfo)?.parent?.let { (it as View).visibility = View.GONE }
         view.findViewById<View>(R.id.btnAddNewDeviceInLegend)?.visibility = View.GONE
-        
-        // Wir lassen nur die eigentliche Legende (Sektion 1) sichtbar
+
         val llContent = view.findViewById<LinearLayout>(R.id.llLegendContent)
         llContent.visibility = View.VISIBLE
         view.findViewById<Button>(R.id.btnToggleLegend).visibility = View.GONE
@@ -831,13 +1092,12 @@ class VitalwerteActivity : AppCompatActivity() {
                 )
                 db.userDao().updateUser(updatedUser)
                 currentUser = updatedUser
-                isDataSynced = false
-                syncedAppName = ""
-                
-                showSyncOverlay()
-
-                Toast.makeText(this@VitalwerteActivity, "Synchronisierung aufgehoben.", Toast.LENGTH_SHORT).show()
             }
+            isDataSynced = false
+            syncedAppName = ""
+            latestSnapshot = null
+            showSyncOverlay()
+            Toast.makeText(this@VitalwerteActivity, "Synchronisierung aufgehoben.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -846,16 +1106,37 @@ class VitalwerteActivity : AppCompatActivity() {
         val view = layoutInflater.inflate(R.layout.bottom_device_manager, null)
         val rvDevices = view.findViewById<RecyclerView>(R.id.rvDevices)
         val items = mutableListOf<Any>()
-        items.add("Geräte")
-        items.add(DeviceData("Pixel 8 Pro (Intern)", "System", "vor 5 Min", DeviceData.Status.STANDBY, DeviceData.Type.DEVICE))
-        items.add("Apps")
-        if (isDataSynced) {
-            items.add(DeviceData(syncedAppName, syncedAppName, "Gerade eben", DeviceData.Status.CONNECTED, DeviceData.Type.APP))
+
+        val realDeviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Dieses Android-Geraet" }
+        val syncTime = latestSnapshot?.syncedAtMillis?.let {
+            CrownBotConnectionStore.formatBerlinTimestamp(it)
+        } ?: "Nicht synchronisiert"
+
+        items.add("Aktuelles Geraet")
+        items.add(
+            DeviceData(
+                name = realDeviceName,
+                sourceApp = "Android Health Connect",
+                lastSync = syncTime,
+                status = if (isDataSynced) DeviceData.Status.CONNECTED else DeviceData.Status.STANDBY,
+                type = DeviceData.Type.DEVICE
+            )
+        )
+
+        items.add("Erkannte Health-Connect-Quellen")
+        val realSources = latestSnapshot?.detectedSources.orEmpty()
+        if (realSources.isNotEmpty()) {
+            for (src in realSources) {
+                items.add(DeviceData(src, "Health Connect", syncTime, DeviceData.Status.CONNECTED, DeviceData.Type.APP))
+            }
+        } else if (isDataSynced) {
+            items.add(DeviceData("Health Connect (wartet auf Messdaten)", "Health Connect", syncTime, DeviceData.Status.STANDBY, DeviceData.Type.APP))
         }
+
         rvDevices.layoutManager = LinearLayoutManager(this)
         rvDevices.adapter = DeviceAdapter(items) { device ->
             if (device.status == DeviceData.Status.ERROR) {
-                Toast.makeText(this, "Bitte öffne ${device.sourceApp}, um die Verbindung zu erneuern.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Bitte oeffne ${device.sourceApp}, um die Verbindung zu erneuern.", Toast.LENGTH_LONG).show()
             }
         }
         view.findViewById<Button>(R.id.btnAddNewDevice).setOnClickListener { showScanPermissionDialog(dialog) }
@@ -867,7 +1148,7 @@ class VitalwerteActivity : AppCompatActivity() {
     private fun showScanPermissionDialog(parentDialog: BottomSheetDialog) {
         AlertDialog.Builder(this)
             .setTitle("Suche nach Fitness-Apps")
-            .setMessage("FitnessKind scannt jetzt dein System nach installierten Apps (Samsung Health, Google Fit etc.), um deine Vitalwerte zu synchronisieren.")
+            .setMessage("FitnessKind prueft, welche Health-Connect-kompatiblen Fitness-Apps auf diesem Geraet installiert sind.")
             .setPositiveButton("Scan starten") { _, _ ->
                 parentDialog.dismiss()
                 showAddAppDialog()
@@ -905,10 +1186,7 @@ class VitalwerteActivity : AppCompatActivity() {
 
     private fun scanForInstalledApps(list: List<AppSuggestion>): List<AppSuggestion> {
         val pm = packageManager
-        val installedPackages = pm.getInstalledPackages(0).map { it.packageName }
-        return list.map { app ->
-            val isInstalled = installedPackages.contains(app.packageName)
-            app.copy(isInstalled = isInstalled)
-        }
+        val installedPackages = pm.getInstalledPackages(0).map { it.packageName }.toSet()
+        return list.map { app -> app.copy(isInstalled = installedPackages.contains(app.packageName)) }
     }
 }

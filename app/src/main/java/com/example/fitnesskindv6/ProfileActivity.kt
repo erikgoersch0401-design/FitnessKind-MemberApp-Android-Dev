@@ -535,7 +535,17 @@ class ProfileActivity : AppCompatActivity() {
             "HOME" -> replaceFragment(HomeFragment(), TAB_HOME)
             "TRAINING" -> replaceFragment(TrainingFragment(), TAB_TRAINING)
             "COMMUNITY" -> replaceFragment(CommunityFragment(), TAB_COMMUNITY)
-            "CROWNBOT" -> replaceFragment(KiCoachFragment(), TAB_KICOACH)
+            "CROWNBOT" -> {
+                val initialPrompt = intent?.getStringExtra("EXTRA_CROWNBOT_PROMPT")
+                val fragment = KiCoachFragment().apply {
+                    if (!initialPrompt.isNullOrBlank()) {
+                        arguments = Bundle().apply {
+                            putString("EXTRA_CROWNBOT_PROMPT", initialPrompt)
+                        }
+                    }
+                }
+                replaceFragment(fragment, TAB_KICOACH)
+            }
         }
     }
 

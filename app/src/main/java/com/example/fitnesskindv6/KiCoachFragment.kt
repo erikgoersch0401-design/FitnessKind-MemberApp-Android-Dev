@@ -37,6 +37,9 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.example.fitnesskindv6.ai.CrownBotConnectionDialogHelper
+import com.example.fitnesskindv6.ai.CrownBotConnectionMode
+import com.example.fitnesskindv6.ai.CrownBotConnectionStore
 import com.example.fitnesskindv6.ai.CrownbotClient
 import com.example.fitnesskindv6.ai.NotificationHelper
 import com.google.android.gms.location.LocationServices
@@ -307,7 +310,7 @@ class KiCoachFragment : Fragment() {
         useFitnessContext = prefs.getBoolean("use_fitness_context", true)
 
         val apiKey = getString(R.string.gemini_api_key)
-        crownBot = CrownbotClient(apiKey, db).apply {
+        crownBot = CrownbotClient(apiKey, db, requireContext().applicationContext).apply {
             setWorkspaceListener(workspaceListener)
             updateModel(currentAiModel)
             updatePreferences(currentResponseStyle, useFitnessContext)
@@ -359,12 +362,17 @@ class KiCoachFragment : Fragment() {
         lifecycleScope.launch {
             currentUser = db.userDao().getCurrentUser()
             val name = currentUser?.view_username ?: "Sportler"
-            view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name! Ich bin dein Crownbot."
+            view.findViewById<TextView>(R.id.tvKiGreeting).text = "Hallo $name! Ich bin CrownBot."
 
-            if (messages.isEmpty()) {
+            val incomingVitalPrompt = arguments?.getString("EXTRA_CROWNBOT_PROMPT")?.trim().orEmpty()
+            if (incomingVitalPrompt.isNotEmpty()) {
+                arguments?.remove("EXTRA_CROWNBOT_PROMPT")
+                hasProactiveGreetingBeenShown = true
+                sendMessage(incomingVitalPrompt)
+            } else if (messages.isEmpty()) {
                 if (currentUser?.isMember == false) {
                     val onboardingMsg = ChatMessage(
-                        "Willkommen bei FitnessKing! 👑 Ich bin Crownbot. " +
+                        "Willkommen bei FitnessKind! Ich bin CrownBot. " +
                             "Als Interessent kannst du dich hier umschauen. Möchtest du Teil unserer Community werden " +
                             "und alle Features freischalten? Schreib einfach 'Anmelden'!",
                         false
@@ -414,7 +422,7 @@ class KiCoachFragment : Fragment() {
         btnDeleteChatHeader.setOnClickListener { showDeleteConfirmationDialog() }
 
         view.findViewById<View>(R.id.btnModelSwitcher).setOnClickListener {
-            showModelSwitcherDialog()
+            showConnectionModeDialog()
         }
 
         btnCopyMessage.setOnClickListener {
@@ -453,6 +461,14 @@ class KiCoachFragment : Fragment() {
         return view
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::crownBot.isInitialized) {
+            crownBot.reloadConnectionSettings()
+            updateModelLabel()
+        }
+    }
+
     override fun onDestroyView() {
         voiceRecorder?.cancelRecording()
         voiceRecorder = null
@@ -461,8 +477,19 @@ class KiCoachFragment : Fragment() {
     }
 
     private fun updateModelLabel() {
-        val displayName = if (currentAiModel == "gemini-2.0-flash-lite") "Gemini 2.0 Flash Lite" else "Gemini 2.0 Flash"
-        tvCurrentModelName.text = "Modell: $displayName"
+        val cfg = CrownBotConnectionStore.load(requireContext())
+        tvCurrentModelName.text = cfg.headerLabel
+    }
+
+    private fun showConnectionModeDialog() {
+        CrownBotConnectionDialogHelper.show(
+            context = requireContext(),
+            lifecycleScope = viewLifecycleOwner.lifecycleScope,
+            crownbotClient = crownBot
+        ) { updated ->
+            updateModelLabel()
+            Toast.makeText(requireContext(), "CrownBot Modus: ${updated.mode.displayName}", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun responseStyleLabel(key: String): String = when (key) {
@@ -526,6 +553,7 @@ class KiCoachFragment : Fragment() {
 
         val optNewChat = view.findViewById<TextView>(R.id.kiOptionNewChat)
         val optHistory = view.findViewById<TextView>(R.id.kiOptionHistory)
+        val optConnectionMode = view.findViewById<TextView>(R.id.kiOptionConnectionMode)
         val optChangeModel = view.findViewById<TextView>(R.id.kiOptionChangeModel)
         val optStyle = view.findViewById<TextView>(R.id.kiOptionResponseStyle)
         val switchContext = view.findViewById<SwitchCompat>(R.id.switchKiFitnessContext)
@@ -533,8 +561,10 @@ class KiCoachFragment : Fragment() {
         val optClearAll = view.findViewById<TextView>(R.id.kiOptionClearAllHistory)
         val btnClose = view.findViewById<ImageButton>(R.id.btnCloseKiSettings)
 
+        val cfg = CrownBotConnectionStore.load(requireContext())
+        optConnectionMode.text = "Verbindung: ${cfg.mode.displayName}"
         val modelDisplay = if (currentAiModel == "gemini-2.0-flash-lite") "Gemini 2.0 Flash Lite" else "Gemini 2.0 Flash"
-        optChangeModel.text = "KI-Modell wechseln ($modelDisplay)"
+        optChangeModel.text = "InternCloud Modell ($modelDisplay)"
         optStyle.text = "Antwortstil: ${responseStyleLabel(currentResponseStyle)}"
         switchContext.isChecked = useFitnessContext
 
@@ -557,6 +587,11 @@ class KiCoachFragment : Fragment() {
             showHistoryDialog()
         }
 
+        optConnectionMode.setOnClickListener {
+            dialog.dismiss()
+            showConnectionModeDialog()
+        }
+
         optChangeModel.setOnClickListener {
             dialog.dismiss()
             showModelSwitcherDialog()
@@ -573,7 +608,7 @@ class KiCoachFragment : Fragment() {
             crownBot.updatePreferences(currentResponseStyle, useFitnessContext)
             Toast.makeText(
                 requireContext(),
-                if (isChecked) "Fitness-Kontext & Gedächtnis aktiviert" else "Fitness-Kontext deaktiviert",
+                if (isChecked) "Fitness- & Vital-Kontext aktiviert" else "Fitness- & Vital-Kontext deaktiviert",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -683,10 +718,10 @@ class KiCoachFragment : Fragment() {
 
     private fun setupSuggestions(view: View) {
         val suggestionButtons = listOf(
-            R.id.btnSuggest1 to "Trainingsplan erstellen",
-            R.id.btnSuggest2 to "Ziele setzen",
-            R.id.btnSuggest3 to "Hilf mir, effizienter zu sein",
-            R.id.btnSuggest4 to "Etwas schreiben",
+            R.id.btnSuggest1 to "Analysiere meine echten Vitalwerte und gib mir Tipps fuer einen gesunden Lebensstil",
+            R.id.btnSuggest2 to "Trainingsplan erstellen",
+            R.id.btnSuggest3 to "Ziele setzen",
+            R.id.btnSuggest4 to "Hilf mir, meine Regeneration und meinen Schlaf zu verbessern",
             R.id.btnSuggest5 to "Gib mir Ernährungs-Tipps"
         )
         for ((id, text) in suggestionButtons) {
@@ -845,25 +880,29 @@ class KiCoachFragment : Fragment() {
                 )
             )
 
-            // Cloud Sync (Firestore)
-            val firestore = Firebase.firestore
-            val cloudMsg = hashMapOf(
-                "text" to msg.text,
-                "isUser" to msg.isUser,
-                "sender" to if (msg.isUser) user.save_username else "CrownBot",
-                "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
-                "sessionId" to activeSessionId.toString(),
-                "hasAudio" to msg.audioUrl.isNotBlank(),
-                "mediaMime" to msg.mediaMime
-            )
+            // Cloud Sync (Firestore) – im Lokal-Modus strikt deaktiviert (nur lokales Gerät)
+            val connectionMode = CrownBotConnectionStore.load(requireContext()).mode
+            if (connectionMode != CrownBotConnectionMode.LOCAL_DEVICE) {
+                val firestore = Firebase.firestore
+                val cloudMsg = hashMapOf(
+                    "text" to msg.text,
+                    "isUser" to msg.isUser,
+                    "sender" to if (msg.isUser) user.save_username else "CrownBot",
+                    "mode" to connectionMode.key,
+                    "timestamp" to com.google.firebase.firestore.FieldValue.serverTimestamp(),
+                    "sessionId" to activeSessionId.toString(),
+                    "hasAudio" to msg.audioUrl.isNotBlank(),
+                    "mediaMime" to msg.mediaMime
+                )
 
-            firestore.collection("ai_chats")
-                .document(user.save_username)
-                .collection("history")
-                .add(cloudMsg)
-                .addOnFailureListener { e ->
-                    Log.e("CrownbotCloud", "Fehler beim Cloud-Sync: ${e.message}")
-                }
+                firestore.collection("ai_chats")
+                    .document(user.save_username)
+                    .collection("history")
+                    .add(cloudMsg)
+                    .addOnFailureListener { e ->
+                        Log.e("CrownbotCloud", "Fehler beim Cloud-Sync: ${e.message}")
+                    }
+            }
         }
     }
 
@@ -904,15 +943,17 @@ class KiCoachFragment : Fragment() {
                     "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR" -> {
                         NotificationHelper.showLimitReachedNotification(requireContext(), currentUser?.uid ?: "")
                         ChatMessage(
-                            "☁️ **Lokaler Modus:** Mein Cloud-Limit ist erreicht.\n\nIch kann dich trotzdem bei deinem Plan unterstützen! Möchtest du Übungen wählen oder den Ort festlegen?",
+                            "Lokaler Hinweis: Das InternCloud-Limit ist aktuell erreicht. Du kannst in den CrownBot-Verbindungseinstellungen direkt auf 'Lokal' oder deinen eigenen API-Key wechseln.",
                             false,
                             options = listOf("Muskeln wählen", "Ort festlegen", "Plan speichern")
                         )
                     }
                     else -> {
-                        currentUser?.uid?.let { uid ->
-                            Firebase.firestore.collection("users").document(uid)
-                                .update("crownBotSessionsTotal", com.google.firebase.firestore.FieldValue.increment(1))
+                        if (CrownBotConnectionStore.load(requireContext()).mode != CrownBotConnectionMode.LOCAL_DEVICE) {
+                            currentUser?.uid?.let { uid ->
+                                Firebase.firestore.collection("users").document(uid)
+                                    .update("crownBotSessionsTotal", com.google.firebase.firestore.FieldValue.increment(1))
+                            }
                         }
 
                         if (responseText.contains("REGISTER_TRIGGER_KW_ANMELDEN")) {

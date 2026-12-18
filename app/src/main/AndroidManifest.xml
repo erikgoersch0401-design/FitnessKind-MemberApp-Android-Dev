@@ -23,22 +23,28 @@
     <!-- Health Connect Permissions (Android 14+) -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
     <uses-permission android:name="android.permission.health.READ_BASAL_METABOLIC_RATE" />
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.health.READ_HYDRATION" />
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
+    <uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
 
     <!-- Legacy Health Connect Permissions -->
     <uses-permission android:name="androidx.health.permission.Steps.READ" />
     <uses-permission android:name="androidx.health.permission.HeartRate.READ" />
+    <uses-permission android:name="androidx.health.permission.RestingHeartRate.READ" />
     <uses-permission android:name="androidx.health.permission.TotalCaloriesBurned.READ" />
     <uses-permission android:name="androidx.health.permission.ActiveCaloriesBurned.READ" />
     <uses-permission android:name="androidx.health.permission.BasalMetabolicRate.READ" />
     <uses-permission android:name="androidx.health.permission.SleepSession.READ" />
     <uses-permission android:name="androidx.health.permission.Hydration.READ" />
     <uses-permission android:name="androidx.health.permission.Weight.READ" />
+    <uses-permission android:name="androidx.health.permission.OxygenSaturation.READ" />
+    <uses-permission android:name="androidx.health.permission.Distance.READ" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />

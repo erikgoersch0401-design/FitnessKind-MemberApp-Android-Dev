@@ -1543,7 +1543,20 @@ object MenuHelper {
             val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
             val sTrainingInvites = view.findViewById<SwitchCompat>(R.id.switch_training_invites)
             val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
+            val sAppUpdates = view.findViewById<SwitchCompat>(R.id.switch_app_updates)
+            val tvAppUpdateStatus = view.findViewById<TextView>(R.id.tvAppUpdateNotifStatus)
+            val btnCheckUpdate = view.findViewById<Button>(R.id.btnCheckUpdateFromNotifMenu)
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseNotificationsSheet)
+
+            fun updateAppUpdateStatusLabel(enabled: Boolean) {
+                val lastCheckMs = AppUpdateHelper.getLastCheckedAtMillis(activity)
+                val ts = com.example.fitnesskindv6.ai.CrownBotConnectionStore.formatBerlinTimestamp(lastCheckMs)
+                tvAppUpdateStatus?.text = if (enabled) {
+                    "Quelle: Cloud-Updater · Aktiv · Stand: $ts"
+                } else {
+                    "Quelle: Cloud-Updater · Deaktiviert (keine automatischen Update-Hinweise)"
+                }
+            }
 
             sShowStatus?.isChecked = sharedPrefs.getBoolean("show_status", true)
             sFriendRequests?.isChecked = sharedPrefs.getBoolean("notify_friend_requests", true)
@@ -1551,15 +1564,19 @@ object MenuHelper {
             sTrainingReminder?.isChecked = sharedPrefs.getBoolean("notify_training_reminder", true)
             sTrainingInvites?.isChecked = sharedPrefs.getBoolean("notify_training_invites", true)
             sLimitReached?.isChecked = sharedPrefs.getBoolean("notify_limit_reached", true)
+            val appUpdatesEnabled = sharedPrefs.getBoolean(com.example.fitnesskindv6.ai.NotificationHelper.PREF_NOTIFY_APP_UPDATES, true)
+            sAppUpdates?.isChecked = appUpdatesEnabled
+            updateAppUpdateStatusLabel(appUpdatesEnabled)
 
             val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
-                val key = when(buttonView.id) {
+                val key = when (buttonView.id) {
                     R.id.switch_show_status -> "show_status"
                     R.id.switch_friend_requests -> "notify_friend_requests"
                     R.id.switch_messages -> "notify_messages"
                     R.id.switch_training_reminder -> "notify_training_reminder"
                     R.id.switch_training_invites -> "notify_training_invites"
                     R.id.switch_limit_reached -> "notify_limit_reached"
+                    R.id.switch_app_updates -> com.example.fitnesskindv6.ai.NotificationHelper.PREF_NOTIFY_APP_UPDATES
                     else -> ""
                 }
                 if (key.isNotEmpty()) {
@@ -1570,6 +1587,18 @@ object MenuHelper {
                         if (uid != null) {
                             Firebase.firestore.collection("users").document(uid).update("showStatus", isChecked)
                         }
+                    } else if (key == com.example.fitnesskindv6.ai.NotificationHelper.PREF_NOTIFY_APP_UPDATES) {
+                        AppUpdateCheckWorker.syncSchedule(activity)
+                        if (isChecked) {
+                            AppUpdateHelper.clearNotifiedSignature(activity)
+                            activity.lifecycleScope.launch {
+                                AppUpdateHelper.checkForUpdatesNow(activity)
+                                updateAppUpdateStatusLabel(true)
+                            }
+                        } else {
+                            com.example.fitnesskindv6.ai.NotificationHelper.cancelAppUpdateNotification(activity)
+                        }
+                        updateAppUpdateStatusLabel(isChecked)
                     }
                 }
             }
@@ -1580,6 +1609,11 @@ object MenuHelper {
             sTrainingReminder?.setOnCheckedChangeListener(listener)
             sTrainingInvites?.setOnCheckedChangeListener(listener)
             sLimitReached?.setOnCheckedChangeListener(listener)
+            sAppUpdates?.setOnCheckedChangeListener(listener)
+            btnCheckUpdate?.setOnClickListener {
+                dialog.dismiss()
+                AppUpdateHelper.showUpdaterDialog(activity)
+            }
             btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()
     }

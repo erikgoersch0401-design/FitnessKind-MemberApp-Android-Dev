@@ -103,6 +103,11 @@ class LoginActivity : AppCompatActivity() {
                 }
             }
         }
+
+        AppUpdateCheckWorker.syncSchedule(applicationContext)
+        if (intent.getStringExtra("NOTIFICATION_TYPE") == "app_update") {
+            AppUpdateHelper.showUpdaterDialog(this)
+        }
     }
 
     private fun observeLoginBanner() {

@@ -91,6 +91,8 @@
 
     <string name="notification_crownbot_title">Status-Meldung</string>
     <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die Crownbot Status-Meldung.</string>
+    <string name="notification_app_updates_title">App-Updates</string>
+    <string name="notification_app_updates_desc">Benachrichtigt dich automatisch, sobald ein neues FitnessKind-App-Update verfügbar ist.</string>
 
     <!-- Security Settings -->
     <string name="settings_title_security">Sicherheit Einstellungen:</string>

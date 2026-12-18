@@ -37,13 +37,61 @@ data class AndroidUpdateState(
     val updateCount: Int = 0,
     val apkDownloadUrl: String = "",
     val releaseNotes: String = "",
-    val statusMessage: String = "Aktuellster Stand installiert."
+    val statusMessage: String = "Aktuellster Stand installiert.",
+    val checkedAtMillis: Long = 0L
 )
 
 object AppUpdateHelper {
 
+    private const val PREFS_UPDATE_NOTIFY = "app_update_notify_prefs"
+    private const val KEY_LAST_NOTIFIED_SIG = "last_notified_version_sig"
+    private const val KEY_LAST_CHECKED_AT = "last_checked_at_millis"
+
     private val _updateState = MutableStateFlow(AndroidUpdateState())
     val updateState: StateFlow<AndroidUpdateState> = _updateState.asStateFlow()
+
+    fun getLastCheckedAtMillis(context: Context): Long {
+        return context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_CHECKED_AT, _updateState.value.checkedAtMillis)
+    }
+
+    fun clearNotifiedSignature(context: Context) {
+        context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_LAST_NOTIFIED_SIG)
+            .apply()
+    }
+
+    private fun maybeNotifyAboutUpdate(context: Context, state: AndroidUpdateState) {
+        val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+        prefs.edit().putLong(KEY_LAST_CHECKED_AT, state.checkedAtMillis).apply()
+
+        if (!state.hasUpdate) {
+            prefs.edit().remove(KEY_LAST_NOTIFIED_SIG).apply()
+            com.example.fitnesskindv6.ai.NotificationHelper.cancelAppUpdateNotification(context)
+            return
+        }
+
+        if (!com.example.fitnesskindv6.ai.NotificationHelper.isAppUpdateNotificationEnabled(context)) {
+            com.example.fitnesskindv6.ai.NotificationHelper.cancelAppUpdateNotification(context)
+            return
+        }
+
+        val versionSig = "${state.remoteVersionName.trim()}|${state.remoteVersionCode}|${state.updateCount}"
+        val lastSig = prefs.getString(KEY_LAST_NOTIFIED_SIG, "") ?: ""
+        if (versionSig == lastSig) return
+
+        val labelVer = state.remoteVersionName.ifBlank {
+            if (state.remoteVersionCode > 0L) "Build ${state.remoteVersionCode}" else ""
+        }
+        com.example.fitnesskindv6.ai.NotificationHelper.showAppUpdateNotification(
+            context = context,
+            versionLabel = labelVer,
+            updateCount = state.updateCount,
+            releaseNotes = state.releaseNotes
+        )
+        prefs.edit().putString(KEY_LAST_NOTIFIED_SIG, versionSig).apply()
+    }
 
     fun getInstalledVersion(context: Context): Pair<String, Long> {
         return try {
@@ -71,7 +119,7 @@ object AppUpdateHelper {
         } else {
             "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
         }
-        _updateState.value = AndroidUpdateState(
+        val next = AndroidUpdateState(
             ok = true,
             currentVersionName = curName,
             currentVersionCode = curCode,
@@ -81,8 +129,11 @@ object AppUpdateHelper {
             updateCount = count,
             apkDownloadUrl = config.androidApkDownloadUrl,
             releaseNotes = config.androidReleaseNotes,
-            statusMessage = msg
+            statusMessage = msg,
+            checkedAtMillis = System.currentTimeMillis()
         )
+        _updateState.value = next
+        maybeNotifyAboutUpdate(context, next)
     }
 
     suspend fun checkForUpdatesNow(context: Context): AndroidUpdateState = withContext(Dispatchers.IO) {
@@ -124,9 +175,11 @@ object AppUpdateHelper {
                     updateCount = count,
                     apkDownloadUrl = apkUrl,
                     releaseNotes = notes,
-                    statusMessage = msg
+                    statusMessage = msg,
+                    checkedAtMillis = System.currentTimeMillis()
                 )
                 _updateState.value = next
+                maybeNotifyAboutUpdate(context, next)
                 return@withContext next
             }
         } catch (_: Exception) {
@@ -145,7 +198,8 @@ object AppUpdateHelper {
             currentVersionCode = curCode,
             hasUpdate = false,
             updateCount = 0,
-            statusMessage = "Aktuelle Version: $curName (Build $curCode). Keine Cloud-Verbindung für die Update-Suche."
+            statusMessage = "Aktuelle Version: $curName (Build $curCode). Keine Cloud-Verbindung für die Update-Suche.",
+            checkedAtMillis = System.currentTimeMillis()
         )
         _updateState.value = offlineState
         return@withContext offlineState

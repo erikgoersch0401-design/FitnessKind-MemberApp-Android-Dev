@@ -259,8 +259,14 @@ class MainActivity : AppCompatActivity() {
                 }
                 startActivity(nextIntent)
             } else {
-                startActivity(Intent(this@MainActivity, LoginActivity::class.java))
+                val loginIntent = Intent(this@MainActivity, LoginActivity::class.java).apply {
+                    if (!notificationType.isNullOrBlank()) {
+                        putExtra("NOTIFICATION_TYPE", notificationType)
+                    }
+                }
+                startActivity(loginIntent)
             }
+            AppUpdateCheckWorker.syncSchedule(applicationContext)
             finish()
         }
     }

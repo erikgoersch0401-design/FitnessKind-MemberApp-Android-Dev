@@ -104,10 +104,14 @@ class ProfileActivity : AppCompatActivity() {
             }
         }
 
+        AppUpdateCheckWorker.syncSchedule(applicationContext)
+
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
             notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
             showNotificationsBottomSheet()
+        } else if (notificationType == "app_update") {
+            AppUpdateHelper.showUpdaterDialog(this)
         }
 
         val profileRoot = findViewById<View>(R.id.profileRoot)
@@ -496,6 +500,8 @@ class ProfileActivity : AppCompatActivity() {
         if (notificationType == "friend_request" || notificationType == "friend_accepted" || 
             notificationType == "FRIEND_REQUEST" || notificationType == "FRIEND_ACCEPTED") {
             showNotificationsBottomSheet()
+        } else if (notificationType == "app_update") {
+            AppUpdateHelper.showUpdaterDialog(this)
         } else if (notificationType == "message_friend" || notificationType == "message_non_friend") {
             val senderUsername = intent?.getStringExtra("SENDER_USERNAME")
             val senderUid = intent?.getStringExtra("SENDER_UID")
@@ -637,47 +643,7 @@ class ProfileActivity : AppCompatActivity() {
     }
 
     internal fun showCommunicationSettingsDialog() {
-        MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_communication) { view, dialog ->
-            val sharedPrefs = getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
-
-            val sShowStatus = view.findViewById<SwitchCompat>(R.id.switch_show_status)
-            val sFriendRequests = view.findViewById<SwitchCompat>(R.id.switch_friend_requests)
-            val sMessages = view.findViewById<SwitchCompat>(R.id.switch_messages)
-            val sTrainingReminder = view.findViewById<SwitchCompat>(R.id.switch_training_reminder)
-            val sTrainingInvites = view.findViewById<SwitchCompat>(R.id.switch_training_invites)
-            val sLimitReached = view.findViewById<SwitchCompat>(R.id.switch_limit_reached)
-
-            sFriendRequests?.isChecked = sharedPrefs.getBoolean("notify_friend_requests", true)
-            sMessages?.isChecked = sharedPrefs.getBoolean("notify_messages", true)
-            sTrainingReminder?.isChecked = sharedPrefs.getBoolean("notify_training_reminder", true)
-            sTrainingInvites?.isChecked = sharedPrefs.getBoolean("notify_training_invites", true)
-            sLimitReached?.isChecked = sharedPrefs.getBoolean("notify_limit_reached", true)
-
-            val listener = CompoundButton.OnCheckedChangeListener { buttonView, isChecked ->
-                val key = when(buttonView.id) {
-                    R.id.switch_friend_requests -> "notify_friend_requests"
-                    R.id.switch_messages -> "notify_messages"
-                    R.id.switch_training_reminder -> "notify_training_reminder"
-                    R.id.switch_training_invites -> "notify_training_invites"
-                    R.id.switch_limit_reached -> "notify_limit_reached"
-                    else -> ""
-                }
-                if (key.isNotEmpty()) {
-                    sharedPrefs.edit().putBoolean(key, isChecked).apply()
-                }
-            }
-
-            sShowStatus?.setOnCheckedChangeListener(listener)
-            sFriendRequests?.setOnCheckedChangeListener(listener)
-            sMessages?.setOnCheckedChangeListener(listener)
-            sTrainingReminder?.setOnCheckedChangeListener(listener)
-            sTrainingInvites?.setOnCheckedChangeListener(listener)
-            sLimitReached?.setOnCheckedChangeListener(listener)
-
-            view.findViewById<ImageButton>(R.id.btnCloseNotificationsSheet).setOnClickListener {
-                dialog.dismiss()
-            }
-        }.show()
+        MenuHelper.showCommunicationDialog(this)
     }
 
     fun callUpdateMapVisibility(show: Boolean) {

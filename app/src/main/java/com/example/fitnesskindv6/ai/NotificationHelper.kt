@@ -15,6 +15,60 @@ object NotificationHelper {
     private const val CHANNEL_ID = "fitness_kind_notifications"
     private const val LIMIT_NOTIFICATION_ID = 1001
     const val CHECKIN_NOTIFICATION_ID = 1002
+    const val APP_UPDATE_NOTIFICATION_ID = 1003
+    const val PREF_NOTIFY_APP_UPDATES = "notify_app_updates"
+
+    fun isAppUpdateNotificationEnabled(context: Context): Boolean {
+        val sharedPrefs = context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE)
+        return sharedPrefs.getBoolean(PREF_NOTIFY_APP_UPDATES, true)
+    }
+
+    fun cancelAppUpdateNotification(context: Context) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(APP_UPDATE_NOTIFICATION_ID)
+        } catch (_: Exception) {}
+    }
+
+    fun showAppUpdateNotification(
+        context: Context,
+        versionLabel: String,
+        updateCount: Int,
+        releaseNotes: String = "",
+        userUid: String = ""
+    ) {
+        if (!isAppUpdateNotificationEnabled(context)) return
+
+        val countText = if (updateCount <= 1) "Ein neues Update" else "$updateCount neue Updates"
+        val cleanVer = versionLabel.trim()
+        val headerMsg = if (cleanVer.isNotEmpty()) {
+            "$countText fuer FitnessKind ist verfuegbar ($cleanVer). Tippen zum Oeffnen des Updaters."
+        } else {
+            "$countText fuer FitnessKind ist verfuegbar. Tippen zum Oeffnen des Updaters."
+        }
+        val fullMsg = if (releaseNotes.isNotBlank()) {
+            "$headerMsg\n${releaseNotes.trim().take(180)}"
+        } else {
+            headerMsg
+        }
+
+        val resolvedUid = userUid.ifBlank {
+            context.getSharedPreferences("user_data", Context.MODE_PRIVATE).getString("uid", "") ?: ""
+        }
+
+        showNotification(
+            context = context,
+            title = "FitnessKind App-Update verfuegbar",
+            message = fullMsg,
+            notificationId = APP_UPDATE_NOTIFICATION_ID,
+            type = "app_update",
+            extras = mapOf(
+                "UPDATE_VERSION" to cleanVer,
+                "UPDATE_COUNT" to updateCount.toString()
+            ),
+            userUid = resolvedUid
+        )
+    }
 
     private fun createNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -24,7 +78,7 @@ object NotificationHelper {
                 "FitnessKind Benachrichtigungen",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Benachrichtigungen für Check-Ins, Chats und Cloud-Meldungen"
+                description = "Benachrichtigungen für Check-Ins, Chats, App-Updates und Cloud-Meldungen"
                 enableLights(true)
                 enableVibration(true)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
@@ -149,6 +203,13 @@ object NotificationHelper {
             "message_group" -> if (!sharedPrefs.getBoolean("notify_messages_groups", true)) return
             "message_admin", "direct_admin_message" -> if (!sharedPrefs.getBoolean("notify_messages_admin", true)) return
             "friend_checkin" -> if (!sharedPrefs.getBoolean("notify_friend_checkins", true)) return
+            "app_update" -> if (!sharedPrefs.getBoolean(PREF_NOTIFY_APP_UPDATES, true)) return
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) return
         }
 
         createNotificationChannel(context)

@@ -47,6 +47,23 @@ class FitnessKindApp : Application() {
         }
 
         setupLifecycleObserver()
+        registerUpdaterLifecycleCallbacks()
+    }
+
+    private fun registerUpdaterLifecycleCallbacks() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
+            override fun onActivityStarted(activity: android.app.Activity) {}
+            override fun onActivityResumed(activity: android.app.Activity) {
+                if (activity is androidx.appcompat.app.AppCompatActivity) {
+                    AppUpdateHelper.handleActivityResumed(activity)
+                }
+            }
+            override fun onActivityPaused(activity: android.app.Activity) {}
+            override fun onActivityStopped(activity: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) {}
+            override fun onActivityDestroyed(activity: android.app.Activity) {}
+        })
     }
 
     private fun setupLifecycleObserver() {

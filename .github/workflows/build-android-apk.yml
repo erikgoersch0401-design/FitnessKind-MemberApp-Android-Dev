@@ -1,4 +1,4 @@
-name: Build Android APK & 16-KB Check
+name: Build Android Release APK & 16-KB Check
 
 on:
   push:
@@ -15,11 +15,13 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-release-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout FitnessKindV6
+      - name: Checkout FitnessKindV6 (Full History)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -35,17 +37,168 @@ jobs:
             yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Build Debug APK
-        run: sh gradlew :app:assembleDebug --no-daemon
-
-      - name: Verify 16-KB ELF Page Alignment & zipalign
+      - name: Prepare Fixed Release Keystore from GitHub Secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          set -e
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "ERROR: Missing Release Keystore secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD)."
+            exit 1
+          fi
+          KS_FILE="/tmp/fitnesskind-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_FILE"
+          chmod 600 "$KS_FILE"
+          echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+
+      - name: Compute Monotonic versionCode & Real Commit Count
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import datetime, json, os, re, subprocess, urllib.request
+          from zoneinfo import ZoneInfo
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          head_sha = os.environ["GITHUB_SHA"]
+
+          def gh_json(path):
+              req = urllib.request.Request(
+                  f"https://api.github.com/{path}",
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "User-Agent": "FitnessKindV6-Release-CI"
+                  }
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as resp:
+                      return json.loads(resp.read().decode("utf-8"))
+              except Exception:
+                  return []
+
+          releases = gh_json(f"repos/{repo}/releases?per_page=30")
+          if not isinstance(releases, list):
+              releases = []
+
+          max_code = 2
+          prev_tag = ""
+          prev_sha = ""
+          for rel in releases:
+              if rel.get("draft"):
+                  continue
+              tag = str(rel.get("tag_name") or "").strip()
+              body = str(rel.get("body") or "")
+              m_meta = re.search(r"versionCode\s*[:=]\s*(\d+)", body, re.IGNORECASE)
+              m_tag = re.search(r"-b(\d+)$", tag)
+              code = 0
+              if m_meta:
+                  code = int(m_meta.group(1))
+              elif m_tag:
+                  code = int(m_tag.group(1))
+              elif tag.startswith("v2.0"):
+                  code = 2
+              if code > max_code:
+                  max_code = code
+              if not prev_tag:
+                  prev_tag = tag
+                  # Extract commit sha from release body or tag ref
+                  m_sha = re.search(r"commitSha\s*[:=]\s*([0-9a-f]{7,40})", body, re.IGNORECASE)
+                  if m_sha:
+                      prev_sha = m_sha.group(1)
+                  elif tag:
+                      try:
+                          prev_sha = subprocess.check_output(
+                              ["git", "rev-list", "-n", "1", f"refs/tags/{tag}"],
+                              text=True,
+                              stderr=subprocess.DEVNULL
+                          ).strip()
+                      except Exception:
+                          prev_sha = ""
+
+          next_code = max(max_code + 1, 3)
+          version_name = f"2.1.{next_code}"
+          tag_name = f"v2.1-b{next_code}"
+
+          # Count real code commits since previous release (same filter as Windows updater)
+          commit_count = 0
+          recent_notes = []
+          try:
+              rev_range = f"{prev_sha}..{head_sha}" if prev_sha else f"{head_sha}"
+              out = subprocess.check_output(
+                  ["git", "log", rev_range, "--no-merges", "--pretty=format:%H%x1f%s", "-n", "50"],
+                  text=True
+              )
+              lines = [l for l in out.splitlines() if l.strip()]
+              filtered = []
+              for line in lines:
+                  parts = line.split("\x1f", 1)
+                  msg = parts[1].strip() if len(parts) > 1 else ""
+                  if msg and not re.match(r"^(docs:\s*update README|Merge\b|Coding Bro)", msg, re.IGNORECASE):
+                      filtered.append(msg)
+              if prev_sha:
+                  commit_count = len(filtered) if filtered else max(1, len(lines))
+              else:
+                  commit_count = min(max(1, len(filtered)), 25)
+              recent_notes = filtered[:6] if filtered else [l.split("\x1f", 1)[-1] for l in lines[:4]]
+          except Exception:
+              commit_count = 1
+              recent_notes = [subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()]
+
+          now_berlin = datetime.datetime.now(ZoneInfo("Europe/Berlin"))
+          tz_abbr = now_berlin.tzname() or "MEZ"
+          built_at_berlin = now_berlin.strftime(f"%d.%m.%Y, %H:%M Uhr ({tz_abbr})")
+          built_at_iso = now_berlin.isoformat(timespec="seconds")
+
+          print(f"version_code={next_code}")
+          print(f"version_name={version_name}")
+          print(f"tag_name={tag_name}")
+          print(f"commit_count={commit_count}")
+          print(f"prev_tag={prev_tag}")
+          print(f"prev_sha={prev_sha}")
+          print(f"built_at_berlin={built_at_berlin}")
+          print(f"built_at_iso={built_at_iso}")
+          with open("/tmp/release_notes_lines.txt", "w", encoding="utf-8") as f:
+              for n in recent_notes:
+                  f.write(f"- {n}\n")
+          PY
+
+      - name: Build Signed Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          sh gradlew :app:assembleRelease --no-daemon \
+            -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
+            -PappVersionName="${{ steps.meta.outputs.version_name }}" \
+            -PappGitCommit="${{ github.sha }}" \
+            -PappBuiltAtBerlin="${{ steps.meta.outputs.built_at_berlin }}"
+
+      - name: Verify 16-KB ELF Alignment, zipalign & Release Signature
+        id: verify
+        run: |
+          set -e
+          APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK" ]; then
+            echo "ERROR: Release APK not found at $APK"
+            exit 1
+          fi
           ls -lh "$APK"
+
+          # 1. Verify 16-KB ELF alignment across all .so libraries
           mkdir -p /tmp/apk_check
-          unzip -o "$APK" "lib/*" -d /tmp/apk_check || true
+          unzip -o "$APK" "lib/*" -d /tmp/apk_check >/dev/null 2>&1 || true
           FAIL=0
+          SO_COUNT=0
           for so in $(find /tmp/apk_check -name "*.so" 2>/dev/null | sort); do
+            SO_COUNT=$((SO_COUNT + 1))
             ALIGN=$(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}')
             echo "$so -> LOAD alignments: $ALIGN"
             for a in $ALIGN; do
@@ -56,24 +209,120 @@ jobs:
               fi
             done
           done
-          ZIPALIGN=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name zipalign | sort -V | tail -n 1)
-          if [ -n "$ZIPALIGN" ]; then
-            "$ZIPALIGN" -c -P 16 -v 4 "$APK" | tail -n 15
+          if [ "$FAIL" -ne 0 ]; then
+            echo "ERROR: 16-KB ELF alignment check failed!"
+            exit 1
           fi
-          exit $FAIL
+          echo "16-KB ELF PASS ($SO_COUNT libraries checked)"
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: FitnessKindV6-16KB-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          # 2. Verify zipalign -P 16
+          BT_DIR=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
+          "$BT_DIR/zipalign" -c -P 16 -v 4 "$APK" | tail -n 15
 
-      - name: Publish Latest APK Release
+          # 3. Verify Release Signature (must NOT be Android Debug!)
+          CERT_OUT=$("$BT_DIR/apksigner" verify --print-certs "$APK")
+          echo "$CERT_OUT"
+          if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
+            echo "ERROR: APK is signed with Android Debug keystore instead of fixed Release Keystore!"
+            exit 1
+          fi
+          CERT_SHA256=$(echo "$CERT_OUT" | grep -m1 "certificate SHA-256 digest:" | awk '{print $NF}')
+
+          # 4. Compute exact Size & SHA-256 checksum
+          APK_SIZE=$(stat -c%s "$APK")
+          APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
+          echo "so_count=$SO_COUNT" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release-meta.json & Publish GitHub Release
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk FitnessKindV6-latest-16kb.apk
-          gh release create v2.0.0-16kb FitnessKindV6-latest-16kb.apk \
-            --title "FitnessKindV6 v2.0 (BitMe Neu + 16-KB Fix)" \
-            --notes "Automatischer Android-APK-Build ohne SceneView/Filament, 16-KB-geprueft, direkter Download ohne USB-Debugging." \
-            || gh release upload v2.0.0-16kb FitnessKindV6-latest-16kb.apk --clobber
+          set -e
+          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+
+          python3 - <<'PY'
+          import json, os
+
+          with open("/tmp/release_notes_lines.txt", "r", encoding="utf-8") as f:
+              notes_lines = f.read().strip()
+
+          meta = {
+              "versionCode": int(os.environ["VC"]),
+              "versionName": os.environ["VN"],
+              "tagName": os.environ["TAG"],
+              "apkFileName": os.environ["APK_NAME"],
+              "apkSizeBytes": int(os.environ["APK_SIZE"]),
+              "apkSha256": os.environ["APK_SHA256"],
+              "certSha256": os.environ["CERT_SHA256"],
+              "signingType": "release_keystore",
+              "commitSha": os.environ["COMMIT_SHA"],
+              "shortSha": os.environ["COMMIT_SHA"][:7],
+              "previousReleaseTag": os.environ.get("PREV_TAG", ""),
+              "previousCommitSha": os.environ.get("PREV_SHA", ""),
+              "commitCount": int(os.environ["COMMIT_COUNT"]),
+              "page16KbVerified": True,
+              "soLibrariesChecked": int(os.environ["SO_COUNT"]),
+              "source": "GitHub Releases + GitHub Actions Release-Build",
+              "publishedAtIso": os.environ["BUILT_ISO"],
+              "publishedAtBerlin": os.environ["BUILT_BERLIN"],
+              "releaseNotes": notes_lines
+          }
+          with open("release-meta.json", "w", encoding="utf-8") as f:
+              json.dump(meta, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+
+          body = (
+              f"## FitnessKind Android Release {meta['versionName']} (Build {meta['versionCode']})\n\n"
+              f"- **Signatur:** Fester Release-Keystore (kein Debug-Build)\n"
+              f"- **16-KB-Prüfung:** Bestanden ({meta['soLibrariesChecked']}/{meta['soLibrariesChecked']} .so-Libs `0x4000` + `zipalign -P 16`)\n"
+              f"- **Commits seit letztem Release:** {meta['commitCount']} (Quelle: {meta['source']} · Stand: {meta['publishedAtBerlin']})\n"
+              f"- **Dateigröße:** {meta['apkSizeBytes']} Bytes\n"
+              f"- **SHA-256:** `{meta['apkSha256']}`\n\n"
+              f"### Änderungen\n{notes_lines}\n\n"
+              f"<!-- FK_RELEASE_META\n"
+              f"versionCode={meta['versionCode']}\n"
+              f"versionName={meta['versionName']}\n"
+              f"commitSha={meta['commitSha']}\n"
+              f"commitCount={meta['commitCount']}\n"
+              f"apkSizeBytes={meta['apkSizeBytes']}\n"
+              f"apkSha256={meta['apkSha256']}\n"
+              f"publishedAtBerlin={meta['publishedAtBerlin']}\n"
+              f"-->\n"
+          )
+          with open("/tmp/release_body.md", "w", encoding="utf-8") as f:
+              f.write(body)
+          PY
+
+          gh release create "$TAG" "$APK_NAME" "release-meta.json" \
+            --title "FitnessKindV6 v${VN} (Build ${VC} · Release-APK 16-KB)" \
+            --notes-file /tmp/release_body.md \
+            --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VC: ${{ steps.meta.outputs.version_code }}
+          VN: ${{ steps.meta.outputs.version_name }}
+          TAG: ${{ steps.meta.outputs.tag_name }}
+          APK_NAME: FitnessKindV6-release-b${{ steps.meta.outputs.version_code }}.apk
+          APK_SIZE: ${{ steps.verify.outputs.apk_size }}
+          APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}
+          CERT_SHA256: ${{ steps.verify.outputs.cert_sha256 }}
+          SO_COUNT: ${{ steps.verify.outputs.so_count }}
+          COMMIT_SHA: ${{ github.sha }}
+          PREV_TAG: ${{ steps.meta.outputs.prev_tag }}
+          PREV_SHA: ${{ steps.meta.outputs.prev_sha }}
+          COMMIT_COUNT: ${{ steps.meta.outputs.commit_count }}
+          BUILT_ISO: ${{ steps.meta.outputs.built_at_iso }}
+          BUILT_BERLIN: ${{ steps.meta.outputs.built_at_berlin }}
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FitnessKindV6-Release-APK-b${{ steps.meta.outputs.version_code }}
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            release-meta.json
+
+      - name: Cleanup Keystore
+        if: always()
+        run: rm -f /tmp/fitnesskind-release.jks

@@ -10,19 +10,68 @@ android {
     namespace = "com.example.fitnesskindv6"
     compileSdk = 36
 
+    val resolvedVersionCode = (project.findProperty("appVersionCode")?.toString()?.toIntOrNull()
+        ?: System.getenv("APP_VERSION_CODE")?.toIntOrNull()
+        ?: 3).coerceAtLeast(3)
+    val resolvedVersionName = project.findProperty("appVersionName")?.toString()?.takeIf { it.isNotBlank() }
+        ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
+        ?: "2.1.$resolvedVersionCode"
+    val resolvedGitCommit = (project.findProperty("appGitCommit")?.toString()
+        ?: System.getenv("APP_GIT_COMMIT")
+        ?: System.getenv("GITHUB_SHA")
+        ?: "").trim().replace("\"", "")
+    val resolvedBuiltAtBerlin = (project.findProperty("appBuiltAtBerlin")?.toString()
+        ?: System.getenv("APP_BUILT_AT_BERLIN")
+        ?: "").trim().replace("\"", "")
+
+    val ksPath = (project.findProperty("androidKeystorePath")?.toString()
+        ?: System.getenv("ANDROID_KEYSTORE_PATH")
+        ?: "").trim()
+    val ksPassword = project.findProperty("androidKeystorePassword")?.toString()
+        ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        ?: ""
+    val ksAlias = project.findProperty("androidKeyAlias")?.toString()
+        ?: System.getenv("ANDROID_KEY_ALIAS")
+        ?: ""
+    val ksKeyPassword = project.findProperty("androidKeyPassword")?.toString()
+        ?: System.getenv("ANDROID_KEY_PASSWORD")
+        ?: ksPassword
+    val hasReleaseKeystore = ksPath.isNotEmpty() && file(ksPath).exists() && ksPassword.isNotEmpty() && ksAlias.isNotEmpty()
+
     defaultConfig {
         applicationId = "com.example.fitnesskindv6"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "Beta / 2.0 / BitMe-16KB"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
+
+        buildConfigField("String", "APP_GIT_COMMIT", "\"$resolvedGitCommit\"")
+        buildConfigField("String", "APP_BUILT_AT_BERLIN", "\"$resolvedBuiltAtBerlin\"")
+        buildConfigField("boolean", "APP_RELEASE_SIGNED", if (hasReleaseKeystore) "true" else "false")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = file(ksPath)
+                storePassword = ksPassword
+                keyAlias = ksAlias
+                keyPassword = ksKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -45,6 +94,7 @@ android {
     buildFeatures {
         compose = true
         viewBinding = true
+        buildConfig = true
     }
 
     packaging {

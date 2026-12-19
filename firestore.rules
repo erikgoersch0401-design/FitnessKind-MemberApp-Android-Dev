@@ -126,8 +126,8 @@ rules_version = '2';
 //   - timestamp, action, providerId, ticketId, actorUid (required, == auth.uid), actorName, details
 //
 // Collection: admin_config/{docId}  (EXPLICIT PER-DOCUMENT RULES ONLY; NO WILDCARD)
-//   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
-//   - legal_texts: centrally managed legal documents map (texts <= 15 keys, updatedAt, updatedBy, createdAt; standard user read, admin write; createdAt immutable; delete denied)
+//   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (public read for pre-login Join/Register/Website branding & § 5 DDG imprint, admin write; createdAt immutable; delete denied)
+//   - legal_texts: centrally managed statutory German § 5 DDG legal documents map (Impressum, Datenschutz, AGB, Widerruf, Hausordnung, Teilnahmebedingungen, Preisliste; texts <= 15 keys, updatedAt, updatedBy, createdAt; public read before login, admin write; createdAt immutable; delete denied)
 //   - map_config: central Map API-Key config for CARTO Basemaps (provider, providerLabel, apiKey <= 512, apiKeyMasked, test status & audit fields; standard user read, admin create/update/delete)
 //   - studio_bank: masked studio bank account & SEPA creditor metadata (FINANCE-ADMIN ONLY read/write; createdAt immutable; delete denied; forbids full IBAN/card/secrets)
 //   - global_dashboard / app_content: app banner & dashboard config (standard user read, admin write; delete denied)
@@ -185,6 +185,9 @@ rules_version = '2';
 //   - studios/{studioId} (+ muscles)
 //   - courses/{courseId}
 //   - memberships/{membershipId}
+//   - news/{newsId} (standard user read; staff/admin create/update/delete)
+//   - challenges/{challengeId} (standard user read; staff/admin create/update/delete)
+//   - training_plans/{planId} (top-level official studio catalog: standard user read; staff/admin create/update/delete; separate from users/{userId}/training_plans/{planId})
 //   - experience_posts/{postId} (+ comments)
 //   - experience_comment_reports/{reportId}
 //   - webtool_followups/{followupId}
@@ -252,9 +255,12 @@ service cloud.firestore {
       );
     }
 
-    // Standard authenticated studio member (strictly excludes coding-only users)
+    // Standard authenticated non-anonymous studio member (strictly excludes anonymous & coding-only users;
+    // inherited by isAdmin(), isStaff(), and isFinanceAdmin())
     function isStandardUser() {
-      return isAuthenticated() && !isCodingUser();
+      return isAuthenticated() &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous' &&
+        !isCodingUser();
     }
 
     // Trusted internal admin document check (only admins can write `webtool_admins`)
@@ -1445,7 +1451,14 @@ service cloud.firestore {
         isValidOptionalString(data, 'primaryMediaId', 0, 128) &&
         isValidOptionalUrlOrEmpty(data, 'primaryMediaUrl') &&
         isValidOptionalString(data, 'primaryMediaType', 0, 32) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        (
+          !('updatedBy' in data) || (
+            data.updatedBy is string &&
+            data.updatedBy.size() <= 140 &&
+            !data.updatedBy.matches('.*@.*') &&
+            data.updatedBy.matches('^[^@\\r\\n]*$')
+          )
+        ) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
@@ -1461,7 +1474,14 @@ service cloud.firestore {
         hasNoRawSecretFields(data.texts) &&
         hasNoFullIbanField(data.texts) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        (
+          !('updatedBy' in data) || (
+            data.updatedBy is string &&
+            data.updatedBy.size() <= 140 &&
+            !data.updatedBy.matches('.*@.*') &&
+            data.updatedBy.matches('^[^@\\r\\n]*$')
+          )
+        ) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
@@ -1782,6 +1802,91 @@ service cloud.firestore {
         isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
         isValidOptionalTimestampOrMillis(data, 'acceptedAt') &&
         isValidOptionalBool(data, 'isKundenservice');
+    }
+
+    // 21. Studio Content Catalog Validators (`news`, `challenges`, top-level `training_plans`)
+    function isValidMediaRefOrUrlOrEmpty(data, field) {
+      return !(field in data) || data[field] == null || (
+        data[field] is string &&
+        data[field].size() <= 2048 && (
+          data[field] == '' ||
+          isValidUrl(data[field]) ||
+          data[field].matches('^fkblob://[A-Za-z0-9_./-]+$')
+        )
+      );
+    }
+
+    function isValidNewsDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().size() <= 30 &&
+        isValidOptionalString(data, 'id', 0, 128) &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'subtitle', 0, 300) &&
+        isValidOptionalString(data, 'content', 0, 16000) &&
+        isValidOptionalString(data, 'body', 0, 16000) &&
+        isValidOptionalString(data, 'text', 0, 16000) &&
+        isValidMediaRefOrUrlOrEmpty(data, 'imageUrl') &&
+        (!('bannerCrop' in data) || data.bannerCrop == null || (data.bannerCrop is map && data.bannerCrop.keys().size() <= 15)) &&
+        isValidOptionalString(data, 'theme', 0, 80) &&
+        isValidOptionalString(data, 'bgColor', 0, 32) &&
+        isValidOptionalTimestampOrMillis(data, 'startTime') &&
+        isValidOptionalTimestampOrMillis(data, 'endTime') &&
+        isValidOptionalBool(data, 'isActive') &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt');
+    }
+
+    function isValidChallengeDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().size() <= 35 &&
+        isValidOptionalString(data, 'id', 0, 128) &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'description', 0, 8000) &&
+        isValidOptionalString(data, 'info', 0, 8000) &&
+        isValidOptionalString(data, 'category', 0, 80) &&
+        isValidOptionalString(data, 'date', 0, 64) &&
+        isValidOptionalString(data, 'duration', 0, 64) &&
+        isValidOptionalString(data, 'difficulty', 0, 64) &&
+        isValidOptionalString(data, 'studio', 0, 120) &&
+        isValidMediaRefOrUrlOrEmpty(data, 'bannerImageUrl') &&
+        isValidMediaRefOrUrlOrEmpty(data, 'imageUrl') &&
+        (!('bannerCrop' in data) || data.bannerCrop == null || (data.bannerCrop is map && data.bannerCrop.keys().size() <= 15)) &&
+        isValidOptionalString(data, 'bannerColor', 0, 32) &&
+        isValidOptionalBool(data, 'isActive') &&
+        isValidOptionalList(data, 'participants', 500) &&
+        isValidOptionalList(data, 'participantUids', 500) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt');
+    }
+
+    function isValidTrainingPlanCatalogDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().size() <= 40 &&
+        (!('id' in data) || data.id is int || (data.id is string && data.id.size() <= 128)) &&
+        isValidOptionalString(data, 'name', 0, 160) &&
+        isValidOptionalString(data, 'title', 0, 200) &&
+        isValidOptionalString(data, 'category', 0, 80) &&
+        isValidOptionalString(data, 'description', 0, 4000) &&
+        isValidOptionalString(data, 'creatorName', 0, 140) &&
+        isValidOptionalString(data, 'location', 0, 120) &&
+        isValidOptionalString(data, 'studio', 0, 120) &&
+        isValidOptionalNumber(data, 'warmupMinutes', 0, 240) &&
+        isValidOptionalNumber(data, 'cooldownMinutes', 0, 240) &&
+        isValidOptionalNumber(data, 'restBasicSeconds', 0, 3600) &&
+        isValidOptionalNumber(data, 'restIsoSeconds', 0, 3600) &&
+        isValidOptionalString(data, 'exercisesJson', 0, 100000) &&
+        isValidOptionalList(data, 'exercises', 100) &&
+        isValidOptionalBool(data, 'isOfficial') &&
+        isValidOptionalBool(data, 'isPublic') &&
+        isValidOptionalTimestampOrMillis(data, 'lastUpdated') &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt');
     }
 
     function isValidWebtoolAdminDoc(data) {
@@ -2780,6 +2885,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Studio News Feed (actively synced by CloudContentSyncManager.kt)
+    match /news/{newsId} {
+      allow read: if isStandardUser();
+      allow create, update: if (isAdmin() || isStaff()) && isValidNewsDoc(request.resource.data);
+      allow delete: if isAdmin() || isStaff();
+    }
+
+    // Studio Challenges Catalog (actively synced by CloudContentSyncManager.kt)
+    match /challenges/{challengeId} {
+      allow read: if isStandardUser();
+      allow create, update: if (isAdmin() || isStaff()) && isValidChallengeDoc(request.resource.data);
+      allow delete: if isAdmin() || isStaff();
+    }
+
+    // Top-Level Official Studio Training Plans Catalog (actively synced by CloudContentSyncManager.kt;
+    // separate from user-owned `users/{userId}/training_plans/{planId}`)
+    match /training_plans/{planId} {
+      allow read: if isStandardUser();
+      allow create, update: if (isAdmin() || isStaff()) && isValidTrainingPlanCatalogDoc(request.resource.data);
+      allow delete: if isAdmin() || isStaff();
+    }
+
     // Community Experience Posts & Comments
     match /experience_posts/{postId} {
       allow read: if isStandardUser();
@@ -2981,8 +3108,10 @@ service cloud.firestore {
     // ========================================================================
 
     match /admin_config/brand_profile {
-      // Signed-in studio members/apps (WebApp & Android) read brand identity; only Admins write.
-      allow read: if isStandardUser();
+      // Public read strictly required for pre-login Join/Register/Website branding and
+      // statutory German § 5 DDG public studio imprint (contains zero customer PII/secrets);
+      // writes remain strictly Admin-only with full schema validation.
+      allow read: if true;
       allow create: if isAdmin() && isValidBrandProfile(request.resource.data);
       allow update: if isAdmin() &&
         isValidBrandProfile(request.resource.data) &&
@@ -2991,8 +3120,10 @@ service cloud.firestore {
     }
 
     match /admin_config/legal_texts {
-      // Signed-in studio members/apps read central legal texts; only Admins write.
-      allow read: if isStandardUser();
+      // Public read strictly required before login by statutory German § 5 DDG / DSGVO / BGB
+      // (Impressum, Datenschutz, AGB, Widerruf, Hausordnung, Teilnahmebedingungen, Preisliste);
+      // writes remain strictly Admin-only with full schema validation.
+      allow read: if true;
       allow create: if isAdmin() && isValidLegalTextsConfig(request.resource.data);
       allow update: if isAdmin() &&
         isValidLegalTextsConfig(request.resource.data) &&

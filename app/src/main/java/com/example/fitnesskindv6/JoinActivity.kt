@@ -29,12 +29,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.*
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.GoogleMap
-import com.google.android.gms.maps.OnMapReadyCallback
-import com.google.android.gms.maps.SupportMapFragment
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MarkerOptions
 import android.location.Geocoder
 import android.Manifest
 import android.content.pm.PackageManager
@@ -42,9 +36,10 @@ import androidx.core.app.ActivityCompat
 import com.google.android.gms.location.LocationServices
 import java.io.File
 
-class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
+class JoinActivity : AppCompatActivity() {
 
-    private var googleMap: GoogleMap? = null
+    private var joinMapView: CommunityMapCanvasView? = null
+    private var joinMapHintTv: TextView? = null
     private val locationPermissionRequest = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
         if (permissions.getOrDefault(Manifest.permission.ACCESS_FINE_LOCATION, false) ||
             permissions.getOrDefault(Manifest.permission.ACCESS_COARSE_LOCATION, false)) {
@@ -167,17 +162,50 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun initMap() {
-        val mapFragment = supportFragmentManager.findFragmentByTag("MAP_TAG") as? SupportMapFragment
-            ?: SupportMapFragment.newInstance().also {
-                supportFragmentManager.beginTransaction().add(R.id.mapContainer, it, "MAP_TAG").commit()
+        mapContainer.removeAllViews()
+        val mv = CommunityMapCanvasView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            setMapApiKey(CloudContentSyncManager.mapConfig.value.apiKey, forceReload = false)
+        }
+        val hintTv = TextView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = android.view.Gravity.BOTTOM
+                val m = (8 * resources.displayMetrics.density).toInt()
+                setMargins(m, m, m, m)
             }
-        mapFragment.getMapAsync(this)
-    }
+            setBackgroundColor(Color.parseColor("#E67F1D1D"))
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            val p = (8 * resources.displayMetrics.density).toInt()
+            setPadding(p, p, p, p)
+            visibility = View.GONE
+        }
+        mv.onApiKeyErrorChanged = { errMsg ->
+            runOnUiThread {
+                if (errMsg.isNotBlank()) {
+                    hintTv.text = "Karte kann nicht laden: $errMsg Admin richtet den Schlüssel im Studio Manager unter Mein Fitnessstudio → Karten & API ein."
+                    hintTv.visibility = View.VISIBLE
+                } else {
+                    hintTv.visibility = View.GONE
+                }
+            }
+        }
+        mapContainer.addView(mv)
+        mapContainer.addView(hintTv)
+        joinMapView = mv
+        joinMapHintTv = hintTv
 
-    override fun onMapReady(map: GoogleMap) {
-        googleMap = map
-        googleMap?.uiSettings?.isScrollGesturesEnabled = false
-        googleMap?.uiSettings?.isZoomGesturesEnabled = false
+        lifecycleScope.launch {
+            CloudContentSyncManager.mapConfig.collectLatest { cfg ->
+                joinMapView?.setMapApiKey(cfg.apiKey, forceReload = false)
+            }
+        }
     }
 
     private fun fetchCurrentLocation() {
@@ -194,17 +222,37 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                         etZipCode.setText(addr.postalCode)
                         etStreet.setText(addr.thoroughfare)
                         etHouseNumber.setText(addr.subThoroughfare)
-                        updateMapMarker(LatLng(location.latitude, location.longitude))
+                        updateMapMarker(location.latitude, location.longitude)
                     }
                 } catch (e: Exception) {}
             }
         }
     }
 
-    private fun updateMapMarker(latLng: LatLng) {
-        googleMap?.clear()
-        googleMap?.addMarker(MarkerOptions().position(latLng).title("Dein Standort"))
-        googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(latLng, 15f))
+    private fun updateMapMarker(lat: Double, lng: Double) {
+        val addrLabel = listOf(
+            listOf(etStreet.text?.toString()?.trim().orEmpty(), etHouseNumber.text?.toString()?.trim().orEmpty()).filter { it.isNotBlank() }.joinToString(" "),
+            listOf(etZipCode.text?.toString()?.trim().orEmpty(), etCity.text?.toString()?.trim().orEmpty()).filter { it.isNotBlank() }.joinToString(" ")
+        ).filter { it.isNotBlank() }.joinToString(", ")
+        val pin = CommunityMapCanvasView.MapStudioPin(
+            key = "join_address_pin",
+            displayName = "Dein Standort",
+            shortName = "Standort",
+            address = addrLabel,
+            lat = lat,
+            lng = lng,
+            occupancy = "",
+            openingHours = "",
+            phone = "",
+            googleMapsUrl = "",
+            reviewUrl = "",
+            bannerImageUrl = "",
+            isFavorite = false,
+            isSelected = true,
+            updatedAt = System.currentTimeMillis()
+        )
+        joinMapView?.setData(listOf(pin), emptyList(), emptyList(), "")
+        joinMapView?.setCamera(lat, lng, 15.0, notify = false)
         mapContainer.visibility = View.VISIBLE
     }
 
@@ -825,7 +873,7 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
                             } else {
                                 tvAddressStatus.text = getString(R.string.join_address_verified)
                                 tvAddressStatus.setTextColor(Color.GREEN)
-                                updateMapMarker(LatLng(addr.latitude, addr.longitude))
+                                updateMapMarker(addr.latitude, addr.longitude)
                             }
                         } else {
                             tvAddressStatus.text = getString(R.string.join_address_not_found)

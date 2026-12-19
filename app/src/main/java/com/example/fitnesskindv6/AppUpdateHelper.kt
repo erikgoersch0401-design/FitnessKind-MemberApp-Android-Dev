@@ -1,8 +1,11 @@
 package com.example.fitnesskindv6
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -29,6 +32,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -41,6 +45,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.net.ssl.SSLException
 
 data class AndroidUpdateState(
     val ok: Boolean = true,
@@ -59,10 +64,12 @@ data class AndroidUpdateState(
     val apkFileName: String = "",
     val apkSizeBytes: Long = 0L,
     val apkSha256: String = "",
+    val releaseCertSha256: String = "",
     val releasePageUrl: String = "https://github.com/erikgoersch0401-design/FitnessKindV6/releases/latest",
     val releaseNotes: String = "",
     val statusMessage: String = "Aktuellster Stand installiert.",
     val errorMessage: String = "",
+    val firestoreErrorNote: String = "",
     val checkedAtMillis: Long = 0L
 )
 
@@ -90,8 +97,11 @@ private sealed class ApkDownloadResult {
 object AppUpdateHelper {
 
     private const val GITHUB_REPO = "erikgoersch0401-design/FitnessKindV6"
+    private const val GITHUB_RELEASES_LIST_API = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=8"
     private const val GITHUB_RELEASES_API = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
     private const val GITHUB_RELEASES_PAGE = "https://github.com/$GITHUB_REPO/releases/latest"
+    // Oeffentlicher Fingerabdruck des festen FitnessKind-Release-Zertifikats (keine Geheimdaten)
+    private const val KNOWN_RELEASE_CERT_SHA256 = "bb54247a7c1f68478ae632dbd46b73572156cecac016707c2aad5a0ad370b49f"
 
     private const val PREFS_UPDATE_NOTIFY = "app_update_notify_prefs"
     private const val KEY_LAST_NOTIFIED_SIG = "last_notified_version_sig"
@@ -110,6 +120,79 @@ object AppUpdateHelper {
 
     @Volatile
     private var activePermissionRefreshCallback: (() -> Unit)? = null
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        return MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Echte Zertifikatspruefung der aktuell installierten App ueber PackageManager/SigningInfo.
+     */
+    fun getInstalledAppCertSha256(context: Context): String {
+        return try {
+            val pm = context.packageManager
+            val rawCert: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val si = info.signingInfo
+                val sigs = if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+                sigs?.firstOrNull()?.toByteArray()
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (rawCert != null) sha256Hex(rawCert) else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Echte Zertifikatspruefung der heruntergeladenen APK-Datei VOR dem Start des Android-Installers.
+     */
+    fun getApkFileCertSha256(context: Context, apkFile: File): String {
+        return try {
+            val pm = context.packageManager
+            val rawCert: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+                val si = info?.signingInfo
+                val sigs = if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+                sigs?.firstOrNull()?.toByteArray()
+            } else {
+                @Suppress("DEPRECATION")
+                val info = pm.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                info?.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (rawCert != null) sha256Hex(rawCert) else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun isInstalledReleaseSigned(context: Context, expectedCertSha256: String = KNOWN_RELEASE_CERT_SHA256): Boolean {
+        val installed = getInstalledAppCertSha256(context)
+        val expected = expectedCertSha256.trim().ifBlank { KNOWN_RELEASE_CERT_SHA256 }
+        return installed.length == 64 && installed.equals(expected, ignoreCase = true)
+    }
+
+    private fun isSignatureSwitchNeededBeforeDownload(context: Context, state: AndroidUpdateState): Boolean {
+        val installed = getInstalledAppCertSha256(context)
+        val targetCert = state.releaseCertSha256.trim().ifBlank { KNOWN_RELEASE_CERT_SHA256 }
+        if (installed.length != 64 || targetCert.length != 64) return false
+        return !installed.equals(targetCert, ignoreCase = true)
+    }
+
+    private fun germanExceptionCause(e: Exception): String {
+        return when (e) {
+            is UnknownHostException -> "Keine Verbindung zum Server (offline oder DNS nicht erreichbar)."
+            is SocketTimeoutException -> "Zeitüberschreitung bei der Server-Antwort."
+            is SSLException -> "Sichere HTTPS-Verbindung konnte nicht aufgebaut werden (TLS/Datum prüfen)."
+            else -> "Unerwarteter Verbindungs- oder Verarbeitungsfehler (${e.javaClass.simpleName})."
+        }
+    }
 
     fun getLastCheckedAtMillis(context: Context): Long {
         return context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
@@ -303,16 +386,21 @@ object AppUpdateHelper {
     /**
      * Prueft GitHub Releases (+ release-meta.json + GitHub Compare API fuer echte Commits)
      * sowie optional Firestore admin_config/global_dashboard und vergleicht STRIKT nur ueber versionCode.
+     * - Immer ohne HTTP-Cache (useCaches = false, Cache-Control: no-cache).
+     * - Kaputte/unvollstaendige Releases oder ungueltige Firestore-Metadaten blockieren nie:
+     *   es wird immer der neueste GUELTIGE Stand (gueltige https-APK, Groesse >= 1 MB, 64-Hex SHA-256) gewaehlt.
+     * - Firestore-Fehler werden nie still geschluckt, sondern sichtbar dokumentiert.
      */
     suspend fun checkForUpdatesNow(context: Context): AndroidUpdateState = withContext(Dispatchers.IO) {
         val (curName, curCode) = getInstalledVersion(context)
         val nowMs = System.currentTimeMillis()
 
-        // 1. Primaerquelle: GitHub Releases (fester Release-Keystore, release-meta.json, exakte Groesse & SHA-256)
-        val ghResult = fetchLatestGithubReleaseApk(curName, curCode, nowMs)
+        // 1. Primaerquelle: GitHub Releases (prueft Liste der letzten Releases + Direkt-Fallback release-meta.json)
+        val ghResult = fetchLatestValidGithubReleaseApk(curName, curCode, nowMs)
 
-        // 2. Sekundaerquelle: Firestore admin_config/global_dashboard (nur uebernehmen, wenn versionCode strikt hoeher)
+        // 2. Sekundaerquelle: Firestore admin_config/global_dashboard (Fehler sichtbar machen, ungueltige Metadaten duerfen nicht blockieren)
         var fsCandidate: AndroidUpdateState? = null
+        var fsErrorNote = ""
         try {
             val doc = Firebase.firestore
                 .collection("admin_config")
@@ -339,7 +427,7 @@ object AppUpdateHelper {
                     ?: (doc.get("updatedAt") as? Number)?.toLong()
                     ?: nowMs
 
-                if (remCode > 0L && apkUrl.isNotBlank()) {
+                if (remCode > 0L) {
                     val hasUpdate = remCode > curCode
                     val count = if (hasUpdate) maxOf(1, rawCount) else 0
                     val labelVer = buildVersionLabel(remName, remCode)
@@ -348,7 +436,7 @@ object AppUpdateHelper {
                     } else {
                         "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
                     }
-                    fsCandidate = AndroidUpdateState(
+                    val rawFs = AndroidUpdateState(
                         ok = true,
                         currentVersionName = curName,
                         currentVersionCode = curCode,
@@ -363,36 +451,49 @@ object AppUpdateHelper {
                         apkDownloadUrl = apkUrl,
                         apkSizeBytes = apkSize,
                         apkSha256 = apkSha,
+                        releaseCertSha256 = KNOWN_RELEASE_CERT_SHA256,
                         releaseNotes = notes,
                         statusMessage = msg,
                         errorMessage = "",
                         checkedAtMillis = nowMs
                     )
+                    val fsInvalidReason = validateMandatoryIntegrityMetadata(rawFs)
+                    if (fsInvalidReason == null) {
+                        fsCandidate = rawFs
+                    } else if (remCode > curCode) {
+                        fsErrorNote = "Cloud-Release-Eintrag (Build $remCode) wurde übersprungen, da Metadaten unvollständig sind (APK-Link, Größe oder SHA-256 ungültig)."
+                    }
                 }
             }
-        } catch (_: Exception) {
-            // Firestore optional – GitHub Release bleibt Primaerquelle
+        } catch (e: Exception) {
+            fsErrorNote = "Firestore-Zweitquelle nicht erreichbar (${germanExceptionCause(e)})."
         }
 
-        val chosen = when {
-            ghResult != null && ghResult.ok && fsCandidate != null -> {
+        val ghValid = ghResult.ok && (!ghResult.hasUpdate || validateMandatoryIntegrityMetadata(ghResult) == null)
+        val chosenBase = when {
+            ghValid && fsCandidate != null -> {
                 if (fsCandidate.remoteVersionCode > ghResult.remoteVersionCode) fsCandidate else ghResult
             }
-            ghResult != null && ghResult.ok -> ghResult
+            ghValid -> ghResult
             fsCandidate != null -> fsCandidate
-            ghResult != null -> ghResult
-            else -> AndroidUpdateState(
-                ok = false,
-                currentVersionName = curName,
-                currentVersionCode = curCode,
-                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                hasUpdate = false,
-                updateCount = 0,
-                sourceLabel = "GitHub Releases",
-                statusMessage = "Update-Prüfung fehlgeschlagen (Build $curCode).",
-                errorMessage = "Keine Verbindung zu GitHub oder Firebase. Bitte Internetverbindung prüfen und erneut versuchen.",
-                checkedAtMillis = nowMs
-            )
+            else -> ghResult
+        }
+
+        val chosen = if (fsErrorNote.isNotBlank()) {
+            if (!chosenBase.ok) {
+                chosenBase.copy(
+                    firestoreErrorNote = fsErrorNote,
+                    errorMessage = if (chosenBase.errorMessage.isNotBlank()) {
+                        "${chosenBase.errorMessage}\nZusatzhinweis Cloud: $fsErrorNote"
+                    } else {
+                        "Update-Prüfung fehlgeschlagen: $fsErrorNote Nächster Schritt: Internetverbindung prüfen und erneut versuchen."
+                    }
+                )
+            } else {
+                chosenBase.copy(firestoreErrorNote = fsErrorNote)
+            }
+        } else {
+            chosenBase
         }
 
         _updateState.value = chosen
@@ -401,14 +502,21 @@ object AppUpdateHelper {
     }
 
     /**
-     * Automatischer Start-Check (z. B. beim Oeffnen von ProfileActivity/LoginActivity),
-     * damit der rote Update-Zaehler sofort nach einem neuen Build erscheint, ohne das API-Limit zu sprengen.
+     * Automatischer Start-Check (z. B. beim Oeffnen von ProfileActivity/LoginActivity).
+     * Die 60-Sekunden-Drossel dient ausschliesslich als API-Schutz bei schnellen Activity-Wechseln;
+     * jede manuelle Pruefung (force = true oder checkForUpdatesNow) umgeht sie immer sicher.
      */
-    suspend fun checkForUpdatesIfStale(context: Context, minIntervalMs: Long = 60_000L): AndroidUpdateState {
-        val lastMs = getLastCheckedAtMillis(context)
-        val cur = _updateState.value
-        if (lastMs > 0L && (System.currentTimeMillis() - lastMs) < minIntervalMs && cur.checkedAtMillis > 0L) {
-            return cur
+    suspend fun checkForUpdatesIfStale(
+        context: Context,
+        minIntervalMs: Long = 60_000L,
+        force: Boolean = false
+    ): AndroidUpdateState {
+        if (!force) {
+            val lastMs = getLastCheckedAtMillis(context)
+            val cur = _updateState.value
+            if (lastMs > 0L && (System.currentTimeMillis() - lastMs) < minIntervalMs && cur.checkedAtMillis > 0L) {
+                return cur
+            }
         }
         return checkForUpdatesNow(context)
     }
@@ -424,8 +532,12 @@ object AppUpdateHelper {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = readTimeoutMs
+                useCaches = false
+                defaultUseCaches = false
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", acceptHeader)
+                setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
+                setRequestProperty("Pragma", "no-cache")
                 setRequestProperty("User-Agent", "FitnessKindV6-Updater/${BuildConfig.VERSION_CODE}")
             }
             val code = conn.responseCode
@@ -439,12 +551,11 @@ object AppUpdateHelper {
             }
             return conn
         }
-        throw IllegalStateException("Zu viele Weiterleitungen beim Abrufen von $urlStr")
+        throw IllegalStateException("Zu viele Weiterleitungen beim Abrufen der Release-Daten")
     }
 
     /**
-     * Zero-Rate-Limit Fallback ueber https://github.com/.../releases/latest/download/release-meta.json:
-     * funktioniert auch dann zuverlaessig, wenn api.github.com ueber Mobilfunk-NAT HTTP 403 (Rate Limit) liefert.
+     * Zero-Rate-Limit Direkt-Fallback ueber https://github.com/.../releases/latest/download/release-meta.json (ohne Cache).
      */
     private fun fetchLatestFromDirectReleaseMeta(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState? {
         return try {
@@ -467,6 +578,7 @@ object AppUpdateHelper {
             val remCommitSha = meta.optString("commitSha", "").trim()
             val expectedSize = meta.optLong("apkSizeBytes", 0L)
             val expectedSha = meta.optString("apkSha256", "").trim()
+            val certSha = meta.optString("certSha256", "").trim().ifBlank { KNOWN_RELEASE_CERT_SHA256 }
             val metaCommitCount = meta.optInt("commitCount", 1).coerceAtLeast(1)
             val publishedBerlin = meta.optString("publishedAtBerlin", "").trim()
                 .ifBlank { formatIsoToBerlin(meta.optString("publishedAtIso", "")) }
@@ -481,7 +593,7 @@ object AppUpdateHelper {
             } else {
                 "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
             }
-            AndroidUpdateState(
+            val candidate = AndroidUpdateState(
                 ok = true,
                 currentVersionName = curName,
                 currentVersionCode = curCode,
@@ -498,30 +610,242 @@ object AppUpdateHelper {
                 apkFileName = apkFileName,
                 apkSizeBytes = expectedSize,
                 apkSha256 = expectedSha,
+                releaseCertSha256 = certSha,
                 releasePageUrl = "https://github.com/$GITHUB_REPO/releases/tag/$tagName",
                 releaseNotes = releaseNotes,
                 statusMessage = statusMsg,
                 errorMessage = "",
                 checkedAtMillis = nowMs
             )
+            if (hasUpdate && validateMandatoryIntegrityMetadata(candidate) != null) null else candidate
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun fetchLatestGithubReleaseApk(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState {
+    private fun parseGithubReleaseJsonToCandidate(
+        json: JSONObject,
+        curName: String,
+        curCode: Long,
+        nowMs: Long
+    ): AndroidUpdateState {
+        val tagName = json.optString("tag_name", "").trim()
+        val releaseTitle = json.optString("name", tagName).trim()
+        val releaseBody = json.optString("body", "").trim()
+        val releaseHtmlUrl = json.optString("html_url", GITHUB_RELEASES_PAGE).trim().ifBlank { GITHUB_RELEASES_PAGE }
+        val publishedAtIso = json.optString("published_at", "").trim()
+
+        val assets = json.optJSONArray("assets")
+        var apkUrl = ""
+        var apkName = ""
+        var apkAssetSize = 0L
+        var apkAssetDigest = ""
+        var metaJsonUrl = ""
+
+        if (assets != null) {
+            for (i in 0 until assets.length()) {
+                val asset = assets.optJSONObject(i) ?: continue
+                val name = asset.optString("name", "").trim()
+                val dl = asset.optString("browser_download_url", "").trim()
+                if (name.equals("release-meta.json", ignoreCase = true) && dl.isNotBlank()) {
+                    metaJsonUrl = dl
+                } else if (dl.endsWith(".apk", ignoreCase = true) && apkUrl.isBlank()) {
+                    apkUrl = dl
+                    apkName = name
+                    apkAssetSize = asset.optLong("size", 0L)
+                    val rawDigest = asset.optString("digest", "").trim()
+                    if (rawDigest.startsWith("sha256:", ignoreCase = true)) {
+                        apkAssetDigest = rawDigest.substringAfter(":").trim()
+                    }
+                }
+            }
+        }
+
+        var metaObj: JSONObject? = null
+        if (metaJsonUrl.isNotBlank()) {
+            try {
+                val metaConn = openHttpGet(metaJsonUrl, "application/json")
+                if (metaConn.responseCode in 200..299) {
+                    val metaRaw = metaConn.inputStream.bufferedReader().use { it.readText() }
+                    metaObj = JSONObject(metaRaw)
+                }
+                metaConn.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+
+        val bodyVersionCode = Regex("""versionCode\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+            .find(releaseBody)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+        val tagVersionCode = Regex("""-b(\d+)$""").find(tagName)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            ?: Regex("""v(\d+)""").find(tagName)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            ?: 0L
+
+        val remCode = metaObj?.optLong("versionCode", 0L)?.takeIf { it > 0L }
+            ?: bodyVersionCode.takeIf { it > 0L }
+            ?: tagVersionCode
+
+        val remVersionName = metaObj?.optString("versionName", "")?.trim().orEmpty()
+            .ifBlank {
+                Regex("""versionName\s*[:=]\s*([^\s]+)""", RegexOption.IGNORE_CASE)
+                    .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            }
+            .ifBlank { releaseTitle.ifBlank { tagName } }
+
+        val remCommitSha = metaObj?.optString("commitSha", "")?.trim().orEmpty()
+            .ifBlank {
+                Regex("""commitSha\s*[:=]\s*([0-9a-f]{7,40})""", RegexOption.IGNORE_CASE)
+                    .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            }
+
+        val expectedSize = metaObj?.optLong("apkSizeBytes", 0L)?.takeIf { it > 0L }
+            ?: apkAssetSize.takeIf { it > 0L }
+            ?: Regex("""apkSizeBytes\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+                .find(releaseBody)?.groupValues?.getOrNull(1)?.toLongOrNull()
+            ?: 0L
+
+        val expectedSha256 = metaObj?.optString("apkSha256", "")?.trim().orEmpty()
+            .ifBlank { apkAssetDigest }
+            .ifBlank {
+                Regex("""apkSha256\s*[:=]\s*([0-9a-fA-F]{64})""", RegexOption.IGNORE_CASE)
+                    .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            }
+
+        val releaseCertSha = metaObj?.optString("certSha256", "")?.trim().orEmpty()
+            .ifBlank { KNOWN_RELEASE_CERT_SHA256 }
+
+        val metaCommitCount = metaObj?.optInt("commitCount", 0)?.takeIf { it > 0 }
+            ?: Regex("""commitCount\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
+                .find(releaseBody)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            ?: 0
+
+        val publishedBerlin = metaObj?.optString("publishedAtBerlin", "")?.trim().orEmpty()
+            .ifBlank { formatIsoToBerlin(publishedAtIso) }
+            .ifBlank { formatBerlinTimestamp(nowMs) }
+
+        val cleanNotes = metaObj?.optString("releaseNotes", "")?.trim().orEmpty()
+            .ifBlank { releaseBody.substringBefore("<!-- FK_RELEASE_META").trim() }
+
+        if (apkUrl.isBlank()) {
+            return AndroidUpdateState(
+                ok = false,
+                currentVersionName = curName,
+                currentVersionCode = curCode,
+                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+                remoteVersionName = remVersionName,
+                remoteVersionCode = remCode,
+                remoteTagName = tagName,
+                releasePageUrl = releaseHtmlUrl,
+                sourceLabel = "GitHub Releases",
+                publishedAtBerlin = publishedBerlin,
+                statusMessage = "Release $tagName ist noch nicht bereit.",
+                errorMessage = "Update nicht bereit: Im GitHub-Release ($tagName) fehlt die APK-Datei. Ursache: Der Release-Build wurde noch nicht abgeschlossen oder fehlerhaft veröffentlicht. Nächster Schritt: In wenigen Minuten erneut auf „Auf Updates prüfen“ tippen oder im Browser prüfen.",
+                checkedAtMillis = nowMs
+            )
+        }
+
+        val hasUpdate = remCode > curCode && remCode > 0L
+        var realCommitCount = 0
+        var sourceLabel = if (metaObj != null) "GitHub Releases (release-meta.json)" else "GitHub Releases"
+        if (hasUpdate) {
+            val installedSha = BuildConfig.APP_GIT_COMMIT.trim()
+            if (installedSha.length >= 7 && remCommitSha.length >= 7 && !installedSha.equals(remCommitSha, ignoreCase = true)) {
+                val compareCount = fetchRealCompareCommitCount(installedSha, remCommitSha)
+                if (compareCount > 0) {
+                    realCommitCount = compareCount
+                    sourceLabel = "GitHub Releases & Compare API"
+                }
+            }
+            if (realCommitCount <= 0) {
+                realCommitCount = maxOf(1, metaCommitCount)
+            }
+        }
+
+        val labelVer = buildVersionLabel(remVersionName, remCode)
+        val statusMsg = if (hasUpdate) {
+            if (realCommitCount == 1) "1 neuer Commit verfügbar: $labelVer" else "$realCommitCount neue Commits verfügbar: $labelVer"
+        } else {
+            "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
+        }
+
+        return AndroidUpdateState(
+            ok = true,
+            currentVersionName = curName,
+            currentVersionCode = curCode,
+            currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+            remoteVersionName = remVersionName,
+            remoteVersionCode = remCode,
+            remoteTagName = tagName,
+            remoteCommitSha = remCommitSha,
+            hasUpdate = hasUpdate,
+            updateCount = realCommitCount,
+            sourceLabel = sourceLabel,
+            publishedAtBerlin = publishedBerlin,
+            apkDownloadUrl = apkUrl,
+            apkFileName = apkName,
+            apkSizeBytes = expectedSize,
+            apkSha256 = expectedSha256,
+            releaseCertSha256 = releaseCertSha,
+            releasePageUrl = releaseHtmlUrl,
+            releaseNotes = cleanNotes,
+            statusMessage = statusMsg,
+            errorMessage = "",
+            checkedAtMillis = nowMs
+        )
+    }
+
+    /**
+     * Findet die NEUESTE GUELTIGE Release-Version:
+     * - Prueft die letzten 8 GitHub-Releases (ohne Cache): ist das neueste kaputt/ohne APK/ohne SHA-256,
+     *   faellt der Updater auf den naechsten gueltigen Stand zurueck statt zu blockieren!
+     * - Bei HTTP-Fehlern ODER fehlenden APK/Metadaten greift zusaetzlich der Direkt-Fallback (release-meta.json).
+     */
+    private fun fetchLatestValidGithubReleaseApk(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState {
         return try {
-            val conn = openHttpGet(GITHUB_RELEASES_API)
-            val httpCode = conn.responseCode
-            if (httpCode !in 200..299) {
-                conn.disconnect()
-                // Bei GitHub-API-Limit (403) oder voruebergehendem API-Fehler direkt release-meta.json laden!
+            val listConn = openHttpGet(GITHUB_RELEASES_LIST_API)
+            val httpCode = listConn.responseCode
+            if (httpCode in 200..299) {
+                val rawList = listConn.inputStream.bufferedReader().use { it.readText() }
+                listConn.disconnect()
+                val arr = JSONArray(rawList)
+                var firstFailure: AndroidUpdateState? = null
+                var bestValid: AndroidUpdateState? = null
+                for (i in 0 until arr.length()) {
+                    val relObj = arr.optJSONObject(i) ?: continue
+                    if (relObj.optBoolean("draft", false)) continue
+                    val cand = parseGithubReleaseJsonToCandidate(relObj, curName, curCode, nowMs)
+                    val isComplete = cand.ok && (!cand.hasUpdate || validateMandatoryIntegrityMetadata(cand) == null)
+                    if (isComplete) {
+                        if (bestValid == null || cand.remoteVersionCode > bestValid.remoteVersionCode) {
+                            bestValid = cand
+                        }
+                    } else if (firstFailure == null) {
+                        firstFailure = cand
+                    }
+                }
+                if (bestValid != null) return bestValid
+
+                // API antwortete, aber APK/Metadaten fehlten -> Direkt-Fallback versuchen!
+                val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
+                if (directFallback != null) return directFallback
+
+                return firstFailure ?: AndroidUpdateState(
+                    ok = false,
+                    currentVersionName = curName,
+                    currentVersionCode = curCode,
+                    currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+                    sourceLabel = "GitHub Releases",
+                    statusMessage = "Kein gültiges Release verfügbar.",
+                    errorMessage = "Kein gültiges Update gefunden: Auf GitHub liegt aktuell kein Release mit vollständiger APK und SHA-256-Prüfsumme vor. Nächster Schritt: In wenigen Minuten erneut prüfen oder Release-Seite im Browser öffnen.",
+                    checkedAtMillis = nowMs
+                )
+            } else {
+                listConn.disconnect()
                 val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
                 if (directFallback != null) return directFallback
                 val errText = when (httpCode) {
-                    403 -> "GitHub-API-Limit kurzzeitig erreicht (HTTP 403). Bitte in wenigen Minuten erneut prüfen."
-                    404 -> "Noch kein veröffentlichtes Release auf GitHub gefunden (HTTP 404)."
-                    else -> "GitHub-Server meldet Fehler HTTP $httpCode."
+                    403 -> "Update-Prüfung vorübergehend begrenzt (HTTP 403). Ursache: GitHub-API-Limit kurzzeitig erreicht und Direkt-Abruf nicht erreichbar. Nächster Schritt: In wenigen Minuten erneut auf „Auf Updates prüfen“ tippen oder im Browser öffnen."
+                    404 -> "Kein Release gefunden (HTTP 404). Ursache: Auf GitHub ist noch kein veröffentlichtes Release hinterlegt. Nächster Schritt: Release im Repository prüfen und danach erneut suchen."
+                    else -> "Update-Prüfung fehlgeschlagen (HTTP $httpCode). Ursache: GitHub-Server hat die Anfrage abgelehnt. Nächster Schritt: Internetverbindung prüfen und in einer Minute erneut versuchen."
                 }
                 return AndroidUpdateState(
                     ok = false,
@@ -534,200 +858,9 @@ object AppUpdateHelper {
                     checkedAtMillis = nowMs
                 )
             }
-
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            val json = JSONObject(body)
-            val tagName = json.optString("tag_name", "").trim()
-            val releaseTitle = json.optString("name", tagName).trim()
-            val releaseBody = json.optString("body", "").trim()
-            val releaseHtmlUrl = json.optString("html_url", GITHUB_RELEASES_PAGE).trim().ifBlank { GITHUB_RELEASES_PAGE }
-            val publishedAtIso = json.optString("published_at", "").trim()
-
-            val assets = json.optJSONArray("assets")
-            var apkUrl = ""
-            var apkName = ""
-            var apkAssetSize = 0L
-            var apkAssetDigest = ""
-            var metaJsonUrl = ""
-
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "").trim()
-                    val dl = asset.optString("browser_download_url", "").trim()
-                    if (name.equals("release-meta.json", ignoreCase = true) && dl.isNotBlank()) {
-                        metaJsonUrl = dl
-                    } else if (dl.endsWith(".apk", ignoreCase = true) && apkUrl.isBlank()) {
-                        apkUrl = dl
-                        apkName = name
-                        apkAssetSize = asset.optLong("size", 0L)
-                        val rawDigest = asset.optString("digest", "").trim()
-                        if (rawDigest.startsWith("sha256:", ignoreCase = true)) {
-                            apkAssetDigest = rawDigest.substringAfter(":").trim()
-                        }
-                    }
-                }
-            }
-
-            // 1. Lade release-meta.json (exakte versionCode, SHA-256, Groesse, echte Commit-Zahl, Zeitstempel)
-            var metaObj: JSONObject? = null
-            if (metaJsonUrl.isNotBlank()) {
-                try {
-                    val metaConn = openHttpGet(metaJsonUrl, "application/json")
-                    if (metaConn.responseCode in 200..299) {
-                        val metaRaw = metaConn.inputStream.bufferedReader().use { it.readText() }
-                        metaObj = JSONObject(metaRaw)
-                    }
-                    metaConn.disconnect()
-                } catch (_: Exception) {
-                }
-            }
-
-            // 2. Fallback: strukturierte Metadaten aus Release-Body (<!-- FK_RELEASE_META ... -->)
-            val bodyVersionCode = Regex("""versionCode\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
-                .find(releaseBody)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
-            val tagVersionCode = Regex("""-b(\d+)$""").find(tagName)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                ?: Regex("""v(\d+)""").find(tagName)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                ?: 0L
-
-            val remCode = metaObj?.optLong("versionCode", 0L)?.takeIf { it > 0L }
-                ?: bodyVersionCode.takeIf { it > 0L }
-                ?: tagVersionCode
-
-            val remVersionName = metaObj?.optString("versionName", "")?.trim().orEmpty()
-                .ifBlank {
-                    Regex("""versionName\s*[:=]\s*([^\s]+)""", RegexOption.IGNORE_CASE)
-                        .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                }
-                .ifBlank { releaseTitle.ifBlank { tagName } }
-
-            val remCommitSha = metaObj?.optString("commitSha", "")?.trim().orEmpty()
-                .ifBlank {
-                    Regex("""commitSha\s*[:=]\s*([0-9a-f]{7,40})""", RegexOption.IGNORE_CASE)
-                        .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                }
-
-            val expectedSize = metaObj?.optLong("apkSizeBytes", 0L)?.takeIf { it > 0L }
-                ?: apkAssetSize.takeIf { it > 0L }
-                ?: Regex("""apkSizeBytes\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
-                    .find(releaseBody)?.groupValues?.getOrNull(1)?.toLongOrNull()
-                ?: 0L
-
-            val expectedSha256 = metaObj?.optString("apkSha256", "")?.trim().orEmpty()
-                .ifBlank { apkAssetDigest }
-                .ifBlank {
-                    Regex("""apkSha256\s*[:=]\s*([0-9a-fA-F]{64})""", RegexOption.IGNORE_CASE)
-                        .find(releaseBody)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-                }
-
-            val metaCommitCount = metaObj?.optInt("commitCount", 0)?.takeIf { it > 0 }
-                ?: Regex("""commitCount\s*[:=]\s*(\d+)""", RegexOption.IGNORE_CASE)
-                    .find(releaseBody)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                ?: 0
-
-            val publishedBerlin = metaObj?.optString("publishedAtBerlin", "")?.trim().orEmpty()
-                .ifBlank { formatIsoToBerlin(publishedAtIso) }
-                .ifBlank { formatBerlinTimestamp(nowMs) }
-
-            val cleanNotes = metaObj?.optString("releaseNotes", "")?.trim().orEmpty()
-                .ifBlank { releaseBody.substringBefore("<!-- FK_RELEASE_META").trim() }
-
-            if (apkUrl.isBlank()) {
-                return AndroidUpdateState(
-                    ok = false,
-                    currentVersionName = curName,
-                    currentVersionCode = curCode,
-                    currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                    remoteVersionName = remVersionName,
-                    remoteVersionCode = remCode,
-                    remoteTagName = tagName,
-                    releasePageUrl = releaseHtmlUrl,
-                    sourceLabel = "GitHub Releases",
-                    publishedAtBerlin = publishedBerlin,
-                    statusMessage = "Release $tagName gefunden, aber ohne APK-Datei.",
-                    errorMessage = "Im aktuellen GitHub-Release ($tagName) ist noch keine .apk-Datei angehängt.",
-                    checkedAtMillis = nowMs
-                )
-            }
-
-            // STRIKTER versionCode-Vergleich gegen Endlosschleife!
-            val hasUpdate = remCode > curCode && remCode > 0L
-
-            // Echte Commit-Anzahl mit Quelle bestimmen (wie Windows-Updater: Compare API -> release-meta.json)
-            var realCommitCount = 0
-            var sourceLabel = if (metaObj != null) "GitHub Releases (release-meta.json)" else "GitHub Releases"
-            if (hasUpdate) {
-                val installedSha = BuildConfig.APP_GIT_COMMIT.trim()
-                if (installedSha.length >= 7 && remCommitSha.length >= 7 && !installedSha.equals(remCommitSha, ignoreCase = true)) {
-                    val compareCount = fetchRealCompareCommitCount(installedSha, remCommitSha)
-                    if (compareCount > 0) {
-                        realCommitCount = compareCount
-                        sourceLabel = "GitHub Releases & Compare API"
-                    }
-                }
-                if (realCommitCount <= 0) {
-                    realCommitCount = maxOf(1, metaCommitCount)
-                }
-            }
-
-            val labelVer = buildVersionLabel(remVersionName, remCode)
-            val statusMsg = if (hasUpdate) {
-                if (realCommitCount == 1) {
-                    "1 neuer Commit verfügbar: $labelVer"
-                } else {
-                    "$realCommitCount neue Commits verfügbar: $labelVer"
-                }
-            } else {
-                "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-            }
-
-            AndroidUpdateState(
-                ok = true,
-                currentVersionName = curName,
-                currentVersionCode = curCode,
-                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                remoteVersionName = remVersionName,
-                remoteVersionCode = remCode,
-                remoteTagName = tagName,
-                remoteCommitSha = remCommitSha,
-                hasUpdate = hasUpdate,
-                updateCount = realCommitCount,
-                sourceLabel = sourceLabel,
-                publishedAtBerlin = publishedBerlin,
-                apkDownloadUrl = apkUrl,
-                apkFileName = apkName,
-                apkSizeBytes = expectedSize,
-                apkSha256 = expectedSha256,
-                releasePageUrl = releaseHtmlUrl,
-                releaseNotes = cleanNotes,
-                statusMessage = statusMsg,
-                errorMessage = "",
-                checkedAtMillis = nowMs
-            )
-        } catch (e: UnknownHostException) {
-            AndroidUpdateState(
-                ok = false,
-                currentVersionName = curName,
-                currentVersionCode = curCode,
-                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                sourceLabel = "GitHub Releases",
-                statusMessage = "Keine Internetverbindung.",
-                errorMessage = "GitHub ist nicht erreichbar (offline oder DNS-Fehler). Bitte Internetverbindung prüfen.",
-                checkedAtMillis = nowMs
-            )
-        } catch (e: SocketTimeoutException) {
-            AndroidUpdateState(
-                ok = false,
-                currentVersionName = curName,
-                currentVersionCode = curCode,
-                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                sourceLabel = "GitHub Releases",
-                statusMessage = "Zeitüberschreitung bei der Update-Suche.",
-                errorMessage = "Die Verbindung zu GitHub hat zu lange gedauert (Timeout). Bitte erneut versuchen.",
-                checkedAtMillis = nowMs
-            )
         } catch (e: Exception) {
+            val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
+            if (directFallback != null) return directFallback
             AndroidUpdateState(
                 ok = false,
                 currentVersionName = curName,
@@ -735,7 +868,7 @@ object AppUpdateHelper {
                 currentCommitSha = BuildConfig.APP_GIT_COMMIT,
                 sourceLabel = "GitHub Releases",
                 statusMessage = "Update-Suche fehlgeschlagen.",
-                errorMessage = "Fehler beim Abrufen der Release-Daten: ${e.localizedMessage ?: e.javaClass.simpleName}",
+                errorMessage = "Update-Suche fehlgeschlagen: ${germanExceptionCause(e)} Nächster Schritt: Internetverbindung (WLAN/Mobilfunk) prüfen und erneut auf „Auf Updates prüfen“ tippen.",
                 checkedAtMillis = nowMs
             )
         }
@@ -918,15 +1051,25 @@ object AppUpdateHelper {
             ApkDownloadResult.Canceled
         } catch (_: UnknownHostException) {
             partFile.delete()
-            ApkDownloadResult.Error("Download unterbrochen: Keine Internetverbindung. Nächster Schritt: Verbindung prüfen und erneut versuchen.")
+            ApkDownloadResult.Error("Download unterbrochen: Keine Internetverbindung. Ursache: Server konnte nicht erreicht werden. Nächster Schritt: WLAN oder Mobilfunk prüfen und Download erneut starten.")
         } catch (_: SocketTimeoutException) {
             partFile.delete()
-            ApkDownloadResult.Error("Download abgebrochen: Zeitüberschreitung beim Laden der APK-Datei. Nächster Schritt: Erneut versuchen.")
+            ApkDownloadResult.Error("Download abgebrochen: Zeitüberschreitung beim Laden der APK-Datei. Ursache: Verbindung zum Release-Server war zu langsam oder unterbrochen. Nächster Schritt: Stabile Verbindung prüfen und Download erneut starten.")
         } catch (e: Exception) {
             partFile.delete()
-            ApkDownloadResult.Error("Fehler beim Herunterladen oder Prüfen: ${e.localizedMessage ?: e.javaClass.simpleName}. Datei wurde verworfen.")
+            ApkDownloadResult.Error("Download oder Prüfung fehlgeschlagen: ${germanExceptionCause(e)} Datei wurde verworfen. Nächster Schritt: Internetverbindung und freien Speicherplatz prüfen und erneut versuchen.")
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
+        }
+    }
+
+    private fun copyReleaseUrlToClipboard(context: Context, url: String) {
+        try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("FitnessKind Release-Link", url))
+            Toast.makeText(context, "Release-Link in Zwischenablage kopiert.", Toast.LENGTH_SHORT).show()
+        } catch (_: Exception) {
+            Toast.makeText(context, "Release-Link konnte nicht kopiert werden. Bitte im Browser öffnen.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -937,8 +1080,21 @@ object AppUpdateHelper {
         targetName: String
     ): String? {
         if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
-            return "Die geprüfte APK-Datei ist nicht mehr im Zwischenspeicher vorhanden. Bitte erneut laden."
+            return "Installation abgelehnt: Die geprüfte APK-Datei ist nicht mehr im Zwischenspeicher vorhanden. Ursache: Zwischenspeicher wurde geleert. Nächster Schritt: Tippe erneut auf „Update installieren“."
         }
+
+        // Echte Zertifikatspruefung VOR Start des Android-Installers (Installierte App vs. geladene APK)
+        val installedCert = getInstalledAppCertSha256(activity)
+        val apkCert = getApkFileCertSha256(activity, apkFile)
+        if (apkCert.length != 64) {
+            apkFile.delete()
+            return "Installation abgelehnt: Das Signatur-Zertifikat der geladenen APK konnte nicht gelesen werden. Ursache: Beschädigte oder unsignierte Paketdatei. Datei wurde verworfen. Nächster Schritt: Release im Browser prüfen und erneut laden."
+        }
+        if (installedCert.length == 64 && !installedCert.equals(apkCert, ignoreCase = true)) {
+            apkFile.delete()
+            return "Installation gestoppt: Einmaliger Signaturwechsel erforderlich. Ursache: Deine installierte App nutzt ein anderes Zertifikat (${installedCert.take(10)}…) als die offizielle Release-APK (${apkCert.take(10)}…). Android erlaubt kein direktes Überschreiben zwischen unterschiedlichen Signaturen. Nächster Schritt: 1) Release-Link im Browser öffnen (damit die APK im Android-Download-Ordner bleibt), 2) alte App einmalig deinstallieren, 3) Release-APK installieren und neu anmelden."
+        }
+
         val (_, curCode) = getInstalledVersion(activity)
         val prefs = activity.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
         prefs.edit()
@@ -965,10 +1121,10 @@ object AppUpdateHelper {
             null
         } catch (_: ActivityNotFoundException) {
             prefs.edit().remove(KEY_PENDING_TARGET_CODE).apply()
-            "Auf diesem Gerät wurde kein Android-Paketinstaller gefunden."
+            "Installation nicht möglich: Auf diesem Gerät wurde kein Android-Paketinstaller gefunden. Ursache: Systemkomponente fehlt oder ist deaktiviert. Nächster Schritt: Release-APK über den Browser im Download-Ordner öffnen."
         } catch (e: Exception) {
             prefs.edit().remove(KEY_PENDING_TARGET_CODE).apply()
-            "Android-Installer konnte nicht gestartet werden: ${e.localizedMessage ?: e.javaClass.simpleName}"
+            "Android-Installer konnte nicht gestartet werden: ${germanExceptionCause(e)} Nächster Schritt: App-Updater erneut öffnen oder Release im Browser laden."
         }
     }
 
@@ -1059,7 +1215,8 @@ object AppUpdateHelper {
                     .setPositiveButton("Verstanden", null)
                     .show()
             } else if (pendingStartedAt > 0L && (System.currentTimeMillis() - pendingStartedAt) >= 1500L) {
-                // Rueckkehr ohne Abschluss (Abbruch oder Signaturkonflikt Debug vs. Release)
+                // Rueckkehr ohne Abschluss: Zertifikat wurde bereits vor Installer-Start geprueft,
+                // daher kein falscher Signaturkonflikt-Hinweis bei blossem Nutzer-Abbruch!
                 prefs.edit()
                     .remove(KEY_PENDING_TARGET_CODE)
                     .remove(KEY_PENDING_TARGET_NAME)
@@ -1069,11 +1226,11 @@ object AppUpdateHelper {
 
                 val targetLabel = buildVersionLabel(pendingTargetName, pendingTargetCode)
                 AlertDialog.Builder(activity)
-                    .setTitle("Installation nicht abgeschlossen")
+                    .setTitle("Installation abgebrochen")
                     .setMessage(
-                        "Die App läuft weiterhin auf Build $curCode (Ziel war $targetLabel).\n\n" +
-                            "Falls du die Installation abgebrochen hast, kannst du sie direkt erneut starten. " +
-                            "Falls Android einen Paket- oder Signaturkonflikt gemeldet hat (einmaliger Wechsel von alter Debug-App auf Release-Signatur), deinstalliere die alte Version einmalig und installiere danach das Release-APK – ab dann laufen alle Updates direkt in der App."
+                        "Was: Das Update auf $targetLabel wurde nicht abgeschlossen (weiterhin Build $curCode aktiv).\n\n" +
+                            "Warum: Der Android-Installer wurde vorzeitig beendet oder auf dem Gerät war nicht genügend freier Speicherplatz vorhanden (die Signatur war bereits erfolgreich geprüft).\n\n" +
+                            "Nächster Schritt: Tippe auf „App-Updater öffnen“, um die Installation direkt erneut zu starten."
                     )
                     .setPositiveButton("App-Updater öffnen") { _, _ ->
                         showUpdaterDialog(activity)
@@ -1138,7 +1295,12 @@ object AppUpdateHelper {
             }
 
             fun renderState(st: AndroidUpdateState) {
-                val signLabel = if (BuildConfig.APP_RELEASE_SIGNED) "Release-Signatur" else "Debug-Build"
+                val certMatchesRelease = isInstalledReleaseSigned(activity, st.releaseCertSha256)
+                val signLabel = if (certMatchesRelease) {
+                    "Release-Signatur (geprüft)"
+                } else {
+                    "Abweichende Signatur / Debug-Build"
+                }
                 tvVer.text = "Installiert: v${st.currentVersionName} (Build ${st.currentVersionCode} · $signLabel)"
 
                 val metaParts = mutableListOf<String>()
@@ -1158,10 +1320,12 @@ object AppUpdateHelper {
                 } else {
                     null
                 }
-                showError(
-                    st.errorMessage.takeIf { !st.ok || it.isNotBlank() }
-                        ?: integrityErr
-                )
+                val primaryErr = st.errorMessage.takeIf { !st.ok || it.isNotBlank() } ?: integrityErr
+                val combinedErr = listOfNotNull(
+                    primaryErr?.takeIf { it.isNotBlank() },
+                    st.firestoreErrorNote.takeIf { it.isNotBlank() }
+                ).joinToString("\n\n")
+                showError(combinedErr.ifBlank { null })
                 refreshPermissionCard()
 
                 if (st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
@@ -1169,7 +1333,11 @@ object AppUpdateHelper {
                     tvBadge.text = if (count > 99) "99+" else count.toString()
                     tvBadge.visibility = View.VISIBLE
                     btnInstall.visibility = if (st.apkDownloadUrl.isNotBlank()) View.VISIBLE else View.GONE
-                    btnInstall.text = "Update installieren"
+                    btnInstall.text = if (isSignatureSwitchNeededBeforeDownload(activity, st)) {
+                        "Signaturwechsel-Hinweis öffnen"
+                    } else {
+                        "Update installieren"
+                    }
                     btnOpenBrowser.visibility = View.VISIBLE
                 } else {
                     tvBadge.visibility = View.GONE
@@ -1221,7 +1389,7 @@ object AppUpdateHelper {
                 showError(null)
                 tvStatus.text = "Prüfe GitHub-Releases auf neue Builds…"
                 layoutProgress.visibility = View.VISIBLE
-                tvProgressPhase.text = "Prüfe Release-Metadaten & Commits…"
+                tvProgressPhase.text = "Prüfe Release-Metadaten & Commits (ohne Cache)…"
                 tvProgressPercent.text = "…"
                 energyBar.setProgressState(18, true)
 
@@ -1239,59 +1407,15 @@ object AppUpdateHelper {
                 }
             }
 
-            btnOpenPermSettings.setOnClickListener {
-                val st = _updateState.value
-                val prefs = activity.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
-                if (st.remoteVersionCode > st.currentVersionCode) {
-                    prefs.edit()
-                        .putLong(KEY_PENDING_TARGET_CODE, st.remoteVersionCode)
-                        .putString(KEY_PENDING_TARGET_NAME, st.remoteVersionName)
-                        .apply()
-                }
-                val opened = openInstallPermissionSettings(activity, lastVerifiedApk?.absolutePath)
-                if (!opened) {
-                    showError("Android-Einstellungen konnten nicht geöffnet werden. Öffne bitte manuell: Einstellungen -> Apps -> FitnessKind -> Unbekannte Apps installieren.")
-                }
-            }
-
-            btnOpenBrowser.setOnClickListener {
-                val targetUrl = _updateState.value.releasePageUrl.ifBlank { GITHUB_RELEASES_PAGE }
+            fun openReleaseInBrowserSafe(url: String) {
                 try {
-                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 } catch (_: Exception) {
-                    showError("Browser konnte nicht geöffnet werden ($targetUrl).")
+                    showError("Browser konnte nicht geöffnet werden. Ursache: Keine Browser-App für HTTPS-Links gefunden. Nächster Schritt: Link kopieren und manuell im Browser öffnen ($url).")
                 }
             }
 
-            btnCheck.setOnClickListener { runUpdateSearch() }
-
-            btnInstall.setOnClickListener {
-                // Laufenden Download abbrechen
-                if (activeDownloadJob?.isActive == true) {
-                    activeDownloadJob?.cancel()
-                    activeDownloadJob = null
-                    layoutProgress.visibility = View.GONE
-                    energyBar.setProgressState(0, false)
-                    btnInstall.text = "Update installieren"
-                    btnCheck.isEnabled = true
-                    showError("Download wurde abgebrochen.")
-                    return@setOnClickListener
-                }
-
-                val st = _updateState.value
-                if (!st.hasUpdate || st.remoteVersionCode <= st.currentVersionCode) {
-                    showError("Kein neueres Update (Build > ${st.currentVersionCode}) verfügbar.")
-                    return@setOnClickListener
-                }
-                val mandatoryErr = validateMandatoryIntegrityMetadata(st)
-                if (mandatoryErr != null) {
-                    cleanupCachedUpdateApks(activity)
-                    lastVerifiedApk = null
-                    showError(mandatoryErr)
-                    btnOpenBrowser.visibility = View.VISIBLE
-                    return@setOnClickListener
-                }
-
+            fun startDownloadAndInstall(st: AndroidUpdateState) {
                 showError(null)
                 btnCheck.isEnabled = false
                 btnInstall.text = "Abbrechen"
@@ -1334,7 +1458,7 @@ object AppUpdateHelper {
                                     .putString(KEY_PENDING_APK_PATH, result.apkFile.absolutePath)
                                     .apply()
                                 tvStatus.text = "APK vollständig geladen und geprüft. Bitte erlaube einmalig die Installation in den Android-Einstellungen."
-                                showError("Installations-Erlaubnis fehlt: Tippe oben auf „Android-Einstellung öffnen“, aktiviere „Diese Quelle zulassen“ und kehre zurück – die Installation startet danach automatisch.")
+                                showError("Installations-Erlaubnis fehlt: Ursache: Android blockiert APK-Installationen aus FitnessKind bis zur einmaligen Freigabe. Nächster Schritt: Oben auf „Android-Einstellung öffnen“ tippen, „Diese Quelle zulassen“ aktivieren und zurückkehren – die Installation startet dann automatisch.")
                                 return@launch
                             }
 
@@ -1367,6 +1491,86 @@ object AppUpdateHelper {
                         }
                     }
                 }
+            }
+
+            btnOpenPermSettings.setOnClickListener {
+                val st = _updateState.value
+                val prefs = activity.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+                if (st.remoteVersionCode > st.currentVersionCode) {
+                    prefs.edit()
+                        .putLong(KEY_PENDING_TARGET_CODE, st.remoteVersionCode)
+                        .putString(KEY_PENDING_TARGET_NAME, st.remoteVersionName)
+                        .apply()
+                }
+                val opened = openInstallPermissionSettings(activity, lastVerifiedApk?.absolutePath)
+                if (!opened) {
+                    showError("Android-Einstellungen konnten nicht geöffnet werden. Ursache: System-Einstellungsseite nicht direkt erreichbar. Nächster Schritt: Manuell öffnen unter Einstellungen -> Apps -> FitnessKind -> Unbekannte Apps installieren.")
+                }
+            }
+
+            btnOpenBrowser.setOnClickListener {
+                val targetUrl = _updateState.value.releasePageUrl.ifBlank { GITHUB_RELEASES_PAGE }
+                openReleaseInBrowserSafe(targetUrl)
+            }
+
+            btnCheck.setOnClickListener { runUpdateSearch() }
+
+            btnInstall.setOnClickListener {
+                // Laufenden Download abbrechen
+                if (activeDownloadJob?.isActive == true) {
+                    activeDownloadJob?.cancel()
+                    activeDownloadJob = null
+                    layoutProgress.visibility = View.GONE
+                    energyBar.setProgressState(0, false)
+                    btnInstall.text = "Update installieren"
+                    btnCheck.isEnabled = true
+                    showError("Download abgebrochen. Ursache: Vorgang wurde manuell gestoppt. Nächster Schritt: Bei Bedarf erneut auf „Update installieren“ tippen.")
+                    return@setOnClickListener
+                }
+
+                val st = _updateState.value
+                if (!st.hasUpdate || st.remoteVersionCode <= st.currentVersionCode) {
+                    showError("Kein neueres Update verfügbar (installiert: Build ${st.currentVersionCode}). Nächster Schritt: Bei Bedarf erneut auf „Auf Updates prüfen“ tippen.")
+                    return@setOnClickListener
+                }
+                val mandatoryErr = validateMandatoryIntegrityMetadata(st)
+                if (mandatoryErr != null) {
+                    cleanupCachedUpdateApks(activity)
+                    lastVerifiedApk = null
+                    showError(mandatoryErr)
+                    btnOpenBrowser.visibility = View.VISIBLE
+                    return@setOnClickListener
+                }
+
+                // Pflicht-Warnung VOR Download bei abweichender Signatur (Debug -> Release Wechsel)
+                if (isSignatureSwitchNeededBeforeDownload(activity, st)) {
+                    val releaseUrl = st.releasePageUrl.ifBlank { GITHUB_RELEASES_PAGE }
+                    val installedCert = getInstalledAppCertSha256(activity).take(10)
+                    val targetCert = st.releaseCertSha256.trim().ifBlank { KNOWN_RELEASE_CERT_SHA256 }.take(10)
+                    AlertDialog.Builder(activity)
+                        .setTitle("Einmaliger Signaturwechsel erforderlich")
+                        .setMessage(
+                            "Was: Deine installierte App nutzt ein anderes Zertifikat ($installedCert…) als das offizielle Release ($targetCert…).\n\n" +
+                                "Warum: Android lehnt ein direktes Drüberinstallieren zwischen unterschiedlichen Signaturen ab. Eine im App-Zwischenspeicher geladene APK würde beim Deinstallieren ebenfalls gelöscht.\n\n" +
+                                "Exakte Reihenfolge:\n" +
+                                "1. Release-Link jetzt sichern (im Browser öffnen oder kopieren), damit die APK im Android-Download-Ordner landet.\n" +
+                                "2. Alte FitnessKind-App einmalig deinstallieren.\n" +
+                                "3. Neue Release-APK aus dem Browser/Download-Ordner installieren.\n" +
+                                "4. App öffnen und einmalig neu anmelden (alle Cloud-Daten bleiben gespeichert).\n\n" +
+                                "Ab dieser Release-Version funktionieren alle künftigen Updates direkt hier in der App ohne Neuinstallation."
+                        )
+                        .setPositiveButton("Release im Browser öffnen") { _, _ ->
+                            openReleaseInBrowserSafe(releaseUrl)
+                        }
+                        .setNeutralButton("Release-Link kopieren") { _, _ ->
+                            copyReleaseUrlToClipboard(activity, releaseUrl)
+                        }
+                        .setNegativeButton("Abbrechen", null)
+                        .show()
+                    return@setOnClickListener
+                }
+
+                startDownloadAndInstall(st)
             }
 
             btnClose?.setOnClickListener {

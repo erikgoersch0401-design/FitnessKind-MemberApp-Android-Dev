@@ -635,9 +635,11 @@ object CloudContentSyncManager {
         listeners.add(reg)
     }
 
-    // 5. Collection: memberships
+    // 5. Collection: memberships (nur aktive Tarife laden, konform zu firestore.rules)
     private fun listenMemberships(firestore: FirebaseFirestore, roomDb: AppDatabase) {
-        val reg = firestore.collection("memberships").addSnapshotListener { snapshot, error ->
+        val reg = firestore.collection("memberships")
+            .whereEqualTo("isActive", true)
+            .addSnapshotListener { snapshot, error ->
             if (error != null) {
                 Log.w(TAG, "memberships listener error: ${error.message}")
                 return@addSnapshotListener
@@ -1051,9 +1053,14 @@ object CloudContentSyncManager {
                 val parsed = linkedMapOf<String, LegalTextEntry>()
                 val cacheDocs = org.json.JSONObject()
                 for ((kAny, vAny) in rawTexts) {
-                    val key = kAny?.toString()?.trim().orEmpty()
+                    val rawKey = kAny?.toString()?.trim().orEmpty()
                     val m = vAny as? Map<*, *> ?: continue
-                    if (key.isEmpty()) continue
+                    if (rawKey.isEmpty()) continue
+                    val key = when (rawKey.lowercase(java.util.Locale.ROOT)) {
+                        "teilnahme" -> "teilnahmebedingungen"
+                        "preisliste" -> "preisliste_hinweise"
+                        else -> rawKey
+                    }
                     val entry = LegalTextEntry(
                         key = key,
                         title = m["title"]?.toString()?.trim().orEmpty(),
@@ -1099,24 +1106,12 @@ object CloudContentSyncManager {
         listeners.add(reg)
     }
 
-    // 10. Zentrale Karten-API-Konfiguration (admin_config/map_config) — live fuer C.Map & Home-Map
+    // 10. Zentrale Karten-API-Konfiguration (admin_config/map_config) — live fuer C.Map, Home-Map & Join-Karte
+    // Sicherheit: Key wird NIEMALS im Klartext in SharedPreferences gecacht (Alt-Klartext-Key wird sofort entfernt, Key nur im RAM).
     private fun listenMapConfig(appContext: Context, firestore: FirebaseFirestore) {
-        // Zuerst lokal gecachten Stand bereitstellen
         val prefs = appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE)
-        val cachedKey = prefs.getString("mapApiKey", "") ?: ""
-        if (cachedKey.isNotBlank()) {
-            _mapConfig.value = MapApiConfig(
-                provider = prefs.getString("mapApiProvider", "carto") ?: "carto",
-                providerLabel = prefs.getString("mapApiProviderLabel", "CARTO Basemaps") ?: "CARTO Basemaps",
-                apiKey = cachedKey,
-                apiKeyMasked = prefs.getString("mapApiKeyMasked", "") ?: "",
-                lastTestOk = prefs.getBoolean("mapApiLastTestOk", false),
-                lastTestMessage = prefs.getString("mapApiLastTestMessage", "") ?: "",
-                lastTestedAt = prefs.getLong("mapApiLastTestedAt", 0L),
-                updatedAt = prefs.getLong("mapApiUpdatedAt", 0L),
-                source = "Offline-Cache (admin_config/map_config)",
-                isLoadedFromCloud = false
-            )
+        if (prefs.contains("mapApiKey")) {
+            prefs.edit().remove("mapApiKey").apply()
         }
 
         val reg = firestore.collection("admin_config").document("map_config")
@@ -1145,6 +1140,10 @@ object CloudContentSyncManager {
     }
 
     private fun applyMapConfigDoc(appContext: Context, doc: DocumentSnapshot?): MapApiConfig {
+        val prefs = appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE)
+        if (prefs.contains("mapApiKey")) {
+            prefs.edit().remove("mapApiKey").apply()
+        }
         if (doc == null || !doc.exists()) {
             val emptyCfg = MapApiConfig(
                 provider = "carto",
@@ -1159,7 +1158,7 @@ object CloudContentSyncManager {
                 isLoadedFromCloud = true
             )
             _mapConfig.value = emptyCfg
-            appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+            prefs.edit()
                 .remove("mapApiKey")
                 .remove("mapApiKeyMasked")
                 .putBoolean("mapApiLastTestOk", false)
@@ -1183,10 +1182,11 @@ object CloudContentSyncManager {
             isLoadedFromCloud = true
         )
         _mapConfig.value = cfg
-        appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+        // Nur maskierte Status-Metadaten (niemals Klartext-API-Key!) lokal ablegen
+        prefs.edit()
+            .remove("mapApiKey")
             .putString("mapApiProvider", cfg.provider)
             .putString("mapApiProviderLabel", cfg.providerLabel)
-            .putString("mapApiKey", cfg.apiKey)
             .putString("mapApiKeyMasked", cfg.apiKeyMasked)
             .putBoolean("mapApiLastTestOk", cfg.lastTestOk)
             .putString("mapApiLastTestMessage", cfg.lastTestMessage)

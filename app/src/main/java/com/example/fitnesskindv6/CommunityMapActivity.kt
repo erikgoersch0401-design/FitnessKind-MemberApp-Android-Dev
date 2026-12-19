@@ -1435,7 +1435,7 @@ class CommunityMapActivity : AppCompatActivity() {
             val extra = listOf(studiosError, presenceError, heatmapError).filter { it.isNotBlank() }
             val extraSuffix = if (extra.isNotEmpty()) "\nWeitere Hinweise: ${extra.joinToString(" · ")}" else ""
             tvMapListenerError.text =
-                "Karte kann nicht laden: Karten-API-Key fehlt/ist ungültig. Admin richtet ihn im Studio Manager unter Einstellungen → Karten & API ein. ($apiKeyError · Stand: $nowStr Uhr)\nHinweis: Kein Standort-Berechtigungsfehler — BitMes, Wetter & Studios bleiben bedienbar.$extraSuffix"
+                "Karte kann nicht laden: Karten-API-Key fehlt/ist ungültig. Admin richtet ihn im Studio Manager unter Mein Fitnessstudio → Karten & API ein. ($apiKeyError · Stand: $nowStr Uhr)\nHinweis: Kein Standort-Berechtigungsfehler — BitMes, Wetter & Studios bleiben bedienbar.$extraSuffix"
             return
         }
         val parts = listOf(studiosError, presenceError, heatmapError, tileError).filter { it.isNotBlank() }

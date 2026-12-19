@@ -187,8 +187,6 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-
-        <meta-data android:name="com.google.android.geo.API_KEY" android:value="AIzaSyAD_pm1IeX0rs8SXYlJLFbKsCpQnQM0XhI" />
     </application>
 
 </manifest>

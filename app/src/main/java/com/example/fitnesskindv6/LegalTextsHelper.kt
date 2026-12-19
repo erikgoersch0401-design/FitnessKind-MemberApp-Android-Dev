@@ -34,21 +34,42 @@ object LegalTextsHelper {
         LegalDocDef("impressum", "Impressum"),
         LegalDocDef("widerruf", "Widerrufsbelehrung"),
         LegalDocDef("hausordnung", "Hausordnung"),
-        LegalDocDef("teilnahme", "Teilnahmebedingungen"),
-        LegalDocDef("preisliste", "Preisliste-Hinweise")
+        LegalDocDef("teilnahmebedingungen", "Teilnahmebedingungen"),
+        LegalDocDef("preisliste_hinweise", "Preisliste & Vertragshinweise")
     )
 
+    fun canonicalKey(rawKey: String): String {
+        val k = rawKey.trim().lowercase(Locale.GERMANY)
+        return when (k) {
+            "teilnahme", "teilnahmebedingungen" -> "teilnahmebedingungen"
+            "preisliste", "preisliste_hinweise" -> "preisliste_hinweise"
+            else -> k
+        }
+    }
+
+    private fun lookupDoc(state: LegalTextsState, rawKey: String): LegalTextEntry? {
+        val canon = canonicalKey(rawKey)
+        state.docs[canon]?.let { return it }
+        return when (canon) {
+            "teilnahmebedingungen" -> state.docs["teilnahme"]
+            "preisliste_hinweise" -> state.docs["preisliste"]
+            else -> state.docs[rawKey]
+        }
+    }
+
     fun titleForKey(key: String): String {
+        val canon = canonicalKey(key)
         val state = CloudContentSyncManager.legalTexts.value
-        val doc = state.docs[key]
-        val defaultTitle = LEGAL_DOC_DEFS.firstOrNull { it.key == key }?.defaultTitle ?: key
+        val doc = lookupDoc(state, canon)
+        val defaultTitle = LEGAL_DOC_DEFS.firstOrNull { it.key == canon }?.defaultTitle ?: canon
         return doc?.title?.ifBlank { defaultTitle } ?: defaultTitle
     }
 
     fun formatLegalTextBody(key: String): String {
+        val canon = canonicalKey(key)
         val state = CloudContentSyncManager.legalTexts.value
-        val defTitle = LEGAL_DOC_DEFS.firstOrNull { it.key == key }?.defaultTitle ?: key
-        val doc = state.docs[key]
+        val defTitle = LEGAL_DOC_DEFS.firstOrNull { it.key == canon }?.defaultTitle ?: canon
+        val doc = lookupDoc(state, canon)
         val title = doc?.title?.ifBlank { defTitle } ?: defTitle
         val content = doc?.content?.trim().orEmpty()
         val isActive = doc?.active != false
@@ -81,9 +102,9 @@ object LegalTextsHelper {
             n.contains("impressum") || n.contains("imprint") -> "impressum"
             n.contains("widerruf") -> "widerruf"
             n.contains("hausordnung") || n.contains("house") -> "hausordnung"
-            n.contains("teilnahme") -> "teilnahme"
-            n.contains("preis") -> "preisliste"
-            else -> n
+            n.contains("teilnahme") -> "teilnahmebedingungen"
+            n.contains("preis") -> "preisliste_hinweise"
+            else -> canonicalKey(n)
         }
     }
 
@@ -122,7 +143,7 @@ object LegalTextsHelper {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            listOf("widerruf", "teilnahme", "preisliste").forEach { key ->
+            listOf("widerruf", "teilnahmebedingungen", "preisliste_hinweise").forEach { key ->
                 val title = titleForKey(key)
                 val body = formatLegalTextBody(key)
                 val bodyTv = TextView(context).apply {

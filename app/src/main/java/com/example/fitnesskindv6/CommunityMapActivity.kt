@@ -98,6 +98,8 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
     private var mapListenerError: String = ""
 
     private var savedStudios: List<StudioEntity> = emptyList()
+    private var cloudCatalogStudios: List<GymLocation> = emptyList()
+    private var studiosCatalogListenerReg: ListenerRegistration? = null
     private var displayedSelectedStudios: List<StudioStripEntry> = emptyList()
     private lateinit var studioStripAdapter: SelectedStudioStripAdapter
 
@@ -337,6 +339,38 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun observeSelectedStudios() {
+        studiosCatalogListenerReg?.remove()
+        studiosCatalogListenerReg = dbFirestore.collection("studios").addSnapshotListener { snap, err ->
+            if (err != null) {
+                mapListenerError = "Studios-Cloud: ${err.message ?: "Fehler"}"
+                updateMetaAndErrorBars()
+                return@addSnapshotListener
+            }
+            if (snap != null) {
+                val list = snap.documents.mapNotNull { doc ->
+                    val name = (doc.getString("name") ?: doc.id).trim()
+                    if (name.isBlank()) return@mapNotNull null
+                    val key = normalizeStudioKey(name)
+                    val fb = gymLocations.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
+                    val lat = doc.getDouble("latitude") ?: doc.getDouble("lat") ?: fb?.latLng?.latitude ?: 50.6558
+                    val lng = doc.getDouble("longitude") ?: doc.getDouble("lng") ?: fb?.latLng?.longitude ?: 6.8045
+                    GymLocation(
+                        name = name,
+                        shortName = name,
+                        address = (doc.getString("address") ?: fb?.address ?: "").trim(),
+                        latLng = LatLng(if (lat != 0.0 || lng != 0.0) lat else (fb?.latLng?.latitude ?: 50.6558), if (lat != 0.0 || lng != 0.0) lng else (fb?.latLng?.longitude ?: 6.8045)),
+                        phone = (doc.getString("phone") ?: fb?.phone ?: "").trim(),
+                        reviewUrl = (doc.getString("reviewUrl") ?: fb?.reviewUrl ?: "").trim()
+                    )
+                }.sortedBy { it.shortName.lowercase(Locale.GERMAN) }
+                cloudCatalogStudios = list
+                studiosSyncedAt = System.currentTimeMillis()
+                rebuildSelectedStudiosStrip()
+                if (googleMap != null) {
+                    renderStudioMarkers()
+                }
+            }
+        }
         lifecycleScope.launch {
             dbLocal.studioDao().getAllStudiosFlow().collectLatest { entities ->
                 savedStudios = entities
@@ -485,6 +519,35 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         } catch (_: Exception) {}
     }
 
+    private fun getMergedStudioCatalog(): List<GymLocation> {
+        val byKey = LinkedHashMap<String, GymLocation>()
+        for (gym in cloudCatalogStudios) {
+            val key = normalizeStudioKey(gym.shortName)
+            if (key.isNotBlank()) byKey[key] = gym
+        }
+        for (st in savedStudios) {
+            val key = normalizeStudioKey(st.name)
+            if (key.isBlank() || byKey.containsKey(key)) continue
+            val fallback = gymLocations.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
+            val lat = if (st.latitude != 0.0 || st.longitude != 0.0) st.latitude else (fallback?.latLng?.latitude ?: 50.6558)
+            val lng = if (st.latitude != 0.0 || st.longitude != 0.0) st.longitude else (fallback?.latLng?.longitude ?: 6.8045)
+            byKey[key] = GymLocation(
+                name = st.name,
+                shortName = st.name,
+                address = st.address.ifBlank { fallback?.address.orEmpty() },
+                latLng = LatLng(lat, lng),
+                phone = st.phone.ifBlank { fallback?.phone.orEmpty() },
+                reviewUrl = st.reviewUrl.ifBlank { fallback?.reviewUrl.orEmpty() }
+            )
+        }
+        if (byKey.isEmpty()) {
+            for (gym in gymLocations) {
+                byKey[normalizeStudioKey(gym.shortName)] = gym
+            }
+        }
+        return byKey.values.sortedBy { it.shortName.lowercase(Locale.GERMAN) }
+    }
+
     private fun showManageStudiosDialog() {
         val density = resources.displayMetrics.density
         val pad = (16 * density).toInt()
@@ -494,11 +557,12 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         }
         val savedKeys = savedStudios.map { normalizeStudioKey(it.name) }.toMutableSet()
         val checkBoxes = mutableListOf<Pair<GymLocation, CheckBox>>()
+        val catalogStudios = getMergedStudioCatalog()
 
-        for (gym in gymLocations) {
+        for (gym in catalogStudios) {
             val key = normalizeStudioKey(gym.shortName)
             val cb = CheckBox(this).apply {
-                text = "${gym.name}\n${gym.address}"
+                text = if (gym.address.isNotBlank()) "${gym.name}\n${gym.address}" else gym.name
                 textSize = 13.5f
                 isChecked = savedKeys.isEmpty() || key in savedKeys
                 setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
@@ -846,8 +910,8 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             }
         }
 
-        // 2. Weitere Katalog-Studios (falls Nutzer nur Teilmenge ausgewählt hat) ebenfalls sichtbar/klickbar
-        for (gym in gymLocations) {
+        // 2. Weitere Cloud-/Katalog-Studios (falls Nutzer nur Teilmenge ausgewählt hat) ebenfalls sichtbar/klickbar
+        for (gym in getMergedStudioCatalog()) {
             val key = normalizeStudioKey(gym.shortName)
             if (key in renderedKeys) continue
             val marker = map.addMarker(
@@ -1180,6 +1244,8 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
     override fun onDestroy() {
         friendsListenerReg?.remove()
         friendsListenerReg = null
+        studiosCatalogListenerReg?.remove()
+        studiosCatalogListenerReg = null
         super.onDestroy()
         mapView.onDestroy()
     }

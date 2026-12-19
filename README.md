@@ -2,7 +2,7 @@
 
 Willkommen im Repository von **FitnessKind V6**. Dieses Dokument dient als Hauptübersicht und Beschreibung für den GitHub Upload. Es erläutert die Architektur der 4 Haupt-Fragmente, die Navigationsstruktur sowie alle dynamischen Inhaltsbereiche der App.
 
-> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 01:30 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Live-Cloud-Studio-Katalog (`Firestore studios`) direkt in `CommunityMapActivity` (Studios auswählen & Map-Marker) eingebunden — neu im Studiomanager angelegte Studios erscheinen sofort in der Android-App.**
+> **Letzter GitHub-Upload:** Zuletzt am **19. Dezember 2026 um 02:15 Uhr (MEZ)** auf GitHub (`origin/master`) hochgeladen – **Goal erreicht: Alle hart einprogrammierten Alt-Studios & Fallbacks (`gymLocations`, `gymCoordinates`, `"Bergheim"`) aus `CommunityMapActivity`, `OtherUserStudiosActivity`, `StudiosActivity`, `CloudContentSyncManager`, `CommunityFragment`, `MessagesActivity` & `MenuHelper` komplett entfernt – Android-App nutzt jetzt zu 100 % Live-Studios aus Firestore (`studios`) inkl. `compileDebugKotlin` verifiziert (`BUILD SUCCESSFUL`).**
 
 > **Automatisierter Monitoring- & WhatsApp-Reminder (10-Minuten-Intervall):**  
 > Dieses README sowie die READMEs von [`WebToolFK`](https://github.com/erikgoersch0401-design/WebToolFK), [`WebToolFKWindowsApp`](https://github.com/erikgoersch0401-design/WebToolFKWindowsApp) und [`WebAppFKWindowsApp`](https://github.com/erikgoersch0401-design/WebAppFKWindowsApp) werden alle **10 Minuten** über GitHub ausgelesen, sodass der KI-Bot alle **10 Minuten** eine Status-Erinnerung per **WhatsApp** senden kann.  

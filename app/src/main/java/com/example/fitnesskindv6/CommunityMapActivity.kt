@@ -132,15 +132,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         val reviewUrl: String
     )
 
-    private val gymLocations = listOf(
-        GymLocation("FitnessKing Bergheim", "Bergheim", "Fischbachstraße 31, 50127 Bergheim", LatLng(50.9575, 6.6570), "02271 7552597", "https://www.google.com/maps/place/FitnessKing+Bergheim/@50.9342676,6.6975376,438m/data=!3m2!1e3!5s0x47bf3891f62c1a87:0x802a21564c2f7cea!4m8!3m7!1s0x47bf3891ec0036b9:0x24c88e02e4df2743!8m2!3d50.9342676!4d6.7001125!9m1!1b1!16s%2Fg%2F1tgpm4pl?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessKing Euskirchen", "Euskirchen", "Roitzheimer Straße 190, 53879 Euskirchen", LatLng(50.6558, 6.8045), "02251 7747122", "https://www.google.com/maps/place/FitnessKing+Euskirchen/@50.6515676,6.7995029,440m/data=!3m1!1e3!4m8!3m7!1s0x47bf101c17463a0f:0x63626e5d3fe46462!8m2!3d50.6515676!4d6.8020778!9m1!1b1!16s%2Fg%2F1tdn_ll9?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessKing Lohmar", "Lohmar", "Walterscheid-Müller-Straße 14, 53797 Lohmar", LatLng(50.8406, 7.2110), "02246 9499606", "https://www.google.com/maps/place/FitnessKing+Euskirchen/@50.6515676,6.7995029,440m/data=!3m1!1e3!4m8!3m7!1s0x47bf101c17463a0f:0x63626e5d3fe46462!8m2!3d50.6515676!4d6.8020778!9m1!1b1!16s%2Fg%2F1tdn_ll9?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessKing Bendorf", "Bendorf", "Dr.-Otto-Siedlung 50, 56170 Bendorf", LatLng(50.4137, 7.5866), "02622 9222903", "https://www.google.com/maps/place/FitnessKing+Bendorf/@50.4131011,7.5791959,442m/data=!3m1!1e3!4m8!3m7!1s0x47be62b821463935:0x85daed50c8c3924b!8m2!3d50.4131011!4d7.5817708!9m1!1b1!16s%2Fg%2F11gbgx0qr0?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessQueen Koblenz", "Koblenz", "Moselring 23, 56070 Koblenz (FitnessQueen)", LatLng(50.3606, 7.5878), "02622 9222903", "https://www.google.com/maps/place/FitnessKing+Koblenz/@50.3591347,7.5856997,443m/data=!3m2!1e3!5s0x47be7cae014c0f0d:0xc22503a9d4209dff!4m24!1m15!4m14!1m6!1m2!1s0x47be7cae019fde0d:0xab4b230176d78281!2sFitnessKing+Koblenz,+Moselring+23,+56073+Koblenz!2m2!1d7.5878823!2d50.3591345!1m6!1m2!1s0x47be7cae019fde0d:0xab4b230176d78281!2sFitnessKing+Koblenz,+Moselring+23,+56073+Koblenz!2m2!1d7.5878823!2d50.3591345!3m7!1s0x47be7cae019fde0d:0xab4b230176d78281!8m2!3d50.3591178!4d7.5878206!9m1!1b1!16s%2Fg%2F11c1qj3p2n?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessKing Mülheim-Kärlich", "Mülheim-Kärlich", "Industriestraße 4, 56218 Mülheim-Kärlich", LatLng(50.3846, 7.5357), "0261 92166950", "https://www.google.com/maps/place/FitnessKing+M%C3%BClheim-K%C3%A4rlich/@50.3947073,7.5332016,443m/data=!3m1!1e3!4m8!3m7!1s0x47be625516df2725:0xe8d44d33ca03f43a!8m2!3d50.3947073!4d7.5357765!9m1!1b1!16s%2Fg%2F11c1tsvn02?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D"),
-        GymLocation("FitnessKing Groß-Gerau / Büttelborn", "Groß-Gerau / Büttelborn", "Helvetia Straße 5, 64521 Groß-Gerau", LatLng(49.9142, 8.5134), "06152 1871719", "https://www.google.com/maps/place/FitnessKing+Gro%C3%9F-Gerau+%2F+B%C3%BCttelborn/@49.9096373,8.4958002,447m/data=!3m2!1e3!5s0x47bd9d7e45210f03:0x9967d64af355cb72!4m8!3m7!1s0x47bd9d7e18f75d33:0xd8cc66097ac950c5!8m2!3d49.9096373!4d8.4983751!9m1!1b1!16s%2Fg%2F11c6127hk0?hl=de-DE&entry=ttu&g_ep=EgoyMDI2MDUxMC4wIKXMDSoASAFQAw%3D%3D")
-    )
+    // Keine hart einprogrammierten Alt-Studios: Standorte kommen ausschließlich live aus Firestore ("studios")
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -308,7 +300,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
     private fun updateMetaAndErrorBars() {
         val timeLbl = formatBerlinTime(studiosSyncedAt)
         val count = displayedSelectedStudios.size
-        val sourceLbl = if (savedStudios.isNotEmpty()) "Room/Cloud (studios)" else "Katalog (FitnessKing)"
+        val sourceLbl = if (savedStudios.isNotEmpty()) "Room/Cloud (studios)" else "Cloud (studios)"
 
         tvStudiosStripHeader.text = "Ausgewählte Studios ($count) · Quelle: $sourceLbl · Stand: $timeLbl Uhr"
         tvMapStatusMeta.text = "Studios: $count markiert · Quelle: $sourceLbl · Stand: $timeLbl Uhr"
@@ -323,7 +315,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             val targetName = displayedSelectedStudios.firstOrNull { it.key == focusedStudioKey }?.shortName
                 ?: displayedSelectedStudios.firstOrNull { it.isFavorite }?.shortName
                 ?: displayedSelectedStudios.firstOrNull()?.shortName
-                ?: "Studio"
+                ?: "Kein Studio"
             tvMapCheckInStatus.text = "Nicht eingecheckt ($targetName)"
             tvMapTaskbarSub.text = "Ausgewählte Studios: $count · Quelle: $sourceLbl · Stand: $timeLbl Uhr"
             btnCheckInMap.setBackgroundResource(R.drawable.bg_circle_red_border)
@@ -347,20 +339,19 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 return@addSnapshotListener
             }
             if (snap != null) {
+                mapListenerError = ""
                 val list = snap.documents.mapNotNull { doc ->
                     val name = (doc.getString("name") ?: doc.id).trim()
                     if (name.isBlank()) return@mapNotNull null
-                    val key = normalizeStudioKey(name)
-                    val fb = gymLocations.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
-                    val lat = doc.getDouble("latitude") ?: doc.getDouble("lat") ?: fb?.latLng?.latitude ?: 50.6558
-                    val lng = doc.getDouble("longitude") ?: doc.getDouble("lng") ?: fb?.latLng?.longitude ?: 6.8045
+                    val lat = doc.getDouble("latitude") ?: doc.getDouble("lat") ?: 0.0
+                    val lng = doc.getDouble("longitude") ?: doc.getDouble("lng") ?: 0.0
                     GymLocation(
                         name = name,
                         shortName = name,
-                        address = (doc.getString("address") ?: fb?.address ?: "").trim(),
-                        latLng = LatLng(if (lat != 0.0 || lng != 0.0) lat else (fb?.latLng?.latitude ?: 50.6558), if (lat != 0.0 || lng != 0.0) lng else (fb?.latLng?.longitude ?: 6.8045)),
-                        phone = (doc.getString("phone") ?: fb?.phone ?: "").trim(),
-                        reviewUrl = (doc.getString("reviewUrl") ?: fb?.reviewUrl ?: "").trim()
+                        address = (doc.getString("address") ?: "").trim(),
+                        latLng = LatLng(lat, lng),
+                        phone = (doc.getString("phone") ?: "").trim(),
+                        reviewUrl = (doc.getString("reviewUrl") ?: doc.getString("googleMapsUrl") ?: "").trim()
                     )
                 }.sortedBy { it.shortName.lowercase(Locale.GERMAN) }
                 cloudCatalogStudios = list
@@ -391,9 +382,9 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             )
             for (st in sorted) {
                 val key = normalizeStudioKey(st.name)
-                val catalog = gymLocations.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
-                val lat = if (st.latitude != 0.0 || st.longitude != 0.0) st.latitude else (catalog?.latLng?.latitude ?: 50.6558)
-                val lng = if (st.latitude != 0.0 || st.longitude != 0.0) st.longitude else (catalog?.latLng?.longitude ?: 6.8045)
+                val catalog = cloudCatalogStudios.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
+                val lat = if (st.latitude != 0.0 || st.longitude != 0.0) st.latitude else (catalog?.latLng?.latitude ?: 0.0)
+                val lng = if (st.latitude != 0.0 || st.longitude != 0.0) st.longitude else (catalog?.latLng?.longitude ?: 0.0)
                 entries.add(
                     StudioStripEntry(
                         key = key,
@@ -411,8 +402,8 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 )
             }
         } else {
-            // Fallback: alle FitnessKing/FitnessQueen Studios anzeigen, damit Home -> Studios sofort alle anzeigt
-            for (gym in gymLocations) {
+            // Nur Live-Cloud-Studios aus Firestore ("studios") — keine hart einprogrammierten Alt-Studios
+            for (gym in cloudCatalogStudios) {
                 entries.add(
                     StudioStripEntry(
                         key = normalizeStudioKey(gym.shortName),
@@ -449,7 +440,9 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             btnBuilding.setBackgroundResource(R.drawable.bg_circle_green_border)
             updateStudioMarkersVisibility()
         }
-        googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(entry.latLng, 15f))
+        if (entry.latLng.latitude != 0.0 || entry.latLng.longitude != 0.0) {
+            googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(entry.latLng, 15f))
+        }
         markerByStudioKey[entry.key]?.let { marker ->
             marker.isVisible = true
             marker.showInfoWindow()
@@ -528,22 +521,14 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         for (st in savedStudios) {
             val key = normalizeStudioKey(st.name)
             if (key.isBlank() || byKey.containsKey(key)) continue
-            val fallback = gymLocations.firstOrNull { normalizeStudioKey(it.shortName) == key || normalizeStudioKey(it.name) == key }
-            val lat = if (st.latitude != 0.0 || st.longitude != 0.0) st.latitude else (fallback?.latLng?.latitude ?: 50.6558)
-            val lng = if (st.latitude != 0.0 || st.longitude != 0.0) st.longitude else (fallback?.latLng?.longitude ?: 6.8045)
             byKey[key] = GymLocation(
                 name = st.name,
                 shortName = st.name,
-                address = st.address.ifBlank { fallback?.address.orEmpty() },
-                latLng = LatLng(lat, lng),
-                phone = st.phone.ifBlank { fallback?.phone.orEmpty() },
-                reviewUrl = st.reviewUrl.ifBlank { fallback?.reviewUrl.orEmpty() }
+                address = st.address,
+                latLng = LatLng(st.latitude, st.longitude),
+                phone = st.phone,
+                reviewUrl = st.reviewUrl
             )
-        }
-        if (byKey.isEmpty()) {
-            for (gym in gymLocations) {
-                byKey[normalizeStudioKey(gym.shortName)] = gym
-            }
         }
         return byKey.values.sortedBy { it.shortName.lowercase(Locale.GERMAN) }
     }
@@ -559,16 +544,26 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         val checkBoxes = mutableListOf<Pair<GymLocation, CheckBox>>()
         val catalogStudios = getMergedStudioCatalog()
 
-        for (gym in catalogStudios) {
-            val key = normalizeStudioKey(gym.shortName)
-            val cb = CheckBox(this).apply {
-                text = if (gym.address.isNotBlank()) "${gym.name}\n${gym.address}" else gym.name
-                textSize = 13.5f
-                isChecked = savedKeys.isEmpty() || key in savedKeys
-                setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+        if (catalogStudios.isEmpty()) {
+            listLayout.addView(
+                TextView(this).apply {
+                    text = "Aktuell sind noch keine Studios in der Cloud hinterlegt. Sobald ein Standort im Studiomanager hinzugefügt wird, erscheint er hier automatisch."
+                    textSize = 14f
+                    setPadding((8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt(), (12 * density).toInt())
+                }
+            )
+        } else {
+            for (gym in catalogStudios) {
+                val key = normalizeStudioKey(gym.shortName)
+                val cb = CheckBox(this).apply {
+                    text = if (gym.address.isNotBlank()) "${gym.name}\n${gym.address}" else gym.name
+                    textSize = 13.5f
+                    isChecked = savedKeys.isEmpty() || key in savedKeys
+                    setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                }
+                checkBoxes.add(gym to cb)
+                listLayout.addView(cb)
             }
-            checkBoxes.add(gym to cb)
-            listLayout.addView(cb)
         }
 
         val scroll = ScrollView(this).apply {
@@ -584,6 +579,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             .setView(scroll)
             .setNegativeButton("Abbrechen", null)
             .setPositiveButton("Speichern") { _, _ ->
+                if (checkBoxes.isEmpty()) return@setPositiveButton
                 lifecycleScope.launch(Dispatchers.IO) {
                     val existing = dbLocal.studioDao().getAllStudios()
                     val existingByKey = existing.associateBy { normalizeStudioKey(it.name) }
@@ -631,7 +627,11 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 val targetName = focused?.shortName
                     ?: favorite?.name
                     ?: allSaved.firstOrNull()?.name
-                    ?: gymLocations.first().shortName
+                    ?: cloudCatalogStudios.firstOrNull()?.shortName
+                if (targetName.isNullOrBlank()) {
+                    Toast.makeText(this@CommunityMapActivity, "Noch kein Studio in der Cloud hinterlegt.", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
 
                 val now = System.currentTimeMillis()
                 dbLocal.checkInDao().insert(CheckInEntity(studioName = targetName, timestampIn = now))
@@ -764,7 +764,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 // Marker-Klick scrollt zum passenden Studio-Item in der horizontalen Leiste
                 scrollStripToStudioKey(entry.key)
             }
-            val gym = gymLocations.find { it.name == marker.title || normalizeStudioKey(it.shortName) == tagKey }
+            val gym = getMergedStudioCatalog().find { it.name == marker.title || normalizeStudioKey(it.shortName) == tagKey }
             if (isRoutePlannerActive && gym != null) {
                 selectedTargetStudio = gym
                 tvRouteInstructions.text = "Zu (${gym.name}) navigieren?"
@@ -773,8 +773,8 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             false
         }
 
-        val defaultLocation = LatLng(50.6558, 6.8045)
-        googleMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(defaultLocation, 9.5f))
+        val defaultLocation = LatLng(50.9375, 6.9603)
+        googleMap?.moveCamera(CameraUpdateFactory.newLatLngZoom(defaultLocation, 8.5f))
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
             enableMyLocation()
@@ -842,17 +842,21 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     val favKey = normalizeStudioKey(favoriteStudio.name)
                     markerByStudioKey[favKey]?.isVisible = true
                     scrollStripToStudioKey(favKey)
-                } else if (displayedSelectedStudios.isNotEmpty()) {
-                    val first = displayedSelectedStudios.first()
+                } else if (displayedSelectedStudios.any { it.latLng.latitude != 0.0 || it.latLng.longitude != 0.0 }) {
+                    val first = displayedSelectedStudios.first { it.latLng.latitude != 0.0 || it.latLng.longitude != 0.0 }
                     googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(first.latLng, 12f))
                 } else if (ContextCompat.checkSelfPermission(this@CommunityMapActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
                     fusedLocationClient.lastLocation.addOnSuccessListener { location ->
                         location?.let { loc ->
                             val currentLatLng = LatLng(loc.latitude, loc.longitude)
-                            val nearest = gymLocations.minByOrNull { gym -> calculateDistance(currentLatLng, gym.latLng) }
-                            nearest?.let { nearestGym ->
-                                googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(nearestGym.latLng, 14f))
-                                markerByStudioKey[normalizeStudioKey(nearestGym.shortName)]?.isVisible = true
+                            val nearest = getMergedStudioCatalog()
+                                .filter { it.latLng.latitude != 0.0 || it.latLng.longitude != 0.0 }
+                                .minByOrNull { gym -> calculateDistance(currentLatLng, gym.latLng) }
+                            if (nearest != null) {
+                                googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(nearest.latLng, 14f))
+                                markerByStudioKey[normalizeStudioKey(nearest.shortName)]?.isVisible = true
+                            } else {
+                                googleMap?.animateCamera(CameraUpdateFactory.newLatLngZoom(currentLatLng, 12f))
                             }
                         }
                     }
@@ -889,6 +893,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
         // 1. Alle ausgewählten Studios prominent markieren
         for (entry in displayedSelectedStudios) {
+            if (entry.latLng.latitude == 0.0 && entry.latLng.longitude == 0.0) continue
             val snippet = listOf(entry.address, "Auslastung: ${entry.occupancy}").filter { it.isNotBlank() }.joinToString(" · ")
             val hue = when {
                 entry.isFavorite -> BitmapDescriptorFactory.HUE_YELLOW
@@ -910,8 +915,9 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             }
         }
 
-        // 2. Weitere Cloud-/Katalog-Studios (falls Nutzer nur Teilmenge ausgewählt hat) ebenfalls sichtbar/klickbar
+        // 2. Weitere Cloud-Studios (falls Nutzer nur Teilmenge ausgewählt hat) ebenfalls sichtbar/klickbar
         for (gym in getMergedStudioCatalog()) {
+            if (gym.latLng.latitude == 0.0 && gym.latLng.longitude == 0.0) continue
             val key = normalizeStudioKey(gym.shortName)
             if (key in renderedKeys) continue
             val marker = map.addMarker(

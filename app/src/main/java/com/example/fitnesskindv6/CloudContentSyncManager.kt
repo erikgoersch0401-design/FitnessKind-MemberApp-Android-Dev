@@ -660,12 +660,15 @@ object CloudContentSyncManager {
                             .ifEmpty { doc.getStringFlex("status", "gut besucht") }
                             .ifEmpty { "gut besucht" }
 
+                        val latVal = doc.getDoubleFlex("latitude", 0.0).let { if (it != 0.0) it else doc.getDoubleFlex("lat", existing?.latitude ?: 0.0) }
+                        val lngVal = doc.getDoubleFlex("longitude", 0.0).let { if (it != 0.0) it else doc.getDoubleFlex("lng", existing?.longitude ?: 0.0) }
+
                         val entity = StudioEntity(
                             id = existing?.id ?: 0,
                             name = name,
                             address = doc.getStringFlex("address", existing?.address ?: ""),
-                            latitude = doc.getDoubleFlex("latitude", existing?.latitude ?: 0.0),
-                            longitude = doc.getDoubleFlex("longitude", existing?.longitude ?: 0.0),
+                            latitude = latVal,
+                            longitude = lngVal,
                             isFavorite = existing?.isFavorite ?: false,
                             phone = doc.getStringFlex("phone", existing?.phone ?: ""),
                             reviewUrl = doc.getStringFlex("reviewUrl", existing?.reviewUrl ?: ""),
@@ -677,7 +680,7 @@ object CloudContentSyncManager {
                         studioDao.insertStudio(entity)
                     }
 
-                    if (presentNames.isNotEmpty()) {
+                    if (presentNames.isNotEmpty() || !snapshot.metadata.isFromCache) {
                         for (local in existingList) {
                             if (local.name.lowercase() !in presentNames) {
                                 studioDao.deleteStudio(local.id)

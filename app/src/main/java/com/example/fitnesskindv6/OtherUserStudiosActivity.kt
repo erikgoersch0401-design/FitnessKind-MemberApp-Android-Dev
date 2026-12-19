@@ -21,6 +21,7 @@ import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MarkerOptions
+import com.google.firebase.firestore.FirebaseFirestore
 
 class OtherUserStudiosActivity : AppCompatActivity(), OnMapReadyCallback {
 
@@ -29,19 +30,6 @@ class OtherUserStudiosActivity : AppCompatActivity(), OnMapReadyCallback {
     private var studios: List<String> = emptyList()
     private var favoriteStudio: String = ""
     private var currentStudio: String = ""
-
-    private val gymCoordinates = mapOf(
-        "Bergheim" to LatLng(50.9575, 6.6570),
-        "Euskirchen" to LatLng(50.6558, 6.8045),
-        "Lohmar" to LatLng(50.8406, 7.2110),
-        "Bendorf" to LatLng(50.4137, 7.5866),
-        "Koblenz" to LatLng(50.3606, 7.5878),
-        "Mülheim-Kärlich" to LatLng(50.3846, 7.5357),
-        "Groß-Gerau / Büttelborn" to LatLng(49.9142, 8.5134),
-        "FitnessKind Hauptstudio" to LatLng(52.5200, 13.4050),
-        "FitnessKind Nord" to LatLng(52.5300, 13.4150),
-        "FitnessKind Süd" to LatLng(52.5100, 13.3950)
-    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -93,43 +81,52 @@ class OtherUserStudiosActivity : AppCompatActivity(), OnMapReadyCallback {
 
     override fun onMapReady(map: GoogleMap) {
         googleMap = map
-        
-        if (studios.isEmpty()) {
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.5, 7.5), 7f))
-            return
-        }
+        map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.9375, 6.9603), 7.5f))
 
-        val boundsBuilder = LatLngBounds.Builder()
-        var markersCount = 0
+        if (studios.isEmpty()) return
 
-        for (studioName in studios) {
-            val coords = gymCoordinates[studioName]
-            if (coords != null) {
-                val isCurrent = studioName == currentStudio
-                val markerTitle = if (isCurrent) "$studioName ($username trainiert gerade)" else studioName
-                
-                map.addMarker(
-                    MarkerOptions()
-                        .position(coords)
-                        .title(markerTitle)
-                        .icon(BitmapDescriptorFactory.defaultMarker(
-                            if (isCurrent) BitmapDescriptorFactory.HUE_AZURE else BitmapDescriptorFactory.HUE_RED
-                        ))
-                )?.apply {
-                    if (isCurrent) showInfoWindow()
+        FirebaseFirestore.getInstance().collection("studios").get()
+            .addOnSuccessListener { snap ->
+                val coordsByKey = mutableMapOf<String, LatLng>()
+                for (doc in snap.documents) {
+                    val name = (doc.getString("name") ?: doc.id).trim()
+                    val lat = doc.getDouble("latitude") ?: doc.getDouble("lat") ?: 0.0
+                    val lng = doc.getDouble("longitude") ?: doc.getDouble("lng") ?: 0.0
+                    if (name.isNotBlank() && (lat != 0.0 || lng != 0.0)) {
+                        coordsByKey[name.lowercase()] = LatLng(lat, lng)
+                    }
                 }
-                
-                boundsBuilder.include(coords)
-                markersCount++
-            }
-        }
 
-        if (markersCount > 0) {
-            val bounds = boundsBuilder.build()
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 150))
-        } else {
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.5, 7.5), 7f))
-        }
+                val boundsBuilder = LatLngBounds.Builder()
+                var markersCount = 0
+
+                for (studioName in studios) {
+                    val coords = coordsByKey[studioName.trim().lowercase()]
+                    if (coords != null) {
+                        val isCurrent = studioName == currentStudio
+                        val markerTitle = if (isCurrent) "$studioName ($username trainiert gerade)" else studioName
+
+                        map.addMarker(
+                            MarkerOptions()
+                                .position(coords)
+                                .title(markerTitle)
+                                .icon(BitmapDescriptorFactory.defaultMarker(
+                                    if (isCurrent) BitmapDescriptorFactory.HUE_AZURE else BitmapDescriptorFactory.HUE_RED
+                                ))
+                        )?.apply {
+                            if (isCurrent) showInfoWindow()
+                        }
+
+                        boundsBuilder.include(coords)
+                        markersCount++
+                    }
+                }
+
+                if (markersCount > 0) {
+                    val bounds = boundsBuilder.build()
+                    map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 150))
+                }
+            }
     }
 
     class OtherStudioViewHolder(view: View) : RecyclerView.ViewHolder(view) {

@@ -190,7 +190,7 @@ class CommunityFragment : Fragment() {
     private var currentUserName: String = "Mitglied"
     private var currentUserSaveName: String = "mitglied"
     private var currentUserPicUrl: String = ""
-    private var currentFavStudio: String = "Bergheim"
+    private var currentFavStudio: String = ""
 
     private val selectedStoryMediaUris: MutableList<Uri> = mutableListOf()
     private var selectedStoryPreviewIndex: Int = 0

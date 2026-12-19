@@ -106,7 +106,6 @@ jobs:
                   code = 2
               if code > max_code:
                   max_code = code
-              if not prev_tag:
                   prev_tag = tag
                   # Extract commit sha from release body or tag ref
                   m_sha = re.search(r"commitSha\s*[:=]\s*([0-9a-f]{7,40})", body, re.IGNORECASE)

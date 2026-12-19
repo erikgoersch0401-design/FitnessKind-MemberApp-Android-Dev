@@ -109,6 +109,9 @@ class ProfileActivity : AppCompatActivity() {
         }
 
         AppUpdateCheckWorker.syncSchedule(applicationContext)
+        lifecycleScope.launch {
+            AppUpdateHelper.checkForUpdatesIfStale(this@ProfileActivity)
+        }
 
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         if (notificationType == "friend_request" || notificationType == "friend_accepted" || 

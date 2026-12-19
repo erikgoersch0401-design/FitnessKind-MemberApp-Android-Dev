@@ -126,7 +126,9 @@ rules_version = '2';
 //   - timestamp, action, providerId, ticketId, actorUid (required, == auth.uid), actorName, details
 //
 // Collection: admin_config/{docId}  (EXPLICIT PER-DOCUMENT RULES ONLY; NO WILDCARD)
-//   - brand_profile: central studio identity, legal name, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
+//   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (standard user read, admin write; createdAt immutable; delete denied)
+//   - legal_texts: centrally managed legal documents map (texts <= 15 keys, updatedAt, updatedBy, createdAt; standard user read, admin write; createdAt immutable; delete denied)
+//   - map_config: central Map API-Key config for CARTO Basemaps (provider, providerLabel, apiKey <= 512, apiKeyMasked, test status & audit fields; standard user read, admin create/update/delete)
 //   - studio_bank: masked studio bank account & SEPA creditor metadata (FINANCE-ADMIN ONLY read/write; createdAt immutable; delete denied; forbids full IBAN/card/secrets)
 //   - global_dashboard / app_content: app banner & dashboard config (standard user read, admin write; delete denied)
 //
@@ -162,8 +164,22 @@ rules_version = '2';
 // Collection: bitme_templates/{templateId}  (STANDARD USER READ, ADMIN CREATE/UPDATE/DELETE; ZERO SECRETS)
 //   - name (required, 1..120), promptUsed (<= 600), imageUrl (optional http(s) URL <= 2048), storagePath (<= 300), ext enum ['png', 'gif', 'webp'], version (number 1..10000), license (<= 200), config (map <= 35 keys), updatedAt (required, timestamp|int >= 0), updatedBy (<= 140), createdAt (immutable)
 //
+// Collection: community_map_presence/{userId}  (STRICT PRIVACY-FIRST; OWNER WRITE/DELETE; ZERO STAFF BYPASS)
+//   - uid (required, == userId == auth.uid), shareMode enum ['none', 'friends', 'community'], precision enum ['approx', 'exact'], ghostMode (required bool), expiresAt (required number, bounded <= now + 2h02m), updatedAt (required timestamp|int >= 0)
+//   - optional: displayName (<= 80), studio (<= 120), areaLabel (<= 120), lat (null | -90..90; must be null when ghostMode || shareMode == 'none'), lng (null | -180..180; must be null when ghostMode || shareMode == 'none'), bitMeProfile (map <= 35 keys), bitMeImageUrl (empty/http(s) URL <= 2048), bitMeUpdatedAt, allowedFriendUids (list <= 500; must be empty unless shareMode == 'friends' && !ghostMode)
+//   - Read: owner OR non-staff standard user when ghostMode == false && expiresAt > now && (shareMode == 'community' || (shareMode == 'friends' && auth.uid in allowedFriendUids))
+//
+// Collection: community_map_heatmap/{cellId}  (ANONYMIZED ~2 KM GRID CELLS; k-ANONYMITY >= 3; ZERO PII / ZERO UIDS)
+//   - cellId (required, == docId, '^-?[0-9]+\\.[0-9]{2}_-?[0-9]+\\.[0-9]{2}$'), cellLat (-90..90), cellLng (-180..180), activeCount (int 0..100000), updatedAt (required int within +-2m of server time)
+//   - optional: studioHint (<= 120), source (<= 80)
+//   - List: staff or standard users with activeCount >= 3; Get: staff with activeCount >= 3 or non-staff standard users; Create/Update: non-staff standard users with strict +1 / stale-reset counter integrity; Delete: admin only
+//
+// Collection: friendships/{friendshipId}  (PARTICIPANT-SCOPED; STRICT ANTI-SPOOFING CONSENT)
+//   - status (required) enum ['pending', 'accepted', 'rejected'], users/uids (list of 2 distinct UIDs matching [fromUid, toUid], immutable on update), fromUid, toUid, fromUser, toUser, fromName, toName, userNames (map <= 4), timestamp, createdAt, updatedAt, acceptedAt, isKundenservice
+//   - Read/Delete: admin or listed participant; Create: sender-bound pending OR kundenservice auto-accept; Update: recipient-only pending -> accepted/rejected transition
+//
 // Standard Collections:
-//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; optional Cloud BitMe fields independent of profilePicUrl: bitMeProfile <= 35 keys, bitMeImageUrl, bitMeImagePath <= 300, useBitMeAvatar, bitMeUpdatedAt; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat)
+//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; optional Cloud BitMe fields independent of profilePicUrl: bitMeProfile <= 35 keys, bitMeImageUrl, bitMeImagePath <= 300, useBitMeAvatar, bitMeUpdatedAt; FORBIDS mapSettings & discoveredCells on staff-readable root doc; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat, private_map/settings [strictly owner-only, ZERO staff access])
 //   - webtool_admins/{adminDocId}
 //   - direct_chats/{chatId} (+ messages) — private user-to-user chats strictly isolated to participants
 //   - studios/{studioId} (+ muscles)
@@ -1096,9 +1112,13 @@ service cloud.firestore {
           'membershipTier', 'membershipPrice', 'contract',
           'tariff', 'membershipName', 'minDuration',
           'contractDurationMonths', 'contractAcceptedAt',
-          'accountStatusUpdatedBy', 'accountStatusConflict', 'accountStatusConflictReason',
+          'starterPackagePrice', 'discountedMonthsCount', 'discountedPrice',
+          'membershipServices', 'startDate', 'earliestTermination',
+          'accountStatusUpdatedAt', 'accountStatusUpdatedBy',
+          'accountStatusConflict', 'accountStatusConflictReason',
           'userCategory', 'userLabel',
           'chipUid', 'chipUidNormalized', 'chipStatus', 'chipType',
+          'chipNote', 'chipUpdatedAt', 'chipUpdatedBy',
           'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef'
         ]);
     }
@@ -1107,6 +1127,8 @@ service cloud.firestore {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasNoRawSecretFields(data) &&
         hasNoFullIbanField(data) &&
+        !('discoveredCells' in data) &&
+        !('mapSettings' in data) &&
         data.keys().size() <= 95 &&
         isValidOptionalString(data, 'uid', 0, 128) &&
         isValidOptionalString(data, 'view_username', 0, 120) &&
@@ -1380,17 +1402,19 @@ service cloud.firestore {
         isValidOptionalString(data, 'details', 0, 1500);
     }
 
-    // 17. Admin Config (Brand Profile & Studio Bank) + Brand Audit Log
+    // 17. Admin Config (Brand Profile, Legal Texts & Studio Bank) + Brand Audit Log
     function isValidBrandProfile(data) {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasNoRawSecretFields(data) &&
         hasNoFullIbanField(data) &&
         hasOnlyAllowedFields([
           'companyName', 'legalForm', 'legalFormCustom', 'effectiveLegalForm',
-          'fullLegalName', 'shortName', 'address', 'phone', 'email', 'website',
-          'openingHours', 'socialInstagram', 'socialTiktok', 'socialFacebook',
-          'socialYoutube', 'syncToBriefkopf', 'mediaItems', 'primaryMediaId',
-          'primaryMediaUrl', 'updatedAt', 'updatedBy', 'createdAt'
+          'fullLegalName', 'shortName', 'street', 'houseNumber', 'zipCode', 'city',
+          'address', 'phone', 'email', 'website', 'managingDirector',
+          'commercialRegister', 'vatId', 'openingHours', 'socialInstagram',
+          'socialTiktok', 'socialFacebook', 'socialYoutube', 'syncToBriefkopf',
+          'mediaItems', 'primaryMediaId', 'primaryMediaUrl', 'primaryMediaType',
+          'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['shortName', 'updatedAt']) &&
         validStringLength(data, 'shortName', 1, 120) &&
@@ -1400,10 +1424,17 @@ service cloud.firestore {
         isValidOptionalString(data, 'legalFormCustom', 0, 80) &&
         isValidOptionalString(data, 'effectiveLegalForm', 0, 80) &&
         isValidOptionalString(data, 'fullLegalName', 0, 240) &&
+        isValidOptionalString(data, 'street', 0, 160) &&
+        isValidOptionalString(data, 'houseNumber', 0, 24) &&
+        isValidOptionalString(data, 'zipCode', 0, 20) &&
+        isValidOptionalString(data, 'city', 0, 120) &&
         isValidOptionalString(data, 'address', 0, 300) &&
         isValidOptionalString(data, 'phone', 0, 64) &&
         isValidOptionalEmailOrEmpty(data, 'email') &&
         isValidOptionalUrlOrEmpty(data, 'website') &&
+        isValidOptionalString(data, 'managingDirector', 0, 160) &&
+        isValidOptionalString(data, 'commercialRegister', 0, 160) &&
+        isValidOptionalString(data, 'vatId', 0, 64) &&
         isValidOptionalString(data, 'openingHours', 0, 1000) &&
         isValidOptionalString(data, 'socialInstagram', 0, 200) &&
         isValidOptionalString(data, 'socialTiktok', 0, 200) &&
@@ -1413,8 +1444,66 @@ service cloud.firestore {
         isValidOptionalList(data, 'mediaItems', 200) &&
         isValidOptionalString(data, 'primaryMediaId', 0, 128) &&
         isValidOptionalUrlOrEmpty(data, 'primaryMediaUrl') &&
+        isValidOptionalString(data, 'primaryMediaType', 0, 32) &&
         isValidOptionalString(data, 'updatedBy', 0, 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidLegalTextsConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
+        hasRequiredFields(['texts', 'updatedAt']) &&
+        data.texts is map &&
+        data.texts.keys().size() <= 15 &&
+        hasNoForbiddenPaymentCardFields(data.texts) &&
+        hasNoRawSecretFields(data.texts) &&
+        hasNoFullIbanField(data.texts) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidMapConfig(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        data.keys().hasOnly([
+          'provider', 'providerLabel', 'apiKey', 'apiKeyMasked',
+          'lastTestOk', 'lastTestMessage', 'lastTestedAt',
+          'unrestrictedWarningAck', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['provider', 'updatedAt']) &&
+        data.provider is string &&
+        data.provider in ['carto'] &&
+        isValidOptionalString(data, 'providerLabel', 0, 80) &&
+        (
+          !('apiKey' in data) || (
+            data.apiKey is string &&
+            data.apiKey.size() <= 512 &&
+            (
+              data.apiKey == '' || (
+                !data.apiKey.matches('.*[\\s<>"\'`].*') &&
+                data.apiKey.matches('^[^\\s<>"\'`]+$')
+              )
+            )
+          )
+        ) &&
+        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
+        (!('lastTestOk' in data) || data.lastTestOk == null || data.lastTestOk is bool) &&
+        isValidOptionalString(data, 'lastTestMessage', 0, 400) &&
+        (!('lastTestedAt' in data) || data.lastTestedAt == null || isValidTimestampOrMillis(data.lastTestedAt)) &&
+        isValidOptionalBool(data, 'unrestrictedWarningAck') &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        (
+          !('updatedBy' in data) || (
+            data.updatedBy is string &&
+            data.updatedBy.size() <= 120 &&
+            !data.updatedBy.matches('.*@.*') &&
+            data.updatedBy.matches('^[^@\\r\\n]*$')
+          )
+        );
     }
 
     function isValidStudioBankConfig(data) {
@@ -1517,6 +1606,184 @@ service cloud.firestore {
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
+    // 20. Community Map v4.0 (Owner-Only Private Settings, Privacy-First Presence, Anonymized Heatmap & Friendships)
+    function isValidPrivateMapSettings(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'shareMode', 'precision', 'ghostMode', 'layerWeather', 'layerHeatmap',
+          'layerStudios', 'layerFriends', 'discoverEnabled', 'mapNotifications',
+          'consentAcceptedAt', 'discoveredCells', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['shareMode', 'precision', 'ghostMode', 'updatedAt']) &&
+        data.shareMode in ['none', 'friends', 'community'] &&
+        data.precision in ['approx', 'exact'] &&
+        data.ghostMode is bool &&
+        isValidOptionalBool(data, 'layerWeather') &&
+        isValidOptionalBool(data, 'layerHeatmap') &&
+        isValidOptionalBool(data, 'layerStudios') &&
+        isValidOptionalBool(data, 'layerFriends') &&
+        isValidOptionalBool(data, 'discoverEnabled') &&
+        isValidOptionalBool(data, 'mapNotifications') &&
+        isValidOptionalTimestampOrMillis(data, 'consentAcceptedAt') &&
+        (
+          !('discoveredCells' in data) || (
+            data.discoveredCells is list &&
+            data.discoveredCells.size() <= 500 &&
+            (
+              data.discoveredCells.size() == 0 || (
+                data.discoveredCells[0] is string &&
+                data.discoveredCells[0].size() >= 1 &&
+                data.discoveredCells[0].size() <= 40 &&
+                data.discoveredCells[data.discoveredCells.size() - 1] is string &&
+                data.discoveredCells[data.discoveredCells.size() - 1].size() >= 1 &&
+                data.discoveredCells[data.discoveredCells.size() - 1].size() <= 40
+              )
+            )
+          )
+        ) &&
+        isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    function isValidCommunityMapPresence(data, userId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'uid', 'displayName', 'studio', 'shareMode', 'precision', 'ghostMode',
+          'lat', 'lng', 'areaLabel', 'bitMeProfile', 'bitMeImageUrl',
+          'bitMeUpdatedAt', 'allowedFriendUids', 'expiresAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'shareMode', 'precision', 'ghostMode', 'expiresAt', 'updatedAt']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.shareMode in ['none', 'friends', 'community'] &&
+        data.precision in ['approx', 'exact'] &&
+        data.ghostMode is bool &&
+        (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 80)) &&
+        (!('studio' in data) || data.studio == null || (data.studio is string && data.studio.size() <= 120)) &&
+        (!('areaLabel' in data) || data.areaLabel == null || (data.areaLabel is string && data.areaLabel.size() <= 120)) &&
+        (!('lat' in data) || data.lat == null || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || data.lng == null || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        (
+          (data.ghostMode == false && data.shareMode != 'none') || (
+            (!('lat' in data) || data.lat == null) &&
+            (!('lng' in data) || data.lng == null)
+          )
+        ) &&
+        (
+          !('bitMeProfile' in data) || data.bitMeProfile == null || (
+            data.bitMeProfile is map &&
+            data.bitMeProfile.keys().size() <= 35 &&
+            hasNoForbiddenPaymentCardFields(data.bitMeProfile) &&
+            hasNoRawSecretFields(data.bitMeProfile) &&
+            hasNoFullIbanField(data.bitMeProfile)
+          )
+        ) &&
+        (!('bitMeImageUrl' in data) || data.bitMeImageUrl == null || data.bitMeImageUrl == '' || isValidUrl(data.bitMeImageUrl)) &&
+        (!('bitMeUpdatedAt' in data) || data.bitMeUpdatedAt == null || isValidTimestampOrMillis(data.bitMeUpdatedAt)) &&
+        data.expiresAt is number &&
+        data.expiresAt <= request.time.toMillis() + 7320000 &&
+        data.expiresAt >= request.time.toMillis() - 120000 &&
+        (
+          !('allowedFriendUids' in data) || data.allowedFriendUids == null || (
+            data.allowedFriendUids is list &&
+            data.allowedFriendUids.size() <= 500 &&
+            (
+              data.allowedFriendUids.size() == 0 || (
+                data.allowedFriendUids[0] is string &&
+                data.allowedFriendUids[0].size() >= 1 &&
+                data.allowedFriendUids[0].size() <= 128 &&
+                data.allowedFriendUids[data.allowedFriendUids.size() - 1] is string &&
+                data.allowedFriendUids[data.allowedFriendUids.size() - 1].size() >= 1 &&
+                data.allowedFriendUids[data.allowedFriendUids.size() - 1].size() <= 128
+              )
+            )
+          )
+        ) &&
+        (
+          (data.shareMode == 'friends' && data.ghostMode == false) ||
+          !('allowedFriendUids' in data) ||
+          data.allowedFriendUids == null ||
+          data.allowedFriendUids.size() == 0
+        ) &&
+        isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    function isValidCommunityMapHeatmapCell(data, cellId) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'cellId', 'cellLat', 'cellLng', 'activeCount', 'studioHint', 'source', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['cellId', 'cellLat', 'cellLng', 'activeCount', 'updatedAt']) &&
+        data.cellId is string &&
+        data.cellId == cellId &&
+        data.cellId.size() >= 3 &&
+        data.cellId.size() <= 40 &&
+        data.cellLat is number && data.cellLat >= -90 && data.cellLat <= 90 &&
+        data.cellLng is number && data.cellLng >= -180 && data.cellLng <= 180 &&
+        data.activeCount is int && data.activeCount >= 0 && data.activeCount <= 100000 &&
+        (!('studioHint' in data) || data.studioHint == null || (data.studioHint is string && data.studioHint.size() <= 120)) &&
+        (!('source' in data) || data.source == null || (data.source is string && data.source.size() <= 80)) &&
+        isValidTimestampOrMillis(data.updatedAt);
+    }
+
+    function isValidFriendshipDoc(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'users', 'uids', 'status', 'fromUid', 'toUid',
+          'fromUser', 'toUser', 'fromName', 'toName', 'userNames',
+          'timestamp', 'createdAt', 'updatedAt', 'acceptedAt', 'isKundenservice'
+        ]) &&
+        hasRequiredFields(['status']) &&
+        (('users' in data) || ('uids' in data)) &&
+        data.status in ['pending', 'accepted', 'rejected'] &&
+        (
+          !('users' in data) || (
+            data.users is list &&
+            data.users.size() == 2 &&
+            data.users[0] is string && data.users[0].size() >= 1 && data.users[0].size() <= 128 &&
+            data.users[1] is string && data.users[1].size() >= 1 && data.users[1].size() <= 128 &&
+            data.users[0] != data.users[1]
+          )
+        ) &&
+        (
+          !('uids' in data) || (
+            data.uids is list &&
+            data.uids.size() == 2 &&
+            data.uids[0] is string && data.uids[0].size() >= 1 && data.uids[0].size() <= 128 &&
+            data.uids[1] is string && data.uids[1].size() >= 1 && data.uids[1].size() <= 128 &&
+            data.uids[0] != data.uids[1]
+          )
+        ) &&
+        isValidOptionalString(data, 'fromUid', 0, 128) &&
+        isValidOptionalString(data, 'toUid', 0, 128) &&
+        isValidOptionalString(data, 'fromUser', 0, 120) &&
+        isValidOptionalString(data, 'toUser', 0, 120) &&
+        isValidOptionalString(data, 'fromName', 0, 140) &&
+        isValidOptionalString(data, 'toName', 0, 140) &&
+        (
+          !('userNames' in data) || data.userNames == null || (
+            data.userNames is map &&
+            data.userNames.keys().size() <= 4 &&
+            hasNoForbiddenPaymentCardFields(data.userNames) &&
+            hasNoRawSecretFields(data.userNames) &&
+            hasNoFullIbanField(data.userNames)
+          )
+        ) &&
+        isValidOptionalTimestampOrMillis(data, 'timestamp') &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isValidOptionalTimestampOrMillis(data, 'acceptedAt') &&
+        isValidOptionalBool(data, 'isKundenservice');
+    }
+
     function isValidWebtoolAdminDoc(data) {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasNoRawSecretFields(data) &&
@@ -1607,9 +1874,27 @@ service cloud.firestore {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let prevP = ('participants' in resource.data && resource.data.participants is list) ? resource.data.participants : [];
       let prevU = ('participantUids' in resource.data && resource.data.participantUids is list) ? resource.data.participantUids : [];
+      let cap = ('maxParticipants' in resource.data && resource.data.maxParticipants is int && resource.data.maxParticipants > 0 && resource.data.maxParticipants <= 200)
+        ? resource.data.maxParticipants
+        : 200;
       return changed.hasOnly(['participants', 'participantUids', 'updatedAt']) &&
-        (!changed.hasAny(['participants']) || isValidSelfListToggle(prevP, request.resource.data.participants, 200)) &&
-        (!changed.hasAny(['participantUids']) || isValidSelfListToggle(prevU, request.resource.data.participantUids, 200)) &&
+        changed.hasAny(['participants', 'participantUids']) &&
+        (
+          !changed.hasAny(['participants']) || (
+            isValidSelfListToggle(prevP, request.resource.data.participants, 200) &&
+            (request.resource.data.participants.size() < prevP.size() || request.resource.data.participants.size() <= cap)
+          )
+        ) &&
+        (
+          !changed.hasAny(['participantUids']) || (
+            isValidSelfListToggle(prevU, request.resource.data.participantUids, 200) &&
+            (request.resource.data.participantUids.size() < prevU.size() || request.resource.data.participantUids.size() <= cap)
+          )
+        ) &&
+        (
+          !(changed.hasAll(['participants', 'participantUids'])) ||
+          ((request.resource.data.participants.size() > prevP.size()) == (request.resource.data.participantUids.size() > prevU.size()))
+        ) &&
         isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt');
     }
 
@@ -2297,7 +2582,12 @@ service cloud.firestore {
           isStandardUser() &&
           isOwner(userId) &&
           uidUnchanged() &&
-          userCannotSelfEscalate(request.resource.data)
+          userCannotSelfEscalate(request.resource.data) &&
+          (
+            !('bitMeImagePath' in request.resource.data) ||
+            request.resource.data.bitMeImagePath == '' ||
+            request.resource.data.bitMeImagePath.matches('^bitme_renders/' + request.auth.uid + '/[A-Za-z0-9._-]+$')
+          )
         )
       );
 
@@ -2318,6 +2608,19 @@ service cloud.firestore {
             'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
             'role', 'permissions', 'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments'
           ])
+        ) || (
+          isStandardUser() &&
+          isOwner(userId) &&
+          uidNotModified() &&
+          resource.data.get('isBlocked', false) != true &&
+          (resource.data.get('isMember', false) == true || resource.data.get('accountStatus', '') == 'member') &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInQrCode', 'checkInQrUpdatedAt']) &&
+          'checkInQrCode' in request.resource.data &&
+          'checkInQrUpdatedAt' in request.resource.data &&
+          request.resource.data.checkInQrCode is string &&
+          request.resource.data.checkInQrCode.size() >= 16 &&
+          request.resource.data.checkInQrCode.size() <= 128 &&
+          isValidTimestampOrMillis(request.resource.data.checkInQrUpdatedAt)
         ) || (
           isStandardUser() &&
           isOwner(userId) &&
@@ -2407,6 +2710,16 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin() || (isStandardUser() && isOwner(userId));
       }
+
+      // Strictly owner-only Community Map private settings & discovered history (ZERO staff/admin access)
+      match /private_map/{docId} {
+        allow read: if isStandardUser() && isOwner(userId) && docId == 'settings';
+        allow create, update: if isStandardUser() &&
+          isOwner(userId) &&
+          docId == 'settings' &&
+          isValidPrivateMapSettings(request.resource.data);
+        allow delete: if isStandardUser() && isOwner(userId) && docId == 'settings';
+      }
     }
 
     // Internal WebTool Admins & Staff Accounts (strictly separated from customers & coding users)
@@ -2480,11 +2793,11 @@ service cloud.firestore {
       allow update: if isStandardUser() && isValidExperiencePost(request.resource.data) && (
         (
           isStaff() &&
-          areImmutableFieldsUnchanged(['authorUid', 'createdAt', 'timestamp'])
+          areImmutableFieldsUnchanged(['authorUid', 'authorName', 'createdAt', 'timestamp'])
         ) || (
           'authorUid' in resource.data &&
           resource.data.authorUid == request.auth.uid &&
-          areImmutableFieldsUnchanged(['authorUid', 'createdAt', 'timestamp', 'likesCount', 'commentsCount', 'likes', 'likedBy'])
+          areImmutableFieldsUnchanged(['authorUid', 'authorName', 'createdAt', 'timestamp', 'likesCount', 'commentsCount', 'likes', 'likedBy'])
         ) || (
           isValidExperiencePostEngagementUpdate()
         )
@@ -2501,6 +2814,7 @@ service cloud.firestore {
         allow create: if isStandardUser() &&
           exists(/databases/$(database)/documents/experience_posts/$(postId)) &&
           isValidExperienceComment(request.resource.data) &&
+          (!('postId' in request.resource.data) || request.resource.data.postId == postId) &&
           (!('reportedCount' in request.resource.data) || request.resource.data.reportedCount == 0) &&
           (isStaff() || ('authorUid' in request.resource.data && request.resource.data.authorUid == request.auth.uid));
         allow update: if isStandardUser() &&
@@ -2508,11 +2822,11 @@ service cloud.firestore {
           isValidExperienceComment(request.resource.data) && (
             (
               isStaff() &&
-              areImmutableFieldsUnchanged(['authorUid', 'postId', 'createdAt', 'timestamp'])
+              areImmutableFieldsUnchanged(['authorUid', 'authorName', 'postId', 'createdAt', 'timestamp'])
             ) || (
               'authorUid' in resource.data &&
               resource.data.authorUid == request.auth.uid &&
-              areImmutableFieldsUnchanged(['authorUid', 'postId', 'createdAt', 'timestamp', 'reportedCount'])
+              areImmutableFieldsUnchanged(['authorUid', 'authorName', 'postId', 'createdAt', 'timestamp', 'reportedCount'])
             ) || (
               (!('authorUid' in resource.data) || resource.data.authorUid != request.auth.uid) &&
               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportedCount']) &&
@@ -2676,6 +2990,24 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /admin_config/legal_texts {
+      // Signed-in studio members/apps read central legal texts; only Admins write.
+      allow read: if isStandardUser();
+      allow create: if isAdmin() && isValidLegalTextsConfig(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidLegalTextsConfig(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if false;
+    }
+
+    match /admin_config/map_config {
+      // Central Map API-Key config (e.g. CARTO Basemaps): signed-in studio members/apps
+      // read live config to load tiles without hardcoding keys in Git; strictly Admin-only writes/deletes.
+      allow read: if isStandardUser();
+      allow create, update: if isAdmin() && isValidMapConfig(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
     match /admin_config/studio_bank {
       // Strictly finance-authorized Admins ONLY — never readable by members, regular staff, or unauth clients.
       allow read: if isFinanceAdmin();
@@ -2719,6 +3051,141 @@ service cloud.firestore {
         isValidBitMeTemplate(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt']);
       allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 15. COMMUNITY MAP v4.0 (STRICT PRIVACY PRESENCE, ANONYMIZED HEATMAP & FRIENDSHIPS)
+    //     Private live/approx locations are strictly isolated to the owner and
+    //     explicitly opted-in community/friends audiences — NEVER readable by
+    //     staff/admins (`!isStaff()`). Studio staff only see anonymized ~2 km
+    //     heatmap aggregates (`community_map_heatmap`, ZERO PII / ZERO UIDs).
+    // ========================================================================
+
+    match /community_map_presence/{userId} {
+      // Strictly privacy-first: NO isStaff() read bypass (staff/admins MUST NOT read private customer locations).
+      // Server-side expiry enforcement with 5-minute transit/clock-skew grace window so client
+      // `.where('expiresAt', '>', Date.now())` queries provably satisfy Firestore query-rule evaluation.
+      allow read: if isStandardUser() && (
+        isOwner(userId) || (
+          !isStaff() &&
+          resource.data.ghostMode == false &&
+          resource.data.expiresAt > request.time.toMillis() - 300000 && (
+            resource.data.shareMode == 'community' || (
+              resource.data.shareMode == 'friends' &&
+              ('allowedFriendUids' in resource.data) &&
+              resource.data.allowedFriendUids is list &&
+              request.auth.uid in resource.data.allowedFriendUids
+            )
+          )
+        )
+      );
+      allow create, update: if isStandardUser() &&
+        isOwner(userId) &&
+        isValidCommunityMapPresence(request.resource.data, userId);
+      allow delete: if isStandardUser() && isOwner(userId);
+    }
+
+    match /community_map_heatmap/{cellId} {
+      // Aggregated, anonymized grid cells (~2 km resolution, ZERO PII, ZERO user IDs).
+      // Server-side k-anonymity (k >= 3) on all list queries and all staff reads.
+      allow list: if (isStaff() || isStandardUser()) && resource.data.activeCount >= 3;
+      allow get: if (isStaff() && resource.data.activeCount >= 3) || (isStandardUser() && !isStaff());
+      allow create: if isStandardUser() &&
+        !isStaff() &&
+        isValidCommunityMapHeatmapCell(request.resource.data, cellId) &&
+        request.resource.data.activeCount == 1 &&
+        cellId.matches('^-?[0-9]+\\.[0-9]{2}_-?[0-9]+\\.[0-9]{2}$') &&
+        request.resource.data.updatedAt is int &&
+        request.resource.data.updatedAt >= request.time.toMillis() - 120000 &&
+        request.resource.data.updatedAt <= request.time.toMillis() + 120000;
+      allow update: if isStandardUser() &&
+        !isStaff() &&
+        isValidCommunityMapHeatmapCell(request.resource.data, cellId) &&
+        areImmutableFieldsUnchanged(['cellId', 'cellLat', 'cellLng', 'source']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeCount', 'studioHint', 'updatedAt']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['studioHint']) || resource.data.get('studioHint', '') == '') &&
+        request.resource.data.updatedAt is int &&
+        request.resource.data.updatedAt >= request.time.toMillis() - 120000 &&
+        request.resource.data.updatedAt <= request.time.toMillis() + 120000 && (
+          request.resource.data.activeCount == resource.data.activeCount + 1 || (
+            resource.data.updatedAt is int &&
+            request.time.toMillis() - resource.data.updatedAt > 7200000 &&
+            request.resource.data.activeCount == 1
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /friendships/{friendshipId} {
+      // Supports both `users` (Android) and `uids` (Web/Android) arrays of 2 distinct UIDs.
+      allow read: if isAdmin() || (
+        isStandardUser() && (
+          (('users' in resource.data) && resource.data.users is list && request.auth.uid in resource.data.users) ||
+          (('uids' in resource.data) && resource.data.uids is list && request.auth.uid in resource.data.uids)
+        )
+      );
+      allow create: if isStandardUser() &&
+        isValidFriendshipDoc(request.resource.data) && (
+          (
+            request.resource.data.status == 'pending' &&
+            request.resource.data.get('isKundenservice', false) != true &&
+            'fromUid' in request.resource.data &&
+            'toUid' in request.resource.data &&
+            request.resource.data.fromUid == request.auth.uid &&
+            request.resource.data.toUid.size() >= 1 &&
+            request.resource.data.fromUid != request.resource.data.toUid &&
+            (
+              !('uids' in request.resource.data) || (
+                request.resource.data.uids.hasOnly([request.resource.data.fromUid, request.resource.data.toUid]) &&
+                request.resource.data.uids.hasAll([request.resource.data.fromUid, request.resource.data.toUid])
+              )
+            ) &&
+            (
+              !('users' in request.resource.data) || (
+                request.resource.data.users.hasOnly([request.resource.data.fromUid, request.resource.data.toUid]) &&
+                request.resource.data.users.hasAll([request.resource.data.fromUid, request.resource.data.toUid])
+              )
+            )
+          ) || (
+            request.resource.data.status == 'accepted' &&
+            request.resource.data.get('isKundenservice', false) == true &&
+            request.auth.uid != 'kundenservice' &&
+            'uids' in request.resource.data &&
+            request.resource.data.uids.hasOnly([request.auth.uid, 'kundenservice']) &&
+            request.resource.data.uids.hasAll([request.auth.uid, 'kundenservice']) &&
+            (
+              !('users' in request.resource.data) || (
+                request.resource.data.users.hasOnly([request.auth.uid, 'kundenservice']) &&
+                request.resource.data.users.hasAll([request.auth.uid, 'kundenservice'])
+              )
+            ) &&
+            (!('fromUid' in request.resource.data) || request.resource.data.fromUid == 'kundenservice') &&
+            (!('toUid' in request.resource.data) || request.resource.data.toUid == request.auth.uid)
+          )
+        );
+      allow update: if isStandardUser() &&
+        isValidFriendshipDoc(request.resource.data) &&
+        'fromUid' in resource.data && (
+          (('users' in resource.data) && resource.data.users is list && request.auth.uid in resource.data.users) ||
+          (('uids' in resource.data) && resource.data.uids is list && request.auth.uid in resource.data.uids)
+        ) &&
+        areImmutableFieldsUnchanged([
+          'users', 'uids', 'fromUid', 'toUid',
+          'fromUser', 'toUser', 'fromName', 'toName', 'userNames',
+          'createdAt', 'isKundenservice'
+        ]) && (
+          request.resource.data.status == resource.data.status || (
+            resource.data.status == 'pending' &&
+            request.auth.uid != resource.data.fromUid &&
+            request.resource.data.status in ['accepted', 'rejected']
+          )
+        );
+      allow delete: if isAdmin() || (
+        isStandardUser() && (
+          (('users' in resource.data) && resource.data.users is list && request.auth.uid in resource.data.users) ||
+          (('uids' in resource.data) && resource.data.uids is list && request.auth.uid in resource.data.uids)
+        )
+      );
     }
 
     // ========================================================================

@@ -400,13 +400,30 @@ object AppUpdateHelper {
         chosen
     }
 
-    private fun openHttpGet(urlStr: String, acceptHeader: String = "application/vnd.github+json"): HttpURLConnection {
+    /**
+     * Automatischer Start-Check (z. B. beim Oeffnen von ProfileActivity/LoginActivity),
+     * damit der rote Update-Zaehler sofort nach einem neuen Build erscheint, ohne das API-Limit zu sprengen.
+     */
+    suspend fun checkForUpdatesIfStale(context: Context, minIntervalMs: Long = 60_000L): AndroidUpdateState {
+        val lastMs = getLastCheckedAtMillis(context)
+        val cur = _updateState.value
+        if (lastMs > 0L && (System.currentTimeMillis() - lastMs) < minIntervalMs && cur.checkedAtMillis > 0L) {
+            return cur
+        }
+        return checkForUpdatesNow(context)
+    }
+
+    private fun openHttpGet(
+        urlStr: String,
+        acceptHeader: String = "application/vnd.github+json",
+        readTimeoutMs: Int = 20000
+    ): HttpURLConnection {
         var currentUrl = urlStr
         var redirects = 0
         while (redirects < 6) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 15000
+                connectTimeout = 15000
+                readTimeout = readTimeoutMs
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", acceptHeader)
                 setRequestProperty("User-Agent", "FitnessKindV6-Updater/${BuildConfig.VERSION_CODE}")
@@ -425,17 +442,87 @@ object AppUpdateHelper {
         throw IllegalStateException("Zu viele Weiterleitungen beim Abrufen von $urlStr")
     }
 
+    /**
+     * Zero-Rate-Limit Fallback ueber https://github.com/.../releases/latest/download/release-meta.json:
+     * funktioniert auch dann zuverlaessig, wenn api.github.com ueber Mobilfunk-NAT HTTP 403 (Rate Limit) liefert.
+     */
+    private fun fetchLatestFromDirectReleaseMeta(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState? {
+        return try {
+            val directMetaUrl = "https://github.com/$GITHUB_REPO/releases/latest/download/release-meta.json"
+            val conn = openHttpGet(directMetaUrl, "application/json", 20000)
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return null
+            }
+            val raw = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val meta = JSONObject(raw)
+            val remCode = meta.optLong("versionCode", 0L)
+            val tagName = meta.optString("tagName", "").trim()
+            val apkFileName = meta.optString("apkFileName", "").trim()
+            if (remCode <= 0L || tagName.isBlank() || apkFileName.isBlank()) return null
+
+            val remVersionName = meta.optString("versionName", tagName).trim().ifBlank { tagName }
+            val remCommitSha = meta.optString("commitSha", "").trim()
+            val expectedSize = meta.optLong("apkSizeBytes", 0L)
+            val expectedSha = meta.optString("apkSha256", "").trim()
+            val metaCommitCount = meta.optInt("commitCount", 1).coerceAtLeast(1)
+            val publishedBerlin = meta.optString("publishedAtBerlin", "").trim()
+                .ifBlank { formatIsoToBerlin(meta.optString("publishedAtIso", "")) }
+                .ifBlank { formatBerlinTimestamp(nowMs) }
+            val releaseNotes = meta.optString("releaseNotes", "").trim()
+            val apkUrl = "https://github.com/$GITHUB_REPO/releases/download/$tagName/$apkFileName"
+            val hasUpdate = remCode > curCode
+            val labelVer = buildVersionLabel(remVersionName, remCode)
+            val count = if (hasUpdate) metaCommitCount else 0
+            val statusMsg = if (hasUpdate) {
+                if (count == 1) "1 neuer Commit verfügbar: $labelVer" else "$count neue Commits verfügbar: $labelVer"
+            } else {
+                "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
+            }
+            AndroidUpdateState(
+                ok = true,
+                currentVersionName = curName,
+                currentVersionCode = curCode,
+                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+                remoteVersionName = remVersionName,
+                remoteVersionCode = remCode,
+                remoteTagName = tagName,
+                remoteCommitSha = remCommitSha,
+                hasUpdate = hasUpdate,
+                updateCount = count,
+                sourceLabel = "GitHub Releases Direkt (release-meta.json)",
+                publishedAtBerlin = publishedBerlin,
+                apkDownloadUrl = apkUrl,
+                apkFileName = apkFileName,
+                apkSizeBytes = expectedSize,
+                apkSha256 = expectedSha,
+                releasePageUrl = "https://github.com/$GITHUB_REPO/releases/tag/$tagName",
+                releaseNotes = releaseNotes,
+                statusMessage = statusMsg,
+                errorMessage = "",
+                checkedAtMillis = nowMs
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun fetchLatestGithubReleaseApk(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState {
         return try {
             val conn = openHttpGet(GITHUB_RELEASES_API)
             val httpCode = conn.responseCode
             if (httpCode !in 200..299) {
+                conn.disconnect()
+                // Bei GitHub-API-Limit (403) oder voruebergehendem API-Fehler direkt release-meta.json laden!
+                val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
+                if (directFallback != null) return directFallback
                 val errText = when (httpCode) {
                     403 -> "GitHub-API-Limit kurzzeitig erreicht (HTTP 403). Bitte in wenigen Minuten erneut prüfen."
                     404 -> "Noch kein veröffentlichtes Release auf GitHub gefunden (HTTP 404)."
                     else -> "GitHub-Server meldet Fehler HTTP $httpCode."
                 }
-                conn.disconnect()
                 return AndroidUpdateState(
                     ok = false,
                     currentVersionName = curName,
@@ -734,7 +821,7 @@ object AppUpdateHelper {
         var conn: HttpURLConnection? = null
         try {
             onProgress(ApkDownloadProgress("Verbinde mit Release-Server…", 0, 0L, expectedSizeBytes))
-            conn = openHttpGet(state.apkDownloadUrl, "application/octet-stream")
+            conn = openHttpGet(state.apkDownloadUrl, "application/octet-stream", 45000)
             val httpCode = conn.responseCode
             if (httpCode !in 200..299) {
                 partFile.delete()
@@ -767,7 +854,8 @@ object AppUpdateHelper {
                             return@withContext ApkDownloadResult.Canceled
                         }
                         val read = input.read(buf)
-                        if (read <= 0) break
+                        if (read < 0) break
+                        if (read == 0) continue
                         output.write(buf, 0, read)
                         sha256Digest.update(buf, 0, read)
                         downloaded += read

@@ -134,6 +134,19 @@ data class LegalTextsState(
     val isOfflineCache: Boolean = false
 )
 
+data class MapApiConfig(
+    val provider: String = "carto",
+    val providerLabel: String = "CARTO Basemaps",
+    val apiKey: String = "",
+    val apiKeyMasked: String = "",
+    val lastTestOk: Boolean = false,
+    val lastTestMessage: String = "",
+    val lastTestedAt: Long = 0L,
+    val updatedAt: Long = 0L,
+    val source: String = "Noch nicht geladen",
+    val isLoadedFromCloud: Boolean = false
+)
+
 /**
  * Zentraler Echtzeit-Sync-Manager zwischen Firebase Firestore (WebTool FK / fitnessapp-c2e81)
  * und der lokalen Room-Datenbank (AppDatabase) in FitnessKindV6.
@@ -157,6 +170,9 @@ object CloudContentSyncManager {
 
     private val _legalTexts = MutableStateFlow(LegalTextsState())
     val legalTexts: StateFlow<LegalTextsState> = _legalTexts.asStateFlow()
+
+    private val _mapConfig = MutableStateFlow(MapApiConfig())
+    val mapConfig: StateFlow<MapApiConfig> = _mapConfig.asStateFlow()
 
     private val _hasCloudNews = MutableStateFlow(false)
     val hasCloudNews: StateFlow<Boolean> = _hasCloudNews.asStateFlow()
@@ -185,7 +201,7 @@ object CloudContentSyncManager {
         val roomDb = AppDatabase.getDatabase(appContext)
         val firestore = FirebaseFirestore.getInstance()
 
-        // Zuletzt gecachte System-Banner, Brand-Profil & Rechtstexte sofort bereitstellen (Offline-Cache)
+        // Zuletzt gecachte System-Banner, Brand-Profil, Rechtstexte & Karten-API-Konfig sofort bereitstellen
         hydrateCachedSystemBanners(appContext)
         hydrateCachedBrandAndLegal(appContext)
 
@@ -195,6 +211,7 @@ object CloudContentSyncManager {
         listenGlobalDashboard(appContext, firestore)
         listenBrandProfile(appContext, firestore)
         listenLegalTexts(appContext, firestore)
+        listenMapConfig(appContext, firestore)
         listenCourses(firestore, roomDb)
         listenChallenges(firestore, roomDb)
         listenMemberships(firestore, roomDb)
@@ -1080,6 +1097,103 @@ object CloudContentSyncManager {
                     .apply()
             }
         listeners.add(reg)
+    }
+
+    // 10. Zentrale Karten-API-Konfiguration (admin_config/map_config) — live fuer C.Map & Home-Map
+    private fun listenMapConfig(appContext: Context, firestore: FirebaseFirestore) {
+        // Zuerst lokal gecachten Stand bereitstellen
+        val prefs = appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE)
+        val cachedKey = prefs.getString("mapApiKey", "") ?: ""
+        if (cachedKey.isNotBlank()) {
+            _mapConfig.value = MapApiConfig(
+                provider = prefs.getString("mapApiProvider", "carto") ?: "carto",
+                providerLabel = prefs.getString("mapApiProviderLabel", "CARTO Basemaps") ?: "CARTO Basemaps",
+                apiKey = cachedKey,
+                apiKeyMasked = prefs.getString("mapApiKeyMasked", "") ?: "",
+                lastTestOk = prefs.getBoolean("mapApiLastTestOk", false),
+                lastTestMessage = prefs.getString("mapApiLastTestMessage", "") ?: "",
+                lastTestedAt = prefs.getLong("mapApiLastTestedAt", 0L),
+                updatedAt = prefs.getLong("mapApiUpdatedAt", 0L),
+                source = "Offline-Cache (admin_config/map_config)",
+                isLoadedFromCloud = false
+            )
+        }
+
+        val reg = firestore.collection("admin_config").document("map_config")
+            .addSnapshotListener { doc, error ->
+                if (error != null) {
+                    Log.w(TAG, "map_config listener error: ${error.message}")
+                    return@addSnapshotListener
+                }
+                applyMapConfigDoc(appContext, doc)
+            }
+        listeners.add(reg)
+    }
+
+    fun refreshMapConfigFromServer(context: Context, onDone: ((MapApiConfig) -> Unit)? = null) {
+        val appContext = context.applicationContext
+        val firestore = FirebaseFirestore.getInstance()
+        firestore.collection("admin_config").document("map_config")
+            .get(com.google.firebase.firestore.Source.SERVER)
+            .addOnSuccessListener { doc ->
+                val cfg = applyMapConfigDoc(appContext, doc)
+                onDone?.invoke(cfg)
+            }
+            .addOnFailureListener {
+                onDone?.invoke(_mapConfig.value)
+            }
+    }
+
+    private fun applyMapConfigDoc(appContext: Context, doc: DocumentSnapshot?): MapApiConfig {
+        if (doc == null || !doc.exists()) {
+            val emptyCfg = MapApiConfig(
+                provider = "carto",
+                providerLabel = "CARTO Basemaps",
+                apiKey = "",
+                apiKeyMasked = "",
+                lastTestOk = false,
+                lastTestMessage = "Karten-API-Key noch nicht im Studio Manager eingerichtet.",
+                lastTestedAt = 0L,
+                updatedAt = System.currentTimeMillis(),
+                source = "Cloud (admin_config/map_config · noch nicht eingerichtet)",
+                isLoadedFromCloud = true
+            )
+            _mapConfig.value = emptyCfg
+            appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+                .remove("mapApiKey")
+                .remove("mapApiKeyMasked")
+                .putBoolean("mapApiLastTestOk", false)
+                .apply()
+            return emptyCfg
+        }
+        val apiKey = doc.getStringFlex("apiKey", "")
+        val masked = doc.getStringFlex("apiKeyMasked", "").ifBlank {
+            if (apiKey.length > 8) "${apiKey.take(4)}…${apiKey.takeLast(4)}" else if (apiKey.isNotEmpty()) "****" else ""
+        }
+        val cfg = MapApiConfig(
+            provider = doc.getStringFlex("provider", "carto").ifBlank { "carto" },
+            providerLabel = doc.getStringFlex("providerLabel", "CARTO Basemaps").ifBlank { "CARTO Basemaps" },
+            apiKey = apiKey,
+            apiKeyMasked = masked,
+            lastTestOk = doc.getBoolFlex("lastTestOk", false),
+            lastTestMessage = doc.getStringFlex("lastTestMessage", ""),
+            lastTestedAt = doc.getLongFlex("lastTestedAt", 0L),
+            updatedAt = doc.getLongFlex("updatedAt", System.currentTimeMillis()),
+            source = "Cloud (admin_config/map_config)",
+            isLoadedFromCloud = true
+        )
+        _mapConfig.value = cfg
+        appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+            .putString("mapApiProvider", cfg.provider)
+            .putString("mapApiProviderLabel", cfg.providerLabel)
+            .putString("mapApiKey", cfg.apiKey)
+            .putString("mapApiKeyMasked", cfg.apiKeyMasked)
+            .putBoolean("mapApiLastTestOk", cfg.lastTestOk)
+            .putString("mapApiLastTestMessage", cfg.lastTestMessage)
+            .putLong("mapApiLastTestedAt", cfg.lastTestedAt)
+            .putLong("mapApiUpdatedAt", cfg.updatedAt)
+            .apply()
+        return cfg
     }
 
     private fun isSeededCourse(title: String): Boolean {

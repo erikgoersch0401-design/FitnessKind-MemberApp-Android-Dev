@@ -977,6 +977,24 @@ object BitMeRenderer {
             canvas.drawPath(vp, acc)
         }
 
+        // Meshy-Abgleich: Weiche Stoff-Falten & Brust-Lichtakzent am Oberteil
+        val foldP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 2.0f; strokeCap = Paint.Cap.ROUND; color = Color.argb(40, 0, 0, 0)
+        }
+        val fL = Path().apply {
+            moveTo(cx - waistHalf * 0.52f, torsoTopY + 38f)
+            quadTo(cx - waistHalf * 0.44f, torsoTopY + 72f, cx - waistHalf * 0.56f, torsoBotY - 12f)
+        }
+        val fR = Path().apply {
+            moveTo(cx + waistHalf * 0.52f, torsoTopY + 38f)
+            quadTo(cx + waistHalf * 0.44f, torsoTopY + 72f, cx + waistHalf * 0.56f, torsoBotY - 12f)
+        }
+        canvas.drawPath(fL, foldP)
+        canvas.drawPath(fR, foldP)
+        p.shader = RadialGradient(cx, torsoTopY + 38f, shHalf * 0.72f, intArrayOf(Color.argb(34, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(cx - shHalf, torsoTopY + 8f, cx + shHalf, torsoTopY + 76f, p)
+        p.shader = null
+
         if (cfg.jacketStyle != "none") {
             drawJacket(canvas, cx, shHalf, waistHalf, hipHalf, torsoTopY, torsoBotY, cfg.jacketStyle, jacketCol)
         }
@@ -1002,12 +1020,17 @@ object BitMeRenderer {
             canvas.drawArc(RectF(cx - 24f, torsoTopY - 20f, cx + 24f, torsoTopY + 28f), 45f, 90f, false, ch)
         }
 
-        // 7. Hals, Ohren & geformter 3D-Kopf
-        p.shader = cylinderShader(cx - 18f, cx + 18f, skin, 0.12f, 0.24f)
+        // 7. Hals, Schluesselbein, Ohren & geformter 3D-Kopf (Meshy-Abgleich)
+        p.shader = cylinderShader(cx - 18f, cx + 18f, skin, 0.14f, 0.26f)
         canvas.drawRoundRect(RectF(cx - 17f, 178f, cx + 17f, 220f), 12f, 12f, p)
-        p.shader = RadialGradient(cx, 192f, 24f, intArrayOf(withAlpha(skinDeep, 165), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(cx, 192f, 24f, intArrayOf(withAlpha(skinDeep, 172), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
         canvas.drawRect(cx - 22f, 178f, cx + 22f, 208f, p)
         p.shader = null
+        val clavP = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1.6f; strokeCap = Paint.Cap.ROUND; color = withAlpha(skinDeep, 86)
+        }
+        canvas.drawPath(Path().apply { moveTo(cx - 22f, 214f); quadTo(cx - 10f, 219f, cx - 3f, 217f) }, clavP)
+        canvas.drawPath(Path().apply { moveTo(cx + 22f, 214f); quadTo(cx + 10f, 219f, cx + 3f, 217f) }, clavP)
 
         // Ohren mit Form/Groesse, Hoergeraet & Ohr-Piercings
         val earRx = when (cfg.earStyle) { "small" -> 8f; "large" -> 13f; else -> 10f }
@@ -1082,11 +1105,26 @@ object BitMeRenderer {
         }
         canvas.drawPath(headPath, p)
         p.shader = null
+        // Feine Gesichtskontur + Studio-Rim-Light
+        val faceRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 1.4f; color = withAlpha(skinDeep, 86)
+        }
+        canvas.drawPath(headPath, faceRim)
+        val studioRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = 2.2f; color = Color.argb(60, 255, 255, 255)
+        }
+        canvas.drawArc(RectF(cx - 50f, 78f, cx + 58f, 186f), -32f, 72f, false, studioRim)
 
-        // Wangen-Glow (Subsurface)
+        // Stirn-Highlight (Meshy Sculpted Look)
+        p.shader = RadialGradient(cx - 4f, 96f, 22f, intArrayOf(Color.argb(40, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawOval(RectF(cx - 26f, 84f, cx + 18f, 108f), p)
+
+        // Wangen-Glow (Subsurface) + Wangenknochen-Highlight
         for (dir in intArrayOf(-1, 1)) {
             p.shader = RadialGradient(cx + dir * 30f, 148f, 19f, intArrayOf(Color.argb(56, 232, 105, 95), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
             canvas.drawCircle(cx + dir * 30f, 148f, 19f, p)
+            p.shader = RadialGradient(cx + dir * 28f, 140f, 11f, intArrayOf(Color.argb(38, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            canvas.drawOval(RectF(cx + dir * 28f - 11f, 134f, cx + dir * 28f + 11f, 146f), p)
         }
         p.shader = null
 
@@ -1356,8 +1394,12 @@ object BitMeRenderer {
                 canvas.drawCircle(limb.wx, limb.wy, 5.2f, p)
             }
 
-            p.shader = RadialGradient(limb.wx - 3f, limb.wy - 3f, 13f, intArrayOf(shadeColor(skin, 0.16f), shadeColor(skin, -0.22f)), null, Shader.TileMode.CLAMP)
-            canvas.drawCircle(limb.wx, limb.wy + if (pose == "stand") 6f else 0f, 11f, p)
+            // Geformte Hand mit Handflaeche & Daumen (Meshy-Abgleich statt Kugel-Kreis)
+            val hy = limb.wy + if (pose == "stand") 6f else 0f
+            val thumbDir = if (isRight) -1f else 1f
+            p.shader = RadialGradient(limb.wx - 3f, hy - 3f, 14f, intArrayOf(shadeColor(skin, 0.18f), shadeColor(skin, -0.22f)), null, Shader.TileMode.CLAMP)
+            canvas.drawOval(RectF(limb.wx - 9.5f, hy - 11.2f, limb.wx + 9.5f, hy + 13.2f), p)
+            canvas.drawOval(RectF(limb.wx + thumbDir * 8.5f - 4.2f, hy - 9.2f, limb.wx + thumbDir * 8.5f + 4.2f, hy + 5.2f), p)
             p.shader = null
 
             if (pose == "training") {
@@ -1423,17 +1465,35 @@ object BitMeRenderer {
     }
 
     private fun drawShoe(canvas: Canvas, x: Float, y: Float, dir: Float, style: String, hex: Int) {
-        val w = if (style == "boots") 36f else 38f
-        val h = if (style == "high_tops" || style == "boots") 26f else 19f
+        val w = if (style == "boots") 38f else 41f
+        val h = if (style == "high_tops" || style == "boots") 27f else 20f
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        p.shader = cylinderShader(x - w / 2f, x + w / 2f, hex, 0.22f, 0.24f)
-        canvas.drawRoundRect(RectF(x - w / 2f, y - h + 8f, x + w / 2f, y + 8f), 9f, 9f, p)
+        // Bodenschatten direkt unter dem Schuh
+        p.color = Color.argb(72, 0, 0, 0)
+        canvas.drawOval(RectF(x - w * 0.56f, y + 7f, x + w * 0.56f, y + 16f), p)
+        p.shader = cylinderShader(x - w / 2f, x + w / 2f, hex, 0.24f, 0.26f)
+        canvas.drawRoundRect(RectF(x - w / 2f, y - h + 8f, x + w / 2f, y + 8f), 10f, 10f, p)
         p.shader = null
-        p.color = if (style == "boots") Color.parseColor("#1E293B") else Color.WHITE
-        canvas.drawRoundRect(RectF(x - w / 2f - 2f, y + 4f, x + w / 2f + 2f, y + 12f), 4f, 4f, p)
+        // Fersenkragen
+        p.color = shadeColor(hex, -0.22f)
+        canvas.drawRoundRect(RectF(x - w / 2f + 5f, y - h + 5f, x + w / 2f - 5f, y - h + 11f), 3f, 3f, p)
+        // Zehenkappen-Glanz (Meshy Sneaker-Look)
+        p.color = Color.argb(56, 255, 255, 255)
+        canvas.drawOval(RectF(x + dir * 5f - 10f, y - 5.2f, x + dir * 5f + 10f, y + 3.2f), p)
+        // 3D-Mittelsohle + Profilkante
+        p.color = if (style == "boots") Color.parseColor("#1E293B") else Color.parseColor("#F8FAFC")
+        canvas.drawRoundRect(RectF(x - w / 2f - 2.5f, y + 3.5f, x + w / 2f + 2.5f, y + 12f), 4.5f, 4.5f, p)
+        val groove = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Color.argb(56, 15, 23, 42) }
+        canvas.drawLine(x - w / 2f, y + 8.5f, x + w / 2f, y + 8.5f, groove)
         p.color = Color.parseColor("#CC1818")
-        val ax = if (dir < 0) x + w / 2f - 9f else x - w / 2f + 1f
+        val ax = if (dir < 0) x + w / 2f - 10f else x - w / 2f + 2f
         canvas.drawRect(ax, y, ax + 8f, y + 4f, p)
+        if (style != "slides" && style != "loafers") {
+            val lace = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 1.7f; color = Color.argb(225, 226, 232, 240) }
+            for (oy in floatArrayOf(-5f, -1f, 3f)) {
+                canvas.drawLine(x - 7f, y + oy - 3f, x + 7f, y + oy - 3f, lace)
+            }
+        }
     }
 
     private fun drawEyes(canvas: Canvas, cx: Float, style: String, eyeCol: Int) {

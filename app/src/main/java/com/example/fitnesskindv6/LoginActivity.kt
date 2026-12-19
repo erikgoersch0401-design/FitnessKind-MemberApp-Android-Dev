@@ -105,6 +105,9 @@ class LoginActivity : AppCompatActivity() {
         }
 
         AppUpdateCheckWorker.syncSchedule(applicationContext)
+        lifecycleScope.launch {
+            AppUpdateHelper.checkForUpdatesIfStale(this@LoginActivity)
+        }
         if (intent.getStringExtra("NOTIFICATION_TYPE") == "app_update") {
             AppUpdateHelper.showUpdaterDialog(this)
         }

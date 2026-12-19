@@ -214,6 +214,7 @@ class CommunityMapActivity : AppCompatActivity() {
     private var presenceError: String = ""
     private var heatmapError: String = ""
     private var tileError: String = ""
+    private var apiKeyError: String = ""
     private var permBannerDismissedAt: Long = 0L
     private var initialCameraPlaced = false
 
@@ -325,6 +326,13 @@ class CommunityMapActivity : AppCompatActivity() {
                 pushMapData()
             }
         }
+        lifecycleScope.launch {
+            CloudContentSyncManager.mapConfig.collectLatest { cfg ->
+                mapCanvas.setMapApiKey(cfg.apiKey)
+                apiKeyError = if (cfg.apiKey.isBlank()) "Karten-API-Key fehlt (CARTO Basemaps)." else ""
+                updateErrorBanner()
+            }
+        }
         mapCanvas.showStudios = layerStudios
         mapCanvas.showFriends = layerFriends
         mapCanvas.showHeatmap = layerHeatmap
@@ -352,6 +360,10 @@ class CommunityMapActivity : AppCompatActivity() {
         }
         mapCanvas.onTileErrorChanged = { err ->
             tileError = err
+            updateErrorBanner()
+        }
+        mapCanvas.onApiKeyErrorChanged = { err ->
+            apiKeyError = err
             updateErrorBanner()
         }
 
@@ -447,6 +459,14 @@ class CommunityMapActivity : AppCompatActivity() {
             presenceError = ""
             heatmapError = ""
             tileError = ""
+            apiKeyError = ""
+            CloudContentSyncManager.refreshMapConfigFromServer(this) { fresh ->
+                runOnUiThread {
+                    mapCanvas.setMapApiKey(fresh.apiKey, forceReload = true)
+                    apiKeyError = if (fresh.apiKey.isBlank()) "Karten-API-Key fehlt (CARTO Basemaps)." else ""
+                    updateErrorBanner()
+                }
+            }
             mapCanvas.retryTiles()
             startCloudListeners()
             scheduleWeatherFetch(immediate = true)
@@ -1408,10 +1428,21 @@ class CommunityMapActivity : AppCompatActivity() {
     }
 
     private fun updateErrorBanner() {
+        val nowStr = formatBerlinTime(System.currentTimeMillis())
+        if (apiKeyError.isNotBlank()) {
+            llMapErrorBanner.visibility = View.VISIBLE
+            btnMapRetry.text = "Erneut prüfen"
+            val extra = listOf(studiosError, presenceError, heatmapError).filter { it.isNotBlank() }
+            val extraSuffix = if (extra.isNotEmpty()) "\nWeitere Hinweise: ${extra.joinToString(" · ")}" else ""
+            tvMapListenerError.text =
+                "Karte kann nicht laden: Karten-API-Key fehlt/ist ungültig. Admin richtet ihn im Studio Manager unter Einstellungen → Karten & API ein. ($apiKeyError · Stand: $nowStr Uhr)\nHinweis: Kein Standort-Berechtigungsfehler — BitMes, Wetter & Studios bleiben bedienbar.$extraSuffix"
+            return
+        }
         val parts = listOf(studiosError, presenceError, heatmapError, tileError).filter { it.isNotBlank() }
         if (parts.isNotEmpty()) {
             llMapErrorBanner.visibility = View.VISIBLE
-            tvMapListenerError.text = "${parts.joinToString(" · ")} · Stand: ${formatBerlinTime(System.currentTimeMillis())} Uhr"
+            btnMapRetry.text = "Wiederholen"
+            tvMapListenerError.text = "${parts.joinToString(" · ")} · Stand: $nowStr Uhr"
         } else {
             llMapErrorBanner.visibility = View.GONE
         }
@@ -2004,6 +2035,20 @@ class CommunityMapActivity : AppCompatActivity() {
                         "Fotos / Medien: $photoState"
                     ),
                     "Quelle: Android System-Berechtigungen · Stand: $nowLbl Uhr"
+                )
+                val mapCfg = CloudContentSyncManager.mapConfig.value
+                val mapApiOk = mapCfg.apiKey.isNotBlank() && apiKeyError.isBlank()
+                addInfoCard(
+                    root,
+                    "Karten-API Status (${mapCfg.providerLabel})",
+                    listOf(
+                        if (mapApiOk) {
+                            "Aktiv — Kartenkacheln werden live geladen (© CARTO · © OpenStreetMap)."
+                        } else {
+                            "Nicht eingerichtet / ungültig — Admin richtet den Schlüssel im Studio Manager unter Einstellungen → Karten & API ein."
+                        }
+                    ),
+                    "Quelle: ${mapCfg.source} · Stand: ${formatBerlinTime(if (mapCfg.lastTestedAt > 0L) mapCfg.lastTestedAt else mapCfg.updatedAt)} Uhr"
                 )
                 root.addView(Button(this).apply {
                     text = "Einstellungen oeffnen"

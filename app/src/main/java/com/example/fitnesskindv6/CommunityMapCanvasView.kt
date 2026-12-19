@@ -211,13 +211,19 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     var onClusterTapped: ((MapCluster) -> Unit)? = null
     var onCameraMoved: ((lat: Double, lng: Double, zoom: Double, isGlobe: Boolean) -> Unit)? = null
     var onTileErrorChanged: ((errorMsg: String) -> Unit)? = null
+    var onApiKeyErrorChanged: ((errorMsg: String) -> Unit)? = null
 
     // Tile-Cache & HTTP
     private val tileMemCache = object : LruCache<String, Bitmap>(110) {}
     private val bitMeBmpCache = object : LruCache<String, Bitmap>(48) {}
     private val inFlightTiles: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val tileDiskDir: File by lazy {
-        File(context.cacheDir, "fk_map_tiles_v4").apply { if (!exists()) mkdirs() }
+        // Alte v4-Kacheln (CARTO "API KEY REQUIRED"-Wasserzeichen) einmalig entfernen
+        try {
+            val legacyDir = File(context.cacheDir, "fk_map_tiles_v4")
+            if (legacyDir.exists()) legacyDir.deleteRecursively()
+        } catch (_: Exception) {}
+        File(context.cacheDir, "fk_map_tiles_v5").apply { if (!exists()) mkdirs() }
     }
     private val tileExecutor = Executors.newFixedThreadPool(4)
     private val httpClient: OkHttpClient by lazy {
@@ -229,6 +235,33 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var failedTileCount = 0
     private var loadedTileCount = 0
+
+    @Volatile
+    private var mapApiKey: String = ""
+    @Volatile
+    private var apiKeyRejected: Boolean = false
+
+    fun setMapApiKey(rawKey: String, forceReload: Boolean = false) {
+        val clean = rawKey.trim()
+        val changed = clean != mapApiKey
+        mapApiKey = clean
+        if (changed || forceReload) {
+            apiKeyRejected = clean.isBlank()
+            tileMemCache.evictAll()
+            inFlightTiles.clear()
+            loadedTileCount = 0
+            failedTileCount = 0
+            tileExecutor.execute {
+                try {
+                    tileDiskDir.listFiles()?.forEach { it.delete() }
+                } catch (_: Exception) {}
+                mainHandler.post {
+                    onApiKeyErrorChanged?.invoke(if (clean.isBlank()) "Karten-API-Key fehlt (CARTO Basemaps)." else "")
+                    invalidate()
+                }
+            }
+        }
+    }
 
     // Wetter-Animation
     private val weatherParticles = mutableListOf<WeatherParticle>()
@@ -482,9 +515,13 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     }
 
     // =========================================================================
-    // KACHEL-LADER (CartoDB Dark + OSM Fallback + Disk-Cache)
+    // KACHEL-LADER (CARTO Basemaps mit live API-Key + Wasserzeichen-Erkennung)
     // =========================================================================
     private fun requestTile(z: Int, x: Int, y: Int): Bitmap? {
+        val currentKey = mapApiKey
+        if (currentKey.isBlank() || apiKeyRejected) {
+            return null
+        }
         val key = "${z}_${x}_${y}"
         tileMemCache.get(key)?.let { return it }
         if (!inFlightTiles.add(key)) return null
@@ -501,6 +538,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
                         inFlightTiles.remove(key)
                         mainHandler.post {
                             onTileErrorChanged?.invoke("")
+                            onApiKeyErrorChanged?.invoke("")
                             invalidate()
                         }
                         return@execute
@@ -508,19 +546,30 @@ class CommunityMapCanvasView @JvmOverloads constructor(
                 }
 
                 val sub = listOf("a", "b", "c", "d")[((x + y) and 3)]
-                val urls = listOf(
-                    "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png",
-                    "https://tile.openstreetmap.org/$z/$x/$y.png"
-                )
+                val encodedKey = android.net.Uri.encode(currentKey)
+                val url = "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png?key=$encodedKey"
                 var decoded: Bitmap? = null
-                for (url in urls) {
-                    try {
-                        val req = Request.Builder()
-                            .url(url)
-                            .header("User-Agent", "FitnessKindV6-Android/4.0 (CommunityMap)")
-                            .build()
-                        httpClient.newCall(req).execute().use { resp ->
-                            if (resp.isSuccessful) {
+                var rejectedMsg = ""
+                try {
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("User-Agent", "FitnessKindV6-Android/4.1 (CommunityMap)")
+                        .header("X-Android-Package", context.packageName)
+                        .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val code = resp.code
+                        val etag = resp.header("ETag").orEmpty().lowercase(java.util.Locale.ROOT)
+                        when {
+                            code == 401 || code == 403 -> {
+                                rejectedMsg = "Karten-API-Key ungültig oder App-Einschränkung blockiert (HTTP $code)."
+                            }
+                            code == 429 -> {
+                                rejectedMsg = "Karten-API-Kontingent erschöpft (HTTP 429)."
+                            }
+                            etag.contains("wm-") -> {
+                                rejectedMsg = "CARTO liefert Wasserzeichen „API KEY REQUIRED“ – Schlüssel ungültig."
+                            }
+                            resp.isSuccessful -> {
                                 val bytes = resp.body?.bytes()
                                 if (bytes != null && bytes.size > 100) {
                                     decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
@@ -532,24 +581,33 @@ class CommunityMapCanvasView @JvmOverloads constructor(
                                 }
                             }
                         }
-                        if (decoded != null) break
-                    } catch (_: Exception) {}
-                }
+                    }
+                } catch (_: Exception) {}
 
                 inFlightTiles.remove(key)
+                if (rejectedMsg.isNotBlank()) {
+                    apiKeyRejected = true
+                    mainHandler.post {
+                        onApiKeyErrorChanged?.invoke(rejectedMsg)
+                        invalidate()
+                    }
+                    return@execute
+                }
+
                 if (decoded != null) {
                     tileMemCache.put(key, decoded!!)
                     loadedTileCount++
                     failedTileCount = 0
                     mainHandler.post {
                         onTileErrorChanged?.invoke("")
+                        onApiKeyErrorChanged?.invoke("")
                         invalidate()
                     }
                 } else {
                     failedTileCount++
                     if (failedTileCount >= 4 && loadedTileCount == 0) {
                         mainHandler.post {
-                            onTileErrorChanged?.invoke("Kartenkacheln konnten nicht geladen werden (Netzwerk pruefen).")
+                            onTileErrorChanged?.invoke("Kartenkacheln konnten nicht geladen werden (Netzwerk prüfen).")
                         }
                     }
                 }

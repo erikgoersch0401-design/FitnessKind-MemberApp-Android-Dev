@@ -4,12 +4,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/app_bg"
+    android:background="#070A12"
     android:fitsSystemWindows="true">
 
-    <!-- Die Karte füllt den oberen Bereich aus (einheitliche Map für Community & Home-Studios) -->
-    <com.google.android.gms.maps.MapView
-        android:id="@+id/communityMapView"
+    <!-- Einheitliche native FitnessKind Karte & 3D-Globus (Community Map & Home Studios) -->
+    <com.example.fitnesskindv6.CommunityMapCanvasView
+        android:id="@+id/communityMapCanvas"
         android:layout_width="0dp"
         android:layout_height="0dp"
         app:layout_constraintBottom_toTopOf="@id/dividerMap"
@@ -17,125 +17,401 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Zurück Button oben links -->
-    <ImageButton
-        android:id="@+id/btnBack"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="16dp"
-        android:background="@drawable/bg_circle_button"
-        android:backgroundTint="#000000"
-        android:contentDescription="Zurück"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_arrow_back"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="#FFFFFF" />
-
-    <!-- Status- & Fehler-Leiste oben (Quelle, Zeitpunkt & sichtbare Listener-Fehler) -->
+    <!-- Kopfbereich: Zurueck, Meta, Live-Wetter, Studio-Filter, Fehler- & Berechtigungs-Meldungen -->
     <LinearLayout
-        android:id="@+id/llMapStatusWrap"
+        android:id="@+id/llMapTopOverlay"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginTop="16dp"
-        android:layout_marginEnd="16dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
         android:orientation="vertical"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toEndOf="@id/btnBack"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <TextView
-            android:id="@+id/tvMapStatusMeta"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#CC0E0E14"
-            android:paddingStart="10dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="6dp"
-            android:text="Studios werden geladen…"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tvMapListenerError"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:background="#E6991B1B"
-            android:paddingStart="10dp"
-            android:paddingTop="6dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="6dp"
-            android:textColor="#FFFFFF"
-            android:textSize="11sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <!-- Information Overlay (Route Planner) oberhalb der Studio-Leiste / Trennlinie -->
-    <LinearLayout
-        android:id="@+id/layoutRouteInfo"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="#B3000000"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:padding="8dp"
-        android:visibility="gone"
-        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap">
-
-        <TextView
-            android:id="@+id/tvRouteInstructions"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Bitte wähle ein Studio aus"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
         <LinearLayout
-            android:id="@+id/layoutRouteButtons"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageButton
+                android:id="@+id/btnBack"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_circle_button"
+                android:backgroundTint="#E6090C14"
+                android:contentDescription="Zurueck"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_arrow_back"
+                app:tint="#FFFFFF" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tvMapStatusMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#E0090C14"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="5dp"
+                    android:text="Community Map wird geladen..."
+                    android:textColor="#F8FAFC"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvMapWeatherPill"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:background="#E60F172A"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:paddingStart="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="Wetter wird geladen (Open-Meteo)..."
+                    android:textColor="#E0F2FE"
+                    android:textSize="10.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Studio-Filter oben (nie blockierend) -->
+        <HorizontalScrollView
+            android:id="@+id/hsvStudioFilter"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/llStudioFilterChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Sichtbarer Lade- / Listener-Fehler auf Deutsch mit Wiederholen -->
+        <LinearLayout
+            android:id="@+id/llMapErrorBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#F0991B1B"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp"
             android:visibility="gone">
 
-            <Button
-                android:id="@+id/btnRouteYes"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:text="Ja"
-                android:textColor="?attr/selected_red" />
+            <TextView
+                android:id="@+id/tvMapListenerError"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnRouteNo"
-                style="@style/Widget.Material3.Button.TextButton"
+            <TextView
+                android:id="@+id/btnMapRetry"
                 android:layout_width="wrap_content"
-                android:layout_height="32dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
-                android:minHeight="0dp"
-                android:padding="0dp"
-                android:text="Nein"
-                android:textColor="#FFFFFF" />
+                android:background="#44000000"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingStart="10dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="5dp"
+                android:text="Wiederholen"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Sichtbarer Berechtigungs-Hinweis (Standort aus / verweigert) mit Einstellungen & Spaeter -->
+        <LinearLayout
+            android:id="@+id/llMapPermBanner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="#F20F172A"
+            android:orientation="vertical"
+            android:padding="9dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvMapPermTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Standort ist aus"
+                android:textColor="#FDE68A"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMapPermDetail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="#F8FAFC"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="end"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnMapPermLater"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="#334155"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="10dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="5dp"
+                    android:text="Spaeter"
+                    android:textColor="#E2E8F0"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnMapPermAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:background="#DC2626"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingStart="11dp"
+                    android:paddingTop="5dp"
+                    android:paddingEnd="11dp"
+                    android:paddingBottom="5dp"
+                    android:text="Standort freigeben"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Horizontal verschiebbare Leiste der ausgewählten Studios direkt über der unteren Taskleiste -->
+    <!-- Linke Zoom-Knoepfe (+ / -) -->
+    <LinearLayout
+        android:id="@+id/llZoomStack"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toTopOf="@id/llBottomFloatingPills"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/llMapTopOverlay">
+
+        <TextView
+            android:id="@+id/btnZoomIn"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="#E6090C14"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnZoomOut"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginTop="6dp"
+            android:background="#E6090C14"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="-"
+            android:textColor="#FFFFFF"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Rechte vertikale Steuerungsleiste (Standort, Studio, Globus, Ebenen, Geist-Modus, Check-in, BitMe) -->
+    <LinearLayout
+        android:id="@+id/layoutRightButtons"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/llMapTopOverlay">
+
+        <ImageButton
+            android:id="@+id/btnCenterLocation"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#E6090C14"
+            android:contentDescription="Mein Standort"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@android:drawable/ic_menu_mylocation"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnBuilding"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_green_border"
+            android:contentDescription="Mein Studio"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_home"
+            app:tint="#FFFFFF" />
+
+        <TextView
+            android:id="@+id/btnGlobeToggle"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#E6090C14"
+            android:clickable="true"
+            android:contentDescription="Erde als Globus"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="3D"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnLayersToggle"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#E6090C14"
+            android:contentDescription="Karten-Ebenen"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_filter"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnGhostMode"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_red_border"
+            android:contentDescription="Geist-Modus"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_eye_hidden"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnCheckInMap"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_red_border"
+            android:contentDescription="Einchecken"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_tick"
+            app:tint="#FFFFFF" />
+
+        <ImageButton
+            android:id="@+id/btnOpenBitMe3D"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#E6090C14"
+            android:contentDescription="BitMe Editor"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_person"
+            app:tint="#FFFFFF" />
+    </LinearLayout>
+
+    <!-- Entdeckt-Prozent Pill + Heatmap-Legende unten ueber der Leiste -->
+    <LinearLayout
+        android:id="@+id/llBottomFloatingPills"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="66dp"
+        android:layout_marginBottom="8dp"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/tvHeatmapLegend"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="5dp"
+            android:background="#E6090C14"
+            android:paddingStart="10dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="5dp"
+            android:text="Heatmap: Aktive Mitglieder (ab 3 Personen)"
+            android:textColor="#E2E8F0"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvDiscoverPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="#D96D28D9"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingStart="12dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp"
+            android:text="Entdeckt: Aus (Opt-in)"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Horizontal verschiebbare Studio-Leiste (im Home-Studios-Modus) -->
     <LinearLayout
         android:id="@+id/llSelectedStudiosStripWrap"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#D909090E"
+        android:background="#E609090E"
         android:orientation="vertical"
         android:paddingTop="6dp"
         android:paddingBottom="8dp"
@@ -160,7 +436,7 @@
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Ausgewählte Studios (0)"
+                android:text="Studios (0)"
                 android:textColor="#E5E7EB"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -175,7 +451,7 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="4dp"
                 android:paddingBottom="2dp"
-                android:text="Studios wählen"
+                android:text="Studios waehlen"
                 android:textColor="#F87171"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />
@@ -198,14 +474,14 @@
         android:id="@+id/dividerMap"
         android:layout_width="match_parent"
         android:layout_height="2dp"
-        android:background="?attr/selected_red"
+        android:background="#DC2626"
         app:layout_constraintBottom_toTopOf="@id/layoutBottomBar" />
 
-    <!-- Schwarzer Balken am unteren Rand (einheitliche untere Taskleiste wie Community Map) -->
+    <!-- Untere Taskleiste: C.Map-Einstellungen (NICHT App-Menue!) + Freunde/Studios -->
     <LinearLayout
         android:id="@+id/layoutBottomBar"
         android:layout_width="match_parent"
-        android:layout_height="65dp"
+        android:layout_height="66dp"
         android:background="#000000"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -214,24 +490,26 @@
 
         <ImageButton
             android:id="@+id/btnMenu"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Hauptmenü"
-            android:src="@drawable/ic_menu"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
+            android:background="@drawable/bg_circle_button"
+            android:backgroundTint="#141824"
+            android:contentDescription="C.Map-Einstellungen"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_settings_white"
             app:tint="#FFFFFF" />
 
-        <!-- Friends Avatars Bar (Community Map Modus) -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvFriendAvatars"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:orientation="horizontal"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
             tools:listitem="@layout/item_friend_avatar_map" />
 
-        <!-- Studios-Taskleisten-Status (Home Studios Modus) -->
         <LinearLayout
             android:id="@+id/llStudiosTaskbarContent"
             android:layout_width="0dp"
@@ -263,101 +541,6 @@
                 android:textColor="#9CA3AF"
                 android:textSize="10.5sp" />
         </LinearLayout>
-
-    </LinearLayout>
-
-    <!-- Rechte Button-Leiste (Mittig vertikal – inklusive neuem eigenem Check-in-Button) -->
-    <LinearLayout
-        android:id="@+id/layoutRightButtons"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:gravity="center"
-        android:orientation="vertical"
-        app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/llMapStatusWrap">
-
-        <!-- Zentrierung (Eigene Position) -->
-        <ImageButton
-            android:id="@+id/btnCenterLocation"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#000000"
-            android:contentDescription="Eigene Position"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@android:drawable/ic_menu_mylocation"
-            app:tint="#FFFFFF" />
-
-        <!-- Echter Kompass (Sensor-gesteuert) -->
-        <com.example.fitnesskindv6.CompassView
-            android:id="@+id/btnCompass"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#000000"
-            android:contentDescription="Kompass"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@android:drawable/ic_menu_compass"
-            app:tint="#FFFFFF" />
-
-        <!-- Gebäude Icon (Studios) -->
-        <ImageButton
-            android:id="@+id/btnBuilding"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_circle_red_border"
-            android:contentDescription="Studios anzeigen"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_home"
-            app:tint="#FFFFFF" />
-
-        <!-- Routenplaner Icon -->
-        <ImageButton
-            android:id="@+id/btnRoutePlanner"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#000000"
-            android:contentDescription="Routenplaner"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@android:drawable/ic_menu_directions"
-            app:tint="#FFFFFF" />
-
-        <!-- Neuer eigener Check-in-Button in vertikaler Anordnung -->
-        <ImageButton
-            android:id="@+id/btnCheckInMap"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_circle_red_border"
-            android:contentDescription="Einchecken"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_tick"
-            app:tint="#FFFFFF" />
-
-        <!-- 3D Avatar Icon -->
-        <ImageButton
-            android:id="@+id/btnOpenBitMe3D"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#000000"
-            android:contentDescription="3D Avatar"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_person"
-            app:tint="#FFFFFF" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

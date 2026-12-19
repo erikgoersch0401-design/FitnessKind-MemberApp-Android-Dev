@@ -283,6 +283,7 @@ object AppUpdateHelper {
             currentCommitSha = BuildConfig.APP_GIT_COMMIT,
             remoteVersionName = config.androidLatestVersionName,
             remoteVersionCode = remCode,
+            remoteTagName = config.androidReleaseTag,
             hasUpdate = hasUpdate,
             updateCount = count,
             sourceLabel = "Firestore Cloud-Konfiguration",
@@ -324,14 +325,19 @@ object AppUpdateHelper {
                     ?: doc.getString("androidLatestVersionCode")?.toLongOrNull()
                     ?: 0L
                 val remName = doc.getString("androidLatestVersionName")?.trim().orEmpty()
+                val remTag = doc.getString("androidReleaseTag")?.trim().orEmpty()
                 val rawCount = (doc.get("androidUpdateCommitCount") as? Number)?.toInt()
                     ?: doc.getString("androidUpdateCommitCount")?.toIntOrNull()
                     ?: 0
                 val apkUrl = doc.getString("androidApkDownloadUrl")?.trim().orEmpty()
-                val apkSize = (doc.get("androidApkSizeBytes") as? Number)?.toLong() ?: 0L
+                val apkSize = (doc.get("androidApkSizeBytes") as? Number)?.toLong()
+                    ?: doc.getString("androidApkSizeBytes")?.toLongOrNull()
+                    ?: 0L
                 val apkSha = doc.getString("androidApkSha256")?.trim().orEmpty()
                 val notes = doc.getString("androidReleaseNotes")?.trim().orEmpty()
-                val updatedAt = (doc.get("updatedAt") as? Number)?.toLong() ?: nowMs
+                val updatedAt = (doc.get("androidReleaseUpdatedAt") as? Number)?.toLong()
+                    ?: (doc.get("updatedAt") as? Number)?.toLong()
+                    ?: nowMs
 
                 if (remCode > 0L && apkUrl.isNotBlank()) {
                     val hasUpdate = remCode > curCode
@@ -349,6 +355,7 @@ object AppUpdateHelper {
                         currentCommitSha = BuildConfig.APP_GIT_COMMIT,
                         remoteVersionName = remName,
                         remoteVersionCode = remCode,
+                        remoteTagName = remTag,
                         hasUpdate = hasUpdate,
                         updateCount = count,
                         sourceLabel = "Firestore Cloud-Konfiguration",
@@ -675,6 +682,29 @@ object AppUpdateHelper {
         }
     }
 
+    private val sha256HexRegex = Regex("^[0-9a-fA-F]{64}$")
+
+    /**
+     * Pflichtpruefung fuer GitHub- UND Firestore/Cloud-Pfad:
+     * Ohne gueltige https://-URL, gueltige Dateigroesse (>= 1 MB) und gueltige 64-stellige SHA-256-Pruefsumme
+     * werden Download und Installation strikt abgelehnt.
+     */
+    fun validateMandatoryIntegrityMetadata(state: AndroidUpdateState): String? {
+        val url = state.apkDownloadUrl.trim()
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            return "Download abgelehnt: Ungültiger Download-Link (erwartet https://). Ursache: Release-Link fehlt oder nutzt kein HTTPS. Nächster Schritt: Gültigen https://-Link im GitHub-Release oder Studio Manager (Inhalt-Editor -> App-Update / Release-Metadaten) hinterlegen."
+        }
+        if (state.apkSizeBytes < 1_000_000L) {
+            return "Download abgelehnt: Erwartete Dateigröße fehlt oder ist ungültig (${state.apkSizeBytes} Bytes). Ursache: Ohne geprüfte Byte-Größe (mind. 1 MB) lässt sich eine unvollständige APK nicht ausschließen. Nächster Schritt: Exakte Byte-Größe in release-meta.json oder im Studio Manager (App-Update / Release-Metadaten) hinterlegen und erneut prüfen."
+        }
+        val expectedSha = state.apkSha256.trim()
+        if (!sha256HexRegex.matches(expectedSha)) {
+            val foundDesc = if (expectedSha.isBlank()) "leer" else "${expectedSha.length} Zeichen"
+            return "Download abgelehnt: SHA-256-Prüfsumme fehlt oder ist ungültig (erwartet: genau 64 Hex-Zeichen, gefunden: $foundDesc). Ursache: Ungeprüfte APKs werden aus Sicherheitsgründen nicht installiert. Nächster Schritt: Gültige 64-stellige SHA-256-Prüfsumme in release-meta.json oder im Studio Manager hinterlegen und erneut prüfen."
+        }
+        return null
+    }
+
     private suspend fun downloadAndVerifyApk(
         context: Context,
         state: AndroidUpdateState,
@@ -690,22 +720,37 @@ object AppUpdateHelper {
         val partFile = File(updatesDir, "fitnesskind-release-b$targetCode.apk.part")
         val finalFile = File(updatesDir, "fitnesskind-release-b$targetCode.apk")
 
+        // Pflichtpruefung VOR Download (gilt fuer GitHub- UND Cloud-Pfad)
+        val preCheckError = validateMandatoryIntegrityMetadata(state)
+        if (preCheckError != null) {
+            partFile.delete()
+            finalFile.delete()
+            return@withContext ApkDownloadResult.Error(preCheckError)
+        }
+
+        val expectedSizeBytes = state.apkSizeBytes
+        val expectedSha = state.apkSha256.trim().lowercase(Locale.ROOT)
+
         var conn: HttpURLConnection? = null
         try {
-            onProgress(ApkDownloadProgress("Verbinde mit Release-Server…", 0, 0L, state.apkSizeBytes))
+            onProgress(ApkDownloadProgress("Verbinde mit Release-Server…", 0, 0L, expectedSizeBytes))
             conn = openHttpGet(state.apkDownloadUrl, "application/octet-stream")
             val httpCode = conn.responseCode
             if (httpCode !in 200..299) {
+                partFile.delete()
+                finalFile.delete()
                 return@withContext ApkDownloadResult.Error(
-                    "Download fehlgeschlagen: Server antwortete mit HTTP $httpCode."
+                    "Download fehlgeschlagen: Server antwortete mit HTTP $httpCode. Nächster Schritt: Internetverbindung oder Release-Link prüfen und erneut versuchen."
                 )
             }
 
             val contentLen = conn.contentLengthLong
-            val expectedTotal = when {
-                state.apkSizeBytes > 0L -> state.apkSizeBytes
-                contentLen > 0L -> contentLen
-                else -> 0L
+            if (contentLen > 0L && contentLen != expectedSizeBytes) {
+                partFile.delete()
+                finalFile.delete()
+                return@withContext ApkDownloadResult.Error(
+                    "Download abgelehnt: Server meldet ${formatBytes(contentLen)} ($contentLen Bytes), erwartet wurden ${formatBytes(expectedSizeBytes)} ($expectedSizeBytes Bytes). Datei wurde verworfen. Nächster Schritt: Release-Metadaten (Dateigröße) prüfen."
+                )
             }
 
             val sha256Digest = MessageDigest.getInstance("SHA-256")
@@ -728,56 +773,44 @@ object AppUpdateHelper {
                         downloaded += read
 
                         val now = System.currentTimeMillis()
-                        val pct = if (expectedTotal > 0L) {
-                            ((downloaded * 100L) / expectedTotal).toInt().coerceIn(0, 99)
-                        } else {
-                            0
-                        }
+                        val pct = ((downloaded * 100L) / expectedSizeBytes).toInt().coerceIn(0, 99)
                         if (pct != lastPct || (now - lastEmitMs) >= 250L) {
                             lastPct = pct
                             lastEmitMs = now
-                            val phaseText = if (expectedTotal > 0L) {
-                                "Lade Release-APK (${formatBytes(downloaded)} / ${formatBytes(expectedTotal)})"
-                            } else {
-                                "Lade Release-APK (${formatBytes(downloaded)})"
-                            }
-                            onProgress(ApkDownloadProgress(phaseText, pct, downloaded, expectedTotal))
+                            val phaseText = "Lade Release-APK (${formatBytes(downloaded)} / ${formatBytes(expectedSizeBytes)})"
+                            onProgress(ApkDownloadProgress(phaseText, pct, downloaded, expectedSizeBytes))
                         }
                     }
                     output.flush()
                 }
             }
 
-            onProgress(ApkDownloadProgress("Prüfe Dateigröße & SHA-256-Prüfsumme…", 100, downloaded, expectedTotal))
+            onProgress(ApkDownloadProgress("Prüfe Dateigröße & SHA-256-Prüfsumme…", 100, downloaded, expectedSizeBytes))
 
-            // 1. Groessenpruefung
+            // 1. Strikte Pflicht-Groessenpruefung (lehnt auch halbe/beschaedigte APKs strikt ab)
             val actualSize = partFile.length()
-            if (actualSize < 1_000_000L) {
+            if (actualSize < 1_000_000L || actualSize != expectedSizeBytes) {
                 partFile.delete()
+                finalFile.delete()
                 return@withContext ApkDownloadResult.Error(
-                    "Die geladene Datei ist unvollständig oder beschädigt (${formatBytes(actualSize)}). Download wurde verworfen."
-                )
-            }
-            if (state.apkSizeBytes > 0L && actualSize != state.apkSizeBytes) {
-                partFile.delete()
-                return@withContext ApkDownloadResult.Error(
-                    "Dateigröße stimmt nicht überein (erwartet: ${formatBytes(state.apkSizeBytes)} / ${state.apkSizeBytes} Bytes, geladen: ${formatBytes(actualSize)} / $actualSize Bytes). Datei wurde gelöscht."
+                    "Installation abgelehnt: Dateigröße stimmt nicht überein (erwartet: ${formatBytes(expectedSizeBytes)} / $expectedSizeBytes Bytes, geladen: ${formatBytes(actualSize)} / $actualSize Bytes). Datei wurde verworfen. Nächster Schritt: Stabile Verbindung sicherstellen und Download erneut starten."
                 )
             }
             if (contentLen > 0L && actualSize != contentLen) {
                 partFile.delete()
+                finalFile.delete()
                 return@withContext ApkDownloadResult.Error(
-                    "Download wurde vorzeitig beendet (${formatBytes(actualSize)} von ${formatBytes(contentLen)} geladen). Bitte erneut versuchen."
+                    "Installation abgelehnt: Download wurde vorzeitig beendet (${formatBytes(actualSize)} von ${formatBytes(contentLen)} geladen). Datei wurde verworfen. Nächster Schritt: Download erneut starten."
                 )
             }
 
-            // 2. SHA-256 Pruefsummen-Pruefung
+            // 2. Strikte Pflicht-SHA-256-Pruefung (ohne 64-Hex-Treffer keine Installation!)
             val actualSha256 = sha256Digest.digest().joinToString("") { "%02x".format(it) }
-            val expectedSha = state.apkSha256.trim().lowercase(Locale.ROOT)
-            if (expectedSha.length == 64 && !actualSha256.equals(expectedSha, ignoreCase = true)) {
+            if (!sha256HexRegex.matches(expectedSha) || !actualSha256.equals(expectedSha, ignoreCase = true)) {
                 partFile.delete()
+                finalFile.delete()
                 return@withContext ApkDownloadResult.Error(
-                    "SHA-256-Prüfsumme stimmt nicht überein! Erwartet: ${expectedSha.take(12)}…, erhalten: ${actualSha256.take(12)}…. Datei wurde aus Sicherheitsgründen gelöscht."
+                    "Installation abgelehnt: SHA-256-Prüfsumme stimmt nicht überein (erwartet: ${expectedSha.take(12)}…, erhalten: ${actualSha256.take(12)}…). Datei wurde aus Sicherheitsgründen verworfen. Nächster Schritt: Release-SHA-256 prüfen und Download erneut starten."
                 )
             }
 
@@ -797,13 +830,13 @@ object AppUpdateHelper {
             ApkDownloadResult.Canceled
         } catch (_: UnknownHostException) {
             partFile.delete()
-            ApkDownloadResult.Error("Download unterbrochen: Keine Internetverbindung.")
+            ApkDownloadResult.Error("Download unterbrochen: Keine Internetverbindung. Nächster Schritt: Verbindung prüfen und erneut versuchen.")
         } catch (_: SocketTimeoutException) {
             partFile.delete()
-            ApkDownloadResult.Error("Download abgebrochen: Zeitüberschreitung beim Laden der APK-Datei.")
+            ApkDownloadResult.Error("Download abgebrochen: Zeitüberschreitung beim Laden der APK-Datei. Nächster Schritt: Erneut versuchen.")
         } catch (e: Exception) {
             partFile.delete()
-            ApkDownloadResult.Error("Fehler beim Herunterladen oder Prüfen: ${e.localizedMessage ?: e.javaClass.simpleName}")
+            ApkDownloadResult.Error("Fehler beim Herunterladen oder Prüfen: ${e.localizedMessage ?: e.javaClass.simpleName}. Datei wurde verworfen.")
         } finally {
             try { conn?.disconnect() } catch (_: Exception) {}
         }
@@ -1032,7 +1065,15 @@ object AppUpdateHelper {
                 }
 
                 tvStatus.text = st.statusMessage
-                showError(st.errorMessage.takeIf { !st.ok || it.isNotBlank() })
+                val integrityErr = if (st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
+                    validateMandatoryIntegrityMetadata(st)
+                } else {
+                    null
+                }
+                showError(
+                    st.errorMessage.takeIf { !st.ok || it.isNotBlank() }
+                        ?: integrityErr
+                )
                 refreshPermissionCard()
 
                 if (st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
@@ -1050,7 +1091,12 @@ object AppUpdateHelper {
 
                 val checkParts = mutableListOf<String>()
                 if (st.apkSizeBytes > 0L) checkParts.add("Größe: ${formatBytes(st.apkSizeBytes)}")
-                if (st.apkSha256.length >= 16) checkParts.add("SHA-256: ${st.apkSha256.take(12)}…${st.apkSha256.takeLast(8)}")
+                if (sha256HexRegex.matches(st.apkSha256.trim())) {
+                    val s = st.apkSha256.trim()
+                    checkParts.add("SHA-256: ${s.take(12)}…${s.takeLast(8)}")
+                } else if (st.hasUpdate) {
+                    checkParts.add("SHA-256: fehlt/ungültig")
+                }
                 if (checkParts.isNotEmpty() && st.hasUpdate) {
                     tvChecksum.text = checkParts.joinToString(" · ")
                     tvChecksum.visibility = View.VISIBLE
@@ -1149,9 +1195,12 @@ object AppUpdateHelper {
                     showError("Kein neueres Update (Build > ${st.currentVersionCode}) verfügbar.")
                     return@setOnClickListener
                 }
-                val url = st.apkDownloadUrl.trim()
-                if (!url.startsWith("http", ignoreCase = true)) {
-                    showError("Kein gültiger APK-Download-Link im Release hinterlegt.")
+                val mandatoryErr = validateMandatoryIntegrityMetadata(st)
+                if (mandatoryErr != null) {
+                    cleanupCachedUpdateApks(activity)
+                    lastVerifiedApk = null
+                    showError(mandatoryErr)
+                    btnOpenBrowser.visibility = View.VISIBLE
                     return@setOnClickListener
                 }
 

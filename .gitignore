@@ -15,3 +15,17 @@
 local.properties
 .kotlin/
 
+# Android Keystore & Signing Secrets (niemals ins Repository committen)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.bks
+*.pem
+*.key
+keystore.properties
+signing.properties
+debug.keystore
+*release-keystore*
+*fitnesskind-release*
+*upload-keystore*

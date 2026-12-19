@@ -219,14 +219,20 @@ jobs:
           BT_DIR=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
           "$BT_DIR/zipalign" -c -P 16 -v 4 "$APK" | tail -n 15
 
-          # 3. Verify Release Signature (must NOT be Android Debug!)
+          # 3. Verify Release Signature (must NOT be Android Debug and MUST match fixed Release Keystore from v2.1-b3!)
           CERT_OUT=$("$BT_DIR/apksigner" verify --print-certs "$APK")
           echo "$CERT_OUT"
           if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
             echo "ERROR: APK is signed with Android Debug keystore instead of fixed Release Keystore!"
             exit 1
           fi
-          CERT_SHA256=$(echo "$CERT_OUT" | grep -m1 "certificate SHA-256 digest:" | awk '{print $NF}')
+          CERT_SHA256=$(echo "$CERT_OUT" | grep -m1 "certificate SHA-256 digest:" | awk '{print tolower($NF)}')
+          EXPECTED_RELEASE_CERT="bb54247a7c1f68478ae632dbd46b73572156cecac016707c2aad5a0ad370b49f"
+          if [ "$CERT_SHA256" != "$EXPECTED_RELEASE_CERT" ]; then
+            echo "ERROR: Release certificate SHA-256 mismatch! Expected $EXPECTED_RELEASE_CERT (v2.1-b3), got $CERT_SHA256"
+            exit 1
+          fi
+          echo "RELEASE CERTIFICATE CONTINUITY PASS: identical to v2.1-b3 ($CERT_SHA256)"
 
           # 4. Compute exact Size & SHA-256 checksum
           APK_SIZE=$(stat -c%s "$APK")

@@ -1,5 +1,7 @@
 package com.example.fitnesskindv6
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +22,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.net.URLEncoder
 
 class AdminStudioActivity : AppCompatActivity() {
 
@@ -63,29 +66,94 @@ class AdminStudioActivity : AppCompatActivity() {
         }
     }
 
+    private fun extractLatLngFromGoogleMapsUrl(url: String): Pair<Double, Double>? {
+        val s = url.trim()
+        if (s.isEmpty()) return null
+        val pinMatches = Regex("!3d(-?\\d+(?:\\.\\d+)?)!4d(-?\\d+(?:\\.\\d+)?)").findAll(s).toList()
+        if (pinMatches.isNotEmpty()) {
+            val last = pinMatches.last()
+            val lat = last.groupValues[1].toDoubleOrNull()
+            val lng = last.groupValues[2].toDoubleOrNull()
+            if (lat != null && lng != null) return lat to lng
+        }
+        val atMatch = Regex("@(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)").find(s)
+        if (atMatch != null) {
+            val lat = atMatch.groupValues[1].toDoubleOrNull()
+            val lng = atMatch.groupValues[2].toDoubleOrNull()
+            if (lat != null && lng != null) return lat to lng
+        }
+        val qMatch = Regex("[?&](?:q|ll)=(-?\\d+(?:\\.\\d+)?),(-?\\d+(?:\\.\\d+)?)").find(s)
+        if (qMatch != null) {
+            val lat = qMatch.groupValues[1].toDoubleOrNull()
+            val lng = qMatch.groupValues[2].toDoubleOrNull()
+            if (lat != null && lng != null) return lat to lng
+        }
+        return null
+    }
+
+    private fun buildAutoGoogleMapsUrl(name: String, address: String): String {
+        val query = listOf(name.trim(), address.trim()).filter { it.isNotEmpty() }.joinToString(", ")
+        if (query.isEmpty()) return ""
+        return "https://www.google.com/maps/search/?api=1&query=" + URLEncoder.encode(query, "UTF-8")
+    }
+
     private fun showEditDialog(studio: StudioEntity?) {
         val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_edit_studio, null)
         val etName = dialogView.findViewById<EditText>(R.id.etName)
         val etAddress = dialogView.findViewById<EditText>(R.id.etAddress)
         val etPhone = dialogView.findViewById<EditText>(R.id.etPhone)
+        val etGoogleMapsUrl = dialogView.findViewById<EditText>(R.id.etGoogleMapsUrl)
+        val btnOpenGoogleMaps = dialogView.findViewById<ImageButton>(R.id.btnOpenGoogleMaps)
 
         studio?.let {
             etName.setText(it.name)
             etAddress.setText(it.address)
             etPhone.setText(it.phone)
+            etGoogleMapsUrl.setText(it.googleMapsUrl)
+        }
+
+        btnOpenGoogleMaps.setOnClickListener {
+            val customUrl = etGoogleMapsUrl.text.toString().trim()
+            val targetUrl = when {
+                customUrl.startsWith("http://", ignoreCase = true) || customUrl.startsWith("https://", ignoreCase = true) -> customUrl
+                else -> buildAutoGoogleMapsUrl(etName.text.toString(), etAddress.text.toString()).ifEmpty { "https://www.google.com/maps" }
+            }
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Google Maps konnte nicht geöffnet werden.", Toast.LENGTH_SHORT).show()
+            }
         }
 
         AlertDialog.Builder(this)
             .setView(dialogView)
             .setPositiveButton("Speichern") { _, _ ->
-                val name = etName.text.toString()
-                val address = etAddress.text.toString()
-                val phone = etPhone.text.toString()
+                val name = etName.text.toString().trim()
+                val address = etAddress.text.toString().trim()
+                val phone = etPhone.text.toString().trim()
+                val rawMapsUrl = etGoogleMapsUrl.text.toString().trim()
+                val googleMapsUrl = rawMapsUrl.ifEmpty { buildAutoGoogleMapsUrl(name, address) }
+                val extractedCoords = extractLatLngFromGoogleMapsUrl(rawMapsUrl)
 
                 if (name.isNotEmpty()) {
                     lifecycleScope.launch {
-                        val newStudio = studio?.copy(name = name, address = address, phone = phone)
-                            ?: StudioEntity(name = name, address = address, phone = phone)
+                        val lat = extractedCoords?.first ?: (studio?.latitude ?: 0.0)
+                        val lng = extractedCoords?.second ?: (studio?.longitude ?: 0.0)
+                        val newStudio = studio?.copy(
+                            name = name,
+                            address = address,
+                            phone = phone,
+                            latitude = lat,
+                            longitude = lng,
+                            googleMapsUrl = googleMapsUrl
+                        ) ?: StudioEntity(
+                            name = name,
+                            address = address,
+                            phone = phone,
+                            latitude = lat,
+                            longitude = lng,
+                            googleMapsUrl = googleMapsUrl
+                        )
                         db.studioDao().insertStudio(newStudio)
                         
                         // Sync to Firestore for Admin Web Tool
@@ -97,6 +165,7 @@ class AdminStudioActivity : AppCompatActivity() {
                                 "phone" to phone,
                                 "latitude" to newStudio.latitude,
                                 "longitude" to newStudio.longitude,
+                                "googleMapsUrl" to newStudio.googleMapsUrl,
                                 "totalMembers" to 0,
                                 "totalCancellations" to 0,
                                 "monthlyRevenue" to 0.0,
@@ -111,8 +180,6 @@ class AdminStudioActivity : AppCompatActivity() {
                                 "lastUpdate" to now
                             )
                             
-                            // If updating, we might want to preserve stats, 
-                            // but for now we initialize/update the basic info.
                             FirebaseFirestore.getInstance()
                                 .collection("studios")
                                 .document(name)

@@ -348,7 +348,7 @@ class ProfileActivity : AppCompatActivity() {
                         dialog.dismiss()
                     }
                     view.findViewById<View>(R.id.profOptionBitMe).setOnClickListener {
-                        startActivity(Intent(this@ProfileActivity, BitMeChatAssistantActivity::class.java))
+                        startActivity(Intent(this@ProfileActivity, BitMeEditorActivity::class.java))
                         dialog.dismiss()
                     }
                 }

@@ -494,7 +494,7 @@ class HomeFragment : Fragment() {
         }
 
         btnBitMe.setOnClickListener {
-            startActivity(Intent(requireContext(), BitMe3DActivity::class.java))
+            startActivity(Intent(requireContext(), BitMeEditorActivity::class.java))
         }
 
         // Suche / Freunde direkt öffnen durch Klick auf das Profilbild
@@ -885,7 +885,7 @@ class HomeFragment : Fragment() {
                     } else {
                         btnBitMe?.alpha = 1.0f
                         btnBitMe?.setOnClickListener {
-                            startActivity(Intent(requireContext(), BitMe3DActivity::class.java))
+                            startActivity(Intent(requireContext(), BitMeEditorActivity::class.java))
                         }
                     }
                 }

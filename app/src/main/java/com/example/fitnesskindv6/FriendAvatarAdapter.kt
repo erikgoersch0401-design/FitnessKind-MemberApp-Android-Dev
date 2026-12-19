@@ -30,56 +30,11 @@ class FriendAvatarAdapter(
         holder.ivFriendAvatar.colorFilter = null
         holder.ivFriendAvatar.setPadding(0, 0, 0, 0)
         
-        if (friend.bitMeConfig != null) {
-            // Priority: BitMe Avatar
-            val bitmap = createBitMeBitmap(holder.itemView.context, friend.bitMeConfig)
-            holder.ivFriendAvatar.setImageBitmap(bitmap)
-        } else {
-            UserUIHelper.loadProfileAvatar(holder.ivFriendAvatar, friend, 8)
-        }
+        UserUIHelper.loadProfileAvatar(holder.ivFriendAvatar, friend, 8)
 
         holder.itemView.setOnClickListener {
             onFriendClick(friend)
         }
-    }
-
-    private fun createBitMeBitmap(context: android.content.Context, config: BitMeConfiguration): android.graphics.Bitmap {
-        val size = 120
-        val bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-
-        val paint = android.graphics.Paint().apply {
-            color = android.graphics.Color.WHITE
-            isAntiAlias = true
-        }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2.2f, paint)
-
-        val layers = listOfNotNull(
-            config.bodyResId, 
-            config.armsResId,
-            config.legsResId,
-            config.feetResId,
-            config.pantsResId.takeIf { it != 0 },
-            config.shirtResId.takeIf { it != 0 },
-            config.pulloverResId.takeIf { it != 0 },
-            config.hemdResId.takeIf { it != 0 },
-            config.headResId, 
-            config.hairResId.takeIf { it != 0 },
-            config.eyesResId.takeIf { it != 0 }, 
-            config.eyebrowsResId.takeIf { it != 0 }, 
-            config.noseResId.takeIf { it != 0 }, 
-            config.mouthResId.takeIf { it != 0 },
-            config.facialHairResId.takeIf { it != 0 }
-        )
-
-        layers.forEach { resId ->
-            if (resId != 0) {
-                val drawable = androidx.core.content.ContextCompat.getDrawable(context, resId)
-                drawable?.setBounds(20, 20, size - 20, size - 20)
-                drawable?.draw(canvas)
-            }
-        }
-        return bitmap
     }
 
     override fun getItemCount(): Int = friends.size

@@ -145,7 +145,16 @@ object AppUpdateHelper {
                 .get(Source.SERVER)
                 .await()
 
-            if (doc != null && doc.exists()) {
+            val hasFirestoreUpdate = doc != null && doc.exists() && run {
+                val remCode = (doc.get("androidLatestVersionCode") as? Number)?.toLong()
+                    ?: doc.getString("androidLatestVersionCode")?.toLongOrNull()
+                    ?: 0L
+                val remName = doc.getString("androidLatestVersionName")?.trim().orEmpty()
+                val apkUrl = doc.getString("androidApkDownloadUrl")?.trim().orEmpty()
+                ((remCode > curCode && remCode > 0L) || (remName.isNotBlank() && remName != curName.trim())) && apkUrl.isNotBlank()
+            }
+
+            if (hasFirestoreUpdate && doc != null) {
                 val remCode = (doc.get("androidLatestVersionCode") as? Number)?.toLong()
                     ?: doc.getString("androidLatestVersionCode")?.toLongOrNull()
                     ?: 0L
@@ -156,22 +165,16 @@ object AppUpdateHelper {
                 val apkUrl = doc.getString("androidApkDownloadUrl")?.trim().orEmpty()
                 val notes = doc.getString("androidReleaseNotes")?.trim().orEmpty()
 
-                val hasUpdate = (remCode > curCode && remCode > 0L) ||
-                    (remName.isNotBlank() && remName != curName.trim())
-                val count = if (hasUpdate) maxOf(1, rawCount) else 0
+                val count = maxOf(1, rawCount)
                 val labelVer = remName.ifBlank { if (remCode > 0L) "Build $remCode" else curName }
-                val msg = if (hasUpdate) {
-                    if (count == 1) "1 neues Update verfügbar ($labelVer)" else "$count neue Updates verfügbar ($labelVer)"
-                } else {
-                    "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-                }
+                val msg = if (count == 1) "1 neues Update verfügbar ($labelVer)" else "$count neue Updates verfügbar ($labelVer)"
                 val next = AndroidUpdateState(
                     ok = true,
                     currentVersionName = curName,
                     currentVersionCode = curCode,
                     remoteVersionName = remName,
                     remoteVersionCode = remCode,
-                    hasUpdate = hasUpdate,
+                    hasUpdate = true,
                     updateCount = count,
                     apkDownloadUrl = apkUrl,
                     releaseNotes = notes,
@@ -183,7 +186,15 @@ object AppUpdateHelper {
                 return@withContext next
             }
         } catch (_: Exception) {
-            // Fall back cleanly to latest Realtime Cloud snapshot if offline
+            // Fall through to GitHub Release check or latest Realtime Cloud snapshot
+        }
+
+        // Automatischer Fallback: GitHub Releases API (direkter APK-Download ohne USB-Debugging)
+        val ghRelease = fetchLatestGithubReleaseApk(curName, curCode)
+        if (ghRelease != null) {
+            _updateState.value = ghRelease
+            maybeNotifyAboutUpdate(context, ghRelease)
+            return@withContext ghRelease
         }
 
         val currentCfg = CloudContentSyncManager.dashboardConfig.value
@@ -203,6 +214,60 @@ object AppUpdateHelper {
         )
         _updateState.value = offlineState
         return@withContext offlineState
+    }
+
+    private fun fetchLatestGithubReleaseApk(curName: String, curCode: Long): AndroidUpdateState? {
+        return try {
+            val url = URL("https://api.github.com/repos/erikgoersch0401-design/FitnessKindV6/releases/latest")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 10000
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("User-Agent", "FitnessKindV6-Updater")
+            }
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = org.json.JSONObject(body)
+            val tagName = json.optString("tag_name", "").trim()
+            val releaseTitle = json.optString("name", tagName).trim()
+            val releaseBody = json.optString("body", "").trim()
+            val assets = json.optJSONArray("assets")
+            var apkUrl = ""
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val dl = asset.optString("browser_download_url", "").trim()
+                    if (dl.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = dl
+                        break
+                    }
+                }
+            }
+            if (apkUrl.isBlank()) return null
+            val codeMatch = Regex("""v(\d+)""").find(tagName)
+            val remCode = codeMatch?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+            val hasUpdate = (remCode > curCode) || (tagName.isNotBlank() && !curName.contains(tagName.removePrefix("v"), ignoreCase = true))
+            val msg = if (hasUpdate) {
+                "Neues GitHub-Release verfügbar ($releaseTitle) – direkt als APK herunterladbar."
+            } else {
+                "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
+            }
+            AndroidUpdateState(
+                ok = true,
+                currentVersionName = curName,
+                currentVersionCode = curCode,
+                remoteVersionName = releaseTitle,
+                remoteVersionCode = remCode,
+                hasUpdate = hasUpdate,
+                updateCount = if (hasUpdate) 1 else 0,
+                apkDownloadUrl = apkUrl,
+                releaseNotes = releaseBody,
+                statusMessage = msg,
+                checkedAtMillis = System.currentTimeMillis()
+            )
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun showUpdaterDialog(activity: AppCompatActivity) {

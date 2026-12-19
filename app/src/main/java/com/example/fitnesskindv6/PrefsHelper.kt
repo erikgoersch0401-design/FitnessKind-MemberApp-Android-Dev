@@ -11,22 +11,26 @@ import com.google.gson.Gson
 
 object PrefsHelper {
     private const val PREFS_NAME = "secret_shared_prefs"
-    private const val KEY_BITME_CONFIG = "bitme_config_local"
+    private const val KEY_BITME_PROFILE = "bitme_profile_v2_local"
 
-    fun saveBitMeConfig(context: Context, config: BitMeConfiguration) {
-        val json = Gson().toJson(config)
-        getEncryptedPrefs(context).edit().putString(KEY_BITME_CONFIG, json).apply()
+    fun saveBitMeProfile(context: Context, profile: BitMeProfileData) {
+        val json = Gson().toJson(profile)
+        getEncryptedPrefs(context).edit().putString(KEY_BITME_PROFILE, json).apply()
     }
 
-    fun loadBitMeConfig(context: Context): BitMeConfiguration? {
-        val json = getEncryptedPrefs(context).getString(KEY_BITME_CONFIG, null)
+    fun loadBitMeProfile(context: Context): BitMeProfileData? {
+        val json = getEncryptedPrefs(context).getString(KEY_BITME_PROFILE, null)
         return if (json != null) {
             try {
-                Gson().fromJson(json, BitMeConfiguration::class.java)
+                Gson().fromJson(json, BitMeProfileData::class.java)
             } catch (e: Exception) {
                 null
             }
         } else null
+    }
+
+    fun clearBitMeProfile(context: Context) {
+        getEncryptedPrefs(context).edit().remove(KEY_BITME_PROFILE).apply()
     }
 
     fun getEncryptedPrefs(context: Context): SharedPreferences {

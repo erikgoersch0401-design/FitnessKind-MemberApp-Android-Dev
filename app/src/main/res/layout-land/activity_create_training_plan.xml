@@ -88,10 +88,11 @@
             android:background="#000000"
             android:visibility="gone">
 
-            <io.github.sceneview.SceneView
+            <View
                 android:id="@+id/sceneView3D"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
+                android:visibility="gone"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toTopOf="@+id/dividerStep2" />
 

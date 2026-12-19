@@ -402,8 +402,13 @@ object UserUIHelper {
         val ownHasPhoto = isValidPhotoUrl(ownUrl)
         val ownVersion = if (profile.photoUpdatedAt > 0L) profile.photoUpdatedAt else profile.updatedAt
 
-        // Normale Community-Nutzer: Community-Foto niemals ersetzen oder verwerfen!
+        // Normale Community-Nutzer: Wenn aktives Cloud-BitMe gesetzt ist, dieses in einheitlicher Groesse laden;
+        // normales Community-Foto bleibt daneben unveraendert erhalten und greift sofort nach BitMe-Loeschung!
         if (!isStaffOrServiceProfile(profile)) {
+            val bitMeUrl = profile.bitMeImageUrl.trim()
+            if (profile.useBitMeAvatar && isValidPhotoUrl(bitMeUrl)) {
+                return bitMeUrl to (if (profile.bitMeUpdatedAt > 0L) profile.bitMeUpdatedAt else ownVersion)
+            }
             return if (ownHasPhoto) ownUrl to ownVersion else "" to 0L
         }
 

@@ -97,8 +97,12 @@ data class UserProfile(
     val chipStatus: String = "none",
     val isBlocked: Boolean = false,
 
-    // BitMe Configuration
-    val bitMeConfig: BitMeConfiguration? = null,
+    // BitMe Cloud Avatar (getrennt von profilePicUrl, Foto bleibt unveraendert)
+    val bitMeProfile: Map<String, Any>? = null,
+    val bitMeImageUrl: String = "",
+    val bitMeImagePath: String = "",
+    val useBitMeAvatar: Boolean = false,
+    val bitMeUpdatedAt: Long = 0L,
     val fcmToken: String? = null,
 
     // Authentication (encrypted or hashed in production, but following user plan)

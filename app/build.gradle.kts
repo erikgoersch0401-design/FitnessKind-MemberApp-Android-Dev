@@ -14,8 +14,8 @@ android {
         applicationId = "com.example.fitnesskindv6"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "Alpha / 1.0 /"
+        versionCode = 2
+        versionName = "Beta / 2.0 / BitMe-16KB"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -52,7 +52,8 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
         jniLibs {
-            useLegacyPackaging = true
+            // 16-KB-Page-Size-Konformitaet (Android 15+ / targetSdk 36): unkomprimierte, 16-KB-ausgerichtete native Libs
+            useLegacyPackaging = false
         }
     }
 
@@ -64,7 +65,6 @@ android {
             force("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
             force("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
             
-            // Erzwinge die Projekt-Kotlin-Version, um Konflikte mit SceneViews 2.3.20 zu vermeiden
             force("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
             force("org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.0")
             force("org.jetbrains.kotlin:kotlin-stdlib-common:2.1.0")
@@ -128,9 +128,6 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.media)
 
-    // Media
-    implementation(libs.androidx.media)
-
     // Health Connect
     implementation(libs.androidx.health.connect)
 
@@ -142,11 +139,8 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
-    // 3D Model Rendering (SceneView)
-    implementation("io.github.sceneview:sceneview:0.10.0")
-    implementation("com.google.android.filament:filament-android:1.51.0")
-    implementation("com.google.android.filament:gltfio-android:1.51.0")
-    implementation("com.google.android.filament:filament-utils-android:1.51.0")
+    // Hinweis: SceneView 0.10.0 & Filament 1.51.0 wurden komplett entfernt (16-KB-Page-Size-Fix).
+    // BitMe laeuft jetzt ueber nativen 2D-Canvas-Editor (BitMeRenderer/BitMeEditorActivity) + Cloud-Bilder.
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

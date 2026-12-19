@@ -1784,7 +1784,7 @@ object MenuHelper {
                 }
             }
             layoutEditBitMe?.setOnClickListener {
-                activity.startActivity(Intent(activity, BitMeChatAssistantActivity::class.java))
+                activity.startActivity(Intent(activity, BitMeEditorActivity::class.java))
                 dialog.dismiss()
             }
             btnClose?.setOnClickListener { dialog.dismiss() }

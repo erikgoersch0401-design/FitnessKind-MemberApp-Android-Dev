@@ -263,7 +263,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
         }
 
         btnOpenBitMe3D.setOnClickListener {
-            val intent = Intent(this, BitMeChatAssistantActivity::class.java)
+            val intent = Intent(this, BitMeEditorActivity::class.java)
             startActivity(intent)
         }
 
@@ -953,16 +953,9 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                     val name = user.view_username
                     val isMember = user.isMember
 
-                    if (user.bitMeConfig != null) {
-                        googleMap?.addMarker(
-                            MarkerOptions()
-                                .position(LatLng(lat, lon))
-                                .title(name)
-                                .snippet(if (isMember) "Mitglied" else "Interessent")
-                                .icon(createBitMeMarker(user.bitMeConfig))
-                        )
-                    } else if (user.profilePicUrl != "default" && user.profilePicUrl.isNotEmpty()) {
-                        loadUserMarkerWithGlide(user, LatLng(lat, lon))
+                    val (avatarUrl, _) = UserUIHelper.resolveProfilePhoto(user)
+                    if (avatarUrl.isNotBlank()) {
+                        loadUserMarkerWithGlide(user, avatarUrl, LatLng(lat, lon))
                     } else {
                         googleMap?.addMarker(
                             MarkerOptions()
@@ -980,10 +973,10 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
             }
     }
 
-    private fun loadUserMarkerWithGlide(user: UserProfile, position: LatLng) {
+    private fun loadUserMarkerWithGlide(user: UserProfile, imageUrl: String, position: LatLng) {
         Glide.with(this)
             .asBitmap()
-            .load(user.profilePicUrl)
+            .load(imageUrl)
             .circleCrop()
             .into(object : CustomTarget<Bitmap>() {
                 override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
@@ -998,17 +991,12 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
                 }
                 override fun onLoadCleared(placeholder: Drawable?) {}
                 override fun onLoadFailed(errorDrawable: Drawable?) {
-                    val markerIcon = if (user.bitMeConfig != null) {
-                        createBitMeMarker(user.bitMeConfig)
-                    } else {
-                        createColoredMarker(if (user.isMember) Color.BLUE else Color.CYAN)
-                    }
                     googleMap?.addMarker(
                         MarkerOptions()
                             .position(position)
                             .title(user.view_username)
                             .snippet(if (user.isMember) "Mitglied" else "Interessent")
-                            .icon(markerIcon)
+                            .icon(createColoredMarker(if (user.isMember) Color.BLUE else Color.CYAN))
                     )
                 }
             })
@@ -1027,7 +1015,7 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
         val padding = 15
         val destSize = size - (padding * 2)
-        val scaledBitmap = Bitmap.createScaledBitmap(bitmap, destSize, destSize, false)
+        val scaledBitmap = Bitmap.createScaledBitmap(bitmap, destSize, destSize, true)
         canvas.drawBitmap(scaledBitmap, padding.toFloat(), padding.toFloat(), paint)
 
         return output
@@ -1052,90 +1040,38 @@ class CommunityMapActivity : AppCompatActivity(), OnMapReadyCallback {
 
                 if (uid != null) {
                     dbFirestore.collection("users").document(uid).get().addOnSuccessListener { doc ->
-                        val user = doc.toObject(UserProfile::class.java)
-                        val markerIcon = if (user?.bitMeConfig != null) {
-                            createBitMeMarker(user.bitMeConfig)
+                        val user = UserUIHelper.parseUserProfileDoc(doc)
+                        val (avatarUrl, _) = UserUIHelper.resolveProfilePhoto(user)
+                        if (avatarUrl.isNotBlank()) {
+                            Glide.with(this)
+                                .asBitmap()
+                                .load(avatarUrl)
+                                .circleCrop()
+                                .into(object : CustomTarget<Bitmap>() {
+                                    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                                        val icon = BitmapDescriptorFactory.fromBitmap(createCircularMarkerBitmap(resource))
+                                        if (myLocationMarker == null) {
+                                            myLocationMarker = googleMap?.addMarker(MarkerOptions().position(latLng).title("Ich").icon(icon))
+                                        } else {
+                                            myLocationMarker?.position = latLng
+                                            myLocationMarker?.setIcon(icon)
+                                        }
+                                    }
+                                    override fun onLoadCleared(placeholder: Drawable?) {}
+                                })
                         } else {
-                            createColoredMarker(Color.BLUE)
-                        }
-
-                        if (myLocationMarker == null) {
-                            myLocationMarker = googleMap?.addMarker(
-                                MarkerOptions()
-                                    .position(latLng)
-                                    .title("Ich")
-                                    .icon(markerIcon)
-                            )
-                        } else {
-                            myLocationMarker?.position = latLng
-                            myLocationMarker?.setIcon(markerIcon)
+                            val markerIcon = createColoredMarker(Color.BLUE)
+                            if (myLocationMarker == null) {
+                                myLocationMarker = googleMap?.addMarker(MarkerOptions().position(latLng).title("Ich").icon(markerIcon))
+                            } else {
+                                myLocationMarker?.position = latLng
+                                myLocationMarker?.setIcon(markerIcon)
+                            }
                         }
                     }
                 }
             }
         }
-    }
-
-    private fun createBitMeMarker(config: BitMeConfiguration): BitmapDescriptor {
-        val size = 120
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-
-        val paint = Paint().apply {
-            color = Color.WHITE
-            isAntiAlias = true
-            setShadowLayer(4f, 0f, 2f, Color.GRAY)
-        }
-        canvas.drawCircle(size / 2f, size / 2f, size / 2.2f, paint)
-
-        val layers = listOf(
-            config.feetResId to null,
-            config.legsResId to null,
-            config.armsResId to config.skinColor,
-            config.bodyResId to config.skinColor,
-            config.headResId to config.skinColor
-        )
-
-        val headOffset = when (config.headResId) {
-            R.drawable.bitme_head_oval -> -45f
-            R.drawable.bitme_head_round -> -50f
-            else -> 0f
-        }
-
-        val features = listOf(
-            config.hairResId to config.hairColor to headOffset,
-            config.eyesResId to null to headOffset,
-            config.eyebrowsResId to config.hairColor to headOffset,
-            config.noseResId to config.skinColor to headOffset,
-            config.mouthResId to null to headOffset,
-            config.facialHairResId to config.hairColor to headOffset
-        )
-
-        layers.forEach { (resId, tint) ->
-            if (resId != 0 && resId != 1) {
-                val drawable = ContextCompat.getDrawable(this, resId)
-                drawable?.let {
-                    if (tint != null) it.setTint(tint)
-                    it.setBounds(20, 20, size - 20, size - 20)
-                    it.draw(canvas)
-                }
-            }
-        }
-
-        features.forEach { (resAndTint, offset) ->
-            val (resId, tint) = resAndTint
-            if (resId != 0 && resId != 1) {
-                val drawable = ContextCompat.getDrawable(this, resId)
-                drawable?.let {
-                    if (tint != null) it.setTint(tint)
-                    val pxOffset = (offset * (size / 300f)).toInt()
-                    it.setBounds(20, 20 + pxOffset, size - 20, 20 + (size - 40) + pxOffset)
-                    it.draw(canvas)
-                }
-            }
-        }
-
-        return BitmapDescriptorFactory.fromBitmap(bitmap)
     }
 
     private fun createColoredMarker(color: Int): BitmapDescriptor {

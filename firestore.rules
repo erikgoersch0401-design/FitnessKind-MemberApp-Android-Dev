@@ -68,6 +68,7 @@ rules_version = '2';
 //   - briefkopf / company_profile: PDF letterhead & studio address (staff read / member read for company_profile, admin write)
 //   - mail_cloud: non-secret mail gateway metadata (admin only; forbids plaintext passwords)
 //   - voicemail_flow: call greeting, GDPR consent announcement, DTMF menu, bot disclosure, retentionDays (staff read, admin write)
+//   - bitme_render_provider: masked Cloud BitMe image-render provider metadata (staff read, admin write; forbids raw API keys/tokens)
 //   - webseite_live / webseite_schedules: published website content (standard user read, admin write)
 //   - Other config docs (webseite, webseite_builder, webseite_agent_tools, personnel_counter, ticket_pdf_schedule, android_content_log): staff read, admin write
 //
@@ -158,8 +159,11 @@ rules_version = '2';
 //   - category (required, 2..32), insight (required, 10..280), sourceApp (optional, <= 32), anonymized (required, must be true), createdAt (required, immutable)
 //   - Strictly NO uid, authorUid, email, name, or phone allowed; standard user read/create, staff update/delete
 //
+// Collection: bitme_templates/{templateId}  (STANDARD USER READ, ADMIN CREATE/UPDATE/DELETE; ZERO SECRETS)
+//   - name (required, 1..120), promptUsed (<= 600), imageUrl (optional http(s) URL <= 2048), storagePath (<= 300), ext enum ['png', 'gif', 'webp'], version (number 1..10000), license (<= 200), config (map <= 35 keys), updatedAt (required, timestamp|int >= 0), updatedBy (<= 140), createdAt (immutable)
+//
 // Standard Collections:
-//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat)
+//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; optional Cloud BitMe fields independent of profilePicUrl: bitMeProfile <= 35 keys, bitMeImageUrl, bitMeImagePath <= 300, useBitMeAvatar, bitMeUpdatedAt; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat)
 //   - webtool_admins/{adminDocId}
 //   - direct_chats/{chatId} (+ messages) — private user-to-user chats strictly isolated to participants
 //   - studios/{studioId} (+ muscles)
@@ -710,6 +714,27 @@ service cloud.firestore {
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
+    function isValidBitMeRenderProvider(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        !data.keys().hasAny(['apiKey', 'secretKey', 'token', 'accessToken', 'botToken', 'webhookSecret']) &&
+        hasOnlyAllowedFields([
+          'providerId', 'providerLabel', 'connected', 'status',
+          'hasApiKey', 'apiKeyMasked', 'updatedAt', 'updatedBy', 'createdAt'
+        ]) &&
+        hasRequiredFields(['updatedAt']) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'providerId', 0, 64) &&
+        isValidOptionalString(data, 'providerLabel', 0, 120) &&
+        isValidOptionalBool(data, 'connected') &&
+        isValidOptionalString(data, 'status', 0, 80) &&
+        isValidOptionalBool(data, 'hasApiKey') &&
+        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
     // 4. Bot Approval Drafts (Admin/Staff Only)
     function isValidBotApprovalDraft(data) {
       return hasNoForbiddenPaymentCardFields(data) &&
@@ -1082,7 +1107,7 @@ service cloud.firestore {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasNoRawSecretFields(data) &&
         hasNoFullIbanField(data) &&
-        data.keys().size() <= 80 &&
+        data.keys().size() <= 95 &&
         isValidOptionalString(data, 'uid', 0, 128) &&
         isValidOptionalString(data, 'view_username', 0, 120) &&
         isValidOptionalString(data, 'save_username', 0, 120) &&
@@ -1125,7 +1150,29 @@ service cloud.firestore {
         isValidOptionalList(data, 'subscribedTrainingPlans', 200) &&
         isValidOptionalBool(data, 'crownBotShareKnowledgeConsent') &&
         isValidOptionalTimestampOrMillis(data, 'crownBotShareKnowledgeUpdatedAt') &&
-        isValidOptionalString(data, 'aiMemory', 0, 2000);
+        isValidOptionalString(data, 'aiMemory', 0, 2000) &&
+        (
+          !('bitMeProfile' in data) || (
+            data.bitMeProfile is map &&
+            data.bitMeProfile.keys().size() <= 35 &&
+            hasNoForbiddenPaymentCardFields(data.bitMeProfile) &&
+            hasNoRawSecretFields(data.bitMeProfile) &&
+            hasNoFullIbanField(data.bitMeProfile)
+          )
+        ) &&
+        isValidOptionalUrlOrEmpty(data, 'bitMeImageUrl') &&
+        (
+          !('bitMeImagePath' in data) || (
+            data.bitMeImagePath is string &&
+            data.bitMeImagePath.size() <= 300 &&
+            (
+              data.bitMeImagePath == '' ||
+              data.bitMeImagePath.matches('^bitme_renders/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$')
+            )
+          )
+        ) &&
+        isValidOptionalBool(data, 'useBitMeAvatar') &&
+        isValidOptionalTimestampOrMillis(data, 'bitMeUpdatedAt');
     }
 
     // 14. CrownBot Config, Status & Opt-In Anonymized Shared Knowledge Validators
@@ -1437,6 +1484,37 @@ service cloud.firestore {
         isValidOptionalString(data, 'deliveryChannel', 0, 64) &&
         isValidOptionalString(data, 'gmailMessageId', 0, 256) &&
         isValidOptionalString(data, 'errorMessage', 0, 1000);
+    }
+
+    // 19. Cloud BitMe Studio Templates (Standard User Read, Admin Write; Zero Secrets/Card/IBAN)
+    function isValidBitMeTemplate(data) {
+      return hasNoForbiddenPaymentCardFields(data) &&
+        hasNoRawSecretFields(data) &&
+        hasNoFullIbanField(data) &&
+        hasOnlyAllowedFields([
+          'name', 'promptUsed', 'imageUrl', 'storagePath', 'ext',
+          'version', 'license', 'config', 'updatedAt', 'updatedBy', 'createdAt'
+        ]) &&
+        hasRequiredFields(['name', 'updatedAt']) &&
+        validStringLength(data, 'name', 1, 120) &&
+        isValidOptionalString(data, 'promptUsed', 0, 600) &&
+        isValidOptionalUrlOrEmpty(data, 'imageUrl') &&
+        isValidOptionalString(data, 'storagePath', 0, 300) &&
+        (!('ext' in data) || data.ext in ['png', 'gif', 'webp']) &&
+        isValidOptionalNumber(data, 'version', 1, 10000) &&
+        isValidOptionalString(data, 'license', 0, 200) &&
+        (
+          !('config' in data) || (
+            data.config is map &&
+            data.config.keys().size() <= 35 &&
+            hasNoForbiddenPaymentCardFields(data.config) &&
+            hasNoRawSecretFields(data.config) &&
+            hasNoFullIbanField(data.config)
+          )
+        ) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
     function isValidWebtoolAdminDoc(data) {
@@ -1926,13 +2004,23 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /webtool_config/bitme_render_provider {
+      // Masked status metadata only (raw API keys/tokens are strictly forbidden here).
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidBitMeRenderProvider(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidBitMeRenderProvider(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if false;
+    }
+
     match /webtool_config/{docId} {
-      allow read: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow']) && (
+      allow read: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider']) && (
         (docId in ['webseite_live', 'webseite_schedules'] && isStandardUser()) ||
         (docId in ['webseite', 'webseite_builder', 'webseite_agent_tools', 'personnel_counter', 'ticket_pdf_schedule', 'android_content_log'] && isStaff()) ||
         isAdmin()
       );
-      allow create, update: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow']) &&
+      allow create, update: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider']) &&
         isAdmin() &&
         isValidGenericWebtoolConfig(request.resource.data);
       allow delete: if false;
@@ -2250,7 +2338,12 @@ service cloud.firestore {
             'chipUid', 'chipUidNormalized', 'chipStatus', 'chipType', 'chipNote',
             'chipUpdatedAt', 'chipUpdatedBy',
             'adminNotes', 'createdAt'
-          ])
+          ]) &&
+          (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['bitMeImagePath']) ||
+            request.resource.data.bitMeImagePath == '' ||
+            request.resource.data.bitMeImagePath.matches('^bitme_renders/' + request.auth.uid + '/[A-Za-z0-9._-]+$')
+          )
         )
       );
 
@@ -2612,6 +2705,20 @@ service cloud.firestore {
         request.resource.data.actorUid == request.auth.uid;
       // Append-only immutable audit trail
       allow update, delete: if false;
+    }
+
+    // ========================================================================
+    // 14. CLOUD BITME STUDIO TEMPLATES (NO NATIVE 3D)
+    //     Signed-in studio users read templates; Admins manage templates.
+    // ========================================================================
+
+    match /bitme_templates/{templateId} {
+      allow read: if isStandardUser();
+      allow create: if isAdmin() && isValidBitMeTemplate(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidBitMeTemplate(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
     }
 
     // ========================================================================

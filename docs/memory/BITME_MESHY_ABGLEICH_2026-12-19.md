@@ -1,9 +1,10 @@
 # BitMe vs. Meshy-Referenzmodelle — Abgleich-Tabelle (19.12.2026)
 
-- **Prüfzeitpunkt:** 19.12.2026, 14:35 Uhr (Europe/Berlin, MEZ)
+- **Prüfzeitpunkt:** 19.12.2026, 14:35 Uhr / ergänzt 15:20 Uhr (Europe/Berlin, MEZ)
 - **Referenzkonto:** `fk.erik23@gmail.com` (Meshy AI)
 - **Tatsächlich geprüfte Quelle:** Google-Drive-Exportordner `1az00CTKsZZBQmJAchmFTRiaiWa3RTc3C` (18 exportierte `.glb`-Dateien, Export-/Upload-Zeitstempel `19.12.2026, 11:53–11:58 Uhr MEZ`, Gesamtvolumen `742,1 MB`)
-- **Ehrlicher Hinweis zur Web-Galerie (`meshy.ai`):** In dieser Remote-VM besteht keine interaktive angemeldete Browser-Sitzung auf `meshy.ai` (Passwörter werden grundsätzlich niemals abgefragt). Die Prüfung erfolgte deshalb direkt über alle 18 bereits aus dem Meshy-Konto nach Google Drive exportierten Original-GLBs (inkl. Geometrie-Auswertung und Extraktion der Base-Color-UV-Texturen bei 6 repräsentativen Modellen in einem lokalen temporären Prüfverzeichnis außerhalb der Git-Repositories).
+- **Zuordnung zu Eriks Video-Anleitung (19.12.2026, 15:01 Uhr):** Alle 18 exportierten Ganzkörper-Modelle entsprechen exakt den drei Referenzdaten aus `Meine Generierungen`: **`10/27`** (2 Anatomie-Referenzen `#01` & `#18`), **`10/12`** (4 Figuren `#02–#05`) und **`10/11`** (12 Figuren `#06–#17`). Die letzten zwei grauen Köpfe auf Seite 1 sind gemäß Anleitung **ignoriert** (keine Ganzkörper-Figuren, nicht als Referenz verwendet).
+- **Ehrlicher Hinweis zur Live-Web-Galerie (`meshy.ai`):** Auf dieser headless Remote-Linux-VM ist kein eingeloggter interaktiver Browser auf `meshy.ai` eingerichtet (Passwörter werden grundsätzlich niemals abgefragt). Sollten auf Seite 2 in `meshy.ai` neben den 18 bereits exportierten Drive-GLBs noch weitere Pro-gesperrte oder nicht exportierte Ganzkörper-Figuren liegen, lassen sich diese hier remote ohne eingerichteten Browser-Zugang nicht live öffnen – sie können aber jederzeit als Screenshots in den Drive-Ordner `1az00CTKsZZBQmJAchmFTRiaiWa3RTc3C` gelegt werden.
 - **Architektur-Regel (unverändert bestätigt):** **0 `.glb`-Dateien** in `FitnessKindV6`, `WebToolFK`, `WebToolFKWindowsApp` und `WebAppFKWindowsApp` (ein einzelnes Meshy-GLB liegt zwischen `22,7 MB` und `49,3 MB`, 18 Modelle = `742,1 MB`; zudem bleibt die Android 16-KB-Page-Size-Kompatibilität ohne native 3D-Engine sauber gewahrt). Die Meshy-Modelle dienen ausschließlich als Stil-, Proportions- und Farb-Messlatte für den eigenen 2D-Vektor-Renderer (`WebToolFK/app/bitme-engine.js` und `FitnessKindV6/.../BitMeRenderer.kt`).
 
 ---

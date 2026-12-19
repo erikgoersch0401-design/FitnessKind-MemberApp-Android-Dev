@@ -41,28 +41,15 @@
             app:layout_constraintTop_toTopOf="@+id/tvGreeting"
             app:srcCompat="@drawable/ic_verified" />
 
-        <TextView
-            android:id="@+id/tvUserLabelHome"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="2dp"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:visibility="gone"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/tvGreeting"
-            tools:text="INTERESSENT"
-            tools:visibility="visible" />
-
-        <!-- Zentrales Profilbild -->
+        <!-- Zentrales Profilbild (Bühne für Foto & BitMe Coin-Flip) -->
         <androidx.cardview.widget.CardView
             android:id="@+id/ivProfilePicContainer"
             android:layout_width="110dp"
             android:layout_height="110dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="Profilbild und BitMe öffnen"
             app:cardCornerRadius="55dp"
             app:cardElevation="0dp"
             android:backgroundTint="?attr/surface_bg"
@@ -70,30 +57,67 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/tvGreeting">
 
-            <ImageView
-                android:id="@+id/ivProfilePicHome"
+            <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="10dp"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_person"
-                app:tint="?attr/text_secondary" />
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/ivProfilePicHome"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="10dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_person"
+                    app:tint="?attr/text_secondary" />
+
+                <ImageView
+                    android:id="@+id/ivProfileBitMeHome"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="#161822"
+                    android:padding="4dp"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone"
+                    android:contentDescription="Dein BitMe" />
+            </FrameLayout>
         </androidx.cardview.widget.CardView>
 
-        <!-- BitMe Button (Oben rechts am Profilbild) -->
-        <ImageButton
-            android:id="@+id/btnBitMe"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#888888"
-            android:elevation="2dp"
-            android:padding="8dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_3d_rotation"
-            app:layout_constraintEnd_toEndOf="@+id/ivProfilePicContainer"
-            app:layout_constraintTop_toTopOf="@+id/ivProfilePicContainer"
-            app:tint="#FFFFFF" />
+        <!-- Fehlerleiste bei Profil-/BitMe-Sync-Fehler (sichtbar auf Deutsch mit Erneut versuchen) -->
+        <LinearLayout
+            android:id="@+id/llHomeProfileSyncErr"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#33DC2626"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/ivProfilePicContainer">
+
+            <TextView
+                android:id="@+id/tvHomeProfileSyncErr"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="#FECACA"
+                android:textSize="11.5sp" />
+
+            <Button
+                android:id="@+id/btnRetryHomeProfileSync"
+                style="@style/AppButton.Standard"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginStart="8dp"
+                android:minHeight="0dp"
+                android:paddingHorizontal="10dp"
+                android:text="Erneut versuchen"
+                android:textAllCaps="false"
+                android:textSize="11sp" />
+        </LinearLayout>
 
         <!-- Check-In Button (Linker roter Punkt) -->
         <ImageButton
@@ -140,7 +164,7 @@
             app:layout_constraintEnd_toStartOf="@+id/llHeaderButtons"
             app:layout_constraintHorizontal_bias="0.5"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/ivProfilePicContainer">
+            app:layout_constraintTop_toBottomOf="@+id/llHomeProfileSyncErr">
 
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="match_parent"
@@ -218,6 +242,7 @@
 
     <!-- SCROLLBARER TEIL -->
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/homeNestedScroll"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -292,59 +317,67 @@
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintTop_toTopOf="parent" />
 
-                        <TextView
-                            android:id="@+id/tvWidgetBadge"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
-                            android:layout_marginTop="10dp"
-                            android:background="#33FFFFFF"
-                            android:paddingHorizontal="8dp"
-                            android:paddingVertical="2dp"
-                            android:text="Widget"
-                            android:textColor="#FFFFFF"
-                            android:textSize="10sp"
-                            android:textStyle="bold"
-                            android:visibility="gone"
-                            app:layout_constraintStart_toStartOf="parent"
-                            app:layout_constraintTop_toTopOf="parent" />
-
-                        <TextView
-                            android:id="@+id/tvDashboardTitle"
+                        <!-- Ueberlappungsfreie Kopfzeile fuer Badge ("Live") + Titel ("Studio-Auslastung") -->
+                        <LinearLayout
+                            android:id="@+id/llDashboardHeaderRow"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_marginEnd="12dp"
-                            android:layout_marginTop="16dp"
-                            android:ellipsize="end"
-                            android:gravity="center"
-                            android:maxLines="1"
-                            android:text="Cloud-Inhalte"
-                            android:textColor="#FFFFFF"
-                            android:textSize="17sp"
-                            android:textStyle="bold"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="10dp"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
                             app:layout_constraintEnd_toStartOf="@id/llWidgetKpiBox"
                             app:layout_constraintStart_toStartOf="parent"
                             app:layout_constraintTop_toTopOf="parent"
-                            app:layout_goneMarginEnd="16dp" />
+                            app:layout_goneMarginEnd="14dp">
+
+                            <TextView
+                                android:id="@+id/tvWidgetBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:background="#33FFFFFF"
+                                android:maxLines="1"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="2dp"
+                                android:text="Live"
+                                android:textColor="#FFFFFF"
+                                android:textSize="10sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/tvDashboardTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:gravity="start|center_vertical"
+                                android:maxLines="1"
+                                android:text="Cloud-Inhalte"
+                                android:textColor="#FFFFFF"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
 
                         <TextView
                             android:id="@+id/tvTipText"
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="16dp"
-                            android:layout_marginEnd="12dp"
-                            android:layout_marginTop="10dp"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginEnd="10dp"
+                            android:layout_marginTop="8dp"
                             android:ellipsize="end"
-                            android:gravity="center"
+                            android:gravity="start|center_vertical"
                             android:maxLines="3"
                             android:text="Lade Cloud-Widgets…"
                             android:textColor="#FFFFFF"
-                            android:textSize="13.5sp"
+                            android:textSize="13sp"
                             app:layout_constraintEnd_toStartOf="@id/llWidgetKpiBox"
                             app:layout_constraintStart_toStartOf="parent"
-                            app:layout_constraintTop_toBottomOf="@id/tvDashboardTitle"
-                            app:layout_goneMarginEnd="16dp" />
+                            app:layout_constraintTop_toBottomOf="@id/llDashboardHeaderRow"
+                            app:layout_goneMarginEnd="14dp" />
 
                         <LinearLayout
                             android:id="@+id/llWidgetKpiBox"

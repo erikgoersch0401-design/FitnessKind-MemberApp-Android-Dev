@@ -103,6 +103,8 @@ data class UserProfile(
     val bitMeImagePath: String = "",
     val useBitMeAvatar: Boolean = false,
     val bitMeUpdatedAt: Long = 0L,
+    val profileDisplayMode: String = "",
+    val profileDisplayModeUpdatedAt: Long = 0L,
     val fcmToken: String? = null,
 
     // Authentication (encrypted or hashed in production, but following user plan)

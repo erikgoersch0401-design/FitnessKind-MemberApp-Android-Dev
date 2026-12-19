@@ -1,29 +1,54 @@
 package com.example.fitnesskindv6
 
+import android.Manifest
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.TextView
 import android.widget.Toast
-import com.bumptech.glide.Glide
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.core.view.isVisible
-import androidx.fragment.app.Fragment
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.widget.NestedScrollView
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.engine.GlideException
+import com.bumptech.glide.request.RequestListener
+import com.bumptech.glide.request.target.Target
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationServices
+import com.google.firebase.Firebase
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -31,22 +56,51 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import com.google.android.gms.location.FusedLocationProviderClient
-import com.google.android.gms.location.LocationServices
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
+import java.util.TimeZone
 
 class HomeFragment : Fragment() {
 
+    private lateinit var ivProfilePicContainer: View
     private lateinit var ivProfilePic: ImageView
+    private lateinit var ivProfileBitMe: ImageView
     private lateinit var tvGreeting: TextView
     private lateinit var ivVerified: ImageView
-    private lateinit var tvUserLabel: TextView
     private lateinit var btnCheckIn: View
+    private lateinit var llHomeProfileSyncErr: View
+    private lateinit var tvHomeProfileSyncErr: TextView
+    private lateinit var btnRetryHomeProfileSync: Button
     private val db by lazy { AppDatabase.getDatabase(requireContext()) }
 
     private var activeCheckIn: CheckInEntity? = null
+
+    // Live Cloud-Sync & Coin-Flip State (Foto <-> BitMe)
+    private var currentHomeUser: User? = null
+    private var cloudPhotoUrl: String = ""
+    private var cloudPhotoUpdatedAt: Long = 0L
+    private var cloudBitMeUrl: String = ""
+    private var cloudBitMeUpdatedAt: Long = 0L
+    private var cloudDisplayMode: String = "" // "", "photo", "bitme", "flip"
+    private var cloudDisplayModeUpdatedAt: Long = 0L
+    private var bitMeLoadFailed: Boolean = false
+    private var homeUserListenerReg: ListenerRegistration? = null
+    private var observedCloudUid: String = ""
+    private var flipJob: Job? = null
+    private var scrollPauseJob: Job? = null
+    private var isHomePopupOpen: Boolean = false
+    private var isHomeTouchingAvatar: Boolean = false
+    private var isHomeScrolling: Boolean = false
+    private var isCurrentlyShowingBitMe: Boolean = false
+    private var hasShownFirstFlip: Boolean = false
+    private var activeProfilePopupRefresh: (() -> Unit)? = null
+
+    private val pickHomePhotoLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val act = activity as? AppCompatActivity
+            if (act != null) {
+                MenuHelper.handleProfilePicUpload(act, uri)
+            }
+        }
+    }
 
     // Cloud-Rotator (100% Cloud-News & einheitliche Banner-Widgets)
     private var currentDashboardIndex = 0
@@ -283,12 +337,18 @@ class HomeFragment : Fragment() {
                 }
                 "studio_occupancy" -> {
                     val s = favoriteStudio
-                    val status = s?.occupancy?.ifBlank { "gut besucht" } ?: "keine Daten"
+                    val status = s?.occupancy?.ifBlank { "keine Live-Daten" } ?: "keine Live-Daten"
+                    val tsBerlin = formatHomeBerlinTime(now)
+                    val cleanTitle = w.title.replace(Regex("""^[^\p{L}\p{N}]+"""), "").trim().ifBlank { "Studio-Auslastung" }
                     val hoursLine = if (!s?.openingHours.isNullOrBlank()) "\nÖffnungszeiten: ${s?.openingHours}" else ""
                     rebuilt.add(
                         DashboardItem(
-                            title = w.title.ifBlank { "🏢 Studio Auslastung" },
-                            content = if (s != null) "${s.name}: $status\n\nStandort: ${s.name}\nAdresse: ${s.address}$hoursLine" else "Keine Studios aus der Cloud geladen.",
+                            title = cleanTitle,
+                            content = if (s != null) {
+                                "${s.name} · Quelle: Cloud (studios) · Stand: $tsBerlin\n\nStandort: ${s.name}\nAdresse: ${s.address}$hoursLine\nAktuelle Auslastung: $status\nQuelle: Cloud (studios) · Stand: $tsBerlin"
+                            } else {
+                                "Keine Studios aus der Cloud geladen · Stand: $tsBerlin"
+                            },
                             bgColor = "#1A1A22",
                             studioName = s?.name,
                             imageUrl = s?.bannerImageUrl?.ifBlank { null },
@@ -468,15 +528,21 @@ class HomeFragment : Fragment() {
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View? {
         val view = inflater.inflate(R.layout.fragment_home, container, false)
 
+        ivProfilePicContainer = view.findViewById(R.id.ivProfilePicContainer)
         ivProfilePic = view.findViewById(R.id.ivProfilePicHome)
+        ivProfileBitMe = view.findViewById(R.id.ivProfileBitMeHome)
         tvGreeting = view.findViewById(R.id.tvGreeting)
         ivVerified = view.findViewById(R.id.ivVerifiedHome)
-        tvUserLabel = view.findViewById(R.id.tvUserLabelHome)
         btnCheckIn = view.findViewById(R.id.btnCheckIn)
+        llHomeProfileSyncErr = view.findViewById(R.id.llHomeProfileSyncErr)
+        tvHomeProfileSyncErr = view.findViewById(R.id.tvHomeProfileSyncErr)
+        btnRetryHomeProfileSync = view.findViewById(R.id.btnRetryHomeProfileSync)
         val btnSteckbrief = view.findViewById<Button>(R.id.btnSteckbrief)
         val tvMemberSince = view.findViewById<TextView>(R.id.tvMemberSince)
         val btnNotifications = view.findViewById<View>(R.id.btnNotifications)
-        val btnBitMe = view.findViewById<View>(R.id.btnBitMe)
+        val nestedScroll = view.findViewById<NestedScrollView>(R.id.homeNestedScroll)
+
+        ivProfilePicContainer.cameraDistance = 8000f * resources.displayMetrics.density
 
         btnNotifications.setOnClickListener {
             showNotificationsBottomSheet()
@@ -500,22 +566,47 @@ class HomeFragment : Fragment() {
             }
         }
 
-        btnBitMe.setOnClickListener {
-            startActivity(Intent(requireContext(), BitMeEditorActivity::class.java))
-        }
-
-        // Suche / Freunde direkt öffnen durch Klick auf das Profilbild
-        ivProfilePic.setOnClickListener {
-            if (activity is AppCompatActivity) {
-                FriendSearchHelper.showFriendSearch(activity as AppCompatActivity, onlyAccepted = false)
+        btnRetryHomeProfileSync.setOnClickListener {
+            val uid = currentHomeUser?.uid?.trim().orEmpty()
+            if (uid.isNotEmpty()) {
+                setHomeProfileSyncError(null)
+                startLiveCloudUserListener(uid, forceRestart = true)
             }
         }
 
-        // observeCurrentUser handles these
-        // loadProfileImage()
-        // updateGreeting()
+        // Berührung pausiert Drehanimation sofort; Tippen öffnet großes Profilbild & BitMe Popup
+        ivProfilePicContainer.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    isHomeTouchingAvatar = true
+                    stopAvatarFlipLoop()
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isHomeTouchingAvatar = false
+                    scheduleAvatarFlipLoop()
+                }
+            }
+            false
+        }
+        ivProfilePicContainer.setOnClickListener {
+            showHomeProfileDisplayDialog()
+        }
+
+        nestedScroll?.setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (scrollY != oldScrollY) {
+                isHomeScrolling = true
+                stopAvatarFlipLoop()
+                scrollPauseJob?.cancel()
+                scrollPauseJob = viewLifecycleOwner.lifecycleScope.launch {
+                    delay(1200L)
+                    isHomeScrolling = false
+                    scheduleAvatarFlipLoop()
+                }
+            }
+        })
+
         observeCurrentUser()
-        
+
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
             if (user != null) {
@@ -543,10 +634,6 @@ class HomeFragment : Fragment() {
                 }
 
                 if (user.isGuest) {
-                    btnBitMe.alpha = 0.5f
-                    btnBitMe.setOnClickListener {
-                        Toast.makeText(requireContext(), "BitMe ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
-                    }
                     btnCheckIn.visibility = View.VISIBLE
                     btnCheckIn.setOnClickListener {
                         Toast.makeText(requireContext(), "Check-In exklusiv für Mitglieder.", Toast.LENGTH_SHORT).show()
@@ -576,6 +663,7 @@ class HomeFragment : Fragment() {
 
         parentFragmentManager.setFragmentResultListener("profile_updated", viewLifecycleOwner) { _, _ ->
             loadProfileImage()
+            activeProfilePopupRefresh?.invoke()
         }
 
         return view
@@ -818,44 +906,491 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun formatHomeBerlinTime(millis: Long): String {
+        val safe = if (millis > 0L) millis else System.currentTimeMillis()
+        val tz = TimeZone.getTimeZone("Europe/Berlin")
+        val sdf = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).apply { timeZone = tz }
+        val tzShort = if (tz.inDaylightTime(Date(safe))) "MESZ" else "MEZ"
+        return "${sdf.format(Date(safe))} Uhr ($tzShort)"
+    }
+
+    private fun setHomeProfileSyncError(message: String?) {
+        if (!isAdded) return
+        if (message.isNullOrBlank()) {
+            llHomeProfileSyncErr.visibility = View.GONE
+            tvHomeProfileSyncErr.text = ""
+        } else {
+            tvHomeProfileSyncErr.text = message
+            llHomeProfileSyncErr.visibility = View.VISIBLE
+        }
+    }
+
+    private fun isReducedMotionEnabled(): Boolean {
+        return try {
+            val scale = Settings.Global.getFloat(
+                requireContext().contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            )
+            scale <= 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun appendCacheBust(url: String, ts: Long): String {
+        val clean = url.trim()
+        if (clean.isEmpty() || ts <= 0L) return clean
+        if (!clean.startsWith("http://", true) && !clean.startsWith("https://", true)) return clean
+        if (clean.contains("v=")) return clean
+        return clean + (if (clean.contains("?")) "&v=" else "?v=") + ts
+    }
+
+    private fun effectivePhotoUrl(): String {
+        val raw = cloudPhotoUrl.ifBlank { currentHomeUser?.profileImageUri.orEmpty() }.trim()
+        if (raw.isEmpty() || raw == "default" || raw == "default_group") return ""
+        return appendCacheBust(raw, cloudPhotoUpdatedAt)
+    }
+
+    private fun effectiveBitMeUrl(): String {
+        if (currentHomeUser?.isGuest == true) return ""
+        val raw = cloudBitMeUrl.trim()
+        if (raw.isEmpty()) return ""
+        return appendCacheBust(raw, cloudBitMeUpdatedAt)
+    }
+
+    private fun effectiveDisplayMode(hasBitMe: Boolean): String {
+        return when (cloudDisplayMode) {
+            "photo", "bitme", "flip" -> cloudDisplayMode
+            else -> if (hasBitMe) "flip" else "photo"
+        }
+    }
+
+    private fun loadCachedHomeAvatarState(uid: String) {
+        if (uid.isBlank() || !isAdded) return
+        val prefs = requireContext().getSharedPreferences("home_avatar_cache_$uid", Context.MODE_PRIVATE)
+        cloudPhotoUrl = prefs.getString("photoUrl", "").orEmpty()
+        cloudPhotoUpdatedAt = prefs.getLong("photoUpdatedAt", 0L)
+        cloudBitMeUrl = prefs.getString("bitMeUrl", "").orEmpty()
+        cloudBitMeUpdatedAt = prefs.getLong("bitMeUpdatedAt", 0L)
+        cloudDisplayMode = prefs.getString("displayMode", "").orEmpty()
+        cloudDisplayModeUpdatedAt = prefs.getLong("displayModeUpdatedAt", 0L)
+    }
+
+    private fun saveCachedHomeAvatarState(uid: String) {
+        if (uid.isBlank() || !isAdded) return
+        requireContext().getSharedPreferences("home_avatar_cache_$uid", Context.MODE_PRIVATE)
+            .edit()
+            .putString("photoUrl", cloudPhotoUrl)
+            .putLong("photoUpdatedAt", cloudPhotoUpdatedAt)
+            .putString("bitMeUrl", cloudBitMeUrl)
+            .putLong("bitMeUpdatedAt", cloudBitMeUpdatedAt)
+            .putString("displayMode", cloudDisplayMode)
+            .putLong("displayModeUpdatedAt", cloudDisplayModeUpdatedAt)
+            .apply()
+    }
+
+    private fun startLiveCloudUserListener(uid: String, forceRestart: Boolean = false) {
+        if (uid.isBlank()) return
+        if (!forceRestart && observedCloudUid == uid && homeUserListenerReg != null) return
+        homeUserListenerReg?.remove()
+        observedCloudUid = uid
+        loadCachedHomeAvatarState(uid)
+        renderHomeAvatarStage()
+
+        homeUserListenerReg = Firebase.firestore.collection("users").document(uid)
+            .addSnapshotListener { snap, err ->
+                if (!isAdded) return@addSnapshotListener
+                if (err != null) {
+                    setHomeProfileSyncError("Profil & BitMe konnten nicht aus der Cloud synchronisiert werden.")
+                    return@addSnapshotListener
+                }
+                setHomeProfileSyncError(null)
+                if (snap == null || !snap.exists()) return@addSnapshotListener
+
+                val pic = snap.getString("profilePicUrl").orEmpty().trim()
+                val picTs = snap.getLong("photoUpdatedAt") ?: snap.getLong("updatedAt") ?: 0L
+                val bmUrl = snap.getString("bitMeImageUrl").orEmpty().trim()
+                val bmTs = snap.getLong("bitMeUpdatedAt") ?: 0L
+                val modeRaw = snap.getString("profileDisplayMode").orEmpty().trim()
+                val mode = if (modeRaw == "photo" || modeRaw == "bitme" || modeRaw == "flip") modeRaw else ""
+                val modeTs = snap.getLong("profileDisplayModeUpdatedAt") ?: 0L
+
+                val changed = pic != cloudPhotoUrl ||
+                    picTs != cloudPhotoUpdatedAt ||
+                    bmUrl != cloudBitMeUrl ||
+                    bmTs != cloudBitMeUpdatedAt ||
+                    mode != cloudDisplayMode ||
+                    modeTs != cloudDisplayModeUpdatedAt
+
+                cloudPhotoUrl = pic
+                cloudPhotoUpdatedAt = picTs
+                cloudBitMeUrl = bmUrl
+                cloudBitMeUpdatedAt = bmTs
+                cloudDisplayMode = mode
+                cloudDisplayModeUpdatedAt = modeTs
+                bitMeLoadFailed = false
+                saveCachedHomeAvatarState(uid)
+
+                if (changed) {
+                    renderHomeAvatarStage()
+                    activeProfilePopupRefresh?.invoke()
+                }
+            }
+    }
+
+    private fun stopAvatarFlipLoop() {
+        flipJob?.cancel()
+        flipJob = null
+    }
+
+    private fun isHomescreenVisibleForFlip(): Boolean {
+        return isAdded && isResumed && !isHidden && !isHomePopupOpen && !isHomeTouchingAvatar && !isHomeScrolling
+    }
+
+    private fun setFaceImmediately(showBitMe: Boolean) {
+        isCurrentlyShowingBitMe = showBitMe
+        ivProfilePicContainer.rotationY = 0f
+        ivProfilePic.alpha = 1f
+        ivProfileBitMe.alpha = 1f
+        if (showBitMe) {
+            ivProfilePic.visibility = View.GONE
+            ivProfileBitMe.visibility = View.VISIBLE
+        } else {
+            ivProfileBitMe.visibility = View.GONE
+            ivProfilePic.visibility = View.VISIBLE
+        }
+    }
+
+    private fun animateCoinFlipToBitMe(showBitMe: Boolean) {
+        if (!isAdded || isCurrentlyShowingBitMe == showBitMe) return
+        if (isReducedMotionEnabled()) {
+            // Systemeinstellung "Animationen reduzieren" respektieren: ruhiger Ueberblend-Wechsel ohne 3D-Drehung
+            val incoming = if (showBitMe) ivProfileBitMe else ivProfilePic
+            val outgoing = if (showBitMe) ivProfilePic else ivProfileBitMe
+            incoming.alpha = 0f
+            incoming.visibility = View.VISIBLE
+            incoming.animate().alpha(1f).setDuration(300L).start()
+            outgoing.animate().alpha(0f).setDuration(300L).withEndAction {
+                outgoing.visibility = View.GONE
+                outgoing.alpha = 1f
+                isCurrentlyShowingBitMe = showBitMe
+            }.start()
+            return
+        }
+
+        // Ruhige 3D-Muenzen-Drehung nach links um die senkrechte Y-Achse
+        ivProfilePicContainer.cameraDistance = 8000f * resources.displayMetrics.density
+        val firstHalf = ObjectAnimator.ofFloat(ivProfilePicContainer, "rotationY", 0f, -90f).apply {
+            duration = 360L
+            interpolator = AccelerateInterpolator()
+        }
+        val secondHalf = ObjectAnimator.ofFloat(ivProfilePicContainer, "rotationY", 90f, 0f).apply {
+            duration = 360L
+            interpolator = DecelerateInterpolator()
+        }
+        firstHalf.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (!isAdded) return
+                isCurrentlyShowingBitMe = showBitMe
+                ivProfilePic.visibility = if (showBitMe) View.GONE else View.VISIBLE
+                ivProfileBitMe.visibility = if (showBitMe) View.VISIBLE else View.GONE
+                secondHalf.start()
+            }
+        })
+        firstHalf.start()
+    }
+
+    private fun scheduleAvatarFlipLoop() {
+        stopAvatarFlipLoop()
+        if (!isAdded) return
+        val canShowBitMe = effectiveBitMeUrl().isNotBlank() && !bitMeLoadFailed
+        val mode = effectiveDisplayMode(canShowBitMe)
+
+        if (!canShowBitMe || mode == "photo") {
+            setFaceImmediately(false)
+            return
+        }
+        if (mode == "bitme") {
+            setFaceImmediately(true)
+            return
+        }
+        if (!isHomescreenVisibleForFlip()) return
+
+        flipJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isAdded) {
+                val waitMs = if (!hasShownFirstFlip) 2600L else 15000L
+                delay(waitMs)
+                if (!isHomescreenVisibleForFlip()) return@launch
+                if (effectiveBitMeUrl().isBlank() || bitMeLoadFailed || effectiveDisplayMode(true) != "flip") {
+                    setFaceImmediately(false)
+                    return@launch
+                }
+                hasShownFirstFlip = true
+                animateCoinFlipToBitMe(true)
+                delay(3600L)
+                if (!isAdded) return@launch
+                animateCoinFlipToBitMe(false)
+            }
+        }
+    }
+
+    private fun renderHomeAvatarStage() {
+        if (!isAdded) return
+        val photoUrl = effectivePhotoUrl()
+        val bitMeUrl = effectiveBitMeUrl()
+
+        if (photoUrl.isEmpty()) {
+            setDefaultIcon()
+        } else {
+            ivProfilePic.imageTintList = null
+            ivProfilePic.colorFilter = null
+            ivProfilePic.setPadding(0, 0, 0, 0)
+            Glide.with(this@HomeFragment)
+                .load(photoUrl)
+                .placeholder(R.drawable.ic_person)
+                .error(R.drawable.ic_person)
+                .circleCrop()
+                .into(ivProfilePic)
+        }
+
+        if (bitMeUrl.isNotEmpty()) {
+            Glide.with(this@HomeFragment)
+                .load(bitMeUrl)
+                .fitCenter()
+                .listener(object : RequestListener<Drawable> {
+                    override fun onLoadFailed(
+                        e: GlideException?,
+                        model: Any?,
+                        target: Target<Drawable>,
+                        isFirstResource: Boolean
+                    ): Boolean {
+                        bitMeLoadFailed = true
+                        stopAvatarFlipLoop()
+                        setFaceImmediately(false)
+                        activeProfilePopupRefresh?.invoke()
+                        return true
+                    }
+
+                    override fun onResourceReady(
+                        resource: Drawable,
+                        model: Any,
+                        target: Target<Drawable>?,
+                        dataSource: DataSource,
+                        isFirstResource: Boolean
+                    ): Boolean {
+                        bitMeLoadFailed = false
+                        return false
+                    }
+                })
+                .into(ivProfileBitMe)
+        } else {
+            ivProfileBitMe.setImageDrawable(null)
+            bitMeLoadFailed = false
+        }
+
+        val canShowBitMe = bitMeUrl.isNotEmpty() && !bitMeLoadFailed
+        val mode = effectiveDisplayMode(canShowBitMe)
+        setFaceImmediately(canShowBitMe && mode == "bitme")
+        scheduleAvatarFlipLoop()
+    }
+
+    private fun showHomeProfileDisplayDialog() {
+        val ctx = context ?: return
+        isHomePopupOpen = true
+        stopAvatarFlipLoop()
+
+        MenuFactory.createStandardMenu(ctx, R.layout.dialog_home_profile_display) { sheetView, dialog ->
+            val btnClose = sheetView.findViewById<ImageButton>(R.id.btnCloseHomeProfileSheet)
+            val ivPhoto = sheetView.findViewById<ImageView>(R.id.ivPopupHomePhoto)
+            val ivBitMe = sheetView.findViewById<ImageView>(R.id.ivPopupHomeBitMe)
+            val tvPhotoSub = sheetView.findViewById<TextView>(R.id.tvPopupPhotoSub)
+            val tvBitMeSub = sheetView.findViewById<TextView>(R.id.tvPopupBitMeSub)
+            val tvName = sheetView.findViewById<TextView>(R.id.tvPopupDisplayName)
+            val tvFallback = sheetView.findViewById<TextView>(R.id.tvPopupFallbackNotice)
+            val optPhoto = sheetView.findViewById<View>(R.id.optHomeModePhoto)
+            val optBitMe = sheetView.findViewById<View>(R.id.optHomeModeBitMe)
+            val optFlip = sheetView.findViewById<View>(R.id.optHomeModeFlip)
+            val rbPhoto = sheetView.findViewById<RadioButton>(R.id.rbHomeModePhoto)
+            val rbBitMe = sheetView.findViewById<RadioButton>(R.id.rbHomeModeBitMe)
+            val rbFlip = sheetView.findViewById<RadioButton>(R.id.rbHomeModeFlip)
+            val tvSaveStatus = sheetView.findViewById<TextView>(R.id.tvPopupSaveStatus)
+            val btnRetrySave = sheetView.findViewById<Button>(R.id.btnPopupRetrySave)
+            val btnEditBitMe = sheetView.findViewById<Button>(R.id.btnPopupEditBitMe)
+            val btnEditPhoto = sheetView.findViewById<Button>(R.id.btnPopupEditPhoto)
+
+            var lastFailedMode: String? = null
+            var isSaving = false
+
+            fun refreshPopupUi() {
+                if (!isAdded) return
+                val user = currentHomeUser
+                val isGuest = user?.isGuest == true
+                val photoUrl = effectivePhotoUrl()
+                val bitMeUrl = effectiveBitMeUrl()
+                val hasBitMe = bitMeUrl.isNotEmpty() && !bitMeLoadFailed
+                val mode = effectiveDisplayMode(hasBitMe)
+
+                tvName.text = user?.view_username?.ifBlank { "Sportler" } ?: "Sportler"
+
+                if (photoUrl.isEmpty()) {
+                    ivPhoto.setImageResource(R.drawable.ic_person)
+                    val pad = (22 * resources.displayMetrics.density).toInt()
+                    ivPhoto.setPadding(pad, pad, pad, pad)
+                    tvPhotoSub.text = "Noch kein eigenes Foto hinterlegt"
+                } else {
+                    ivPhoto.setPadding(0, 0, 0, 0)
+                    Glide.with(this@HomeFragment).load(photoUrl).placeholder(R.drawable.ic_person).circleCrop().into(ivPhoto)
+                    tvPhotoSub.text = "Aus der Cloud geladen"
+                }
+
+                if (hasBitMe) {
+                    ivBitMe.setPadding(4, 4, 4, 4)
+                    Glide.with(this@HomeFragment).load(bitMeUrl).fitCenter().into(ivBitMe)
+                    tvBitMeSub.text = if (cloudBitMeUpdatedAt > 0L) {
+                        "Stand: ${formatHomeBerlinTime(cloudBitMeUpdatedAt)}"
+                    } else {
+                        "Aus der Cloud geladen"
+                    }
+                } else {
+                    ivBitMe.setImageResource(R.drawable.ic_person)
+                    val pad = (22 * resources.displayMetrics.density).toInt()
+                    ivBitMe.setPadding(pad, pad, pad, pad)
+                    tvBitMeSub.text = if (bitMeLoadFailed) "BitMe aktuell nicht ladbar" else "Noch kein BitMe erstellt"
+                }
+
+                if (isGuest) {
+                    tvFallback.text = "Im Gast-Modus sind BitMe und Cloud-Speicherung deaktiviert. Melde dich an, um Foto und BitMe geräteübergreifend zu nutzen."
+                    tvFallback.visibility = View.VISIBLE
+                } else if (!hasBitMe && (mode == "bitme" || mode == "flip")) {
+                    tvFallback.text = if (bitMeLoadFailed) {
+                        "Dein BitMe konnte gerade nicht geladen werden – auf dem Homescreen wird deshalb ehrlich dein Foto gezeigt."
+                    } else {
+                        val modeLabel = if (mode == "bitme") "Mein BitMe" else "Abwechselnd"
+                        "Du hast „$modeLabel“ gewählt, aber aktuell ist kein BitMe gespeichert. Auf dem Homescreen wird deshalb ehrlich dein Foto gezeigt, bis du einen BitMe erstellst."
+                    }
+                    tvFallback.visibility = View.VISIBLE
+                } else {
+                    tvFallback.visibility = View.GONE
+                }
+
+                rbPhoto.isChecked = (mode == "photo")
+                rbBitMe.isChecked = (mode == "bitme")
+                rbFlip.isChecked = (mode == "flip")
+
+                optPhoto.isEnabled = !isGuest && !isSaving
+                optBitMe.isEnabled = !isGuest && !isSaving
+                optFlip.isEnabled = !isGuest && !isSaving
+                btnEditBitMe.text = if (hasBitMe) "BitMe bearbeiten" else "BitMe erstellen"
+                btnEditBitMe.isEnabled = !isGuest
+                btnEditPhoto.isEnabled = !isGuest
+
+                if (!isSaving && lastFailedMode == null) {
+                    btnRetrySave.visibility = View.GONE
+                    tvSaveStatus.text = when {
+                        isGuest -> "Gast-Modus · keine Cloud-Speicherung"
+                        cloudDisplayModeUpdatedAt > 0L -> "Gespeichert · Quelle: Cloud (users) · Stand: ${formatHomeBerlinTime(cloudDisplayModeUpdatedAt)}"
+                        else -> "Voreinstellung aktiv (${if (mode == "flip") "Abwechselnd" else "Mein Foto"}) · Quelle: Cloud (users)"
+                    }
+                }
+            }
+
+            fun saveDisplayModeToCloud(targetMode: String) {
+                val uid = currentHomeUser?.uid?.trim().orEmpty()
+                if (uid.isEmpty() || currentHomeUser?.isGuest == true || isSaving) return
+                isSaving = true
+                lastFailedMode = null
+                btnRetrySave.visibility = View.GONE
+                tvSaveStatus.text = "Speichere Auswahl in der Cloud…"
+                refreshPopupUi()
+
+                val nowMs = System.currentTimeMillis()
+                val payload = mapOf(
+                    "profileDisplayMode" to targetMode,
+                    "profileDisplayModeUpdatedAt" to nowMs,
+                    "useBitMeAvatar" to (targetMode == "bitme"),
+                    "updatedAt" to nowMs
+                )
+                Firebase.firestore.collection("users").document(uid)
+                    .set(payload, SetOptions.merge())
+                    .addOnSuccessListener {
+                        if (!isAdded) return@addOnSuccessListener
+                        isSaving = false
+                        lastFailedMode = null
+                        cloudDisplayMode = targetMode
+                        cloudDisplayModeUpdatedAt = nowMs
+                        saveCachedHomeAvatarState(uid)
+                        renderHomeAvatarStage()
+                        refreshPopupUi()
+                    }
+                    .addOnFailureListener {
+                        if (!isAdded) return@addOnFailureListener
+                        isSaving = false
+                        lastFailedMode = targetMode
+                        tvSaveStatus.text = "Auswahl nicht gespeichert: Cloud-Verbindung fehlgeschlagen."
+                        btnRetrySave.visibility = View.VISIBLE
+                        refreshPopupUi()
+                    }
+            }
+
+            optPhoto.setOnClickListener { saveDisplayModeToCloud("photo") }
+            optBitMe.setOnClickListener { saveDisplayModeToCloud("bitme") }
+            optFlip.setOnClickListener { saveDisplayModeToCloud("flip") }
+            btnRetrySave.setOnClickListener {
+                val m = lastFailedMode ?: return@setOnClickListener
+                saveDisplayModeToCloud(m)
+            }
+            btnEditBitMe.setOnClickListener {
+                if (currentHomeUser?.isGuest == true) {
+                    Toast.makeText(ctx, "BitMe ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                startActivity(Intent(ctx, BitMeEditorActivity::class.java))
+            }
+            btnEditPhoto.setOnClickListener {
+                if (currentHomeUser?.isGuest == true) {
+                    Toast.makeText(ctx, "Für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                pickHomePhotoLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            btnClose.setOnClickListener { dialog.dismiss() }
+
+            activeProfilePopupRefresh = { activity?.runOnUiThread { if (dialog.isShowing) refreshPopupUi() } }
+            dialog.setOnDismissListener {
+                activeProfilePopupRefresh = null
+                isHomePopupOpen = false
+                scheduleAvatarFlipLoop()
+            }
+            refreshPopupUi()
+        }.show()
+    }
+
     private fun observeCurrentUser() {
         lifecycleScope.launch {
             db.userDao().getCurrentUserFlow().collectLatest { user ->
                 user?.let {
-                    // Update Greeting
+                    currentHomeUser = it
+                    // Begrüßung + Verifiziert-Haken (ohne graues Status-Etikett auf dem Homescreen; Daten bleiben in Cloud unverändert!)
                     tvGreeting.text = "${getGreetingTimeText()}, ${it.view_username}"
-                    
-                    // Update Identity (Verified status & Label)
-                    UserUIHelper.applyFitnessKindIdentity(it, tvGreeting, ivVerified, tvUserLabel)
+                    UserUIHelper.applyFitnessKindIdentity(it, tvGreeting, ivVerified, null)
 
-                    // Special Label for non-members / non-guests (Interessenten)
-                    if (!it.isMember && !it.isGuest && !it.isAdmin) {
-                        tvUserLabel.text = "INTERESSENT"
-                        tvUserLabel.visibility = View.VISIBLE
-                        tvUserLabel.setBackgroundResource(R.drawable.bg_user_label) // Reusing existing background if available
-                        tvUserLabel.setTextColor(Color.WHITE)
-                    }
-
-                    // Update Profile Image
-                    val url = it.profileImageUri
-                    val isDefault = url == "default" || url == "default_group" || url.isNullOrEmpty()
-                    if (isDefault) {
-                        setDefaultIcon()
+                    // Live Cloud-Sync für Foto, BitMe & profileDisplayMode starten
+                    if (!it.isGuest && it.uid.isNotBlank()) {
+                        startLiveCloudUserListener(it.uid)
                     } else {
-                        ivProfilePic.imageTintList = null
-                        ivProfilePic.colorFilter = null
-                        ivProfilePic.setPadding(0, 0, 0, 0)
-                        Glide.with(this@HomeFragment)
-                            .load(url)
-                            .placeholder(R.drawable.ic_person)
-                            .circleCrop()
-                            .into(ivProfilePic)
+                        homeUserListenerReg?.remove()
+                        homeUserListenerReg = null
+                        observedCloudUid = ""
+                        cloudPhotoUrl = it.profileImageUri.orEmpty()
+                        cloudBitMeUrl = ""
+                        cloudDisplayMode = "photo"
+                        renderHomeAvatarStage()
                     }
 
                     // Update Buttons Visibility
                     val btnSteckbrief = view?.findViewById<Button>(R.id.btnSteckbrief)
                     val tvMemberSince = view?.findViewById<TextView>(R.id.tvMemberSince)
-                    val btnBitMe = view?.findViewById<View>(R.id.btnBitMe)
 
                     if (it.isAdmin || it.isMember) {
                         btnCheckIn.visibility = View.VISIBLE
@@ -881,18 +1416,9 @@ class HomeFragment : Fragment() {
                     }
 
                     if (it.isGuest) {
-                        btnBitMe?.alpha = 0.5f
-                        btnBitMe?.setOnClickListener {
-                            Toast.makeText(requireContext(), "BitMe ist für Gäste nicht verfügbar.", Toast.LENGTH_SHORT).show()
-                        }
                         btnCheckIn.visibility = View.VISIBLE
                         btnCheckIn.setOnClickListener {
                             Toast.makeText(requireContext(), "Check-In exklusiv für Mitglieder.", Toast.LENGTH_SHORT).show()
-                        }
-                    } else {
-                        btnBitMe?.alpha = 1.0f
-                        btnBitMe?.setOnClickListener {
-                            startActivity(Intent(requireContext(), BitMeEditorActivity::class.java))
                         }
                     }
                 }
@@ -927,21 +1453,13 @@ class HomeFragment : Fragment() {
     private fun loadProfileImage() {
         lifecycleScope.launch {
             val user = db.userDao().getCurrentUser()
-            val url = user?.profileImageUri
-            val isDefault = url == "default" || url == "default_group" || url.isNullOrEmpty()
-
-            if (isDefault) {
-                setDefaultIcon()
-            } else {
-                ivProfilePic.imageTintList = null
-                ivProfilePic.colorFilter = null
-                ivProfilePic.setPadding(0, 0, 0, 0)
-                Glide.with(this@HomeFragment)
-                    .load(url)
-                    .placeholder(R.drawable.ic_person)
-                    .circleCrop()
-                    .into(ivProfilePic)
+            if (user != null) {
+                currentHomeUser = user
+                if (cloudPhotoUrl.isBlank()) {
+                    cloudPhotoUrl = user.profileImageUri.orEmpty()
+                }
             }
+            renderHomeAvatarStage()
         }
     }
 
@@ -1077,8 +1595,30 @@ class HomeFragment : Fragment() {
         }.show()
     }
 
+    override fun onResume() {
+        super.onResume()
+        scheduleAvatarFlipLoop()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        stopAvatarFlipLoop()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (hidden) stopAvatarFlipLoop() else scheduleAvatarFlipLoop()
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
         rotatorJob?.cancel()
+        stopAvatarFlipLoop()
+        scrollPauseJob?.cancel()
+        scrollPauseJob = null
+        homeUserListenerReg?.remove()
+        homeUserListenerReg = null
+        observedCloudUid = ""
+        activeProfilePopupRefresh = null
     }
 }

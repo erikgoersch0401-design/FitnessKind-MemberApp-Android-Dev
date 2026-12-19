@@ -710,14 +710,10 @@ class JoinActivity : AppCompatActivity() {
 
     private fun isUsernameAvailable(name: String, onResult: (Boolean) -> Unit) {
         val normalized = name.lowercase().replace(" ", "")
-        firestore.collection("users")
-            .whereEqualTo("save_username", normalized)
-            .limit(1)
-            .get()
-            .addOnSuccessListener { query ->
-                onResult(query.isEmpty)
-            }
-            .addOnFailureListener { onResult(true) }
+        lifecycleScope.launch {
+            val available = FitnessKindAuthBridge.checkUsernameAvailable(normalized) ?: true
+            onResult(available)
+        }
     }
 
     private suspend fun getNextSequentialUid(prefix: String, counterDoc: String): String {
@@ -1229,16 +1225,46 @@ class JoinActivity : AppCompatActivity() {
                     password = SecurityHelper.hashPassword(etPassword.text.toString())
                 )
 
+                // Sicherstellen, dass eine echte Firebase-Auth-Sitzung aktiv ist, bevor Storage/Firestore beschrieben werden
+                val currentAuth = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                var resolvedProfile = profile
+                if (currentAuth == null && existingLocalUser == null) {
+                    val regResult = FitnessKindAuthBridge.registerAndSignIn(
+                        uid = profile.uid,
+                        saveUsername = profile.save_username,
+                        viewUsername = profile.view_username,
+                        passwordHash = profile.password,
+                        firstName = profile.firstName,
+                        lastName = profile.lastName,
+                        email = profile.email,
+                        gender = profile.gender,
+                        birthDate = profile.birthDate
+                    )
+                    if (!regResult.ok) {
+                        btnNext.isEnabled = true
+                        btnNext.text = getString(R.string.join_btn_finish)
+                        Toast.makeText(
+                            this@JoinActivity,
+                            regResult.errorGerman.ifBlank { "Registrierung fehlgeschlagen." },
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@launch
+                    }
+                    if (regResult.uid.isNotBlank() && regResult.uid != profile.uid) {
+                        resolvedProfile = profile.copy(uid = regResult.uid)
+                    }
+                }
+
                 // Generate PDF locally
-                val contractFile = ContractGenerator.generateMembershipContract(this@JoinActivity, profile)
+                val contractFile = ContractGenerator.generateMembershipContract(this@JoinActivity, resolvedProfile)
                 if (contractFile != null) {
-                    uploadContractAndProceed(profile, contractFile, existingLocalUser)
+                    uploadContractAndProceed(resolvedProfile, contractFile, existingLocalUser)
                 } else {
                     Toast.makeText(this@JoinActivity, "Vertrag konnte nicht als PDF gespeichert werden, fahre fort...", Toast.LENGTH_SHORT).show()
                     if (selectedImageUri != null) {
-                        uploadImageAndFinish(profile, existingLocalUser)
+                        uploadImageAndFinish(resolvedProfile, existingLocalUser)
                     } else {
-                        saveToFirestore(profile, existingLocalUser)
+                        saveToFirestore(resolvedProfile, existingLocalUser)
                     }
                 }
             } catch (e: Exception) {

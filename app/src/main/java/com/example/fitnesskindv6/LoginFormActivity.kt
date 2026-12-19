@@ -120,31 +120,54 @@ class LoginFormActivity : AppCompatActivity() {
         setLoading(true)
 
         lifecycleScope.launch {
-            // Regel: Bei manueller Eingabe ZUERST und NUR Cloud-Abfrage.
-            // Status wird ausschließlich aus `accountStatus` des Cloud-Dokuments gelesen (nie zurückgeschrieben).
+            // Regel: Bei manueller Eingabe ZUERST ueber die Firebase Custom-Token Auth Bridge anmelden,
+            // damit request.auth != null fuer alle gehaerteten firestore.rules & storage.rules aktiv ist.
             try {
-                val querySnapshot = Firebase.firestore.collection("users")
-                    .whereEqualTo("save_username", inputUser)
-                    .limit(1)
+                val hashedInput = if (isAlreadyHashed) inputPass else SecurityHelper.hashPassword(inputPass)
+                val authRes = FitnessKindAuthBridge.loginAndSignIn(
+                    username = inputUser,
+                    password = inputPass,
+                    isAlreadyHashed = isAlreadyHashed
+                )
+                if (!authRes.ok) {
+                    if (authRes.reason == "blocked") {
+                        setLoading(false)
+                        Toast.makeText(this@LoginFormActivity, "Dieses Konto wurde gesperrt.", Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
+                    if (authRes.reason == "not_found" || authRes.reason == "wrong_password") {
+                        if (offlineFallbackUser != null && authRes.reason == "not_found") {
+                            db.userDao().deleteUser(offlineFallbackUser)
+                            loadSavedProfiles()
+                            setLoading(false)
+                            Toast.makeText(this@LoginFormActivity, "Dieses Konto existiert nicht mehr in der Datenbank.", Toast.LENGTH_LONG).show()
+                            return@launch
+                        }
+                        setLoading(false)
+                        showErrorDialog()
+                        return@launch
+                    }
+                    throw IllegalStateException(authRes.errorGerman.ifBlank { "Auth-Bridge nicht erreichbar" })
+                }
+
+                val targetDocId = authRes.docId.ifBlank { authRes.uid }
+                val userDoc = Firebase.firestore.collection("users")
+                    .document(targetDocId)
                     .get(Source.SERVER)
                     .await()
-                
-                if (!querySnapshot.isEmpty) {
-                    val userDoc = querySnapshot.documents[0]
+
+                if (userDoc.exists()) {
                     if (userDoc.getBoolean("isBlocked") == true) {
                         setLoading(false)
                         Toast.makeText(this@LoginFormActivity, "Dieses Konto wurde gesperrt.", Toast.LENGTH_LONG).show()
                         return@launch
                     }
                     val remoteProfile = userDoc.toObject(UserProfile::class.java)
-                    val hashedInput = if (isAlreadyHashed) inputPass else SecurityHelper.hashPassword(inputPass)
-                    
-                    if (remoteProfile != null && remoteProfile.password == hashedInput) {
+                    if (remoteProfile != null) {
                         val userUid = if (remoteProfile.uid.isEmpty()) userDoc.id else remoteProfile.uid
                         val existingUser = db.userDao().getUserByUid(userUid)
 
                         // Single Source of Truth: Status ausschließlich aus `accountStatus` lesen.
-                        // Fehlt das Feld (noch nicht migriert), gilt "prospect" – nichts wird zurückgeschrieben.
                         val cloudAccountStatus = AccountStatus.fromFirestoreDocument(userDoc)
                         val derivedIsMember = cloudAccountStatus == AccountStatus.MEMBER
                         val derivedIsGuest = cloudAccountStatus == AccountStatus.GUEST
@@ -172,32 +195,14 @@ class LoginFormActivity : AppCompatActivity() {
                             account_since_date = remoteProfile.account_since_date
                         )
                         val newId = db.userDao().insertUser(newUser)
-                        
+
                         // Passwort verschlüsselt speichern (lokal verschlüsselt, Cloud gehasht)
                         val encPrefs = PrefsHelper.getEncryptedPrefs(this@LoginFormActivity)
                         encPrefs.edit().putString("password_$userUid", hashedInput).apply()
-                        
+
                         performLogin(newUser.copy(id = newId.toInt()))
                         return@launch
                     }
-                } else if (offlineFallbackUser != null && querySnapshot.metadata.isFromCache) {
-                    // Offline-Fallback für gespeicherte/biometrische Anmeldung:
-                    // Letzten bekannten lokalen accountStatus unverändert beibehalten.
-                    val fallbackStatus = offlineFallbackUser.effectiveAccountStatus
-                    performLogin(
-                        offlineFallbackUser.copy(
-                            accountStatus = fallbackStatus,
-                            isMember = fallbackStatus == AccountStatus.MEMBER,
-                            isGuest = fallbackStatus == AccountStatus.GUEST
-                        )
-                    )
-                    return@launch
-                } else if (offlineFallbackUser != null && !querySnapshot.metadata.isFromCache) {
-                    db.userDao().deleteUser(offlineFallbackUser)
-                    loadSavedProfiles()
-                    setLoading(false)
-                    Toast.makeText(this@LoginFormActivity, "Dieses Konto existiert nicht mehr in der Datenbank.", Toast.LENGTH_LONG).show()
-                    return@launch
                 }
             } catch (e: Exception) {
                 if (offlineFallbackUser != null) {

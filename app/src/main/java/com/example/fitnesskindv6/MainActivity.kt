@@ -125,6 +125,20 @@ class MainActivity : AppCompatActivity() {
             if (currentUser != null && !currentUser.isGuestAccount && currentUser.uid.isNotBlank()) {
                 val user = currentUser
                 try {
+                    if (com.google.firebase.auth.FirebaseAuth.getInstance().currentUser == null) {
+                        val encPrefs = PrefsHelper.getEncryptedPrefs(this@MainActivity)
+                        val savedPass = encPrefs.getString("password_${user.uid}", null)?.trim().orEmpty()
+                        if (savedPass.isNotEmpty() && user.save_username.isNotBlank()) {
+                            val isSha = savedPass.length == 64 && savedPass.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+                            withTimeoutOrNull(5000L) {
+                                FitnessKindAuthBridge.loginAndSignIn(
+                                    username = user.save_username,
+                                    password = savedPass,
+                                    isAlreadyHashed = isSha
+                                )
+                            }
+                        }
+                    }
                     val userDoc = withTimeoutOrNull(3500L) {
                         val direct = firestore.collection("users").document(user.uid).get(Source.SERVER).await()
                         if (direct.exists()) {

@@ -291,14 +291,19 @@ class RegisterActivity : AppCompatActivity() {
 
     private fun isUsernameAvailable(name: String, onResult: (Boolean) -> Unit) {
         val normalized = name.lowercase().replace(" ", "")
-        db.collection("users")
-            .whereEqualTo("save_username", normalized)
-            .limit(1)
-            .get()
-            .addOnSuccessListener { query ->
-                onResult(query.isEmpty)
+        lifecycleScope.launch {
+            val bridgeResult = FitnessKindAuthBridge.checkUsernameAvailable(normalized)
+            if (bridgeResult != null) {
+                onResult(bridgeResult)
+            } else {
+                db.collection("users")
+                    .whereEqualTo("save_username", normalized)
+                    .limit(1)
+                    .get()
+                    .addOnSuccessListener { query -> onResult(query.isEmpty) }
+                    .addOnFailureListener { onResult(true) }
             }
-            .addOnFailureListener { onResult(true) }
+        }
     }
 
     private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {
@@ -670,15 +675,36 @@ class RegisterActivity : AppCompatActivity() {
                 Toast.makeText(this, "Cloud antwortet nicht. Bitte Internet pruefen und erneut versuchen.", Toast.LENGTH_LONG).show()
             }
         }, 15000)
-        // Nutze die einzigartige UID als Dokument-ID. 
-        val docId = profile.uid
-        db.collection("users").document(docId).set(profile)
-            .addOnSuccessListener { saveLocallyAndFinish(profile) }
-            .addOnFailureListener { e: Exception ->
+        lifecycleScope.launch {
+            try {
+                val res = FitnessKindAuthBridge.registerAndSignIn(
+                    uid = profile.uid,
+                    saveUsername = profile.save_username,
+                    viewUsername = profile.view_username,
+                    passwordHash = profile.password,
+                    firstName = profile.firstName,
+                    lastName = profile.lastName,
+                    email = profile.email,
+                    gender = profile.gender,
+                    birthDate = profile.birthDate,
+                    favoriteStudio = profile.favoriteStudio
+                )
+                if (!res.ok) {
+                    btnNext.isEnabled = true
+                    btnNext.text = getString(R.string.register_btn_finish)
+                    Toast.makeText(this@RegisterActivity, res.errorGerman.ifBlank { "Registrierung fehlgeschlagen." }, Toast.LENGTH_LONG).show()
+                    return@launch
+                }
+                val finalProfile = if (res.uid.isNotBlank() && res.uid != profile.uid) {
+                    profile.copy(uid = res.uid)
+                } else profile
+                saveLocallyAndFinish(finalProfile)
+            } catch (e: Exception) {
                 btnNext.isEnabled = true
                 btnNext.text = getString(R.string.register_btn_finish)
-                Toast.makeText(this, getString(R.string.register_error_firestore, e.message), Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@RegisterActivity, getString(R.string.register_error_firestore, e.message), Toast.LENGTH_SHORT).show()
             }
+        }
     }
 
     private fun saveLocallyAndFinish(profile: UserProfile) {

@@ -75,6 +75,11 @@ object PrefsHelper {
         context.getSharedPreferences("user_data", Context.MODE_PRIVATE).edit().clear().apply()
         context.getSharedPreferences("security_prefs", Context.MODE_PRIVATE).edit().clear().apply()
         context.getSharedPreferences("notification_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+
+        try {
+            com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+        } catch (_: Exception) {
+        }
     }
 
     private fun createEncryptedPrefs(context: Context): SharedPreferences {

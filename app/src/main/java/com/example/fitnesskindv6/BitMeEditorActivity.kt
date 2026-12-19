@@ -3,22 +3,27 @@ package com.example.fitnesskindv6
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -26,6 +31,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.firestore
 import com.google.firebase.storage.FirebaseStorage
@@ -34,11 +40,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.util.UUID
 
 /**
  * FitnessKind BitMe Avatar Manager v3.0 (Android nativ, 1:1 zu WebApp & Windows Member App).
  * - Grosse zentrale 3D-Look Vorschau (~45 % Screen) mit Zoom (Ganzkoerper / Oberkoerper / Gesicht / Selfie)
- * - 3 Haupt-Reiter: Fashion | Kleiderschrank | Avatar
+ * - Haupt-Reiter: Foto zu 3D | Cloud-Sprites | Fashion | Kleiderschrank | Avatar | Selfie | Haustier | Szenerie
  * - Echte gerenderte Vorschau-Kacheln fuer Outfits, Kleidung, Haare, Gesicht, Posen, Selfie & Szenerien
  * - Rueckgaengig + Wiederholen, Abbrechen mit Warnung, Speichern in Storage (bitme_renders/{uid}/) + Firestore
  * - Laedt beim Oeffnen immer den letzten gespeicherten Cloud-Stand (profilePicUrl bleibt unberuehrt)
@@ -51,7 +58,7 @@ class BitMeEditorActivity : AppCompatActivity() {
     private val undoStack = ArrayDeque<BitMeProfileData>()
     private val redoStack = ArrayDeque<BitMeProfileData>()
 
-    private var mainTab = "fashion" // fashion | cloud_models | wardrobe | avatar | selfie | pet | scene
+    private var mainTab = "fashion" // photo_3d | cloud_models | fashion | wardrobe | avatar | selfie | pet | scene
     private var fashionFilter = "all" // all | sport | street | casual | saved | cloud
     private var wardrobeCat = "top" // top | jacket | bottom | dress | shoes | sport | glasses | headwear | watch | backpack | jewelry
     private var avatarCat = "face_cam" // face_cam | hair | beard_piercing | skin_ears | eyes_brows | nose_mouth | body
@@ -62,6 +69,39 @@ class BitMeEditorActivity : AppCompatActivity() {
     private var cloudCatalogResult: BitMeCloudCatalogResult? = null
     private var cloudCatalogLoading: Boolean = false
     private var cloudCategoryFilter: String = "all"
+
+    // BitMe Cloud-Generierung (API-Vertrag v1.0.0 — kein Hardcode der Worker-URL)
+    private var userAccountStatus: String = ""
+    private var userRole: String = ""
+    private var userTariffKey: String = "standard"
+    private var userIsGuest: Boolean = false
+    private var genPublicConfig: BitMePublicGenConfig = BitMePublicGenConfig()
+    private var genUsage: BitMeUsageState = BitMeUsageState()
+    private var activeGenJob: BitMeGenJobState? = null
+    private var activeJobListener: ListenerRegistration? = null
+    private var selectedSelfieBytes: ByteArray? = null
+    private var selectedSelfieInfo: String = ""
+    private var selectedGenPreset: String = "sport_fitness"
+    private var genConsentChecked: Boolean = false
+    private var genBusy: Boolean = false
+    private var genErrorMsg: String = ""
+
+    private val pickSelfieLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        genErrorMsg = ""
+        lifecycleScope.launch {
+            try {
+                val bytes = BitMeGeneratorClient.compressUriToJpeg(this@BitMeEditorActivity, uri)
+                selectedSelfieBytes = bytes
+                selectedSelfieInfo = "Foto bereit (${(bytes.size / 1024).coerceAtLeast(1)} KB, JPEG)"
+            } catch (e: Exception) {
+                selectedSelfieBytes = null
+                selectedSelfieInfo = ""
+                genErrorMsg = e.localizedMessage ?: "Das ausgewählte Foto konnte nicht verarbeitet werden."
+            }
+            if (mainTab == "photo_3d") renderSubCatsAndContent()
+        }
+    }
 
     private lateinit var ivPreviewMain: ImageView
     private lateinit var zoomBar: LinearLayout
@@ -230,6 +270,13 @@ class BitMeEditorActivity : AppCompatActivity() {
         refreshAll()
         loadLatestSavedBitMeFromCloud()
         loadCloudTemplates()
+        loadCloudGeneratorState()
+    }
+
+    override fun onDestroy() {
+        activeJobListener?.remove()
+        activeJobListener = null
+        super.onDestroy()
     }
 
     private fun applyChange(mutator: (BitMeProfileData) -> BitMeProfileData) {
@@ -285,6 +332,7 @@ class BitMeEditorActivity : AppCompatActivity() {
         val cloudCount = cloudCatalogResult?.models?.size ?: 0
         val cloudLabel = if (cloudCount > 0) "Cloud-Sprites ($cloudCount)" else "Cloud-Sprites"
         val tabs = listOf(
+            "photo_3d" to "Foto zu 3D",
             "cloud_models" to cloudLabel,
             "fashion" to "Fashion",
             "wardrobe" to "Kleiderschrank",
@@ -306,7 +354,7 @@ class BitMeEditorActivity : AppCompatActivity() {
                 setOnClickListener {
                     mainTab = id
                     val nextCam = when (id) {
-                        "cloud_models", "fashion", "pet", "scene" -> "full"
+                        "photo_3d", "cloud_models", "fashion", "pet", "scene" -> "full"
                         "selfie" -> "selfie"
                         "avatar" -> if (avatarCat == "body") "full" else "face"
                         else -> currentConfig.cameraView
@@ -324,6 +372,9 @@ class BitMeEditorActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
 
         when (mainTab) {
+            "photo_3d" -> {
+                renderPhoto3DContent()
+            }
             "cloud_models" -> {
                 val cats = listOf(
                     "all" to "Alle Cloud-Modelle",
@@ -1312,7 +1363,11 @@ class BitMeEditorActivity : AppCompatActivity() {
         }
 
     private fun loadLatestSavedBitMeFromCloud() {
-        val uid = getSharedPreferences("user_data", MODE_PRIVATE).getString("uid", null)?.trim().orEmpty()
+        val prefs = getSharedPreferences("user_data", MODE_PRIVATE)
+        val uid = prefs.getString("uid", null)?.trim().orEmpty()
+        userIsGuest = prefs.getBoolean("is_guest", false)
+        userAccountStatus = prefs.getString("accountStatus", "")?.trim().orEmpty()
+        userRole = prefs.getString("role", "")?.trim().orEmpty()
         if (uid.isEmpty()) return
         lifecycleScope.launch {
             try {
@@ -1320,6 +1375,18 @@ class BitMeEditorActivity : AppCompatActivity() {
                     Firebase.firestore.collection("users").document(uid).get().await()
                 }
                 if (doc.exists()) {
+                    userAccountStatus = doc.getString("accountStatus")?.trim().orEmpty().ifBlank { userAccountStatus }
+                    userRole = doc.getString("role")?.trim().orEmpty().ifBlank { userRole }
+                    userIsGuest = doc.getBoolean("isGuest") ?: userIsGuest
+                    userTariffKey = (
+                        doc.getString("membershipTariffId")
+                            ?: doc.getString("membershipId")
+                            ?: doc.getString("membershipType")
+                            ?: doc.getString("tariff")
+                            ?: doc.getString("tarif")
+                            ?: "standard"
+                        ).trim().ifBlank { "standard" }
+
                     @Suppress("UNCHECKED_CAST")
                     val map = doc.get("bitMeProfile") as? Map<String, Any>
                     currentStoragePath = doc.getString("bitMeImagePath") ?: ""
@@ -1330,11 +1397,367 @@ class BitMeEditorActivity : AppCompatActivity() {
                         undoStack.clear()
                         redoStack.clear()
                         refreshAll()
+                    } else if (mainTab == "photo_3d") {
+                        renderSubCatsAndContent()
                     }
                 }
             } catch (_: Exception) {
             }
         }
+    }
+
+    private fun loadCloudGeneratorState(forceServer: Boolean = false) {
+        val uid = getSharedPreferences("user_data", MODE_PRIVATE).getString("uid", null)?.trim().orEmpty()
+        lifecycleScope.launch {
+            try {
+                genPublicConfig = BitMeGeneratorClient.loadPublicConfig(forceServer)
+                if (uid.isNotEmpty()) {
+                    genUsage = BitMeGeneratorClient.loadUserUsage(uid)
+                    // Laufenden Job nach App-Neustart / Prozessende automatisch wieder aufnehmen
+                    var resumedJob: BitMeGenJobState? = null
+                    if (genPublicConfig.workerBaseUrl.startsWith("https://")) {
+                        val (workerJob, workerUsage) = BitMeGeneratorClient.fetchActiveJobFromWorker(
+                            this@BitMeEditorActivity,
+                            genPublicConfig.workerBaseUrl
+                        )
+                        if (workerUsage != null) genUsage = workerUsage
+                        resumedJob = workerJob
+                    }
+                    if (resumedJob == null) {
+                        val candidateId = genUsage.activeJobId.ifBlank {
+                            BitMeGeneratorClient.getPersistedJobId(this@BitMeEditorActivity)
+                        }
+                        if (candidateId.isNotBlank()) {
+                            resumedJob = BitMeGeneratorClient.loadJobById(candidateId)
+                        }
+                    }
+                    if (resumedJob != null) {
+                        applyJobUpdate(resumedJob)
+                        if (resumedJob.isRunning()) {
+                            attachJobObserver(resumedJob.jobId)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            if (mainTab == "photo_3d") renderSubCatsAndContent()
+        }
+    }
+
+    private fun attachJobObserver(jobId: String) {
+        activeJobListener?.remove()
+        if (jobId.isBlank()) return
+        BitMeGeneratorClient.savePersistedJobId(this, jobId)
+        activeJobListener = BitMeGeneratorClient.observeJob(jobId) { updated ->
+            runOnUiThread {
+                applyJobUpdate(updated)
+                if (mainTab == "photo_3d") renderSubCatsAndContent()
+            }
+        }
+    }
+
+    private fun applyJobUpdate(job: BitMeGenJobState) {
+        activeGenJob = job
+        if (job.status == "completed" && job.spriteFullUrl.isNotBlank()) {
+            BitMeGeneratorClient.clearPersistedJobId(this)
+            currentConfig = currentConfig.copy(
+                cloudModelId = job.jobId.ifBlank { "generated_3d" },
+                cloudModelTitle = "Mein 3D-BitMe",
+                cloudSpriteFullUrl = job.spriteFullUrl,
+                cloudSpriteHeadUrl = job.spriteHeadUrl.ifBlank { job.spriteFullUrl }
+            )
+            savedSnapshot = currentConfig
+            renderMainPreview(currentConfig.cameraView)
+        } else if (job.status == "failed") {
+            BitMeGeneratorClient.clearPersistedJobId(this)
+        }
+    }
+
+    private fun startPhoto3DJob() {
+        val uid = getSharedPreferences("user_data", MODE_PRIVATE).getString("uid", null)?.trim().orEmpty()
+        val bytes = selectedSelfieBytes ?: return
+        val workerUrl = genPublicConfig.workerBaseUrl
+        if (uid.isEmpty() || workerUrl.isBlank() || genBusy) return
+
+        genBusy = true
+        genErrorMsg = ""
+        renderSubCatsAndContent()
+
+        lifecycleScope.launch {
+            var uploadedPath = ""
+            try {
+                uploadedPath = BitMeGeneratorClient.uploadSelfiePrivate(uid, bytes)
+                val idemKey = "and_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(8)}"
+                val started = BitMeGeneratorClient.startJob(
+                    context = this@BitMeEditorActivity,
+                    workerBaseUrl = workerUrl,
+                    selfieStoragePath = uploadedPath,
+                    stylePreset = selectedGenPreset,
+                    consentAccepted = true,
+                    idempotencyKey = idemKey
+                )
+                selectedSelfieBytes = null
+                selectedSelfieInfo = ""
+                applyJobUpdate(started)
+                if (started.jobId.isNotBlank()) attachJobObserver(started.jobId)
+                Toast.makeText(
+                    this@BitMeEditorActivity,
+                    "3D-BitMe-Job gestartet – Fortschritt wird auch nach App-Neustart fortgesetzt.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (e: BitMeWorkerException) {
+                if (uploadedPath.isNotBlank()) {
+                    BitMeGeneratorClient.deleteSelfiePrivate(uploadedPath)
+                }
+                val suffix = if (e.nextStepDe.isNotBlank()) "\nNächster Schritt: ${e.nextStepDe}" else ""
+                genErrorMsg = (e.message ?: "Job konnte nicht gestartet werden.") + suffix
+            } catch (e: Exception) {
+                if (uploadedPath.isNotBlank()) {
+                    BitMeGeneratorClient.deleteSelfiePrivate(uploadedPath)
+                }
+                genErrorMsg = "Fehler beim Starten: ${e.localizedMessage ?: "Unbekannter Fehler"}"
+            } finally {
+                genBusy = false
+                if (mainTab == "photo_3d") renderSubCatsAndContent()
+            }
+        }
+    }
+
+    private fun renderPhoto3DContent() {
+        val eligibility = BitMeGeneratorClient.checkEligibility(userAccountStatus, userRole, userIsGuest)
+        val isEnabled = genPublicConfig.enabled && genPublicConfig.activeMotor != "disabled"
+        val isKilled = genPublicConfig.killSwitch
+        val workerUrl = genPublicConfig.workerBaseUrl
+        val monthlyLimit = BitMeGeneratorClient.resolveMonthlyLimit(genPublicConfig, userTariffKey)
+        val usedCount = genUsage.usedCount.coerceAtLeast(0)
+        val remaining = if (eligibility.isAdmin) Int.MAX_VALUE else (monthlyLimit - usedCount).coerceAtLeast(0)
+        val runningJob = activeGenJob?.isRunning() == true
+
+        fun makeCard(bgHex: String, borderHex: String): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dpPx(), 10.dpPx(), 12.dpPx(), 10.dpPx())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(bgHex))
+                setStroke(1.dpPx(), Color.parseColor(borderHex))
+                cornerRadius = 10.dpPx().toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 10.dpPx() }
+        }
+
+        // Kopfzeile
+        val header = makeCard("#161B26", "#2A3447")
+        header.addView(TextView(this).apply {
+            text = "1-Klick Foto zu 3D-BitMe (Cloud-Generierung)"
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+        val quotaLine = if (eligibility.isAdmin) {
+            "Monatskontingent: Unbegrenzt (Admin) · Max. 1 aktiver Job"
+        } else {
+            "Monatskontingent: $remaining von $monthlyLimit frei (verbraucht: $usedCount) · Fehler buchen zurück"
+        }
+        header.addView(TextView(this).apply {
+            text = "$quotaLine\nQuelle: ${genUsage.sourceLabel}\nStand: ${genPublicConfig.updatedAtBerlin.ifBlank { BitMeGeneratorClient.formatBerlinNow() }}"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(0, 6.dpPx(), 0, 0)
+        })
+        contentContainer.addView(header)
+
+        // Status- / Zugriffs-Banner
+        if (!eligibility.allowed) {
+            val wall = makeCard("#2A1215", "#E50914")
+            wall.addView(TextView(this).apply {
+                text = "Nur für aktive FitnessKind-Mitglieder\n\nDein Konto hat aktuell den Status (${eligibility.reason}). Für Gäste, Interessenten und ehemalige Mitglieder wird kein 3D-Job gestartet und es entstehen keine Kosten.\n\nNächster Schritt: Nutze weiterhin die kostenlosen Cloud-Sprites oder schalte eine aktive Mitgliedschaft am Studio-Empfang frei."
+                textSize = 12f
+                setTextColor(Color.parseColor("#FECACA"))
+            })
+            contentContainer.addView(wall)
+            return
+        }
+
+        if (isKilled) {
+            val kb = makeCard("#2A1215", "#EF4444")
+            kb.addView(TextView(this).apply {
+                text = "Not-Aus-Schalter aktiv: Die 3D-Cloud-Generierung wurde vom Studio-Admin vorübergehend gestoppt."
+                textSize = 12f
+                setTextColor(Color.parseColor("#FECACA"))
+            })
+            contentContainer.addView(kb)
+        } else if (!isEnabled) {
+            val db = makeCard("#261F10", "#F59E0B")
+            db.addView(TextView(this).apply {
+                text = "Aktuell im Studio Manager deaktiviert (System bleibt bis nach bestandenem Live-Test für Mitglieder pausiert)." +
+                    if (eligibility.isAdmin) "\nAdmin-Hinweis: Interner Admin-End-to-End-Test ist mit konfigurierter Worker-URL möglich." else ""
+                textSize = 12f
+                setTextColor(Color.parseColor("#FDE68A"))
+            })
+            contentContainer.addView(db)
+        }
+
+        // Aktiver oder letzter Job (inkl. Fortschritt nach App-Neustart)
+        activeGenJob?.let { job ->
+            val jobStatusText = when (job.status) {
+                "queued" -> "In Warteschlange (Cloud-Worker)"
+                "stylizing" -> "Schritt 1/3: Einheitliche FitnessKind-Vorlage (Vertex AI)"
+                "generating_3d" -> "Schritt 2/3: 3D-Figur wird in der Cloud erzeugt"
+                "rendering_sprites" -> "Schritt 3/3: 512x512 Sprites & Qualitäts-Check"
+                "completed" -> "Fertig – 3D-BitMe erfolgreich übernommen"
+                "failed" -> "Fehlgeschlagen – Kontingent zurückgebucht"
+                else -> job.status
+            }
+            val border = when (job.status) {
+                "failed" -> "#EF4444"
+                "completed" -> "#22C55E"
+                else -> "#3B82F6"
+            }
+            val jb = makeCard("#0F172A", border)
+            jb.addView(TextView(this).apply {
+                text = "$jobStatusText (${job.progress.coerceIn(0, 100)} %)"
+                textSize = 12.5f
+                setTextColor(Color.WHITE)
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            jb.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                progress = job.progress.coerceIn(0, 100)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 6.dpPx(); bottomMargin = 4.dpPx() }
+            })
+            jb.addView(TextView(this).apply {
+                text = "Job-ID: ${job.jobId} · Stand: ${job.updatedAtBerlin}"
+                textSize = 11f
+                setTextColor(Color.parseColor("#94A3B8"))
+            })
+            if (job.status == "failed") {
+                jb.addView(TextView(this).apply {
+                    text = "Ursache: ${job.errorMessageDe.ifBlank { "Erzeugung fehlgeschlagen." }}\nNächster Schritt: ${job.nextStepDe.ifBlank { "Bitte erneut mit einem gut beleuchteten Frontfoto versuchen." }}" +
+                        if (job.quotaRefunded) "\nDein Monatskontingent wurde automatisch zurückgebucht." else ""
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#FCA5A5"))
+                    setPadding(0, 6.dpPx(), 0, 0)
+                })
+            } else if (job.status == "completed" && job.spriteFullUrl.isNotBlank()) {
+                jb.addView(TextView(this).apply {
+                    text = "Dein 3D-BitMe (512x512 Sprite) wurde automatisch übernommen. Dein normales Profilbild (profilePicUrl) bleibt unberührt."
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#86EFAC"))
+                    setPadding(0, 6.dpPx(), 0, 0)
+                })
+            }
+            contentContainer.addView(jb)
+        }
+
+        if (genErrorMsg.isNotBlank()) {
+            val eb = makeCard("#2A1215", "#EF4444")
+            eb.addView(TextView(this).apply {
+                text = genErrorMsg
+                textSize = 12f
+                setTextColor(Color.parseColor("#FECACA"))
+            })
+            contentContainer.addView(eb)
+        }
+
+        // Stil-Auswahl
+        val form = makeCard("#161B26", "#2A3447")
+        form.addView(TextView(this).apply {
+            text = "1. Stil-Vorlage wählen"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 0, 0, 6.dpPx())
+        })
+        val presetRow = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val presetInner = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val presets = listOf(
+            "sport_fitness" to "Sport & Fitness",
+            "casual_street" to "Casual Street",
+            "studio_coach" to "Studio Coach",
+            "athletic" to "Athletisch"
+        )
+        for ((pid, plabel) in presets) {
+            presetInner.addView(makeSubChip(plabel, selectedGenPreset == pid) {
+                selectedGenPreset = pid
+                renderSubCatsAndContent()
+            })
+        }
+        presetRow.addView(presetInner)
+        form.addView(presetRow)
+
+        // Foto-Auswahl
+        form.addView(TextView(this).apply {
+            text = "2. Front-Selfie auswählen (privat, max. 5 MB, sofortige Löschung)"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setPadding(0, 12.dpPx(), 0, 6.dpPx())
+        })
+        val pickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        pickRow.addView(makePillButton("Foto auswählen", "#1E293B", "#F8FAFC") {
+            pickSelfieLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        })
+        pickRow.addView(TextView(this).apply {
+            text = selectedSelfieInfo.ifBlank { "Noch kein Foto ausgewählt" }
+            textSize = 11.5f
+            setTextColor(if (selectedSelfieBytes != null) Color.parseColor("#86EFAC") else Color.parseColor("#94A3B8"))
+            setPadding(8.dpPx(), 0, 0, 0)
+        })
+        form.addView(pickRow)
+
+        // Ehrliche DSGVO-Einwilligung (nennt Meshy / Tripo3D explizit)
+        val consentCheck = CheckBox(this).apply {
+            isChecked = genConsentChecked
+            text = "Einwilligung & Datenschutz: ${genPublicConfig.privacyNoticeText}"
+            textSize = 11f
+            setTextColor(Color.parseColor("#CBD5E1"))
+            setPadding(4.dpPx(), 10.dpPx(), 4.dpPx(), 8.dpPx())
+            setOnCheckedChangeListener { _, checked ->
+                genConsentChecked = checked
+                renderSubCatsAndContent()
+            }
+        }
+        form.addView(consentCheck)
+
+        val canStart = !isKilled
+            && (isEnabled || eligibility.isAdmin)
+            && workerUrl.startsWith("https://")
+            && !runningJob
+            && !genBusy
+            && (eligibility.isAdmin || remaining > 0)
+            && selectedSelfieBytes != null
+            && genConsentChecked
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 8.dpPx(), 0, 0)
+        }
+        val btnStart = makePillButton(
+            if (genBusy) "Startet Cloud-Job…" else "3D-BitMe jetzt erstellen",
+            if (canStart) "#E50914" else "#334155",
+            "#FFFFFF"
+        ) {
+            if (canStart) startPhoto3DJob()
+        }.apply {
+            this.isEnabled = canStart
+            this.alpha = if (canStart) 1f else 0.5f
+        }
+        val btnReload = makePillButton("Status prüfen", "#1E293B", "#E2E8F0") {
+            loadCloudGeneratorState(forceServer = true)
+        }
+        btnRow.addView(btnStart)
+        btnRow.addView(btnReload)
+        form.addView(btnRow)
+
+        contentContainer.addView(form)
     }
 
     private fun loadCloudTemplates(forceServer: Boolean = false) {

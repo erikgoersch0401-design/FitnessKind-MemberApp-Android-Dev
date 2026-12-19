@@ -1,80 +1,446 @@
 rules_version = '2';
-// WICHTIG: Storage-Regeln im Firebase Console Bereich "Storage -> Regeln" veroeffentlichen (NICHT unter Firestore!).
+// FitnessKind Firebase Storage Security Rules (fitnessapp-c2e81.firebasestorage.app)
+// - Strikte RBAC- & Coding-Only-Isolation 1:1 zu firestore.rules (Storage v2 Cross-Service Lookups)
+// - Chat- & Gruppen-Medien strikt teilnehmer-/gruppenbezogen (kein globales Lesen/Listen)
+// - Oeffentliche Assets nur `allow get: if true` (kein unauthentifiziertes `list` / Directory Enumeration)
+// - Nur sichere Raster-Bildformate (kein image/svg+xml XSS), Groessenuntergrenze > 0 Bytes
+// - Roh-Selfies (bitme_selfie_inputs) und Nutzer-GLBs (bitme_private_glb) strikt privat
+// - Explizite Standard-Sperre fuer alle unbekannten Pfade
 service firebase.storage {
   match /b/{bucket}/o {
-    // Bestehende Chat- und Experience-Medien
-    match /chat_media/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 25 * 1024 * 1024;
+
+    // ========================================================================
+    // Auth-, Isolations- & Rollen-Helfer (1:1 zu firestore.rules)
+    // ========================================================================
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    // Community-Kommentare (Bilder, GIFs & Sprachnachrichten)
-    match /experience_comments/{postId}/{fileName} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 15 * 1024 * 1024
+    function isCodingUser() {
+      return isAuthenticated() && (
+        ('codingOnly' in request.auth.token && request.auth.token.codingOnly == true) ||
+        ('role' in request.auth.token && request.auth.token.role == 'together_coding') ||
+        firestore.exists(/databases/(default)/documents/together_coding_users/$(request.auth.uid))
+      );
+    }
+
+    // Erfordert zwingend bestehendes, aktives, nicht gesperrtes Dokument (kein Revocation-Bypass nach Loeschung)
+    function isActiveCodingUser() {
+      return isCodingUser()
+        && firestore.exists(/databases/(default)/documents/together_coding_users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/together_coding_users/$(request.auth.uid)).data.get('active', false) == true
+        && firestore.get(/databases/(default)/documents/together_coding_users/$(request.auth.uid)).data.get('isBlocked', false) != true;
+    }
+
+    function isCodingMaintainer() {
+      return isActiveCodingUser()
+        && firestore.get(/databases/(default)/documents/together_coding_users/$(request.auth.uid)).data.get('role', '') in ['coder', 'maintainer', 'coding_admin'];
+    }
+
+    function isStandardUser() {
+      return isAuthenticated()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && !isCodingUser();
+    }
+
+    function isOwner(userId) {
+      return isStandardUser() && request.auth.uid == userId;
+    }
+
+    function hasActiveWebtoolAdminDoc() {
+      return firestore.exists(/databases/(default)/documents/webtool_admins/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data.get('isBlocked', false) != true
+        && firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data.get('deleted', false) != true;
+    }
+
+    function getAdminDocData() {
+      return firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isStandardUser() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin']) ||
+        (
+          hasActiveWebtoolAdminDoc() && (
+            ('isAdmin' in getAdminDocData() && getAdminDocData().isAdmin == true) ||
+            ('role' in getAdminDocData() && getAdminDocData().role in ['super_admin', 'admin', 'studio_admin'])
+          )
+        )
+      );
+    }
+
+    function isStaff() {
+      return isStandardUser() && (
+        isAdmin() ||
+        ('staff' in request.auth.token && request.auth.token.staff == true) ||
+        ('role' in request.auth.token && request.auth.token.role in ['staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']) ||
+        (
+          hasActiveWebtoolAdminDoc() &&
+          'isWebToolAdmin' in getAdminDocData() &&
+          getAdminDocData().isWebToolAdmin == true
+        )
+      );
+    }
+
+    function isFinanceAdmin() {
+      return isStandardUser() && (
+        ('financeAdmin' in request.auth.token && request.auth.token.financeAdmin == true) ||
+        isAdmin() ||
+        ('role' in request.auth.token && request.auth.token.role == 'finance_admin') ||
+        (
+          hasActiveWebtoolAdminDoc() && (
+            ('role' in getAdminDocData() && getAdminDocData().role == 'finance_admin') ||
+            (
+              'permissions' in getAdminDocData() &&
+              getAdminDocData().permissions is map && (
+                ('finanzen' in getAdminDocData().permissions && getAdminDocData().permissions.finanzen == true) ||
+                ('finance' in getAdminDocData().permissions && getAdminDocData().permissions.finance == true) ||
+                ('payments' in getAdminDocData().permissions && getAdminDocData().permissions.payments == true) ||
+                ('sepa' in getAdminDocData().permissions && getAdminDocData().permissions.sepa == true)
+              )
+            )
+          )
+        )
+      );
+    }
+
+    // Teilnehmer-Pruefung fuer private Direct-Chats (1:1 zu firestore.rules Abschnitt 9)
+    function isDirectChatParticipant(chatId) {
+      return isStandardUser()
+        && firestore.exists(/databases/(default)/documents/direct_chats/$(chatId))
         && (
-          request.resource.contentType.matches('image/.*')
-          || request.resource.contentType.matches('audio/.*')
+          request.auth.uid in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) ||
+          (isStaff() && 'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []))
         );
     }
 
-    // Ticket-Management Kanaele (WhatsApp, Telegram, E-Mail & Chat Anhaenge: Bild, Video, PDF, Audio)
-    match /channel_media/{channel}/{ticketId}/{fileName} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 25 * 1024 * 1024
+    function isDirectChatStaffAuthorized(chatId) {
+      return isStaff()
+        && firestore.exists(/databases/(default)/documents/direct_chats/$(chatId))
+        && 'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []);
+    }
+
+    // Gruppen-Mitgliedschaftspruefung ausschliesslich ueber autoritatives groups/{groupId}-Dokument (kein self-writable users.groupIds)
+    function isGroupMember(groupId) {
+      return isStandardUser()
+        && firestore.exists(/databases/(default)/documents/groups/$(groupId))
         && (
-          request.resource.contentType.matches('image/.*')
-          || request.resource.contentType.matches('video/.*')
-          || request.resource.contentType.matches('audio/.*')
-          || request.resource.contentType == 'application/pdf'
+          (
+            firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('members', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('members', [])
+          ) || (
+            firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('memberUids', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('memberUids', [])
+          )
         );
     }
 
-    // Profilbilder, Kategorie-Fotos, interne Studiofotos & Ticket-PDF-Archiv
-    match /profile_pics/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+    // ========================================================================
+    // Inhalts- & Groessenpruefungen (kein SVG-XSS, keine 0-Byte-Uploads)
+    // ========================================================================
+    function isNonEmptyUnder(maxBytes) {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= maxBytes;
     }
 
-    match /internal_photos/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+    function isSafeRasterImage() {
+      return request.resource != null
+        && request.resource.contentType in [
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+          'image/gif',
+          'image/heic',
+          'image/avif'
+        ];
+    }
+
+    function isSafeAudio() {
+      return request.resource != null
+        && request.resource.contentType in [
+          'audio/mpeg',
+          'audio/mp3',
+          'audio/mp4',
+          'audio/m4a',
+          'audio/aac',
+          'audio/ogg',
+          'audio/webm',
+          'audio/wav',
+          'audio/x-wav'
+        ];
+    }
+
+    function isSafeVideo() {
+      return request.resource != null
+        && request.resource.contentType in [
+          'video/mp4',
+          'video/webm',
+          'video/quicktime',
+          'video/3gpp'
+        ];
+    }
+
+    function isPdf() {
+      return request.resource != null
+        && request.resource.contentType == 'application/pdf';
+    }
+
+    function isSafeMediaOrPdf() {
+      return isSafeRasterImage() || isSafeAudio() || isSafeVideo() || isPdf();
+    }
+
+    // ========================================================================
+    // 1. BitMe Cloud-Generierung & Sprites (Aufgabe 2)
+    // ========================================================================
+
+    // Roh-Selfie-Eingaben (STRIKT PRIVAT: kein Client-Read, nur Owner-Upload Bild <= 5 MB, sofortige Auto-Loeschung + 24h-Lifecycle)
+    match /bitme_selfie_inputs/{userId}/{fileName} {
+      allow read: if false;
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && isNonEmptyUnder(5 * 1024 * 1024)
+        && request.resource.contentType in ['image/jpeg', 'image/png', 'image/webp'];
+    }
+
+    // Private erzeugte Nutzer-GLBs (STRIKT SERVERSEITIG: kein Client-Lesen/Schreiben, keine oeffentliche Download-URL)
+    match /bitme_private_glb/{userId}/{fileName} {
+      allow read, write: if false;
+    }
+
+    // Gerenderte Nutzer-BitMe-Sprites (512x512 PNG/GIF/WebP, strikt getrennt von profile_pics)
+    match /bitme_renders/{userId}/{fileName} {
+      allow get: if true;
+      allow list: if isOwner(userId) || isStaff();
+      allow delete: if isOwner(userId) || isAdmin();
+      allow create, update: if isOwner(userId)
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && request.resource.contentType in ['image/png', 'image/gif', 'image/webp'];
+    }
+
+    // Studio-BitMe-Vorlagen, Cloud-Sprites & Katalog-Manifest (nur Admin darf schreiben/loeschen)
+    match /bitme_templates/{fileName} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && request.resource.contentType in ['image/png', 'image/gif', 'image/webp', 'application/json'];
+    }
+
+    // Meshy Cloud-Quellmodelle (GLB, nur Admin-Lesen / Admin-SDK-Sync, kein Client-Write)
+    match /bitme_meshy_glb/{fileName} {
+      allow get, list: if isAdmin();
+      allow write, delete: if false;
+    }
+
+    // ========================================================================
+    // 2. Profilbilder & Studio-Markenmedien (kein unauthentifiziertes `list`)
+    // ========================================================================
+
+    match /profile_pics/{userId}/{fileName} {
+      allow get: if true;
+      allow list: if isOwner(userId) || isStaff();
+      allow create, update: if (isOwner(userId) || isStaff())
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow delete: if isOwner(userId) || isStaff();
+    }
+
+    // Legacy-flache Profilbilder: nur eigener UID-Praefix mit Trennzeichen ohne Filename-Squatting
+    match /profile_pics/{fileName} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if isStandardUser()
+        && resource == null
+        && fileName.size() > request.auth.uid.size() + 1
+        && fileName[0:request.auth.uid.size()] == request.auth.uid
+        && fileName[request.auth.uid.size():request.auth.uid.size() + 1] in ['_', '.', '-']
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow update, delete: if isStaff();
+    }
+
+    match /group_profiles/{groupId}/{fileName} {
+      allow get: if true;
+      allow list: if isGroupMember(groupId) || isStaff();
+      allow create: if (isGroupMember(groupId) || isStaff())
+        && resource == null
+        && isNonEmptyUnder(5 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow update, delete: if isStaff();
+    }
+
+    match /banners/{allPaths=**} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(25 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow delete: if isAdmin() || isStaff();
     }
 
     match /category_photos/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+      allow get: if true;
+      allow list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow delete: if isAdmin() || isStaff();
+    }
+
+    match /brand_media/{allPaths=**} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create, update: if isAdmin()
+        && isNonEmptyUnder(20 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // 3. Private Direct-Chat-, Gruppen-, Community- & Kundenservice-Medien
+    // ========================================================================
+
+    match /chat_images/{chatId}/{fileName} {
+      allow get: if isDirectChatParticipant(chatId);
+      allow list: if false;
+      allow create: if isDirectChatParticipant(chatId)
+        && resource == null
+        && isNonEmptyUnder(50 * 1024 * 1024)
+        && isSafeMediaOrPdf();
+      allow update, delete: if isDirectChatStaffAuthorized(chatId);
+    }
+
+    match /chat_media/{chatId}/{fileName} {
+      allow get: if isDirectChatParticipant(chatId);
+      allow list: if false;
+      allow create: if isDirectChatParticipant(chatId)
+        && resource == null
+        && isNonEmptyUnder(50 * 1024 * 1024)
+        && isSafeMediaOrPdf();
+      allow update, delete: if isDirectChatStaffAuthorized(chatId);
+    }
+
+    match /group_media/{groupId}/{fileName} {
+      allow get: if isGroupMember(groupId) || isStaff();
+      allow list: if false;
+      allow create: if (isGroupMember(groupId) || isStaff())
+        && resource == null
+        && isNonEmptyUnder(50 * 1024 * 1024)
+        && isSafeMediaOrPdf();
+      allow update, delete: if isStaff();
+    }
+
+    match /service_media/{userId}/{fileName} {
+      allow get: if isOwner(userId) || isStaff();
+      allow list: if isOwner(userId) || isStaff();
+      allow create, update: if (isOwner(userId) || isStaff())
+        && isNonEmptyUnder(50 * 1024 * 1024)
+        && isSafeMediaOrPdf();
+      allow delete: if isOwner(userId) || isStaff();
+    }
+
+    match /experience_comments/{postId}/{fileName} {
+      allow get: if isStandardUser()
+        && firestore.exists(/databases/(default)/documents/experience_posts/$(postId));
+      allow list: if isStaff();
+      allow create: if isStandardUser()
+        && resource == null
+        && firestore.exists(/databases/(default)/documents/experience_posts/$(postId))
+        && isNonEmptyUnder(15 * 1024 * 1024)
+        && (isSafeRasterImage() || isSafeAudio());
+      allow update, delete: if isStaff();
+    }
+
+    // ========================================================================
+    // 4. Interne Studio-, Ticket-, Vertrags-, Finanz- & AB-Dateien (Staff/Admin)
+    // ========================================================================
+
+    match /channel_media/{channel}/{ticketId}/{fileName} {
+      allow get, list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(25 * 1024 * 1024)
+        && isSafeMediaOrPdf();
+      allow delete: if isAdmin();
+    }
+
+    match /internal_photos/{allPaths=**} {
+      allow get, list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow delete: if isAdmin() || isStaff();
+    }
+
+    // Unterschriebene Vertrags-PDFs: unveraenderlich nach Neuanlage, kein Client-Read
+    match /contracts/{fileName} {
+      allow read: if false;
+      allow create: if isStaff()
+        && resource == null
+        && isNonEmptyUnder(10 * 1024 * 1024)
+        && isPdf();
+      allow update, delete: if false;
     }
 
     match /ticket_pdfs/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 25 * 1024 * 1024
-        && request.resource.contentType == 'application/pdf';
+      allow get, list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(25 * 1024 * 1024)
+        && isPdf();
+      allow delete: if isAdmin();
     }
 
-    // Rechnungen & Quittungen als PDF (Bezahl-Bereich)
     match /payment_pdfs/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 15 * 1024 * 1024
-        && request.resource.contentType == 'application/pdf';
+      allow get, list: if isFinanceAdmin();
+      allow create, update: if isFinanceAdmin()
+        && isNonEmptyUnder(15 * 1024 * 1024)
+        && isPdf();
+      allow delete: if isAdmin();
     }
 
-    // Zentrale Pakete & Builds aus FitnessKind Together Coding
+    match /voicemail_audio/{allPaths=**} {
+      allow get, list: if isStaff();
+      allow create, update: if isStaff()
+        && isNonEmptyUnder(25 * 1024 * 1024)
+        && isSafeAudio();
+      allow delete: if isAdmin() || isStaff();
+    }
+
+    // ========================================================================
+    // 5. Together Coding Pakete (nur Admin oder aktiver Coder/Maintainer; kein Viewer-Write)
+    // ========================================================================
+
     match /together_coding_packages/{allPaths=**} {
-      allow read: if true;
-      allow write: if request.resource != null
-        && request.resource.size < 100 * 1024 * 1024;
+      allow get, list: if isAdmin() || isActiveCodingUser();
+      allow create: if (isAdmin() || isCodingMaintainer())
+        && resource == null
+        && isNonEmptyUnder(100 * 1024 * 1024)
+        && request.resource.contentType in [
+          'application/zip',
+          'application/octet-stream',
+          'application/json',
+          'application/gzip',
+          'application/x-gzip'
+        ];
+      allow update: if isAdmin()
+        && isNonEmptyUnder(100 * 1024 * 1024)
+        && request.resource.contentType in [
+          'application/zip',
+          'application/octet-stream',
+          'application/json',
+          'application/gzip',
+          'application/x-gzip'
+        ];
+      allow delete: if isAdmin();
+    }
+
+    // ========================================================================
+    // Standard-Sperre fuer alle nicht ausdruecklich freigegebenen Pfade
+    // ========================================================================
+    match /{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

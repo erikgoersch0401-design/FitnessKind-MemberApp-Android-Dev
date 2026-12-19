@@ -154,6 +154,7 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.analytics)
     implementation("com.google.firebase:firebase-storage")
+    implementation("com.google.firebase:firebase-auth")
     
     // Google AI SDK
     implementation("com.google.ai.client.generativeai:generativeai:0.9.0")

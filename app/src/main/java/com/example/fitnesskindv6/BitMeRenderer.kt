@@ -85,78 +85,97 @@ data class BitMeProfileData(
     val selfieBg: String = "use_scene",
     val savedOutfits: List<SavedBitMeOutfit> = emptyList(),
     val promptUsed: String = "",
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val cloudModelId: String = "",
+    val cloudModelTitle: String = "",
+    val cloudSpriteFullUrl: String = "",
+    val cloudSpriteHeadUrl: String = "",
+    val cloudCatalogVersion: String = "",
+    val cloudSyncedAtBerlin: String = ""
 ) : Serializable {
 
-    // Kompaktes Cloud-Schema mit exakt 27 Top-Level-Keys (Firestore Rules <= 35 Keys, 1:1 kompatibel mit WebApp & Windows)
-    fun toFirestoreMap(): Map<String, Any> = mapOf(
-        "version" to version.coerceAtLeast(3),
-        "engineVersion" to "3.1.0",
-        "license" to "FitnessKind Eigenentwicklung (lizenzfrei)",
-        "archetype" to archetype,
-        "gender" to gender,
-        "bodyShape" to bodyShape,
-        "heightScale" to heightScale.toDouble(),
-        "skinTone" to skinTone,
-        "hairStyle" to hairStyle,
-        "hairColor" to hairColor,
-        "eyeColor" to eyeColor,
-        "topStyle" to topStyle,
-        "topColor" to topColor,
-        "bottomStyle" to bottomStyle,
-        "bottomColor" to bottomColor,
-        "shoesStyle" to shoesStyle,
-        "shoesColor" to shoesColor,
-        "bgStyle" to bgStyle,
-        "pose" to pose,
-        "cameraView" to cameraView,
-        "outputFormat" to "png",
-        "savedOutfits" to savedOutfits.take(20).map { o ->
-            mapOf("id" to o.id, "name" to o.name, "patch" to o.patch)
-        },
-        "updatedAt" to updatedAt,
-        "face" to mapOf(
-            "faceShape" to faceShape,
-            "earStyle" to earStyle,
-            "earAccessory" to earAccessory,
-            "hairHighlightColor" to hairHighlightColor,
-            "eyeStyle" to eyeStyle,
-            "eyebrowStyle" to eyebrowStyle,
-            "noseStyle" to noseStyle,
-            "mouthStyle" to mouthStyle,
-            "beardStyle" to beardStyle,
-            "beardColor" to beardColor,
-            "piercingEar" to piercingEar,
-            "piercingNose" to piercingNose,
-            "piercingBrow" to piercingBrow,
-            "piercingColor" to piercingColor,
-            "hasFreckles" to hasFreckles,
-            "hasWrinkles" to hasWrinkles
-        ),
-        "layer" to mapOf(
-            "jacketStyle" to jacketStyle,
-            "jacketColor" to jacketColor
-        ),
-        "acc" to mapOf(
-            "glassesStyle" to glassesStyle,
-            "glassesColor" to glassesColor,
-            "glassesTinted" to glassesTinted,
-            "headwear" to headwear,
-            "headwearColor" to headwearColor,
-            "watchSide" to watchSide,
-            "watchColor" to watchColor,
-            "hasBackpack" to hasBackpack,
-            "backpackColor" to backpackColor,
-            "jewelry" to jewelry,
-            "petStyle" to petStyle,
-            "petColor" to petColor
-        ),
-        "selfie" to mapOf(
-            "selfiePose" to selfiePose,
-            "selfieCamera" to selfieCamera,
-            "selfieBg" to selfieBg
+    // Kompaktes Cloud-Schema (27-28 Top-Level-Keys, Firestore Rules <= 35 Keys, 1:1 kompatibel mit WebApp & Windows)
+    fun toFirestoreMap(): Map<String, Any> {
+        val base = linkedMapOf<String, Any>(
+            "version" to version.coerceAtLeast(3),
+            "engineVersion" to "3.2.0",
+            "license" to "FitnessKind Eigenentwicklung (lizenzfrei)",
+            "archetype" to archetype,
+            "gender" to gender,
+            "bodyShape" to bodyShape,
+            "heightScale" to heightScale.toDouble(),
+            "skinTone" to skinTone,
+            "hairStyle" to hairStyle,
+            "hairColor" to hairColor,
+            "eyeColor" to eyeColor,
+            "topStyle" to topStyle,
+            "topColor" to topColor,
+            "bottomStyle" to bottomStyle,
+            "bottomColor" to bottomColor,
+            "shoesStyle" to shoesStyle,
+            "shoesColor" to shoesColor,
+            "bgStyle" to bgStyle,
+            "pose" to pose,
+            "cameraView" to cameraView,
+            "outputFormat" to "png",
+            "savedOutfits" to savedOutfits.take(20).map { o ->
+                mapOf("id" to o.id, "name" to o.name, "patch" to o.patch)
+            },
+            "updatedAt" to updatedAt,
+            "face" to mapOf(
+                "faceShape" to faceShape,
+                "earStyle" to earStyle,
+                "earAccessory" to earAccessory,
+                "hairHighlightColor" to hairHighlightColor,
+                "eyeStyle" to eyeStyle,
+                "eyebrowStyle" to eyebrowStyle,
+                "noseStyle" to noseStyle,
+                "mouthStyle" to mouthStyle,
+                "beardStyle" to beardStyle,
+                "beardColor" to beardColor,
+                "piercingEar" to piercingEar,
+                "piercingNose" to piercingNose,
+                "piercingBrow" to piercingBrow,
+                "piercingColor" to piercingColor,
+                "hasFreckles" to hasFreckles,
+                "hasWrinkles" to hasWrinkles
+            ),
+            "layer" to mapOf(
+                "jacketStyle" to jacketStyle,
+                "jacketColor" to jacketColor
+            ),
+            "acc" to mapOf(
+                "glassesStyle" to glassesStyle,
+                "glassesColor" to glassesColor,
+                "glassesTinted" to glassesTinted,
+                "headwear" to headwear,
+                "headwearColor" to headwearColor,
+                "watchSide" to watchSide,
+                "watchColor" to watchColor,
+                "hasBackpack" to hasBackpack,
+                "backpackColor" to backpackColor,
+                "jewelry" to jewelry,
+                "petStyle" to petStyle,
+                "petColor" to petColor
+            ),
+            "selfie" to mapOf(
+                "selfiePose" to selfiePose,
+                "selfieCamera" to selfieCamera,
+                "selfieBg" to selfieBg
+            )
         )
-    )
+        if (cloudSpriteFullUrl.isNotBlank() || cloudModelId.isNotBlank()) {
+            base["cloudModel"] = mapOf(
+                "modelId" to cloudModelId,
+                "title" to cloudModelTitle,
+                "spriteFullUrl" to cloudSpriteFullUrl,
+                "spriteHeadUrl" to cloudSpriteHeadUrl,
+                "catalogVersion" to cloudCatalogVersion,
+                "syncedAtBerlin" to cloudSyncedAtBerlin
+            )
+        }
+        return base
+    }
 
     companion object {
         @Suppress("UNCHECKED_CAST")
@@ -214,6 +233,12 @@ data class BitMeProfileData(
             } ?: emptyList()
 
             val hairCol = str("hairColor", "#332118")
+            val cm = map["cloudModel"] as? Map<String, Any>
+            fun cmStr(k: String, flatKey: String = ""): String {
+                val v = (cm?.get(k) as? String)?.trim().orEmpty()
+                if (v.isNotEmpty()) return v
+                return if (flatKey.isNotEmpty()) strAllowEmpty(flatKey, "") else ""
+            }
             return BitMeProfileData(
                 version = ver.coerceAtLeast(3),
                 archetype = str("archetype", "m1"),
@@ -268,7 +293,13 @@ data class BitMeProfileData(
                 selfieBg = str("selfieBg", "use_scene"),
                 savedOutfits = rawOutfits,
                 promptUsed = strAllowEmpty("promptUsed", ""),
-                updatedAt = ts
+                updatedAt = ts,
+                cloudModelId = cmStr("modelId", "cloudModelId"),
+                cloudModelTitle = cmStr("title", "cloudModelTitle"),
+                cloudSpriteFullUrl = cmStr("spriteFullUrl", "cloudSpriteFullUrl"),
+                cloudSpriteHeadUrl = cmStr("spriteHeadUrl", "cloudSpriteHeadUrl"),
+                cloudCatalogVersion = cmStr("catalogVersion", "cloudCatalogVersion"),
+                cloudSyncedAtBerlin = cmStr("syncedAtBerlin", "cloudSyncedAtBerlin")
             )
         }
     }
@@ -756,12 +787,70 @@ object BitMeRenderer {
         return preset.apply(base)
     }
 
+    private fun drawCloudSprite(
+        canvas: Canvas,
+        sprite: Bitmap,
+        size: Float,
+        cameraView: String,
+        effBg: String
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+        val sw = sprite.width
+        val sh = sprite.height
+        if (sw <= 0 || sh <= 0) return
+
+        // Sanfter Bodenschatten bei Ganzkoerper-Ansicht auf sichtbarem Hintergrund
+        if (cameraView == "full" && effBg != "transparent") {
+            val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    size * 0.50f, size * 0.90f, size * 0.24f,
+                    intArrayOf(Color.argb(95, 0, 0, 0), Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.save()
+            canvas.scale(1f, 0.30f, size * 0.50f, size * 0.90f)
+            canvas.drawCircle(size * 0.50f, size * 0.90f, size * 0.24f, shadowPaint)
+            canvas.restore()
+        }
+
+        val src = when (cameraView) {
+            "upper" -> android.graphics.Rect(
+                (sw * 0.14f).roundToInt(),
+                (sh * 0.02f).roundToInt(),
+                (sw * 0.86f).roundToInt(),
+                (sh * 0.62f).roundToInt()
+            )
+            "lower" -> android.graphics.Rect(
+                (sw * 0.16f).roundToInt(),
+                (sh * 0.44f).roundToInt(),
+                (sw * 0.84f).roundToInt(),
+                (sh * 0.98f).roundToInt()
+            )
+            "shoes" -> android.graphics.Rect(
+                (sw * 0.22f).roundToInt(),
+                (sh * 0.72f).roundToInt(),
+                (sw * 0.78f).roundToInt(),
+                sh
+            )
+            else -> android.graphics.Rect(0, 0, sw, sh)
+        }
+
+        val dst = when (cameraView) {
+            "face", "head", "selfie" -> RectF(size * 0.05f, size * 0.06f, size * 0.95f, size * 0.96f)
+            else -> RectF(size * 0.06f, size * 0.06f, size * 0.94f, size * 0.94f)
+        }
+        canvas.drawBitmap(sprite, src, dst, paint)
+    }
+
     fun render(
         cfg: BitMeProfileData,
         size: Int = 512,
         cameraView: String = cfg.cameraView,
         overrideBg: String? = null,
-        forceUniformMap: Boolean = false
+        forceUniformMap: Boolean = false,
+        cloudSpriteBitmap: Bitmap? = null
     ): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
@@ -769,6 +858,15 @@ object BitMeRenderer {
 
         val effBg = overrideBg ?: if (cameraView == "selfie" && cfg.selfieBg.isNotBlank() && cfg.selfieBg != "use_scene") cfg.selfieBg else cfg.bgStyle
         drawScene(canvas, effBg, S)
+
+        // Cloud-Sprite Rendering (echte aus Cloud geladene 2D-PNG-Sprites ohne GLB/3D in der App, einheitliche Groesse)
+        val resolvedSprite = cloudSpriteBitmap ?: BitMeCloudCatalog.getCachedSprite(
+            BitMeCloudCatalog.selectSpriteUrlForView(cfg, cameraView)
+        )
+        if ((cfg.cloudSpriteFullUrl.isNotBlank() || cfg.cloudSpriteHeadUrl.isNotBlank()) && resolvedSprite != null) {
+            drawCloudSprite(canvas, resolvedSprite, S, cameraView, effBg)
+            return bmp
+        }
 
         val isFemale = cfg.gender == "f"
         val shoulderMult = when (cfg.bodyShape) {

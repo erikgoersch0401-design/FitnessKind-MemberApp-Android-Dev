@@ -51,7 +51,7 @@ class BitMeEditorActivity : AppCompatActivity() {
     private val undoStack = ArrayDeque<BitMeProfileData>()
     private val redoStack = ArrayDeque<BitMeProfileData>()
 
-    private var mainTab = "fashion" // fashion | wardrobe | avatar | selfie | pet | scene
+    private var mainTab = "fashion" // fashion | cloud_models | wardrobe | avatar | selfie | pet | scene
     private var fashionFilter = "all" // all | sport | street | casual | saved | cloud
     private var wardrobeCat = "top" // top | jacket | bottom | dress | shoes | sport | glasses | headwear | watch | backpack | jewelry
     private var avatarCat = "face_cam" // face_cam | hair | beard_piercing | skin_ears | eyes_brows | nose_mouth | body
@@ -59,6 +59,9 @@ class BitMeEditorActivity : AppCompatActivity() {
     private var sceneCat = "places" // places | gradients | poses
     private var currentStoragePath = ""
     private var cloudTemplates: List<Pair<String, BitMeProfileData>> = emptyList()
+    private var cloudCatalogResult: BitMeCloudCatalogResult? = null
+    private var cloudCatalogLoading: Boolean = false
+    private var cloudCategoryFilter: String = "all"
 
     private lateinit var ivPreviewMain: ImageView
     private lateinit var zoomBar: LinearLayout
@@ -237,8 +240,24 @@ class BitMeEditorActivity : AppCompatActivity() {
         refreshAll()
     }
 
+    private fun renderMainPreview(cam: String = currentConfig.cameraView) {
+        val snapCfg = currentConfig
+        ivPreviewMain.setImageBitmap(BitMeRenderer.render(snapCfg, 512, cam))
+        val url = BitMeCloudCatalog.selectSpriteUrlForView(snapCfg, cam)
+        if (url.isNotEmpty() && BitMeCloudCatalog.getCachedSprite(url) == null) {
+            lifecycleScope.launch {
+                val bmp = BitMeCloudCatalog.loadSpriteBitmap(this@BitMeEditorActivity, url)
+                if (bmp != null && currentConfig.cloudSpriteFullUrl == snapCfg.cloudSpriteFullUrl) {
+                    ivPreviewMain.setImageBitmap(
+                        BitMeRenderer.render(currentConfig, 512, currentConfig.cameraView, cloudSpriteBitmap = bmp)
+                    )
+                }
+            }
+        }
+    }
+
     private fun refreshAll() {
-        ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, currentConfig.cameraView))
+        renderMainPreview(currentConfig.cameraView)
         btnUndo.isEnabled = undoStack.isNotEmpty()
         btnUndo.alpha = if (undoStack.isNotEmpty()) 1f else 0.45f
         btnRedo.isEnabled = redoStack.isNotEmpty()
@@ -255,7 +274,7 @@ class BitMeEditorActivity : AppCompatActivity() {
             val active = currentConfig.cameraView == id
             zoomBar.addView(makePillButton(lbl, if (active) "#E50914" else "#1E2534", "#FFFFFF") {
                 currentConfig = currentConfig.copy(cameraView = id)
-                ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, id))
+                renderMainPreview(id)
                 renderZoomBar()
             })
         }
@@ -263,7 +282,10 @@ class BitMeEditorActivity : AppCompatActivity() {
 
     private fun renderMainTabs() {
         mainTabBar.removeAllViews()
+        val cloudCount = cloudCatalogResult?.models?.size ?: 0
+        val cloudLabel = if (cloudCount > 0) "Cloud-Sprites ($cloudCount)" else "Cloud-Sprites"
         val tabs = listOf(
+            "cloud_models" to cloudLabel,
             "fashion" to "Fashion",
             "wardrobe" to "Kleiderschrank",
             "avatar" to "Avatar",
@@ -284,7 +306,7 @@ class BitMeEditorActivity : AppCompatActivity() {
                 setOnClickListener {
                     mainTab = id
                     val nextCam = when (id) {
-                        "fashion", "pet", "scene" -> "full"
+                        "cloud_models", "fashion", "pet", "scene" -> "full"
                         "selfie" -> "selfie"
                         "avatar" -> if (avatarCat == "body") "full" else "face"
                         else -> currentConfig.cameraView
@@ -302,6 +324,23 @@ class BitMeEditorActivity : AppCompatActivity() {
         contentContainer.removeAllViews()
 
         when (mainTab) {
+            "cloud_models" -> {
+                val cats = listOf(
+                    "all" to "Alle Cloud-Modelle",
+                    "female" to "Damen",
+                    "male" to "Herren",
+                    "coach" to "Coach & Personal",
+                    "anatomie" to "Anatomie"
+                )
+                for ((id, lbl) in cats) {
+                    subCatBar.addView(makeSubChip(lbl, cloudCategoryFilter == id) {
+                        cloudCategoryFilter = id
+                        renderSubCatsAndContent()
+                    })
+                }
+                renderCloudModelsContent()
+            }
+
             "fashion" -> {
                 val subs = mutableListOf(
                     "all" to "Alle Styles",
@@ -339,7 +378,7 @@ class BitMeEditorActivity : AppCompatActivity() {
                         wardrobeCat = id
                         if (cam in listOf("face", "upper", "full")) {
                             currentConfig = currentConfig.copy(cameraView = cam)
-                            ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, cam))
+                            renderMainPreview(cam)
                             renderZoomBar()
                         }
                         renderSubCatsAndContent()
@@ -362,7 +401,7 @@ class BitMeEditorActivity : AppCompatActivity() {
                     subCatBar.addView(makeSubChip(label, avatarCat == id) {
                         avatarCat = id
                         currentConfig = currentConfig.copy(cameraView = cam)
-                        ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, cam))
+                        renderMainPreview(cam)
                         renderZoomBar()
                         renderSubCatsAndContent()
                     })
@@ -477,6 +516,222 @@ class BitMeEditorActivity : AppCompatActivity() {
             }
         }
         contentContainer.addView(grid)
+    }
+
+    private fun renderCloudModelsContent() {
+        val res = cloudCatalogResult
+        val statusBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dpPx(), 10.dpPx(), 12.dpPx(), 10.dpPx())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#181D29"))
+                setStroke(1.dpPx(), Color.parseColor("#2A3244"))
+                cornerRadius = 12.dpPx().toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 10.dpPx() }
+        }
+
+        val count = res?.models?.size ?: 0
+        val headerLine = when {
+            cloudCatalogLoading -> "Lade BitMe Cloud-Sprites live aus der Cloud…"
+            res != null && res.errorGerman.isNotEmpty() -> "Cloud-Ladefehler (0 Modelle geladen)"
+            else -> "Cloud-Sprites: $count Modelle synchronisiert (einheitlich 512x512 PNG, kein 3D in der App)"
+        }
+        statusBox.addView(TextView(this).apply {
+            text = headerLine
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        })
+
+        val metaText = buildString {
+            append("Quelle: ")
+            append(res?.sourceLabel?.ifBlank { "Cloud Firestore (bitme_templates) + Firebase Storage" }
+                ?: "Cloud Firestore (bitme_templates) + Firebase Storage")
+            if (!res?.catalogVersion.isNullOrBlank()) {
+                append(" · Version: ${res?.catalogVersion}")
+            }
+            if (!res?.syncedAtBerlin.isNullOrBlank()) {
+                append("\nStand Cloud-Sync: ${res?.syncedAtBerlin}")
+            }
+            if (!res?.fetchedAtBerlin.isNullOrBlank()) {
+                append(" · Abgerufen: ${res?.fetchedAtBerlin}")
+            }
+            append("\nHinweis: Nur Anzeige & Auswahl. Modelle austauschen dürfen ausschließlich Admins im Studio Manager.")
+        }
+        statusBox.addView(TextView(this).apply {
+            text = metaText
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            setPadding(0, 4.dpPx(), 0, 8.dpPx())
+        })
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        btnRow.addView(makePillButton(
+            if (cloudCatalogLoading) "Lädt…" else "Cloud neu laden",
+            "#E50914",
+            "#FFFFFF"
+        ) {
+            if (!cloudCatalogLoading) loadCloudTemplates(forceServer = true)
+        })
+        if (currentConfig.cloudSpriteFullUrl.isNotBlank()) {
+            btnRow.addView(makePillButton("Zurück zu 2D-BitMe", "#2A3244", "#F8FAFC") {
+                applyChange {
+                    it.copy(
+                        cloudModelId = "",
+                        cloudModelTitle = "",
+                        cloudSpriteFullUrl = "",
+                        cloudSpriteHeadUrl = "",
+                        cloudCatalogVersion = "",
+                        cloudSyncedAtBerlin = ""
+                    )
+                }
+                Toast.makeText(this, "Eigener 2D-BitMe wieder aktiv.", Toast.LENGTH_SHORT).show()
+            })
+        }
+        statusBox.addView(btnRow)
+        contentContainer.addView(statusBox)
+
+        if (res != null && res.errorGerman.isNotEmpty()) {
+            val errBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12.dpPx(), 10.dpPx(), 12.dpPx(), 10.dpPx())
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#2A1318"))
+                    setStroke(1.dpPx(), Color.parseColor("#DC2626"))
+                    cornerRadius = 12.dpPx().toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = 10.dpPx() }
+            }
+            errBox.addView(TextView(this).apply {
+                text = res.errorGerman
+                setTextColor(Color.parseColor("#FCA5A5"))
+                textSize = 12.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            })
+            if (res.nextStepGerman.isNotEmpty()) {
+                errBox.addView(TextView(this).apply {
+                    text = "Nächster Schritt: ${res.nextStepGerman}"
+                    setTextColor(Color.parseColor("#FECACA"))
+                    textSize = 11.5f
+                    setPadding(0, 4.dpPx(), 0, 0)
+                })
+            }
+            contentContainer.addView(errBox)
+            return
+        }
+
+        val allModels = res?.models.orEmpty()
+        if (allModels.isEmpty()) {
+            addInfoLabel(if (cloudCatalogLoading) "Cloud-Modelle werden geladen…" else "Noch keine Cloud-Sprites verfügbar.")
+            return
+        }
+
+        val filtered = allModels.filter { m ->
+            when (cloudCategoryFilter) {
+                "female" -> m.category.startsWith("female") || m.profileData.gender == "f"
+                "male" -> m.category.startsWith("male")
+                "coach" -> m.category == "coach" || m.category == "personal"
+                "anatomie" -> m.category == "anatomie"
+                else -> true
+            }
+        }
+        if (filtered.isEmpty()) {
+            addInfoLabel("Keine Cloud-Modelle in dieser Kategorie gefunden.")
+            return
+        }
+
+        val grid = makeTileGrid()
+        for (model in filtered) {
+            val isSel = currentConfig.cloudModelId.isNotBlank() && currentConfig.cloudModelId == model.id
+            grid.addView(makeCloudSpriteTile(model, isSel))
+        }
+        contentContainer.addView(grid)
+    }
+
+    private fun makeCloudSpriteTile(model: BitMeCloudModel, selected: Boolean): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            setPadding(6.dpPx(), 6.dpPx(), 6.dpPx(), 6.dpPx())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (selected) "#231922" else "#1A202D"))
+                setStroke(if (selected) 2.dpPx() else 1.dpPx(), Color.parseColor(if (selected) "#E50914" else "#2B3447"))
+                cornerRadius = 12.dpPx().toFloat()
+            }
+            layoutParams = GridLayout.LayoutParams().apply {
+                width = 0
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+                columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                setMargins(4.dpPx(), 4.dpPx(), 4.dpPx(), 4.dpPx())
+            }
+        }
+
+        val iv = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(96.dpPx(), 96.dpPx())
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.parseColor("#111722"))
+        }
+        val cached = BitMeCloudCatalog.getCachedSprite(model.spriteFullUrl)
+        if (cached != null) {
+            iv.setImageBitmap(BitMeRenderer.render(model.profileData, 160, "full", overrideBg = "studio", cloudSpriteBitmap = cached))
+        } else {
+            iv.setImageBitmap(BitMeRenderer.render(model.profileData.copy(cloudSpriteFullUrl = "", cloudSpriteHeadUrl = ""), 128, "full", overrideBg = "studio"))
+            lifecycleScope.launch {
+                val bmp = BitMeCloudCatalog.loadSpriteBitmap(this@BitMeEditorActivity, model.spriteFullUrl)
+                if (bmp != null) {
+                    iv.setImageBitmap(BitMeRenderer.render(model.profileData, 160, "full", overrideBg = "studio", cloudSpriteBitmap = bmp))
+                }
+            }
+        }
+        tile.addView(iv)
+
+        tile.addView(TextView(this).apply {
+            text = "#%02d %s".format(model.index, model.title)
+            setTextColor(Color.WHITE)
+            textSize = 10.5f
+            maxLines = 2
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 4.dpPx(), 0, 0)
+        })
+        tile.addView(TextView(this).apply {
+            text = buildString {
+                if (model.meshyDate.isNotEmpty()) append(model.meshyDate)
+                if (model.hasStlReference) append(" · STL-Ref")
+            }.ifEmpty { "Cloud-Sprite" }
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 9.5f
+            maxLines = 1
+            gravity = android.view.Gravity.CENTER
+        })
+
+        tile.setOnClickListener {
+            applyChange { prev ->
+                model.profileData.copy(
+                    bgStyle = prev.bgStyle,
+                    selfieBg = prev.selfieBg,
+                    cameraView = prev.cameraView,
+                    savedOutfits = prev.savedOutfits
+                )
+            }
+            // Auch Kopf-Sprite vorab laden fuer Selfie / Community-Karte
+            lifecycleScope.launch {
+                BitMeCloudCatalog.loadSpriteBitmap(this@BitMeEditorActivity, model.spriteFullUrl)
+                BitMeCloudCatalog.loadSpriteBitmap(this@BitMeEditorActivity, model.spriteHeadUrl)
+                renderMainPreview(currentConfig.cameraView)
+            }
+            Toast.makeText(this, "Cloud-Sprite „${model.title}“ ausgewählt.", Toast.LENGTH_SHORT).show()
+        }
+        return tile
     }
 
     private fun renderWardrobeContent() {
@@ -793,7 +1048,7 @@ class BitMeEditorActivity : AppCompatActivity() {
                                 val nextScale = 0.92f + p / 100f
                                 hLbl.text = "Größe: ${(nextScale * 100).toInt()} % (Karte bleibt einheitlich)"
                                 currentConfig = currentConfig.copy(heightScale = nextScale)
-                                ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, currentConfig.cameraView))
+                                renderMainPreview(currentConfig.cameraView)
                             }
                         }
                         override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -1082,22 +1337,24 @@ class BitMeEditorActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadCloudTemplates() {
+    private fun loadCloudTemplates(forceServer: Boolean = false) {
+        cloudCatalogLoading = true
+        if (mainTab == "cloud_models") renderSubCatsAndContent()
         lifecycleScope.launch {
-            try {
-                val snap = withContext(Dispatchers.IO) {
-                    Firebase.firestore.collection("bitme_templates").limit(20).get().await()
-                }
-                val parsed = mutableListOf<Pair<String, BitMeProfileData>>()
-                for (doc in snap.documents) {
-                    @Suppress("UNCHECKED_CAST")
-                    val cfgMap = doc.get("config") as? Map<String, Any> ?: continue
-                    val name = doc.getString("name")?.takeIf { it.isNotBlank() } ?: "Studio-Vorlage"
-                    parsed.add(name to BitMeProfileData.fromMap(cfgMap))
-                }
-                cloudTemplates = parsed
-                if (mainTab == "fashion") renderSubCatsAndContent()
-            } catch (_: Exception) {
+            val result = BitMeCloudCatalog.loadCatalog(this@BitMeEditorActivity, forceServer)
+            cloudCatalogLoading = false
+            cloudCatalogResult = result
+            cloudTemplates = result.models.map { it.name to it.profileData }
+            renderMainTabs()
+            if (mainTab == "cloud_models" || mainTab == "fashion") {
+                renderSubCatsAndContent()
+            }
+            if (forceServer && result.errorGerman.isEmpty()) {
+                Toast.makeText(
+                    this@BitMeEditorActivity,
+                    "${result.models.size} Cloud-Sprites frisch geladen (${result.syncedAtBerlin}).",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
     }
@@ -1118,8 +1375,19 @@ class BitMeEditorActivity : AppCompatActivity() {
                 val finalCfg = currentConfig.copy(version = nextVer, updatedAt = now)
                 // Einheitliche 512x512 Groesse fuer Profil, Freunde, Chat & Community-Karte!
                 val exportCam = if (finalCfg.cameraView == "selfie") "selfie" else "full"
+                val activeSprite = BitMeCloudCatalog.loadActiveSpriteForProfile(
+                    this@BitMeEditorActivity,
+                    finalCfg,
+                    exportCam
+                )
                 val pngBytes = withContext(Dispatchers.Default) {
-                    val bmp = BitMeRenderer.render(finalCfg, 512, exportCam, forceUniformMap = true)
+                    val bmp = BitMeRenderer.render(
+                        finalCfg,
+                        512,
+                        exportCam,
+                        forceUniformMap = true,
+                        cloudSpriteBitmap = activeSprite
+                    )
                     val baos = ByteArrayOutputStream()
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
                     baos.toByteArray()

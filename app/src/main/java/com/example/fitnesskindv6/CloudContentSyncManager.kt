@@ -88,6 +88,20 @@ data class GlobalDashboardConfig(
     val isLoadedFromCloud: Boolean = false
 )
 
+data class BrandProfileData(
+    val shortName: String = "FitnessKind",
+    val companyName: String = "FitnessKind",
+    val legalForm: String = "",
+    val fullLegalName: String = "FitnessKind",
+    val primaryMediaUrl: String = "",
+    val address: String = "",
+    val phone: String = "",
+    val email: String = "",
+    val openingHours: String = "",
+    val updatedAt: Long = 0L,
+    val isLoadedFromCloud: Boolean = false
+)
+
 /**
  * Zentraler Echtzeit-Sync-Manager zwischen Firebase Firestore (WebTool FK / fitnessapp-c2e81)
  * und der lokalen Room-Datenbank (AppDatabase) in FitnessKindV6.
@@ -104,6 +118,9 @@ object CloudContentSyncManager {
 
     private val _dashboardConfig = MutableStateFlow(GlobalDashboardConfig())
     val dashboardConfig: StateFlow<GlobalDashboardConfig> = _dashboardConfig.asStateFlow()
+
+    private val _brandProfile = MutableStateFlow(BrandProfileData())
+    val brandProfile: StateFlow<BrandProfileData> = _brandProfile.asStateFlow()
 
     private val _hasCloudNews = MutableStateFlow(false)
     val hasCloudNews: StateFlow<Boolean> = _hasCloudNews.asStateFlow()
@@ -139,6 +156,7 @@ object CloudContentSyncManager {
 
         listenNews(firestore, roomDb)
         listenGlobalDashboard(appContext, firestore)
+        listenBrandProfile(firestore)
         listenCourses(firestore, roomDb)
         listenChallenges(firestore, roomDb)
         listenMemberships(firestore, roomDb)
@@ -776,6 +794,39 @@ object CloudContentSyncManager {
                 }
             }
         }
+        listeners.add(reg)
+    }
+
+    // 8. Zentrale Studio-Identität („Mein Fitnessstudio“): admin_config/brand_profile
+    private fun listenBrandProfile(firestore: FirebaseFirestore) {
+        val reg = firestore.collection("admin_config").document("brand_profile")
+            .addSnapshotListener { doc, error ->
+                if (error != null) {
+                    Log.w(TAG, "brand_profile listener error: ${error.message}")
+                    return@addSnapshotListener
+                }
+                if (doc == null || !doc.exists()) return@addSnapshotListener
+                val shortName = doc.getStringFlex("shortName", "FitnessKind").ifBlank { "FitnessKind" }
+                val companyName = doc.getStringFlex("companyName", shortName).ifBlank { shortName }
+                val legalForm = doc.getStringFlex("legalForm", "")
+                val fullLegalName = doc.getStringFlex("fullLegalName", "")
+                    .ifBlank { listOf(companyName, legalForm).filter { it.isNotBlank() }.joinToString(" ") }
+                    .ifBlank { shortName }
+                val primaryMediaUrl = doc.getStringFlex("primaryMediaUrl", "")
+                _brandProfile.value = BrandProfileData(
+                    shortName = shortName,
+                    companyName = companyName,
+                    legalForm = legalForm,
+                    fullLegalName = fullLegalName,
+                    primaryMediaUrl = primaryMediaUrl,
+                    address = doc.getStringFlex("address", ""),
+                    phone = doc.getStringFlex("phone", ""),
+                    email = doc.getStringFlex("email", ""),
+                    openingHours = doc.getStringFlex("openingHours", ""),
+                    updatedAt = doc.getLongFlex("updatedAt", System.currentTimeMillis()),
+                    isLoadedFromCloud = true
+                )
+            }
         listeners.add(reg)
     }
 

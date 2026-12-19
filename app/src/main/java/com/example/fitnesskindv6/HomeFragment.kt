@@ -114,6 +114,17 @@ class HomeFragment : Fragment() {
                 scheduleCloudRotatorRebuild(forceWeatherRefresh = true)
             }
         }
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            CloudContentSyncManager.brandProfile.collectLatest { brand ->
+                if (brand.isLoadedFromCloud && brand.shortName.isNotBlank()) {
+                    if (dashboardItems.size == 1 && dashboardItems[0].title == "FitnessKind Cloud") {
+                        dashboardItems[0] = dashboardItems[0].copy(title = "${brand.shortName} Cloud")
+                    }
+                    scheduleCloudRotatorRebuild()
+                }
+            }
+        }
     }
 
     private fun applyCloudDashboardConfig(config: GlobalDashboardConfig) {

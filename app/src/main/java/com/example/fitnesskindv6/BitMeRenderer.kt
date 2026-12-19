@@ -6,70 +6,89 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import java.io.Serializable
-import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /**
- * FitnessKind BitMe Native 2D Vector Canvas Renderer & Prompt Parser.
+ * FitnessKind BitMe v3.0 – Hochwertiger nativer 3D-Look Avatar-Renderer (SceneView/Filament-frei).
  *
- * Lizenz & Herkunft:
- * 100 % eigene FitnessKind Eigenentwicklung (kein Bitmoji/Snapchat-Nachbau, keine fremden Assets).
- * Rendert komplett ohne natives 3D (SceneView/Filament-frei) im einheitlichen 512x512-Format
- * mit 10 % Safe-Zone fuer Community-Karte, Profil, Freunde und Chat.
+ * Lizenz & Herkunft (dokumentiert in docs/memory/BITME_ASSETS_LICENSE_2026-12-19.md):
+ * 100 % eigene, lizenzfreie FitnessKind Eigenentwicklung mit 3-Punkt-Licht-/Schatten-Shading,
+ * weichen Uebergaengen, Tiefenwirkung, 12 Archetypen (m1-m6 / f1-f6), Fashion/Kleiderschrank/Avatar,
+ * Posen, Selfie und Szenerien. 1:1 kompatibel mit WebToolFK / WebApp / Windows Member App.
  */
+data class SavedBitMeOutfit(
+    val id: String = "",
+    val name: String = "",
+    val patch: Map<String, Any> = emptyMap()
+) : Serializable
+
 data class BitMeProfileData(
-    val version: Int = 1,
-    val skinTone: String = "#E8B892",
+    val version: Int = 3,
+    val archetype: String = "m1",
+    val gender: String = "m",
+    val bodyShape: String = "athletic",
+    val heightScale: Float = 1.0f,
+    val skinTone: String = "#E7B58E",
     val hairStyle: String = "short_sport",
     val hairColor: String = "#332118",
-    val eyeStyle: String = "sport",
+    val hairHighlightColor: String = "",
+    val eyeStyle: String = "natural",
     val eyeColor: String = "#4D2F1A",
+    val eyebrowStyle: String = "natural",
+    val noseStyle: String = "straight",
     val mouthStyle: String = "smile",
     val beardStyle: String = "none",
-    val glassesStyle: String = "none",
-    val glassesColor: String = "#111827",
-    val glassesTinted: Boolean = false,
-    val watchSide: String = "none",
-    val watchColor: String = "#111827",
-    val hasBackpack: Boolean = false,
-    val backpackColor: String = "#1F2937",
-    val headwear: String = "none",
-    val headwearColor: String = "#CC1818",
+    val beardColor: String = "#332118",
+    val hasFreckles: Boolean = false,
+    val hasWrinkles: Boolean = false,
     val topStyle: String = "tshirt",
-    val topColor: String = "#CC1818",
-    val bottomStyle: String = "joggers",
-    val bottomColor: String = "#18181B",
-    val shoesStyle: String = "trainer",
+    val topColor: String = "#F1F5F9",
+    val jacketStyle: String = "zip_jacket",
+    val jacketColor: String = "#CBB799",
+    val bottomStyle: String = "jeans",
+    val bottomColor: String = "#294166",
+    val shoesStyle: String = "sneakers",
     val shoesColor: String = "#F1F5F9",
-    val bgStyle: String = "dark_studio",
+    val glassesStyle: String = "none",
+    val glassesColor: String = "#16181F",
+    val glassesTinted: Boolean = false,
+    val headwear: String = "none",
+    val headwearColor: String = "#B89F7D",
+    val watchSide: String = "left",
+    val watchColor: String = "#16181F",
+    val hasBackpack: Boolean = false,
+    val backpackColor: String = "#262B36",
+    val jewelry: String = "none",
+    val pose: String = "stand",
+    val cameraView: String = "full",
+    val bgStyle: String = "aurora",
+    val savedOutfits: List<SavedBitMeOutfit> = emptyList(),
     val promptUsed: String = "",
     val updatedAt: Long = 0L
 ) : Serializable {
 
+    // Kompaktes Cloud-Schema mit exakt 26 Top-Level-Keys (Firestore Rules <= 35 Keys, 1:1 kompatibel mit WebApp & Windows)
     fun toFirestoreMap(): Map<String, Any> = mapOf(
-        "version" to version,
-        "engineVersion" to "2.0.0",
+        "version" to version.coerceAtLeast(3),
+        "engineVersion" to "3.0.0",
         "license" to "FitnessKind Eigenentwicklung (lizenzfrei)",
+        "archetype" to archetype,
+        "gender" to gender,
+        "bodyShape" to bodyShape,
+        "heightScale" to heightScale.toDouble(),
         "skinTone" to skinTone,
         "hairStyle" to hairStyle,
         "hairColor" to hairColor,
-        "eyeStyle" to eyeStyle,
         "eyeColor" to eyeColor,
-        "mouthStyle" to mouthStyle,
-        "beardStyle" to beardStyle,
-        "glassesStyle" to glassesStyle,
-        "glassesColor" to glassesColor,
-        "glassesTinted" to glassesTinted,
-        "watchSide" to watchSide,
-        "watchColor" to watchColor,
-        "hasBackpack" to hasBackpack,
-        "backpackColor" to backpackColor,
-        "headwear" to headwear,
-        "headwearColor" to headwearColor,
         "topStyle" to topStyle,
         "topColor" to topColor,
         "bottomStyle" to bottomStyle,
@@ -77,730 +96,1240 @@ data class BitMeProfileData(
         "shoesStyle" to shoesStyle,
         "shoesColor" to shoesColor,
         "bgStyle" to bgStyle,
+        "pose" to pose,
+        "cameraView" to cameraView,
         "outputFormat" to "png",
-        "promptUsed" to promptUsed,
-        "updatedAt" to updatedAt
+        "savedOutfits" to savedOutfits.take(20).map { o ->
+            mapOf("id" to o.id, "name" to o.name, "patch" to o.patch)
+        },
+        "updatedAt" to updatedAt,
+        "face" to mapOf(
+            "hairHighlightColor" to hairHighlightColor,
+            "eyeStyle" to eyeStyle,
+            "eyebrowStyle" to eyebrowStyle,
+            "noseStyle" to noseStyle,
+            "mouthStyle" to mouthStyle,
+            "beardStyle" to beardStyle,
+            "beardColor" to beardColor,
+            "hasFreckles" to hasFreckles,
+            "hasWrinkles" to hasWrinkles
+        ),
+        "layer" to mapOf(
+            "jacketStyle" to jacketStyle,
+            "jacketColor" to jacketColor
+        ),
+        "acc" to mapOf(
+            "glassesStyle" to glassesStyle,
+            "glassesColor" to glassesColor,
+            "glassesTinted" to glassesTinted,
+            "headwear" to headwear,
+            "headwearColor" to headwearColor,
+            "watchSide" to watchSide,
+            "watchColor" to watchColor,
+            "hasBackpack" to hasBackpack,
+            "backpackColor" to backpackColor,
+            "jewelry" to jewelry
+        )
     )
 
     companion object {
+        @Suppress("UNCHECKED_CAST")
         fun fromMap(map: Map<String, Any>?): BitMeProfileData {
             if (map == null) return BitMeProfileData()
-            fun str(k: String, d: String) = (map[k] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: d
-            fun bool(k: String, d: Boolean) = (map[k] as? Boolean) ?: d
-            val ver = (map["version"] as? Number)?.toInt() ?: 1
-            val ts = (map["updatedAt"] as? Number)?.toLong() ?: 0L
+            val merged = HashMap<String, Any>(map)
+            (map["face"] as? Map<String, Any>)?.let { merged.putAll(it) }
+            (map["layer"] as? Map<String, Any>)?.let { merged.putAll(it) }
+            (map["acc"] as? Map<String, Any>)?.let { merged.putAll(it) }
+
+            fun str(k: String, d: String) = (merged[k] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: d
+            fun strAllowEmpty(k: String, d: String) = (merged[k] as? String)?.trim() ?: d
+            fun bool(k: String, d: Boolean) = (merged[k] as? Boolean) ?: d
+
+            val ver = (merged["version"] as? Number)?.toInt() ?: 1
+            val ts = (merged["updatedAt"] as? Number)?.toLong() ?: 0L
+            val hScale = ((merged["heightScale"] as? Number)?.toFloat() ?: 1.0f).coerceIn(0.92f, 1.08f)
+
+            var topStyle = str("topStyle", "tshirt")
+            var topColor = str("topColor", "#F1F5F9")
+            var jacketStyle = str("jacketStyle", if (ver < 3) "zip_jacket" else "none")
+            var jacketColor = str("jacketColor", "#CBB799")
+            if (ver < 3 && topColor.equals("#CC1818", ignoreCase = true) && merged["jacketStyle"] == null) {
+                topColor = "#F1F5F9"
+                jacketStyle = "zip_jacket"
+                jacketColor = "#CBB799"
+            }
+            if (topStyle == "tank") topStyle = "tank_top"
+            if (topStyle == "zip_jacket") {
+                topStyle = "tshirt"
+                jacketStyle = "zip_jacket"
+            }
+
+            var bg = str("bgStyle", "aurora")
+            bg = when (bg) {
+                "dark_studio" -> "studio"
+                "gym_red" -> "gradient_crimson"
+                "light_clean" -> "gradient_slate"
+                "blue_energy" -> "aurora"
+                else -> bg
+            }
+
+            var shoes = str("shoesStyle", "sneakers")
+            if (shoes == "trainer") shoes = "sneakers"
+            var glasses = str("glassesStyle", "none")
+            if (glasses == "square") glasses = "wayfarer"
+
+            val rawOutfits = (merged["savedOutfits"] as? List<*>)?.mapNotNull { entry ->
+                val m = entry as? Map<String, Any> ?: return@mapNotNull null
+                val id = (m["id"] as? String).orEmpty()
+                val name = (m["name"] as? String).orEmpty()
+                val patch = (m["patch"] as? Map<String, Any>) ?: emptyMap()
+                if (name.isBlank()) null else SavedBitMeOutfit(id, name, patch)
+            } ?: emptyList()
+
+            val hairCol = str("hairColor", "#332118")
             return BitMeProfileData(
-                version = ver.coerceAtLeast(1),
-                skinTone = str("skinTone", "#E8B892"),
+                version = ver.coerceAtLeast(3),
+                archetype = str("archetype", "m1"),
+                gender = str("gender", "m"),
+                bodyShape = str("bodyShape", "athletic"),
+                heightScale = hScale,
+                skinTone = str("skinTone", "#E7B58E"),
                 hairStyle = str("hairStyle", "short_sport"),
-                hairColor = str("hairColor", "#332118"),
-                eyeStyle = str("eyeStyle", "sport"),
+                hairColor = hairCol,
+                hairHighlightColor = strAllowEmpty("hairHighlightColor", ""),
+                eyeStyle = str("eyeStyle", "natural"),
                 eyeColor = str("eyeColor", "#4D2F1A"),
+                eyebrowStyle = str("eyebrowStyle", "natural"),
+                noseStyle = str("noseStyle", "straight"),
                 mouthStyle = str("mouthStyle", "smile"),
                 beardStyle = str("beardStyle", "none"),
-                glassesStyle = str("glassesStyle", "none"),
-                glassesColor = str("glassesColor", "#111827"),
-                glassesTinted = bool("glassesTinted", false),
-                watchSide = str("watchSide", "none"),
-                watchColor = str("watchColor", "#111827"),
-                hasBackpack = bool("hasBackpack", false),
-                backpackColor = str("backpackColor", "#1F2937"),
-                headwear = str("headwear", "none"),
-                headwearColor = str("headwearColor", "#CC1818"),
-                topStyle = str("topStyle", "tshirt"),
-                topColor = str("topColor", "#CC1818"),
-                bottomStyle = str("bottomStyle", "joggers"),
-                bottomColor = str("bottomColor", "#18181B"),
-                shoesStyle = str("shoesStyle", "trainer"),
+                beardColor = str("beardColor", hairCol),
+                hasFreckles = bool("hasFreckles", false),
+                hasWrinkles = bool("hasWrinkles", false),
+                topStyle = topStyle,
+                topColor = topColor,
+                jacketStyle = jacketStyle,
+                jacketColor = jacketColor,
+                bottomStyle = str("bottomStyle", "jeans"),
+                bottomColor = str("bottomColor", "#294166"),
+                shoesStyle = shoes,
                 shoesColor = str("shoesColor", "#F1F5F9"),
-                bgStyle = str("bgStyle", "dark_studio"),
-                promptUsed = str("promptUsed", ""),
+                glassesStyle = glasses,
+                glassesColor = str("glassesColor", "#16181F"),
+                glassesTinted = bool("glassesTinted", false),
+                headwear = str("headwear", "none"),
+                headwearColor = str("headwearColor", "#B89F7D"),
+                watchSide = str("watchSide", "left"),
+                watchColor = str("watchColor", "#16181F"),
+                hasBackpack = bool("hasBackpack", false),
+                backpackColor = str("backpackColor", "#262B36"),
+                jewelry = str("jewelry", "none"),
+                pose = str("pose", "stand"),
+                cameraView = str("cameraView", "full"),
+                bgStyle = bg,
+                savedOutfits = rawOutfits,
+                promptUsed = strAllowEmpty("promptUsed", ""),
                 updatedAt = ts
             )
         }
     }
 }
 
-data class BitMeOption(val id: String, val label: String)
-data class BitMeColorOption(val label: String, val hex: String)
-data class BitMeOutfitPreset(val id: String, val label: String, val apply: (BitMeProfileData) -> BitMeProfileData)
+data class BitMeOption(val id: String, val label: String, val hex: String = "")
+data class BitMeArchetype(
+    val id: String,
+    val label: String,
+    val gender: String,
+    val bodyShape: String,
+    val heightScale: Float,
+    val skinTone: String,
+    val hairStyle: String,
+    val hairColor: String,
+    val eyebrowStyle: String,
+    val mouthStyle: String,
+    val beardStyle: String
+)
+data class BitMeFashionPreset(
+    val id: String,
+    val label: String,
+    val group: String,
+    val apply: (BitMeProfileData) -> BitMeProfileData
+)
 
 object BitMeRenderer {
 
-    val SKIN_TONES = listOf(
-        BitMeColorOption("Sehr hell", "#FDE2CC"),
-        BitMeColorOption("Hell", "#F6CFB2"),
-        BitMeColorOption("Hell-Mittel", "#E8B892"),
-        BitMeColorOption("Mittel", "#D49B6A"),
-        BitMeColorOption("Gebräunt", "#B57A4C"),
-        BitMeColorOption("Warm-Braun", "#8D5732"),
-        BitMeColorOption("Dunkelbraun", "#6B3E22"),
-        BitMeColorOption("Tiefbraun", "#4A2915")
+    val skinTones = listOf(
+        BitMeOption("s1", "Porzellan", "#FCE2CF"),
+        BitMeOption("s2", "Hell", "#F5CCB0"),
+        BitMeOption("s3", "Warm-Hell", "#E7B58E"),
+        BitMeOption("s4", "Gold-Mittel", "#D59A6A"),
+        BitMeOption("s5", "Gebräunt", "#B87B4C"),
+        BitMeOption("s6", "Karamell", "#935A34"),
+        BitMeOption("s7", "Espresso", "#6D3F22"),
+        BitMeOption("s8", "Tiefbraun", "#4A2915")
     )
 
-    val HAIR_STYLES = listOf(
+    val archetypes = listOf(
+        BitMeArchetype("m1", "M1 Athlet", "m", "athletic", 1.00f, "#E7B58E", "short_sport", "#332118", "sport", "smile", "stubble"),
+        BitMeArchetype("m2", "M2 Coach", "m", "broad", 1.04f, "#D59A6A", "undercut", "#16181F", "thick", "determined", "short_boxed"),
+        BitMeArchetype("m3", "M3 Runner", "m", "slim", 1.00f, "#F5CCB0", "quiff", "#DFB956", "natural", "broad_smile", "none"),
+        BitMeArchetype("m4", "M4 Urban", "m", "athletic", 1.02f, "#935A34", "curly", "#16181F", "thick", "smirk", "goatee"),
+        BitMeArchetype("m5", "M5 Classic", "m", "athletic", 0.98f, "#FCE2CF", "side_part", "#65422A", "natural", "smile", "none"),
+        BitMeArchetype("m6", "M6 Power", "m", "broad", 1.06f, "#6D3F22", "bald", "#16181F", "sport", "broad_smile", "full_beard"),
+        BitMeArchetype("f1", "F1 Fit", "f", "athletic", 0.98f, "#F5CCB0", "ponytail", "#65422A", "arched", "smile", "none"),
+        BitMeArchetype("f2", "F2 Studio", "f", "slim", 0.96f, "#E7B58E", "long_waves", "#DFB956", "soft", "broad_smile", "none"),
+        BitMeArchetype("f3", "F3 Yoga", "f", "slim", 0.95f, "#D59A6A", "high_bun", "#16181F", "arched", "smile", "none"),
+        BitMeArchetype("f4", "F4 Street", "f", "curvy", 0.98f, "#935A34", "curly", "#16181F", "thick", "laugh", "none"),
+        BitMeArchetype("f5", "F5 Energy", "f", "athletic", 1.00f, "#FCE2CF", "long_straight", "#B53620", "natural", "selfie_grin", "none"),
+        BitMeArchetype("f6", "F6 Pro", "f", "curvy", 1.02f, "#6D3F22", "braids", "#16181F", "arched", "smile", "none")
+    )
+
+    val bodyShapes = listOf(
+        BitMeOption("slim", "Schlank"),
+        BitMeOption("athletic", "Athletisch"),
+        BitMeOption("broad", "Kräftig"),
+        BitMeOption("curvy", "Kurvig")
+    )
+
+    val hairStyles = listOf(
         BitMeOption("short_sport", "Kurz Sport"),
         BitMeOption("undercut", "Undercut"),
+        BitMeOption("quiff", "Volumen"),
         BitMeOption("side_part", "Seitenscheitel"),
         BitMeOption("curly", "Locken"),
-        BitMeOption("middle_part", "Mittelscheitel"),
+        BitMeOption("wavy_mid", "Mittel Wellig"),
         BitMeOption("long_straight", "Lang Glatt"),
-        BitMeOption("high_bun", "Zopf / Bun"),
+        BitMeOption("long_waves", "Lang Wellig"),
+        BitMeOption("ponytail", "Zopf"),
+        BitMeOption("high_bun", "Dutt"),
+        BitMeOption("braids", "Flechtzopf"),
         BitMeOption("bald", "Glatze")
     )
 
-    val HAIR_COLORS = listOf(
-        BitMeColorOption("Schwarz", "#14161B"),
-        BitMeColorOption("Dunkelbraun", "#332118"),
-        BitMeColorOption("Braun", "#63412B"),
-        BitMeColorOption("Blond", "#E4BE57"),
-        BitMeColorOption("Platinblond", "#F1E3B4"),
-        BitMeColorOption("Rot", "#B73720"),
-        BitMeColorOption("Kupfer", "#C9682A"),
-        BitMeColorOption("Grau", "#9CA3AF"),
-        BitMeColorOption("Silberweiß", "#E5E7EB"),
-        BitMeColorOption("Blau-Akzent", "#2563EB")
+    val hairColors = listOf(
+        BitMeOption("black", "Schwarz", "#16181F"),
+        BitMeOption("dark_brown", "Dunkelbraun", "#332118"),
+        BitMeOption("brown", "Braun", "#65422A"),
+        BitMeOption("chestnut", "Kastanie", "#7D3B22"),
+        BitMeOption("blonde", "Blond", "#DFB956"),
+        BitMeOption("honey", "Honigblond", "#C89643"),
+        BitMeOption("platinum", "Platin", "#EFE3BE"),
+        BitMeOption("red", "Rot", "#B53620"),
+        BitMeOption("copper", "Kupfer", "#CC6C2E"),
+        BitMeOption("gray", "Grau", "#8E96A3"),
+        BitMeOption("silver", "Silber", "#DBE1E8"),
+        BitMeOption("blue", "Ozeanblau", "#2563EB"),
+        BitMeOption("violet", "Violett", "#7C3AED"),
+        BitMeOption("emerald", "Smaragd", "#059669")
     )
 
-    val EYE_STYLES = listOf(
+    val highlightColors = listOf(
+        BitMeOption("none", "Ohne", ""),
+        BitMeOption("gold", "Gold", "#F5D77F"),
+        BitMeOption("platinum", "Platin", "#F8F1D5"),
+        BitMeOption("copper", "Kupfer", "#E07A3B"),
+        BitMeOption("crimson", "Rot", "#E11D48"),
+        BitMeOption("cyan", "Eisblau", "#38BDF8"),
+        BitMeOption("lavender", "Lavendel", "#A78BFA")
+    )
+
+    val eyeStyles = listOf(
+        BitMeOption("natural", "Natürlich"),
         BitMeOption("sport", "Sportlich"),
-        BitMeOption("round", "Rund"),
         BitMeOption("almond", "Mandelform"),
-        BitMeOption("focused", "Fokussiert")
+        BitMeOption("wide", "Offen"),
+        BitMeOption("relaxed", "Entspannt"),
+        BitMeOption("wink", "Zwinkern")
     )
 
-    val EYE_COLORS = listOf(
-        BitMeColorOption("Braun", "#4D2F1A"),
-        BitMeColorOption("Blau", "#2563EB"),
-        BitMeColorOption("Grün", "#15803D"),
-        BitMeColorOption("Grau", "#64748B"),
-        BitMeColorOption("Bernstein", "#B45309"),
-        BitMeColorOption("Haselnuss", "#7C5832")
+    val eyeColors = listOf(
+        BitMeOption("brown", "Braun", "#4D2F1A"),
+        BitMeOption("hazel", "Haselnuss", "#7C5832"),
+        BitMeOption("amber", "Bernstein", "#B45309"),
+        BitMeOption("blue", "Blau", "#2563EB"),
+        BitMeOption("ice", "Eisblau", "#0EA5E9"),
+        BitMeOption("green", "Grün", "#15803D"),
+        BitMeOption("gray", "Grau", "#64748B"),
+        BitMeOption("dark", "Schwarz", "#1E293B")
     )
 
-    val MOUTH_STYLES = listOf(
+    val eyebrowStyles = listOf(
+        BitMeOption("natural", "Natürlich"),
+        BitMeOption("arched", "Geschwungen"),
+        BitMeOption("thick", "Markant"),
+        BitMeOption("sport", "Dynamisch"),
+        BitMeOption("soft", "Sanft")
+    )
+
+    val noseStyles = listOf(
+        BitMeOption("straight", "Gerade"),
+        BitMeOption("button", "Fein"),
+        BitMeOption("defined", "Markant"),
+        BitMeOption("wide", "Kräftig")
+    )
+
+    val mouthStyles = listOf(
         BitMeOption("smile", "Freundlich"),
         BitMeOption("broad_smile", "Breites Lächeln"),
-        BitMeOption("determined", "Entschlossen"),
-        BitMeOption("neutral", "Neutral"),
-        BitMeOption("smirk", "Sport-Grinsen")
+        BitMeOption("laugh", "Lachen"),
+        BitMeOption("selfie_grin", "Selfie-Grinsen"),
+        BitMeOption("smirk", "Cool"),
+        BitMeOption("determined", "Fokussiert"),
+        BitMeOption("neutral", "Neutral")
     )
 
-    val BEARD_STYLES = listOf(
+    val beardStyles = listOf(
         BitMeOption("none", "Kein Bart"),
         BitMeOption("stubble", "Dreitagebart"),
+        BitMeOption("short_boxed", "Kurz-Bart"),
         BitMeOption("full_beard", "Vollbart"),
-        BitMeOption("mustache", "Schnurrbart"),
-        BitMeOption("goatee", "Kinnbart")
+        BitMeOption("goatee", "Kinnbart"),
+        BitMeOption("mustache", "Schnurrbart")
     )
 
-    val GLASSES_STYLES = listOf(
+    val topStyles = listOf(
+        BitMeOption("tshirt", "T-Shirt"),
+        BitMeOption("athletic_tee", "Sport-Shirt"),
+        BitMeOption("hoodie", "Hoodie"),
+        BitMeOption("sweater", "Pullover"),
+        BitMeOption("polo", "Polo"),
+        BitMeOption("tank_top", "Tanktop"),
+        BitMeOption("longsleeve", "Longsleeve"),
+        BitMeOption("crop_top", "Sport-Crop")
+    )
+
+    val jacketStyles = listOf(
+        BitMeOption("none", "Keine Jacke"),
+        BitMeOption("zip_jacket", "Zip-Jacke"),
+        BitMeOption("bomber", "Bomberjacke"),
+        BitMeOption("track_jacket", "Trainingsjacke"),
+        BitMeOption("denim_jacket", "Jeansjacke"),
+        BitMeOption("coach_vest", "Coach-Weste"),
+        BitMeOption("leather_jacket", "Bikerjacke")
+    )
+
+    val pantsStyles = listOf(
+        BitMeOption("jeans", "Jeans"),
+        BitMeOption("joggers", "Jogger"),
+        BitMeOption("cargo", "Cargo-Hose"),
+        BitMeOption("shorts", "Sport-Shorts"),
+        BitMeOption("leggings", "Leggings")
+    )
+
+    val dressStyles = listOf(
+        BitMeOption("pleated_skirt", "Faltenrock"),
+        BitMeOption("sport_dress", "Sport-Kleid"),
+        BitMeOption("casual_dress", "Freizeit-Kleid"),
+        BitMeOption("leggings", "Leggings")
+    )
+
+    val shoeStyles = listOf(
+        BitMeOption("sneakers", "Sneaker"),
+        BitMeOption("running", "Laufschuh"),
+        BitMeOption("high_tops", "High-Tops"),
+        BitMeOption("boots", "Boots"),
+        BitMeOption("loafers", "Casual"),
+        BitMeOption("slides", "Studio-Slides")
+    )
+
+    val glassesStyles = listOf(
         BitMeOption("none", "Keine Brille"),
+        BitMeOption("wayfarer", "Klassik"),
         BitMeOption("sport", "Sportbrille"),
         BitMeOption("round", "Rund"),
-        BitMeOption("square", "Eckig")
+        BitMeOption("aviator", "Pilot"),
+        BitMeOption("cat_eye", "Modern-Slim")
     )
 
-    val GLASSES_COLORS = listOf(
-        BitMeColorOption("Schwarz", "#111827"),
-        BitMeColorOption("Gelb", "#EAB308"),
-        BitMeColorOption("Rot", "#DC2626"),
-        BitMeColorOption("Silber", "#94A3B8"),
-        BitMeColorOption("Blau", "#2563EB"),
-        BitMeColorOption("Gold", "#CA8A04")
-    )
-
-    val WATCH_SIDES = listOf(
-        BitMeOption("none", "Keine Uhr"),
-        BitMeOption("left", "Uhr links"),
-        BitMeOption("right", "Uhr rechts"),
-        BitMeOption("both", "Beide Seiten")
-    )
-
-    val WATCH_COLORS = listOf(
-        BitMeColorOption("Schwarz", "#111827"),
-        BitMeColorOption("FitnessKind Rot", "#DC2626"),
-        BitMeColorOption("Silber", "#CBD5E1"),
-        BitMeColorOption("Gold", "#D97706"),
-        BitMeColorOption("Blau", "#2563EB")
-    )
-
-    val BACKPACK_COLORS = listOf(
-        BitMeColorOption("Anthrazit", "#1F2937"),
-        BitMeColorOption("FitnessKind Rot", "#DC2626"),
-        BitMeColorOption("Navy", "#1E3A8A"),
-        BitMeColorOption("Oliv", "#3F6212"),
-        BitMeColorOption("Grau", "#475569")
-    )
-
-    val HEADWEAR_STYLES = listOf(
+    val headwearStyles = listOf(
         BitMeOption("none", "Ohne"),
+        BitMeOption("cap", "Cap"),
+        BitMeOption("beanie", "Beanie"),
+        BitMeOption("bucket_hat", "Bucket Hat"),
         BitMeOption("headband", "Stirnband"),
-        BitMeOption("cap", "Sport-Cap")
+        BitMeOption("visor", "Sport-Visor")
     )
 
-    val TOP_STYLES = listOf(
-        BitMeOption("tshirt", "T-Shirt"),
-        BitMeOption("tanktop", "Tanktop"),
-        BitMeOption("hoodie", "Hoodie"),
-        BitMeOption("track_jacket", "Trainingsjacke"),
-        BitMeOption("compression", "Compression")
+    val watchSides = listOf(
+        BitMeOption("none", "Keine Uhr"),
+        BitMeOption("left", "Links"),
+        BitMeOption("right", "Rechts"),
+        BitMeOption("both", "Beide")
     )
 
-    val BOTTOM_STYLES = listOf(
-        BitMeOption("shorts", "Shorts"),
-        BitMeOption("joggers", "Jogginghose"),
-        BitMeOption("leggings", "Leggings"),
-        BitMeOption("track_pants", "Trainingshose")
+    val jewelryStyles = listOf(
+        BitMeOption("none", "Kein Schmuck"),
+        BitMeOption("chain_silver", "Silberkette"),
+        BitMeOption("chain_gold", "Goldkette"),
+        BitMeOption("earrings_stud", "Ohrstecker"),
+        BitMeOption("earrings_hoop", "Creolen"),
+        BitMeOption("necklace_and_studs", "Kette + Stecker")
     )
 
-    val SHOE_STYLES = listOf(
-        BitMeOption("sneaker", "Sneaker"),
-        BitMeOption("runner", "Laufschuhe"),
-        BitMeOption("trainer", "Trainingsschuhe")
+    val clothingColors = listOf(
+        BitMeOption("white", "Weiß", "#F1F5F9"),
+        BitMeOption("sand", "Sand-Beige", "#CBB799"),
+        BitMeOption("charcoal", "Anthrazit", "#262B36"),
+        BitMeOption("black", "Schwarz", "#14161C"),
+        BitMeOption("indigo", "Denim", "#294166"),
+        BitMeOption("navy", "Navy", "#1E3A5F"),
+        BitMeOption("olive", "Oliv", "#4A5D3B"),
+        BitMeOption("slate", "Steingrau", "#64748B"),
+        BitMeOption("fk_red", "FK Akzent-Rot", "#CC1818"),
+        BitMeOption("burgundy", "Bordeaux", "#7F1D1D"),
+        BitMeOption("teal", "Petrol", "#0F766E"),
+        BitMeOption("cobalt", "Kobalt", "#2563EB"),
+        BitMeOption("amber", "Senf-Gold", "#D97706"),
+        BitMeOption("sage", "Salbei", "#6B8E78")
     )
 
-    val CLOTHING_COLORS = listOf(
-        BitMeColorOption("FitnessKind Rot", "#CC1818"),
-        BitMeColorOption("Schwarz", "#18181B"),
-        BitMeColorOption("Anthrazit", "#334155"),
-        BitMeColorOption("Weiß", "#F1F5F9"),
-        BitMeColorOption("Navy", "#1E3A8A"),
-        BitMeColorOption("Sportblau", "#2563EB"),
-        BitMeColorOption("Smaragd", "#047857"),
-        BitMeColorOption("Oliv", "#4D7C0F"),
-        BitMeColorOption("Gelb / Gold", "#D97706"),
-        BitMeColorOption("Violett", "#6D28D9")
+    val accColors = listOf(
+        BitMeOption("black", "Schwarz", "#16181F"),
+        BitMeOption("yellow", "Gelb", "#EAB308"),
+        BitMeOption("sand", "Beige", "#B89F7D"),
+        BitMeOption("silver", "Silber", "#CBD5E1"),
+        BitMeOption("gold", "Gold", "#D97706"),
+        BitMeOption("red", "FK Rot", "#CC1818"),
+        BitMeOption("navy", "Navy", "#1E3A8A"),
+        BitMeOption("olive", "Oliv", "#4D5D3B"),
+        BitMeOption("white", "Weiß", "#F1F5F9")
     )
 
-    val BG_STYLES = listOf(
-        Triple("transparent", "Transparent", "#00000000" to "#00000000"),
-        Triple("dark_studio", "Studio Dunkel", "#18181F" to "#09090D"),
-        Triple("light_minimal", "Hell Minimal", "#F8FAFC" to "#E2E8F0"),
-        Triple("fk_red", "FitnessKind Rot", "#991B1B" to "#18181B"),
-        Triple("sport_blue", "Sport Blau", "#1D4ED8" to "#0F172A"),
-        Triple("emerald", "Energie Grün", "#047857" to "#064E3B"),
-        Triple("warm_gold", "Warm Gold", "#B45309" to "#292524"),
-        Triple("neutral_gray", "Neutral Grau", "#475569" to "#1E293B")
+    val poses = listOf(
+        BitMeOption("stand", "Stehen"),
+        BitMeOption("wave", "Winken"),
+        BitMeOption("thumbs_up", "Daumen hoch"),
+        BitMeOption("training", "Training"),
+        BitMeOption("selfie", "Selfie-Pose"),
+        BitMeOption("peace", "Peace"),
+        BitMeOption("arms_crossed", "Stark"),
+        BitMeOption("cheer", "Jubel")
     )
 
-    val STUDIO_OUTFITS = listOf(
-        BitMeOutfitPreset("fk_pro", "FitnessKind Pro") {
-            it.copy(topStyle = "compression", topColor = "#CC1818", bottomStyle = "joggers", bottomColor = "#18181B", shoesStyle = "trainer", shoesColor = "#F1F5F9", headwear = "none")
+    val scenes = listOf(
+        BitMeOption("aurora", "Nordlicht"),
+        BitMeOption("studio", "Fitness-Studio"),
+        BitMeOption("park", "Stadtpark"),
+        BitMeOption("beach", "Strand"),
+        BitMeOption("city", "Skyline"),
+        BitMeOption("gradient_slate", "Neutral Edel"),
+        BitMeOption("gradient_crimson", "FK Akzent"),
+        BitMeOption("transparent", "Transparent")
+    )
+
+    val fashionPresets = listOf(
+        BitMeFashionPreset("urban_layer", "Urban Layer", "street") { c ->
+            c.copy(topStyle = "tshirt", topColor = "#F1F5F9", jacketStyle = "zip_jacket", jacketColor = "#CBB799", bottomStyle = "jeans", bottomColor = "#294166", shoesStyle = "sneakers", shoesColor = "#F1F5F9", headwear = "cap", headwearColor = "#B89F7D", glassesStyle = "wayfarer", glassesColor = "#16181F", glassesTinted = true)
         },
-        BitMeOutfitPreset("cardio", "Cardio Runner") {
-            it.copy(topStyle = "tanktop", topColor = "#2563EB", bottomStyle = "shorts", bottomColor = "#1E293B", shoesStyle = "runner", shoesColor = "#D97706", headwear = "headband", headwearColor = "#CC1818")
+        BitMeFashionPreset("fk_pro_athlete", "FK Pro Athlete", "sport") { c ->
+            c.copy(topStyle = "athletic_tee", topColor = "#262B36", jacketStyle = "none", bottomStyle = "joggers", bottomColor = "#14161C", shoesStyle = "running", shoesColor = "#F1F5F9", watchSide = "left", watchColor = "#CC1818", headwear = "none", glassesStyle = "none")
         },
-        BitMeOutfitPreset("power", "Powerlifting Dark") {
-            it.copy(topStyle = "hoodie", topColor = "#18181B", bottomStyle = "track_pants", bottomColor = "#334155", shoesStyle = "trainer", shoesColor = "#CC1818", headwear = "cap", headwearColor = "#18181B")
+        BitMeFashionPreset("fk_studio_coach", "Studio Coach", "sport") { c ->
+            c.copy(topStyle = "longsleeve", topColor = "#F1F5F9", jacketStyle = "coach_vest", jacketColor = "#1E293B", bottomStyle = "joggers", bottomColor = "#262B36", shoesStyle = "running", shoesColor = "#262B36", watchSide = "left", watchColor = "#16181F", headwear = "none")
         },
-        BitMeOutfitPreset("yoga", "Yoga Balance") {
-            it.copy(topStyle = "tshirt", topColor = "#047857", bottomStyle = "leggings", bottomColor = "#18181B", shoesStyle = "sneaker", shoesColor = "#F1F5F9", headwear = "none")
+        BitMeFashionPreset("fk_runner", "Outdoor Runner", "sport") { c ->
+            c.copy(topStyle = "athletic_tee", topColor = "#F1F5F9", jacketStyle = "track_jacket", jacketColor = "#0F766E", bottomStyle = "shorts", bottomColor = "#14161C", shoesStyle = "running", shoesColor = "#F1F5F9", glassesStyle = "sport", glassesColor = "#EAB308", glassesTinted = true, headwear = "visor", headwearColor = "#16181F")
         },
-        BitMeOutfitPreset("street", "Street Athleisure") {
-            it.copy(topStyle = "track_jacket", topColor = "#1E3A8A", bottomStyle = "joggers", bottomColor = "#334155", shoesStyle = "sneaker", shoesColor = "#CC1818", headwear = "cap", headwearColor = "#CC1818")
+        BitMeFashionPreset("fk_yoga_flow", "Studio Flow", "sport") { c ->
+            c.copy(topStyle = "crop_top", topColor = "#6B8E78", jacketStyle = "none", bottomStyle = "leggings", bottomColor = "#14161C", shoesStyle = "running", shoesColor = "#F1F5F9", headwear = "headband", headwearColor = "#F1F5F9", watchSide = "right", watchColor = "#CBD5E1")
+        },
+        BitMeFashionPreset("fk_power_lift", "Power Lift", "sport") { c ->
+            c.copy(topStyle = "tank_top", topColor = "#14161C", jacketStyle = "none", bottomStyle = "shorts", bottomColor = "#262B36", shoesStyle = "high_tops", shoesColor = "#CC1818", hasBackpack = true, backpackColor = "#16181F", watchSide = "both", watchColor = "#16181F")
+        },
+        BitMeFashionPreset("street_bomber", "Street Bomber", "street") { c ->
+            c.copy(topStyle = "hoodie", topColor = "#262B36", jacketStyle = "bomber", jacketColor = "#4A5D3B", bottomStyle = "cargo", bottomColor = "#14161C", shoesStyle = "high_tops", shoesColor = "#F1F5F9", headwear = "beanie", headwearColor = "#16181F", jewelry = "chain_silver")
+        },
+        BitMeFashionPreset("denim_casual", "Denim Casual", "casual") { c ->
+            c.copy(topStyle = "tshirt", topColor = "#F1F5F9", jacketStyle = "denim_jacket", jacketColor = "#294166", bottomStyle = "jeans", bottomColor = "#14161C", shoesStyle = "sneakers", shoesColor = "#F1F5F9", glassesStyle = "round", glassesColor = "#D97706", glassesTinted = false)
+        },
+        BitMeFashionPreset("smart_evening", "Smart Night", "casual") { c ->
+            c.copy(topStyle = "sweater", topColor = "#64748B", jacketStyle = "leather_jacket", jacketColor = "#14161C", bottomStyle = "jeans", bottomColor = "#1E3A5F", shoesStyle = "boots", shoesColor = "#14161C", jewelry = "chain_gold", watchSide = "left", watchColor = "#D97706")
+        },
+        BitMeFashionPreset("sport_dress_chic", "Active Dress", "sport") { c ->
+            c.copy(topStyle = "tshirt", topColor = "#1E3A5F", jacketStyle = "none", bottomStyle = "sport_dress", bottomColor = "#1E3A5F", shoesStyle = "sneakers", shoesColor = "#F1F5F9", jewelry = "earrings_stud", watchSide = "left", watchColor = "#CBD5E1", headwear = "none")
         }
     )
 
-    private fun parseColorSafe(hex: String, fallback: Int): Int {
+    private fun parseHex(hex: String, fallback: Int = Color.DKGRAY): Int {
         return try { Color.parseColor(hex) } catch (_: Exception) { fallback }
     }
 
-    private fun darken(color: Int, factor: Float = 0.84f): Int {
-        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
-        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
-        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
-        return Color.argb(Color.alpha(color), r, g, b)
+    private fun shadeColor(color: Int, factor: Float): Int {
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        return if (factor >= 0f) {
+            Color.rgb(
+                (r + (255 - r) * factor).roundToInt().coerceIn(0, 255),
+                (g + (255 - g) * factor).roundToInt().coerceIn(0, 255),
+                (b + (255 - b) * factor).roundToInt().coerceIn(0, 255)
+            )
+        } else {
+            val f = 1f + factor
+            Color.rgb(
+                (r * f).roundToInt().coerceIn(0, 255),
+                (g * f).roundToInt().coerceIn(0, 255),
+                (b * f).roundToInt().coerceIn(0, 255)
+            )
+        }
     }
 
-    fun renderBitmap(cfg: BitMeProfileData, size: Int = 512): Bitmap {
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun cylinderShader(x1: Float, x2: Float, base: Int, boost: Float = 0.20f, shadow: Float = 0.25f): LinearGradient {
+        return LinearGradient(
+            x1, 0f, x2, 0f,
+            intArrayOf(
+                shadeColor(base, -shadow),
+                shadeColor(base, boost),
+                base,
+                shadeColor(base, -(shadow * 1.15f)),
+                shadeColor(base, 0.14f)
+            ),
+            floatArrayOf(0f, 0.32f, 0.62f, 0.88f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+
+    private fun drawCapsule(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float, radius: Float, paint: Paint) {
+        val dx = x2 - x1
+        val dy = y2 - y1
+        val len = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+        val deg = (atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI).toFloat()
+        canvas.save()
+        canvas.translate(x1, y1)
+        canvas.rotate(deg)
+        canvas.drawRoundRect(RectF(-radius, -radius, len + radius, radius), radius, radius, paint)
+        canvas.restore()
+    }
+
+    fun randomize(current: BitMeProfileData): BitMeProfileData {
+        val arch = archetypes.random()
+        val preset = fashionPresets.random()
+        val base = current.copy(
+            archetype = arch.id,
+            gender = arch.gender,
+            bodyShape = arch.bodyShape,
+            skinTone = skinTones.random().hex,
+            hairStyle = hairStyles.random().id,
+            hairColor = hairColors.random().hex,
+            hairHighlightColor = if (Random.nextFloat() > 0.7f) highlightColors.random().hex else "",
+            eyeStyle = eyeStyles.random().id,
+            eyeColor = eyeColors.random().hex,
+            mouthStyle = mouthStyles.random().id,
+            beardStyle = if (arch.gender == "m") beardStyles.random().id else "none",
+            pose = poses.random().id,
+            bgStyle = scenes.filter { it.id != "transparent" }.random().id
+        )
+        return preset.apply(base)
+    }
+
+    fun render(
+        cfg: BitMeProfileData,
+        size: Int = 512,
+        cameraView: String = cfg.cameraView,
+        overrideBg: String? = null,
+        forceUniformMap: Boolean = false
+    ): Bitmap {
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val s = size / 512f
-        canvas.save()
-        canvas.scale(s, s)
+        val S = size.toFloat()
 
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+        drawScene(canvas, overrideBg ?: cfg.bgStyle, S)
+
+        val isFemale = cfg.gender == "f"
+        val shoulderMult = when (cfg.bodyShape) {
+            "broad" -> 1.13f; "slim" -> 0.90f; "curvy" -> 0.95f; else -> 1.0f
+        }
+        val waistMult = when (cfg.bodyShape) {
+            "broad" -> 1.10f; "slim" -> 0.88f; "curvy" -> 0.86f; else -> 0.96f
+        }
+        val hipMult = when (cfg.bodyShape) {
+            "curvy" -> 1.16f; "broad" -> 1.08f; "slim" -> 0.90f; else -> if (isFemale) 1.05f else 0.96f
+        }
+        val hScale = if (forceUniformMap) 1.0f else cfg.heightScale.coerceIn(0.92f, 1.08f)
+
+        canvas.save()
+        val scaleBase = S / 512f
+        canvas.scale(scaleBase, scaleBase)
+
+        when (cameraView) {
+            "face" -> {
+                canvas.translate(256f, 256f); canvas.scale(2.15f, 2.15f); canvas.translate(-256f, -148f)
+            }
+            "selfie" -> {
+                canvas.translate(256f, 256f); canvas.scale(1.68f, 1.68f); canvas.translate(-256f, -182f)
+            }
+            "upper" -> {
+                canvas.translate(256f, 256f); canvas.scale(1.42f, 1.42f); canvas.translate(-256f, -206f)
+            }
+            "lower" -> {
+                canvas.translate(256f, 256f); canvas.scale(1.48f, 1.48f); canvas.translate(-256f, -372f)
+            }
+            "shoes" -> {
+                canvas.translate(256f, 256f); canvas.scale(1.95f, 1.95f); canvas.translate(-256f, -424f)
+            }
+            else -> {
+                canvas.translate(256f, 470f); canvas.scale(0.95f, 0.95f * hScale); canvas.translate(-256f, -470f)
+            }
         }
 
-        // 1. Hintergrund
-        val bgDef = BG_STYLES.find { it.first == cfg.bgStyle } ?: BG_STYLES[1]
-        if (bgDef.first != "transparent") {
-            p.shader = LinearGradient(
-                0f, 0f, 512f, 512f,
-                parseColorSafe(bgDef.third.first, Color.DKGRAY),
-                parseColorSafe(bgDef.third.second, Color.BLACK),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, 512f, 512f, p)
+        val cx = 256f
+        val skin = parseHex(cfg.skinTone, Color.parseColor("#E7B58E"))
+        val skinDark = shadeColor(skin, -0.22f)
+        val skinDeep = shadeColor(skin, -0.35f)
+        val skinLight = shadeColor(skin, 0.18f)
+        val hair = parseHex(cfg.hairColor, Color.parseColor("#332118"))
+        val highlight = if (cfg.hairHighlightColor.isNotBlank()) parseHex(cfg.hairHighlightColor, 0) else 0
+        val topCol = parseHex(cfg.topColor, Color.parseColor("#F1F5F9"))
+        val jacketCol = parseHex(cfg.jacketColor, Color.parseColor("#CBB799"))
+        val bottomCol = parseHex(cfg.bottomColor, Color.parseColor("#294166"))
+        val shoeCol = parseHex(cfg.shoesColor, Color.parseColor("#F1F5F9"))
+        val isDress = cfg.bottomStyle == "sport_dress" || cfg.bottomStyle == "casual_dress"
+        val isSkirt = cfg.bottomStyle == "pleated_skirt"
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // 1. Boden-Kontaktschatten
+        if (cameraView == "full" || cameraView == "lower" || cameraView == "shoes") {
+            p.shader = RadialGradient(cx, 464f, 74f, intArrayOf(Color.argb(120, 0, 0, 0), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            canvas.drawOval(RectF(cx - 76f, 448f, cx + 76f, 480f), p)
             p.shader = null
         }
 
-        val skin = parseColorSafe(cfg.skinTone, Color.parseColor("#E8B892"))
-        val skinShadow = darken(skin, 0.88f)
-        val hair = parseColorSafe(cfg.hairColor, Color.parseColor("#332118"))
-        val hairDark = darken(hair, 0.85f)
-        val topCol = parseColorSafe(cfg.topColor, Color.parseColor("#CC1818"))
-        val topDark = darken(topCol, 0.82f)
-        val botCol = parseColorSafe(cfg.bottomColor, Color.parseColor("#18181B"))
-        val botDark = darken(botCol, 0.82f)
-        val shoeCol = parseColorSafe(cfg.shoesColor, Color.parseColor("#F1F5F9"))
-        val backpackCol = parseColorSafe(cfg.backpackColor, Color.parseColor("#1F2937"))
-        val watchCol = parseColorSafe(cfg.watchColor, Color.parseColor("#111827"))
-
-        // Bodenschatten (10% Safe-Zone)
-        p.color = Color.argb(56, 0, 0, 0)
-        canvas.drawOval(RectF(182f, 450f, 330f, 474f), p)
-
-        // 2. Rucksack hinten
+        // 2. Rucksack-Rueckseite
         if (cfg.hasBackpack) {
-            p.color = darken(backpackCol, 0.88f)
-            canvas.drawRoundRect(RectF(174f, 212f, 338f, 346f), 30f, 30f, p)
-            p.color = backpackCol
-            canvas.drawRoundRect(RectF(164f, 246f, 186f, 312f), 10f, 10f, p)
-            canvas.drawRoundRect(RectF(326f, 246f, 348f, 312f), 10f, 10f, p)
+            val bp = parseHex(cfg.backpackColor, Color.parseColor("#262B36"))
+            p.shader = cylinderShader(cx - 72f, cx + 72f, bp, 0.16f, 0.28f)
+            canvas.drawRoundRect(RectF(cx - 64f, 212f, cx + 64f, 338f), 26f, 26f, p)
+            p.shader = null
         }
 
-        // 3. Hinterkopf-Haare
-        if (cfg.hairStyle == "long_straight") {
-            p.color = hairDark
-            canvas.drawRoundRect(RectF(178f, 104f, 334f, 264f), 48f, 48f, p)
-        } else if (cfg.hairStyle == "high_bun") {
-            p.color = hairDark
-            canvas.drawCircle(256f, 76f, 28f, p)
+        // 3. Haare hinten
+        drawHairBack(canvas, cx, cfg.hairStyle, hair, highlight)
+
+        // 4. Beine, Hose / Rock / Kleid & Schuhe
+        val hipHalf = 37f * hipMult
+        val legTopY = 326f
+        val legMidY = 392f
+        val ankleY = 446f
+        val spread = if (cfg.pose == "training" || cfg.pose == "cheer") 8f else 3f
+        val lx = cx - 22f - spread * 0.4f
+        val rx = cx + 22f + spread * 0.4f
+
+        if (isDress || isSkirt || cfg.bottomStyle == "shorts") {
+            p.shader = cylinderShader(lx - 15f, lx + 15f, skin, 0.18f, 0.22f)
+            drawCapsule(canvas, lx, legTopY + 12f, lx - 2f, ankleY, 13.5f, p)
+            p.shader = cylinderShader(rx - 15f, rx + 15f, skin, 0.18f, 0.22f)
+            drawCapsule(canvas, rx, legTopY + 12f, rx + 2f, ankleY, 13.5f, p)
+            p.shader = null
         }
 
-        // 4. Beine & Hose
-        val isShorts = cfg.bottomStyle == "shorts"
-        val legW = if (cfg.bottomStyle == "leggings") 24f else 30f
-        if (isShorts) {
-            p.color = skin
-            canvas.drawRoundRect(RectF(216f, 368f, 238f, 442f), 10f, 10f, p)
-            canvas.drawRoundRect(RectF(274f, 368f, 296f, 442f), 10f, 10f, p)
-            p.color = botCol
-            canvas.drawRoundRect(RectF(206f, 326f, 306f, 354f), 10f, 10f, p)
-            canvas.drawRoundRect(RectF(206f, 330f, 252f, 386f), 12f, 12f, p)
-            canvas.drawRoundRect(RectF(260f, 330f, 306f, 386f), 12f, 12f, p)
+        if (cfg.bottomStyle == "shorts") {
+            p.shader = cylinderShader(cx - hipHalf, cx + hipHalf, bottomCol, 0.16f, 0.28f)
+            val sp = Path().apply {
+                moveTo(cx - hipHalf, legTopY - 8f)
+                lineTo(cx + hipHalf, legTopY - 8f)
+                lineTo(cx + hipHalf + 5f, 386f)
+                lineTo(cx + 6f, 386f)
+                lineTo(cx, 356f)
+                lineTo(cx - 6f, 386f)
+                lineTo(cx - hipHalf - 5f, 386f)
+                close()
+            }
+            canvas.drawPath(sp, p)
+            p.shader = null
+            p.color = Color.argb(185, 229, 9, 20)
+            canvas.drawRect(cx - hipHalf - 1f, legTopY, cx - hipHalf + 2f, legTopY + 52f, p)
+            canvas.drawRect(cx + hipHalf - 2f, legTopY, cx + hipHalf + 1f, legTopY + 52f, p)
+        } else if (isSkirt || isDress) {
+            p.shader = cylinderShader(cx - hipHalf - 16f, cx + hipHalf + 16f, bottomCol, 0.20f, 0.26f)
+            val sk = Path().apply {
+                moveTo(cx - hipHalf * 0.92f, legTopY - 12f)
+                lineTo(cx + hipHalf * 0.92f, legTopY - 12f)
+                quadTo(cx + hipHalf + 18f, 366f, cx + hipHalf + 14f, 398f)
+                quadTo(cx, 406f, cx - hipHalf - 14f, 398f)
+                quadTo(cx - hipHalf - 18f, 366f, cx - hipHalf * 0.92f, legTopY - 12f)
+                close()
+            }
+            canvas.drawPath(sk, p)
+            p.shader = null
         } else {
-            p.color = botCol
-            canvas.drawRoundRect(RectF(210f, 324f, 302f, 352f), 10f, 10f, p)
-            canvas.drawRoundRect(RectF(212f, 328f, 212f + legW, 442f), 12f, 12f, p)
-            canvas.drawRoundRect(RectF(300f - legW, 328f, 300f, 442f), 12f, 12f, p)
-            if (cfg.bottomStyle == "track_pants") {
-                p.color = Color.argb(170, 255, 255, 255)
-                canvas.drawRect(214f, 336f, 218f, 432f, p)
-                canvas.drawRect(294f, 336f, 298f, 432f, p)
+            val legRad = when (cfg.bottomStyle) { "leggings" -> 14f; "cargo" -> 18f; else -> 16.5f }
+            p.shader = cylinderShader(cx - hipHalf, cx + hipHalf, bottomCol, 0.16f, 0.26f)
+            canvas.drawRoundRect(RectF(cx - hipHalf, legTopY - 12f, cx + hipHalf, legTopY + 34f), 16f, 16f, p)
+            p.shader = cylinderShader(lx - legRad, lx + legRad, bottomCol, 0.16f, 0.28f)
+            drawCapsule(canvas, lx, legTopY + 10f, lx - 2f, ankleY, legRad, p)
+            p.shader = cylinderShader(rx - legRad, rx + legRad, bottomCol, 0.16f, 0.28f)
+            drawCapsule(canvas, rx, legTopY + 10f, rx + 2f, ankleY, legRad, p)
+            p.shader = null
+            // Knie-Weichfalte
+            val crease = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 1.6f; color = Color.argb(46, 0, 0, 0)
             }
-            if (cfg.bottomStyle == "joggers") {
-                p.color = botDark
-                canvas.drawRoundRect(RectF(213f, 430f, 211f + legW, 442f), 5f, 5f, p)
-                canvas.drawRoundRect(RectF(301f - legW, 430f, 299f, 442f), 5f, 5f, p)
-            }
+            canvas.drawLine(lx - 8f, legMidY, lx + 8f, legMidY + 2f, crease)
+            canvas.drawLine(rx - 8f, legMidY + 2f, rx + 8f, legMidY, crease)
         }
 
-        // 5. Schuhe
-        p.color = shoeCol
-        canvas.drawRoundRect(RectF(198f, 438f, 246f, 458f), 9f, 9f, p)
-        canvas.drawRoundRect(RectF(266f, 438f, 314f, 458f), 9f, 9f, p)
-        p.color = if (cfg.shoesStyle == "runner") Color.parseColor("#DC2626") else Color.parseColor("#111827")
-        canvas.drawRoundRect(RectF(196f, 452f, 248f, 459f), 4f, 4f, p)
-        canvas.drawRoundRect(RectF(264f, 452f, 316f, 459f), 4f, 4f, p)
+        drawShoe(canvas, lx - 4f, ankleY + 8f, -1f, cfg.shoesStyle, shoeCol)
+        drawShoe(canvas, rx + 4f, ankleY + 8f, 1f, cfg.shoesStyle, shoeCol)
 
-        // 6. Arme & Aermel
-        val isShortSleeve = cfg.topStyle == "tshirt" || cfg.topStyle == "tanktop"
-        p.color = skin
-        canvas.drawRoundRect(RectF(174f, 224f, 200f, 328f), 13f, 13f, p)
-        canvas.drawRoundRect(RectF(312f, 224f, 338f, 328f), 13f, 13f, p)
-        p.color = skinShadow
-        canvas.drawCircle(187f, 330f, 13f, p)
-        canvas.drawCircle(325f, 330f, 13f, p)
+        // 5. Arme & Posen
+        val shHalf = (if (isFemale) 44f else 52f) * shoulderMult
+        val torsoTopY = 212f
+        val torsoBotY = 330f
+        val armCol = if (cfg.jacketStyle != "none" && cfg.jacketStyle != "coach_vest") jacketCol
+        else if (cfg.topStyle in listOf("tank_top", "tshirt", "athletic_tee", "polo", "crop_top")) skin
+        else topCol
+        val sleeveShort = cfg.jacketStyle == "none" && cfg.topStyle in listOf("tshirt", "athletic_tee", "polo", "crop_top")
+        val watchCol = parseHex(cfg.watchColor, Color.parseColor("#16181F"))
 
-        if (!isShortSleeve) {
-            p.color = topCol
-            canvas.drawRoundRect(RectF(172f, 220f, 202f, 308f), 13f, 13f, p)
-            canvas.drawRoundRect(RectF(310f, 220f, 340f, 308f), 13f, 13f, p)
-        } else if (cfg.topStyle == "tshirt") {
-            p.color = topCol
-            canvas.drawRoundRect(RectF(172f, 220f, 204f, 262f), 12f, 12f, p)
-            canvas.drawRoundRect(RectF(308f, 220f, 340f, 262f), 12f, 12f, p)
+        drawArmsForPose(
+            canvas, cx, shHalf, torsoTopY, cfg.pose, armCol, skin, topCol, sleeveShort,
+            cfg.watchSide == "left" || cfg.watchSide == "both",
+            cfg.watchSide == "right" || cfg.watchSide == "both",
+            watchCol
+        )
+
+        // 6. Torso (Oberteil + Jacken-Layer)
+        val waistHalf = (if (isFemale) 34f else 42f) * waistMult
+        val torsoColor = if (isDress) bottomCol else topCol
+        val cropOffset = if (cfg.topStyle == "crop_top") -20f else 2f
+        p.shader = cylinderShader(cx - shHalf, cx + shHalf, torsoColor, 0.20f, 0.24f)
+        val tPath = Path().apply {
+            moveTo(cx - shHalf, torsoTopY + 14f)
+            quadTo(cx - shHalf + 4f, torsoTopY - 2f, cx - 22f, torsoTopY - 4f)
+            lineTo(cx + 22f, torsoTopY - 4f)
+            quadTo(cx + shHalf - 4f, torsoTopY - 2f, cx + shHalf, torsoTopY + 14f)
+            quadTo(cx + waistHalf + 4f, (torsoTopY + torsoBotY) * 0.55f, cx + hipHalf, torsoBotY + cropOffset)
+            quadTo(cx, torsoBotY + cropOffset + 8f, cx - hipHalf, torsoBotY + cropOffset)
+            quadTo(cx - waistHalf - 4f, (torsoTopY + torsoBotY) * 0.55f, cx - shHalf, torsoTopY + 14f)
+            close()
+        }
+        canvas.drawPath(tPath, p)
+        p.shader = null
+
+        if (cfg.topStyle == "crop_top" && !isDress && cfg.jacketStyle == "none") {
+            p.shader = cylinderShader(cx - waistHalf, cx + waistHalf, skin, 0.16f, 0.20f)
+            canvas.drawRoundRect(RectF(cx - waistHalf * 0.92f, torsoBotY - 22f, cx + waistHalf * 0.92f, torsoBotY + 2f), 6f, 6f, p)
+            p.shader = null
         }
 
-        // 7. Uhr links / rechts / beide
-        fun drawWatch(cx: Float) {
-            p.color = watchCol
-            canvas.drawRoundRect(RectF(cx - 15f, 304f, cx + 15f, 316f), 4f, 4f, p)
-            p.color = Color.parseColor("#0F172A")
-            canvas.drawRoundRect(RectF(cx - 9f, 302f, cx + 9f, 318f), 4f, 4f, p)
-            p.color = Color.parseColor("#38BDF8")
-            canvas.drawRect(cx - 5f, 306f, cx + 5f, 314f, p)
+        if (cfg.topStyle == "hoodie") {
+            p.color = shadeColor(torsoColor, -0.18f)
+            canvas.drawOval(RectF(cx - 30f, torsoTopY - 6f, cx + 30f, torsoTopY + 22f), p)
+            val cord = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.4f; color = Color.argb(185, 255, 255, 255) }
+            canvas.drawLine(cx - 10f, torsoTopY + 16f, cx - 12f, torsoTopY + 54f, cord)
+            canvas.drawLine(cx + 10f, torsoTopY + 16f, cx + 12f, torsoTopY + 54f, cord)
+        } else if (cfg.topStyle == "athletic_tee") {
+            val acc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f; color = Color.parseColor("#E50914") }
+            val vp = Path().apply { moveTo(cx - 28f, torsoTopY + 34f); lineTo(cx, torsoTopY + 46f); lineTo(cx + 28f, torsoTopY + 34f) }
+            canvas.drawPath(vp, acc)
         }
-        if (cfg.watchSide == "left" || cfg.watchSide == "both") drawWatch(187f)
-        if (cfg.watchSide == "right" || cfg.watchSide == "both") drawWatch(325f)
 
-        // 8. Oberteil
-        p.color = topCol
-        canvas.drawRoundRect(RectF(198f, 214f, 314f, 336f), 26f, 26f, p)
-        when (cfg.topStyle) {
-            "tanktop" -> {
-                p.color = skin
-                canvas.drawArc(RectF(228f, 186f, 284f, 242f), 0f, 180f, true, p)
-            }
-            "hoodie" -> {
-                stroke.color = Color.argb(210, 255, 255, 255)
-                stroke.strokeWidth = 3f
-                canvas.drawLine(244f, 226f, 244f, 264f, stroke)
-                canvas.drawLine(268f, 226f, 268f, 264f, stroke)
-                p.color = topDark
-                canvas.drawRoundRect(RectF(222f, 284f, 290f, 318f), 10f, 10f, p)
-            }
-            "track_jacket" -> {
-                stroke.color = Color.argb(220, 255, 255, 255)
-                stroke.strokeWidth = 4f
-                canvas.drawLine(256f, 216f, 256f, 334f, stroke)
-            }
+        if (cfg.jacketStyle != "none") {
+            drawJacket(canvas, cx, shHalf, waistHalf, hipHalf, torsoTopY, torsoBotY, cfg.jacketStyle, jacketCol)
         }
-        // Rucksack-Traeger vorne
+
+        // Rucksack-Trageriemen
         if (cfg.hasBackpack) {
-            p.color = backpackCol
-            canvas.drawRoundRect(RectF(208f, 214f, 224f, 308f), 7f, 7f, p)
-            canvas.drawRoundRect(RectF(288f, 214f, 304f, 308f), 7f, 7f, p)
-        }
-
-        // 9. Hals, Ohren, Kopf
-        p.color = skinShadow
-        canvas.drawRoundRect(RectF(238f, 188f, 274f, 222f), 12f, 12f, p)
-        p.color = skin
-        canvas.drawOval(RectF(183f, 136f, 205f, 168f), p)
-        canvas.drawOval(RectF(307f, 136f, 329f, 168f), p)
-        canvas.drawRoundRect(RectF(198f, 86f, 314f, 208f), 54f, 54f, p)
-
-        // 10. Augenbrauen & Augen
-        stroke.color = hairDark
-        stroke.strokeWidth = 5f
-        val browDip = if (cfg.eyeStyle == "focused") 4f else 0f
-        canvas.drawLine(219f, 134f, 246f, 132f + browDip, stroke)
-        canvas.drawLine(266f, 132f + browDip, 293f, 134f, stroke)
-
-        val eyeCol = parseColorSafe(cfg.eyeColor, Color.parseColor("#4D2F1A"))
-        val rx = if (cfg.eyeStyle == "almond") 11f else 10f
-        val ry = when (cfg.eyeStyle) {
-            "round" -> 10f
-            "focused" -> 7f
-            else -> 8.5f
-        }
-        for (cx in listOf(234f, 278f)) {
-            p.color = Color.WHITE
-            canvas.drawOval(RectF(cx - rx, 149f - ry, cx + rx, 149f + ry), p)
-            p.color = eyeCol
-            canvas.drawCircle(cx, 149f, min(rx, ry) * 0.68f, p)
-            p.color = Color.parseColor("#0F172A")
-            canvas.drawCircle(cx, 149f, min(rx, ry) * 0.36f, p)
-            p.color = Color.WHITE
-            canvas.drawCircle(cx + 2.5f, 146.5f, 2.2f, p)
-        }
-
-        // 11. Nase
-        stroke.color = skinShadow
-        stroke.strokeWidth = 3.5f
-        val nosePath = Path().apply {
-            moveTo(256f, 150f)
-            lineTo(252f, 167f)
-            lineTo(260f, 168f)
-        }
-        canvas.drawPath(nosePath, stroke)
-
-        // 12. Bart
-        when (cfg.beardStyle) {
-            "stubble" -> {
-                p.color = Color.argb(56, 25, 25, 30)
-                canvas.drawArc(RectF(212f, 122f, 300f, 210f), 25f, 130f, false, p)
+            val strap = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 10f; strokeCap = Paint.Cap.ROUND
+                color = shadeColor(parseHex(cfg.backpackColor), -0.15f)
             }
-            "full_beard" -> {
-                p.color = hairDark
-                val bp = Path().apply {
-                    moveTo(202f, 160f)
-                    quadTo(202f, 214f, 256f, 216f)
-                    quadTo(310f, 214f, 310f, 160f)
-                    lineTo(294f, 168f)
-                    quadTo(256f, 186f, 218f, 168f)
-                    close()
-                }
-                canvas.drawPath(bp, p)
+            val spL = Path().apply { moveTo(cx - shHalf + 14f, torsoTopY + 4f); quadTo(cx - waistHalf + 6f, torsoTopY + 62f, cx - waistHalf + 2f, torsoBotY - 12f) }
+            val spR = Path().apply { moveTo(cx + shHalf - 14f, torsoTopY + 4f); quadTo(cx + waistHalf - 6f, torsoTopY + 62f, cx + waistHalf - 2f, torsoBotY - 12f) }
+            canvas.drawPath(spL, strap)
+            canvas.drawPath(spR, strap)
+        }
+
+        // Schmuck (Kette)
+        if (cfg.jewelry in listOf("chain_silver", "chain_gold", "necklace_and_studs")) {
+            val ch = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 3.2f
+                color = if (cfg.jewelry == "chain_gold") Color.parseColor("#F59E0B") else Color.parseColor("#E2E8F0")
             }
-            "mustache" -> {
-                p.color = hairDark
-                val mp = Path().apply {
-                    moveTo(234f, 177f)
-                    quadTo(256f, 167f, 278f, 177f)
-                    quadTo(256f, 182f, 234f, 177f)
-                }
-                canvas.drawPath(mp, p)
-            }
-            "goatee" -> {
-                p.color = hairDark
-                canvas.drawRoundRect(RectF(238f, 182f, 274f, 208f), 14f, 14f, p)
+            canvas.drawArc(RectF(cx - 24f, torsoTopY - 20f, cx + 24f, torsoTopY + 28f), 45f, 90f, false, ch)
+        }
+
+        // 7. Hals, Ohren & geformter 3D-Kopf
+        p.shader = cylinderShader(cx - 18f, cx + 18f, skin, 0.12f, 0.24f)
+        canvas.drawRoundRect(RectF(cx - 17f, 178f, cx + 17f, 220f), 12f, 12f, p)
+        p.shader = RadialGradient(cx, 192f, 24f, intArrayOf(withAlpha(skinDeep, 165), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(cx - 22f, 178f, cx + 22f, 208f, p)
+        p.shader = null
+
+        for (dir in intArrayOf(-1, 1)) {
+            val ex = cx + dir * 57f
+            p.shader = cylinderShader(ex - 10f, ex + 10f, skin, 0.10f, 0.25f)
+            canvas.drawOval(RectF(ex - 10f, 121f, ex + 10f, 151f), p)
+            p.shader = null
+            if (cfg.jewelry == "earrings_stud" || cfg.jewelry == "necklace_and_studs") {
+                p.color = Color.parseColor("#F8FAFC")
+                canvas.drawCircle(ex + dir * 1f, 147f, 3.2f, p)
+            } else if (cfg.jewelry == "earrings_hoop") {
+                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.6f; color = Color.parseColor("#F59E0B") }
+                canvas.drawCircle(ex + dir * 1f, 151f, 6.2f, hp)
             }
         }
 
-        // 13. Mund
-        stroke.color = Color.parseColor("#7F1D1D")
-        stroke.strokeWidth = 4f
-        val mouthPath = Path()
-        when (cfg.mouthStyle) {
-            "broad_smile" -> {
-                mouthPath.moveTo(236f, 180f)
-                mouthPath.quadTo(256f, 198f, 276f, 180f)
-                mouthPath.close()
-                p.color = Color.WHITE
-                canvas.drawPath(mouthPath, p)
-                canvas.drawPath(mouthPath, stroke)
-            }
-            "determined" -> canvas.drawLine(242f, 185f, 270f, 185f, stroke)
-            "smirk" -> {
-                mouthPath.moveTo(242f, 185f)
-                mouthPath.quadTo(260f, 188f, 273f, 179f)
-                canvas.drawPath(mouthPath, stroke)
-            }
-            "neutral" -> {
-                mouthPath.moveTo(244f, 184f)
-                mouthPath.quadTo(256f, 187f, 268f, 184f)
-                canvas.drawPath(mouthPath, stroke)
-            }
-            else -> {
-                mouthPath.moveTo(239f, 182f)
-                mouthPath.quadTo(256f, 194f, 273f, 182f)
-                canvas.drawPath(mouthPath, stroke)
+        val jawW = if (isFemale) 48f else 53f
+        p.shader = RadialGradient(
+            cx - 18f, 106f, 82f,
+            intArrayOf(skinLight, skin, skinDark, shadeColor(skin, -0.28f)),
+            floatArrayOf(0f, 0.55f, 0.90f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        val headPath = Path().apply {
+            moveTo(cx, 66f)
+            cubicTo(cx + 48f, 66f, cx + 60f, 96f, cx + 57f, 134f)
+            cubicTo(cx + 55f, 166f, cx + jawW * 0.52f, 192f, cx, 196f)
+            cubicTo(cx - jawW * 0.52f, 192f, cx - 55f, 166f, cx - 57f, 134f)
+            cubicTo(cx - 60f, 96f, cx - 48f, 66f, cx, 66f)
+            close()
+        }
+        canvas.drawPath(headPath, p)
+        p.shader = null
+
+        // Wangen-Glow (Subsurface)
+        for (dir in intArrayOf(-1, 1)) {
+            p.shader = RadialGradient(cx + dir * 30f, 148f, 19f, intArrayOf(Color.argb(56, 232, 105, 95), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx + dir * 30f, 148f, 19f, p)
+        }
+        p.shader = null
+
+        if (cfg.hasFreckles) {
+            p.color = withAlpha(skinDeep, 140)
+            for ((ox, oy) in listOf(-32f to 142f, -25f to 145f, -19f to 142f, 19f to 142f, 25f to 145f, 32f to 142f)) {
+                canvas.drawCircle(cx + ox, oy, 1.5f, p)
             }
         }
+        if (cfg.hasWrinkles) {
+            val wp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = withAlpha(skinDeep, 92) }
+            canvas.drawLine(cx - 20f, 98f, cx + 20f, 98f, wp)
+            canvas.drawLine(cx - 16f, 104f, cx + 16f, 104f, wp)
+        }
 
-        // 14. Brille (Gelb, Schwarz, weitere — MIT und OHNE Toenung)
+        // Bart, Augen, Brauen, Nase, Mund
+        drawBeard(canvas, cx, cfg.beardStyle, parseHex(cfg.beardColor, hair))
+        drawEyes(canvas, cx, cfg.eyeStyle, parseHex(cfg.eyeColor, Color.parseColor("#4D2F1A")))
+        drawEyebrows(canvas, cx, cfg.eyebrowStyle, hair)
+        drawNose(canvas, cx, cfg.noseStyle, skinLight, skinDark)
+        drawMouth(canvas, cx, cfg.mouthStyle, isFemale)
+
+        // Haare vorn, Brille, Kopfbedeckung
+        drawHairFront(canvas, cx, cfg.hairStyle, hair, highlight)
         if (cfg.glassesStyle != "none") {
-            val gCol = parseColorSafe(cfg.glassesColor, Color.parseColor("#111827"))
-            val tintCol = if (cfg.glassesTinted) {
-                if (cfg.glassesColor.equals("#EAB308", ignoreCase = true)) Color.argb(120, 234, 179, 8)
-                else Color.argb(150, 15, 23, 42)
-            } else {
-                Color.argb(38, 255, 255, 255)
-            }
-            p.color = tintCol
-            stroke.color = gCol
-            stroke.strokeWidth = 4.5f
-            when (cfg.glassesStyle) {
-                "round" -> {
-                    canvas.drawCircle(233f, 149f, 18f, p)
-                    canvas.drawCircle(233f, 149f, 18f, stroke)
-                    canvas.drawCircle(279f, 149f, 18f, p)
-                    canvas.drawCircle(279f, 149f, 18f, stroke)
-                    canvas.drawLine(251f, 149f, 261f, 149f, stroke)
-                }
-                "sport" -> {
-                    val r = RectF(208f, 134f, 304f, 162f)
-                    canvas.drawRoundRect(r, 12f, 12f, p)
-                    canvas.drawRoundRect(r, 12f, 12f, stroke)
-                }
-                else -> {
-                    val r1 = RectF(212f, 134f, 251f, 162f)
-                    val r2 = RectF(261f, 134f, 300f, 162f)
-                    canvas.drawRoundRect(r1, 6f, 6f, p)
-                    canvas.drawRoundRect(r1, 6f, 6f, stroke)
-                    canvas.drawRoundRect(r2, 6f, 6f, p)
-                    canvas.drawRoundRect(r2, 6f, 6f, stroke)
-                    canvas.drawLine(251f, 146f, 261f, 146f, stroke)
-                }
-            }
-            canvas.drawLine(212f, 146f, 196f, 148f, stroke)
-            canvas.drawLine(300f, 146f, 316f, 148f, stroke)
+            drawGlasses(canvas, cx, cfg.glassesStyle, parseHex(cfg.glassesColor, Color.parseColor("#16181F")), cfg.glassesTinted)
         }
-
-        // 15. Haare Vorderseite
-        if (cfg.hairStyle != "bald") {
-            p.color = hair
-            when (cfg.hairStyle) {
-                "curly" -> {
-                    listOf(
-                        Triple(206f, 112f, 20f), Triple(224f, 92f, 22f), Triple(250f, 82f, 24f),
-                        Triple(278f, 86f, 23f), Triple(300f, 104f, 21f), Triple(236f, 104f, 18f), Triple(268f, 102f, 18f)
-                    ).forEach { (cx, cy, cr) -> canvas.drawCircle(cx, cy, cr, p) }
-                }
-                "undercut" -> {
-                    val hp = Path().apply {
-                        moveTo(202f, 120f)
-                        quadTo(210f, 64f, 266f, 68f)
-                        quadTo(312f, 74f, 310f, 122f)
-                        quadTo(270f, 96f, 202f, 120f)
-                    }
-                    canvas.drawPath(hp, p)
-                }
-                "side_part" -> {
-                    val hp = Path().apply {
-                        moveTo(196f, 136f)
-                        quadTo(196f, 72f, 258f, 72f)
-                        quadTo(318f, 76f, 316f, 136f)
-                        lineTo(294f, 114f)
-                        quadTo(248f, 124f, 222f, 102f)
-                        close()
-                    }
-                    canvas.drawPath(hp, p)
-                }
-                "middle_part" -> {
-                    val hp = Path().apply {
-                        moveTo(196f, 144f)
-                        quadTo(194f, 74f, 256f, 76f)
-                        quadTo(318f, 74f, 316f, 144f)
-                        lineTo(294f, 118f)
-                        lineTo(256f, 98f)
-                        lineTo(218f, 118f)
-                        close()
-                    }
-                    canvas.drawPath(hp, p)
-                }
-                else -> {
-                    val hp = Path().apply {
-                        moveTo(196f, 134f)
-                        quadTo(196f, 74f, 256f, 74f)
-                        quadTo(316f, 74f, 316f, 134f)
-                        quadTo(286f, 108f, 256f, 110f)
-                        quadTo(224f, 108f, 196f, 134f)
-                    }
-                    canvas.drawPath(hp, p)
-                }
-            }
-        }
-
-        // 16. Kopf-Accessoire
-        if (cfg.headwear == "headband") {
-            p.color = parseColorSafe(cfg.headwearColor, Color.parseColor("#CC1818"))
-            canvas.drawRoundRect(RectF(195f, 108f, 317f, 124f), 8f, 8f, p)
-        } else if (cfg.headwear == "cap") {
-            val capCol = parseColorSafe(cfg.headwearColor, Color.parseColor("#18181B"))
-            p.color = capCol
-            canvas.drawArc(RectF(194f, 54f, 318f, 178f), 180f, 180f, true, p)
-            p.color = darken(capCol, 0.84f)
-            canvas.drawRoundRect(RectF(188f, 108f, 334f, 123f), 7f, 7f, p)
+        if (cfg.headwear != "none") {
+            drawHeadwear(canvas, cx, cfg.headwear, parseHex(cfg.headwearColor, Color.parseColor("#B89F7D")))
         }
 
         canvas.restore()
         return bmp
     }
 
-    fun parsePrompt(promptText: String, base: BitMeProfileData): Pair<BitMeProfileData, List<String>> {
-        val raw = promptText.trim()
-        val p = raw.lowercase(Locale.GERMAN)
-        var next = base
-        val hits = mutableListOf<String>()
-        if (p.isEmpty()) return next to hits
-
-        when {
-            p.contains("glatze") || p.contains("ohne haare") -> { next = next.copy(hairStyle = "bald"); hits.add("Glatze") }
-            p.contains("zopf") || p.contains("bun") || p.contains("dutt") -> { next = next.copy(hairStyle = "high_bun"); hits.add("Zopf") }
-            p.contains("lang") -> { next = next.copy(hairStyle = "long_straight"); hits.add("Lang Glatt") }
-            p.contains("lock") -> { next = next.copy(hairStyle = "curly"); hits.add("Locken") }
-            p.contains("undercut") -> { next = next.copy(hairStyle = "undercut"); hits.add("Undercut") }
-            p.contains("mittelscheitel") -> { next = next.copy(hairStyle = "middle_part"); hits.add("Mittelscheitel") }
-            p.contains("seitenscheitel") -> { next = next.copy(hairStyle = "side_part"); hits.add("Seitenscheitel") }
-        }
-        when {
-            p.contains("platin") -> { next = next.copy(hairColor = "#F1E3B4"); hits.add("Platinblond") }
-            p.contains("blond") -> { next = next.copy(hairColor = "#E4BE57"); hits.add("Blond") }
-            p.contains("kupfer") -> { next = next.copy(hairColor = "#C9682A"); hits.add("Kupfer") }
-            p.contains("rote haare") || p.contains("rothaar") -> { next = next.copy(hairColor = "#B73720"); hits.add("Rote Haare") }
-            p.contains("graue haare") || p.contains("silberhaar") -> { next = next.copy(hairColor = "#9CA3AF"); hits.add("Graue Haare") }
-            p.contains("schwarze haare") -> { next = next.copy(hairColor = "#14161B"); hits.add("Schwarze Haare") }
-            p.contains("braune haare") -> { next = next.copy(hairColor = "#63412B"); hits.add("Braune Haare") }
-        }
-        when {
-            p.contains("ohne brille") || p.contains("keine brille") -> { next = next.copy(glassesStyle = "none", glassesTinted = false); hits.add("Keine Brille") }
-            p.contains("brille") || p.contains("sonnenbrille") -> {
-                val style = when {
-                    p.contains("sportbrille") -> "sport"
-                    p.contains("rund") -> "round"
-                    else -> "square"
-                }
-                val col = when {
-                    p.contains("gelb") -> "#EAB308"
-                    p.contains("rot") -> "#DC2626"
-                    p.contains("silber") -> "#94A3B8"
-                    p.contains("blau") -> "#2563EB"
-                    else -> "#111827"
-                }
-                val tinted = when {
-                    p.contains("ohne tönung") || p.contains("ohne toenung") || p.contains("klar") -> false
-                    p.contains("tönung") || p.contains("toenung") || p.contains("getönt") || p.contains("sonnenbrille") -> true
-                    else -> next.glassesTinted
-                }
-                next = next.copy(glassesStyle = style, glassesColor = col, glassesTinted = tinted)
-                hits.add("Brille ($style, ${if (tinted) "getönt" else "klar"})")
+    private fun drawScene(canvas: Canvas, bg: String, S: Float) {
+        if (bg == "transparent") return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (bg) {
+            "aurora" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#06101C"), Color.parseColor("#0D2938"), Color.parseColor("#091520")), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = RadialGradient(S * 0.30f, S * 0.28f, S * 0.55f, intArrayOf(Color.argb(145, 45, 224, 165), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = RadialGradient(S * 0.72f, S * 0.28f, S * 0.45f, intArrayOf(Color.argb(110, 104, 240, 198), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
+            "studio" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#151924"), Color.parseColor("#1F2533"), Color.parseColor("#0F121A")), floatArrayOf(0f, 0.65f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = RadialGradient(S * 0.5f, S * 0.22f, S * 0.58f, intArrayOf(Color.argb(60, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = null
+                p.color = Color.argb(130, 204, 24, 24)
+                canvas.drawRect(0f, S * 0.75f, S, S * 0.76f, p)
+            }
+            "park" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#60A5FA"), Color.parseColor("#BAE6FD"), Color.parseColor("#22C55E"), Color.parseColor("#14532D")), floatArrayOf(0f, 0.56f, 0.76f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
+            "beach" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#1D4ED8"), Color.parseColor("#F97316"), Color.parseColor("#FDE68A"), Color.parseColor("#D9A566")), floatArrayOf(0f, 0.38f, 0.65f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = null
+                p.color = Color.argb(185, 14, 116, 144)
+                canvas.drawRect(0f, S * 0.64f, S, S * 0.76f, p)
+            }
+            "city" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#0F172A"), Color.parseColor("#312E81"), Color.parseColor("#7C2D12"), Color.parseColor("#111827")), floatArrayOf(0f, 0.52f, 0.78f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
+            "gradient_crimson" -> {
+                p.shader = LinearGradient(0f, 0f, S, S, intArrayOf(Color.parseColor("#14141C"), Color.parseColor("#231218"), Color.parseColor("#0D0E14")), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+                p.shader = RadialGradient(S * 0.5f, S * 0.38f, S * 0.55f, intArrayOf(Color.argb(78, 229, 9, 20), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
+            else -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#242C3C"), Color.parseColor("#1A202D"), Color.parseColor("#10141D")), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
             }
         }
-        when {
-            p.contains("ohne uhr") || p.contains("keine uhr") -> { next = next.copy(watchSide = "none"); hits.add("Keine Uhr") }
-            p.contains("uhr") && p.contains("beide") -> { next = next.copy(watchSide = "both"); hits.add("Uhr beide") }
-            p.contains("uhr") && p.contains("rechts") -> { next = next.copy(watchSide = "right"); hits.add("Uhr rechts") }
-            p.contains("uhr") && p.contains("links") -> { next = next.copy(watchSide = "left"); hits.add("Uhr links") }
-            p.contains("uhr") || p.contains("tracker") -> { next = next.copy(watchSide = "left"); hits.add("Uhr links") }
-        }
-        when {
-            p.contains("ohne rucksack") || p.contains("kein rucksack") -> { next = next.copy(hasBackpack = false); hits.add("Ohne Rucksack") }
-            p.contains("rucksack") -> { next = next.copy(hasBackpack = true); hits.add("Mit Rucksack") }
-        }
-        when {
-            p.contains("vollbart") -> { next = next.copy(beardStyle = "full_beard"); hits.add("Vollbart") }
-            p.contains("dreitagebart") -> { next = next.copy(beardStyle = "stubble"); hits.add("Dreitagebart") }
-            p.contains("schnurrbart") -> { next = next.copy(beardStyle = "mustache"); hits.add("Schnurrbart") }
-            p.contains("kein bart") || p.contains("ohne bart") -> { next = next.copy(beardStyle = "none"); hits.add("Kein Bart") }
-        }
-        when {
-            p.contains("hoodie") -> { next = next.copy(topStyle = "hoodie"); hits.add("Hoodie") }
-            p.contains("tanktop") -> { next = next.copy(topStyle = "tanktop"); hits.add("Tanktop") }
-            p.contains("jacke") -> { next = next.copy(topStyle = "track_jacket"); hits.add("Trainingsjacke") }
-            p.contains("compression") -> { next = next.copy(topStyle = "compression"); hits.add("Compression") }
-            p.contains("shirt") -> { next = next.copy(topStyle = "tshirt"); hits.add("T-Shirt") }
-        }
-        when {
-            p.contains("shorts") -> { next = next.copy(bottomStyle = "shorts"); hits.add("Shorts") }
-            p.contains("leggings") -> { next = next.copy(bottomStyle = "leggings"); hits.add("Leggings") }
-            p.contains("trainingshose") -> { next = next.copy(bottomStyle = "track_pants"); hits.add("Trainingshose") }
-            p.contains("jogginghose") -> { next = next.copy(bottomStyle = "joggers"); hits.add("Jogginghose") }
-        }
-        when {
-            p.contains("transparent") -> { next = next.copy(bgStyle = "transparent"); hits.add("Transparent") }
-            p.contains("roter hintergrund") -> { next = next.copy(bgStyle = "fk_red"); hits.add("Roter Hintergrund") }
-            p.contains("heller hintergrund") -> { next = next.copy(bgStyle = "light_minimal"); hits.add("Heller Hintergrund") }
-            p.contains("dunkler hintergrund") -> { next = next.copy(bgStyle = "dark_studio"); hits.add("Dunkler Hintergrund") }
-        }
-
-        return next.copy(promptUsed = raw) to hits
     }
 
-    fun randomProfile(): BitMeProfileData {
-        return BitMeProfileData(
-            skinTone = SKIN_TONES.random().hex,
-            hairStyle = HAIR_STYLES.random().id,
-            hairColor = HAIR_COLORS.random().hex,
-            eyeStyle = EYE_STYLES.random().id,
-            eyeColor = EYE_COLORS.random().hex,
-            mouthStyle = MOUTH_STYLES.random().id,
-            beardStyle = if (Random.nextFloat() > 0.65f) BEARD_STYLES.random().id else "none",
-            glassesStyle = if (Random.nextFloat() > 0.55f) GLASSES_STYLES.drop(1).random().id else "none",
-            glassesColor = GLASSES_COLORS.random().hex,
-            glassesTinted = Random.nextBoolean(),
-            watchSide = WATCH_SIDES.random().id,
-            watchColor = WATCH_COLORS.random().hex,
-            hasBackpack = Random.nextBoolean(),
-            backpackColor = BACKPACK_COLORS.random().hex,
-            headwear = if (Random.nextFloat() > 0.7f) HEADWEAR_STYLES.drop(1).random().id else "none",
-            headwearColor = CLOTHING_COLORS.random().hex,
-            topStyle = TOP_STYLES.random().id,
-            topColor = CLOTHING_COLORS.random().hex,
-            bottomStyle = BOTTOM_STYLES.random().id,
-            bottomColor = CLOTHING_COLORS.take(5).random().hex,
-            shoesStyle = SHOE_STYLES.random().id,
-            shoesColor = CLOTHING_COLORS.random().hex,
-            bgStyle = BG_STYLES.random().first
-        )
+    private fun drawArmsForPose(
+        canvas: Canvas, cx: Float, shHalf: Float, topY: Float, pose: String,
+        armCol: Int, skin: Int, topCol: Int, sleeveShort: Boolean,
+        watchL: Boolean, watchR: Boolean, watchCol: Int
+    ) {
+        val lShX = cx - shHalf + 4f; val lShY = topY + 18f
+        val rShX = cx + shHalf - 4f; val rShY = topY + 18f
+
+        data class Limb(val sx: Float, val sy: Float, val ex: Float, val ey: Float, val wx: Float, val wy: Float)
+        val (left, right) = when (pose) {
+            "wave" -> Limb(lShX, lShY, lShX - 14f, lShY + 52f, lShX - 10f, lShY + 102f) to Limb(rShX, rShY, rShX + 36f, rShY - 10f, rShX + 54f, rShY - 62f)
+            "thumbs_up" -> Limb(lShX, lShY, lShX - 14f, lShY + 52f, lShX - 8f, lShY + 100f) to Limb(rShX, rShY, rShX + 28f, rShY + 42f, rShX + 24f, rShY + 2f)
+            "training" -> Limb(lShX, lShY, lShX - 38f, lShY + 14f, lShX - 42f, lShY - 34f) to Limb(rShX, rShY, rShX + 38f, rShY + 14f, rShX + 42f, rShY - 34f)
+            "selfie" -> Limb(lShX, lShY, lShX - 24f, lShY + 48f, lShX - 4f, lShY + 24f) to Limb(rShX, rShY, rShX + 36f, rShY + 18f, rShX + 48f, rShY - 26f)
+            "peace" -> Limb(lShX, lShY, lShX - 12f, lShY + 52f, lShX - 8f, lShY + 100f) to Limb(rShX, rShY, rShX + 32f, rShY + 20f, rShX + 28f, rShY - 30f)
+            "arms_crossed" -> Limb(lShX, lShY, lShX - 16f, lShY + 48f, cx + 22f, lShY + 46f) to Limb(rShX, rShY, rShX + 16f, rShY + 48f, cx - 22f, rShY + 52f)
+            "cheer" -> Limb(lShX, lShY, lShX - 36f, lShY - 14f, lShX - 46f, lShY - 66f) to Limb(rShX, rShY, rShX + 36f, rShY - 14f, rShX + 46f, rShY - 66f)
+            else -> Limb(lShX, lShY, lShX - 14f, lShY + 54f, lShX - 8f, lShY + 104f) to Limb(rShX, rShY, rShX + 14f, rShY + 54f, rShX + 8f, rShY + 104f)
+        }
+
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        for ((limb, hasWatch, isRight) in listOf(Triple(left, watchL, false), Triple(right, watchR, true))) {
+            val uCol = if (sleeveShort) topCol else armCol
+            val lCol = if (sleeveShort) skin else armCol
+            p.shader = cylinderShader(min(limb.sx, limb.ex) - 14f, maxOf(limb.sx, limb.ex) + 14f, uCol, 0.18f, 0.24f)
+            drawCapsule(canvas, limb.sx, limb.sy, limb.ex, limb.ey, 13.5f, p)
+            p.shader = cylinderShader(min(limb.ex, limb.wx) - 12f, maxOf(limb.ex, limb.wx) + 12f, lCol, 0.18f, 0.24f)
+            drawCapsule(canvas, limb.ex, limb.ey, limb.wx, limb.wy, 11.5f, p)
+            p.shader = null
+
+            if (hasWatch) {
+                p.color = watchCol
+                canvas.drawRoundRect(RectF(limb.wx - 12f, limb.wy - 6f, limb.wx + 12f, limb.wy + 6f), 5f, 5f, p)
+                p.color = Color.parseColor("#0F172A")
+                canvas.drawCircle(limb.wx, limb.wy, 5.2f, p)
+            }
+
+            p.shader = RadialGradient(limb.wx - 3f, limb.wy - 3f, 13f, intArrayOf(shadeColor(skin, 0.16f), shadeColor(skin, -0.22f)), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(limb.wx, limb.wy + if (pose == "stand") 6f else 0f, 11f, p)
+            p.shader = null
+
+            if (pose == "training") {
+                p.color = Color.parseColor("#334155")
+                canvas.drawRect(limb.wx - 16f, limb.wy - 4f, limb.wx + 16f, limb.wy + 4f, p)
+                p.color = Color.parseColor("#0F172A")
+                canvas.drawRoundRect(RectF(limb.wx - 22f, limb.wy - 13f, limb.wx - 14f, limb.wy + 13f), 3f, 3f, p)
+                canvas.drawRoundRect(RectF(limb.wx + 14f, limb.wy - 13f, limb.wx + 22f, limb.wy + 13f), 3f, 3f, p)
+            } else if (pose == "thumbs_up" && isRight) {
+                p.color = skin
+                drawCapsule(canvas, limb.wx, limb.wy - 4f, limb.wx, limb.wy - 19f, 4.2f, p)
+            } else if (pose == "peace" && isRight) {
+                p.color = skin
+                drawCapsule(canvas, limb.wx - 3f, limb.wy - 4f, limb.wx - 9f, limb.wy - 22f, 3.2f, p)
+                drawCapsule(canvas, limb.wx + 3f, limb.wy - 4f, limb.wx + 9f, limb.wy - 22f, 3.2f, p)
+            }
+        }
+    }
+
+    private fun drawJacket(canvas: Canvas, cx: Float, shHalf: Float, waistHalf: Float, hipHalf: Float, topY: Float, botY: Float, style: String, hex: Int) {
+        val gap = if (style == "zip_jacket" || style == "track_jacket") 9f else 15f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = cylinderShader(cx - shHalf - 4f, cx - 4f, hex, 0.20f, 0.26f)
+        val lPath = Path().apply {
+            moveTo(cx - shHalf - 2f, topY + 12f)
+            quadTo(cx - shHalf + 4f, topY - 4f, cx - 20f, topY - 6f)
+            lineTo(cx - gap, topY + 14f)
+            lineTo(cx - gap, botY + 4f)
+            lineTo(cx - hipHalf - 3f, botY + 2f)
+            quadTo(cx - waistHalf - 6f, (topY + botY) * 0.55f, cx - shHalf - 2f, topY + 12f)
+            close()
+        }
+        canvas.drawPath(lPath, p)
+
+        p.shader = cylinderShader(cx + 4f, cx + shHalf + 4f, hex, 0.20f, 0.26f)
+        val rPath = Path().apply {
+            moveTo(cx + shHalf + 2f, topY + 12f)
+            quadTo(cx + shHalf - 4f, topY - 4f, cx + 20f, topY - 6f)
+            lineTo(cx + gap, topY + 14f)
+            lineTo(cx + gap, botY + 4f)
+            lineTo(cx + hipHalf + 3f, botY + 2f)
+            quadTo(cx + waistHalf + 6f, (topY + botY) * 0.55f, cx + shHalf + 2f, topY + 12f)
+            close()
+        }
+        canvas.drawPath(rPath, p)
+        p.shader = null
+
+        val zip = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE; strokeWidth = 2.4f
+            color = if (style == "leather_jacket") Color.parseColor("#CBD5E1") else shadeColor(hex, -0.32f)
+        }
+        canvas.drawLine(cx - gap, topY + 14f, cx - gap, botY + 4f, zip)
+        canvas.drawLine(cx + gap, topY + 14f, cx + gap, botY + 4f, zip)
+
+        p.color = shadeColor(hex, -0.14f)
+        canvas.drawRoundRect(RectF(cx - 24f, topY - 10f, cx - 10f, topY + 8f), 5f, 5f, p)
+        canvas.drawRoundRect(RectF(cx + 10f, topY - 10f, cx + 24f, topY + 8f), 5f, 5f, p)
+
+        if (style in listOf("zip_jacket", "track_jacket", "coach_vest")) {
+            p.color = Color.parseColor("#E50914")
+            canvas.drawRoundRect(RectF(cx + gap + 12f, topY + 34f, cx + gap + 26f, topY + 38f), 2f, 2f, p)
+        }
+    }
+
+    private fun drawShoe(canvas: Canvas, x: Float, y: Float, dir: Float, style: String, hex: Int) {
+        val w = if (style == "boots") 36f else 38f
+        val h = if (style == "high_tops" || style == "boots") 26f else 19f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = cylinderShader(x - w / 2f, x + w / 2f, hex, 0.22f, 0.24f)
+        canvas.drawRoundRect(RectF(x - w / 2f, y - h + 8f, x + w / 2f, y + 8f), 9f, 9f, p)
+        p.shader = null
+        p.color = if (style == "boots") Color.parseColor("#1E293B") else Color.WHITE
+        canvas.drawRoundRect(RectF(x - w / 2f - 2f, y + 4f, x + w / 2f + 2f, y + 12f), 4f, 4f, p)
+        p.color = Color.parseColor("#CC1818")
+        val ax = if (dir < 0) x + w / 2f - 9f else x - w / 2f + 1f
+        canvas.drawRect(ax, y, ax + 8f, y + 4f, p)
+    }
+
+    private fun drawEyes(canvas: Canvas, cx: Float, style: String, eyeCol: Int) {
+        val ey = 128f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (dir in intArrayOf(-1, 1)) {
+            val ex = cx + dir * 21f
+            if (style == "wink" && dir == 1) {
+                val wk = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 3.2f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#1E293B") }
+                val wp = Path().apply { moveTo(ex - 11f, ey + 2f); quadTo(ex, ey - 6f, ex + 11f, ey + 2f) }
+                canvas.drawPath(wp, wk)
+                continue
+            }
+            val rx = when (style) { "wide" -> 12.5f; "almond" -> 13f; else -> 11.5f }
+            val ry = when (style) { "wide" -> 11.5f; "relaxed" -> 7.5f; "sport" -> 8.5f; else -> 9.5f }
+            p.shader = LinearGradient(0f, ey - ry, 0f, ey + ry, intArrayOf(Color.parseColor("#CBD5E1"), Color.WHITE), null, Shader.TileMode.CLAMP)
+            canvas.drawOval(RectF(ex - rx, ey - ry, ex + rx, ey + ry), p)
+            val irR = min(rx, ry) * 0.78f
+            p.shader = RadialGradient(ex - 2f, ey - 2f, irR, intArrayOf(shadeColor(eyeCol, 0.32f), eyeCol, shadeColor(eyeCol, -0.42f)), floatArrayOf(0f, 0.65f, 1f), Shader.TileMode.CLAMP)
+            canvas.drawCircle(ex, ey, irR, p)
+            p.shader = null
+            p.color = Color.parseColor("#0B0F19")
+            canvas.drawCircle(ex, ey, irR * 0.48f, p)
+            p.color = Color.WHITE
+            canvas.drawCircle(ex - irR * 0.34f, ey - irR * 0.34f, 2.6f, p)
+            canvas.drawCircle(ex + irR * 0.28f, ey + irR * 0.24f, 1.1f, p)
+            val lash = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.6f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#111827") }
+            canvas.drawArc(RectF(ex - rx, ey - ry, ex + rx, ey + ry), 192f, 156f, false, lash)
+        }
+    }
+
+    private fun drawEyebrows(canvas: Canvas, cx: Float, style: String, hair: Int) {
+        val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; color = shadeColor(hair, -0.15f)
+            strokeWidth = when (style) { "thick" -> 5.6f; "soft" -> 3.2f; else -> 4.4f }
+        }
+        val by = 111f
+        for (dir in intArrayOf(-1, 1)) {
+            val bx = cx + dir * 21f
+            val path = Path()
+            when (style) {
+                "arched" -> { path.moveTo(bx - dir * 13f, by + 2f); path.quadTo(bx + dir * 2f, by - 7f, bx + dir * 14f, by + 1f) }
+                "sport" -> { path.moveTo(bx - dir * 13f, by + 3f); path.lineTo(bx + dir * 14f, by - 3f) }
+                else -> { path.moveTo(bx - dir * 13f, by + 1f); path.quadTo(bx, by - 4f, bx + dir * 13f, by + 1f) }
+            }
+            canvas.drawPath(path, bp)
+        }
+    }
+
+    private fun drawNose(canvas: Canvas, cx: Float, style: String, skinLight: Int, skinDark: Int) {
+        val nw = when (style) { "wide" -> 11f; "button" -> 6.5f; else -> 8.5f }
+        val hi = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.6f; strokeCap = Paint.Cap.ROUND; color = withAlpha(skinLight, 165) }
+        canvas.drawLine(cx - 1f, 128f, cx - 1f, 144f, hi)
+        val sh = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.2f; strokeCap = Paint.Cap.ROUND; color = withAlpha(skinDark, 185) }
+        val np = Path().apply { moveTo(cx - nw, 147f); quadTo(cx, 152f, cx + nw, 147f) }
+        canvas.drawPath(np, sh)
+    }
+
+    private fun drawMouth(canvas: Canvas, cx: Float, style: String, isFemale: Boolean) {
+        val my = 166f
+        val lipCol = Color.parseColor(if (isFemale) "#C9666B" else "#B86B64")
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (style in listOf("broad_smile", "laugh", "selfie_grin")) {
+            val mw = if (style == "laugh") 23f else 20f
+            val mh = if (style == "laugh") 15f else 11f
+            p.color = Color.parseColor("#5C1D24")
+            val mp = Path().apply {
+                moveTo(cx - mw, my - 2f); quadTo(cx, my + 2f, cx + mw, my - 2f)
+                quadTo(cx, my + mh * 1.7f, cx - mw, my - 2f); close()
+            }
+            canvas.drawPath(mp, p)
+            p.color = Color.parseColor("#F8FAFC")
+            canvas.drawRoundRect(RectF(cx - mw + 3f, my - 2f, cx + mw - 3f, my + min(6f, mh * 0.58f)), 3f, 3f, p)
+        } else {
+            val lp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 3.4f; strokeCap = Paint.Cap.ROUND; color = lipCol }
+            val mp = Path()
+            when (style) {
+                "determined", "neutral" -> { mp.moveTo(cx - 15f, my + 1f); mp.quadTo(cx, my + if (style == "determined") -1f else 2f, cx + 15f, my + 1f) }
+                "smirk" -> { mp.moveTo(cx - 14f, my + 2f); mp.quadTo(cx + 4f, my + 4f, cx + 17f, my - 4f) }
+                else -> { mp.moveTo(cx - 17f, my - 1f); mp.quadTo(cx, my + 11f, cx + 17f, my - 1f) }
+            }
+            canvas.drawPath(mp, lp)
+        }
+    }
+
+    private fun drawBeard(canvas: Canvas, cx: Float, style: String, col: Int) {
+        if (style == "none") return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (style) {
+            "stubble" -> {
+                p.color = withAlpha(col, 72)
+                val bp = Path().apply {
+                    moveTo(cx - 50f, 146f); cubicTo(cx - 48f, 178f, cx - 22f, 198f, cx, 198f)
+                    cubicTo(cx + 22f, 198f, cx + 48f, 178f, cx + 50f, 146f); quadTo(cx, 166f, cx - 50f, 146f); close()
+                }
+                canvas.drawPath(bp, p)
+            }
+            "short_boxed", "full_beard" -> {
+                p.shader = cylinderShader(cx - 54f, cx + 54f, col, 0.14f, 0.25f)
+                val drop = if (style == "full_beard") 212f else 201f
+                val bp = Path().apply {
+                    moveTo(cx - 53f, 142f); cubicTo(cx - 54f, 182f, cx - 28f, drop, cx, drop + 3f)
+                    cubicTo(cx + 28f, drop, cx + 54f, 182f, cx + 53f, 142f)
+                    quadTo(cx + 30f, 162f, cx + 18f, 158f); quadTo(cx, 153f, cx - 18f, 158f); quadTo(cx - 30f, 162f, cx - 53f, 142f); close()
+                }
+                canvas.drawPath(bp, p)
+            }
+            "goatee" -> {
+                p.shader = cylinderShader(cx - 24f, cx + 24f, col, 0.14f, 0.24f)
+                canvas.drawOval(RectF(cx - 22f, 163f, cx + 22f, 201f), p)
+            }
+            "mustache" -> {
+                p.color = col
+                val mp = Path().apply {
+                    moveTo(cx, 155f); quadTo(cx - 14f, 152f, cx - 22f, 162f); quadTo(cx - 8f, 160f, cx, 159f)
+                    quadTo(cx + 8f, 160f, cx + 22f, 162f); quadTo(cx + 14f, 152f, cx, 155f); close()
+                }
+                canvas.drawPath(mp, p)
+            }
+        }
+    }
+
+    private fun drawHairBack(canvas: Canvas, cx: Float, style: String, col: Int, highlight: Int) {
+        if (style == "bald") return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = cylinderShader(cx - 72f, cx + 72f, col, 0.16f, 0.28f)
+        when (style) {
+            "long_straight", "long_waves" -> {
+                val hp = Path().apply {
+                    moveTo(cx - 64f, 96f); quadTo(cx - 78f, 178f, cx - 64f, 266f)
+                    quadTo(cx, 276f, cx + 64f, 266f); quadTo(cx + 78f, 178f, cx + 64f, 96f); close()
+                }
+                canvas.drawPath(hp, p)
+            }
+            "ponytail" -> canvas.drawOval(RectF(cx + 28f, 78f, cx + 76f, 194f), p)
+            "high_bun" -> canvas.drawCircle(cx, 54f, 28f, p)
+            "braids" -> {
+                for (dir in intArrayOf(-1, 1)) for (k in 0..5) canvas.drawCircle(cx + dir * 56f, 154f + k * 20f, 12f, p)
+            }
+            "wavy_mid", "curly" -> canvas.drawOval(RectF(cx - 72f, 60f, cx + 72f, 184f), p)
+        }
+        if (highlight != 0 && (style == "long_straight" || style == "long_waves")) {
+            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 4f; color = withAlpha(highlight, 125) }
+            canvas.drawLine(cx - 52f, 160f, cx - 56f, 254f, st)
+            canvas.drawLine(cx + 52f, 160f, cx + 56f, 254f, st)
+        }
+    }
+
+    private fun drawHairFront(canvas: Canvas, cx: Float, style: String, col: Int, highlight: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        if (style == "bald") {
+            p.shader = RadialGradient(cx - 18f, 84f, 22f, intArrayOf(Color.argb(72, 255, 255, 255), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx - 18f, 84f, 22f, p)
+            return
+        }
+        p.shader = RadialGradient(cx - 16f, 70f, 78f, intArrayOf(shadeColor(col, 0.28f), col, shadeColor(col, -0.32f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        if (style == "curly") {
+            val puffs = listOf(Triple(-44f, 88f, 22f), Triple(-24f, 68f, 25f), Triple(0f, 62f, 26f), Triple(24f, 68f, 25f), Triple(44f, 88f, 22f), Triple(-54f, 108f, 17f), Triple(54f, 108f, 17f))
+            for ((ox, oy, r) in puffs) canvas.drawCircle(cx + ox, oy, r, p)
+        } else {
+            val topPeak = when (style) { "quiff" -> 42f; "undercut" -> 48f; else -> 54f }
+            val sideDrop = when (style) { "undercut" -> 102f; "long_straight", "long_waves", "wavy_mid", "braids" -> 134f; else -> 120f }
+            val hp = Path().apply {
+                moveTo(cx - 58f, sideDrop)
+                cubicTo(cx - 64f, 66f, cx - 24f, topPeak, cx, topPeak)
+                cubicTo(cx + 24f, topPeak, cx + 64f, 66f, cx + 58f, sideDrop)
+                quadTo(cx + 32f, 90f, cx, 88f)
+                quadTo(cx - 32f, 90f, cx - 58f, sideDrop)
+                close()
+            }
+            canvas.drawPath(hp, p)
+        }
+        val gloss = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 4f; strokeCap = Paint.Cap.ROUND; color = Color.argb(62, 255, 255, 255) }
+        canvas.drawArc(RectF(cx - 38f, 64f, cx + 38f, 140f), 212f, 96f, false, gloss)
+        if (highlight != 0) {
+            val hl = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 4.2f; strokeCap = Paint.Cap.ROUND; color = withAlpha(highlight, 200) }
+            canvas.drawLine(cx - 26f, 66f, cx - 42f, 104f, hl)
+            canvas.drawLine(cx + 16f, 64f, cx + 38f, 102f, hl)
+        }
+    }
+
+    private fun drawGlasses(canvas: Canvas, cx: Float, style: String, frameCol: Int, tinted: Boolean) {
+        val gy = 128f
+        val lens = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (tinted) Color.argb(204, 15, 23, 42) else Color.argb(52, 226, 232, 240)
+        }
+        val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.style = Paint.Style.STROKE; strokeWidth = if (style == "sport") 4.2f else 3.6f; color = frameCol
+        }
+        val sheen = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.2f; color = Color.argb(105, 255, 255, 255) }
+        for (dir in intArrayOf(-1, 1)) {
+            val lx = cx + dir * 22f
+            if (style == "round") {
+                canvas.drawCircle(lx, gy, 15f, lens); canvas.drawCircle(lx, gy, 15f, frame)
+            } else {
+                val r = RectF(lx - 17f, gy - 11f, lx + 17f, gy + 11f)
+                canvas.drawRoundRect(r, 6f, 6f, lens); canvas.drawRoundRect(r, 6f, 6f, frame)
+            }
+            canvas.drawLine(lx - 9f, gy - 6f, lx - 2f, gy + 5f, sheen)
+        }
+        canvas.drawLine(cx - 6f, gy - 3f, cx + 6f, gy - 3f, frame)
+        canvas.drawLine(cx - 39f, gy - 4f, cx - 56f, gy + 1f, frame)
+        canvas.drawLine(cx + 39f, gy - 4f, cx + 56f, gy + 1f, frame)
+    }
+
+    private fun drawHeadwear(canvas: Canvas, cx: Float, style: String, col: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        p.shader = cylinderShader(cx - 64f, cx + 64f, col, 0.22f, 0.26f)
+        when (style) {
+            "cap" -> {
+                canvas.drawArc(RectF(cx - 60f, 34f, cx + 60f, 154f), 180f, 180f, true, p)
+                p.shader = null; p.color = shadeColor(col, -0.22f)
+                canvas.drawOval(RectF(cx - 68f, 84f, cx + 68f, 108f), p)
+            }
+            "beanie" -> {
+                canvas.drawArc(RectF(cx - 61f, 33f, cx + 61f, 155f), 180f, 180f, true, p)
+                p.shader = null; p.color = shadeColor(col, -0.15f)
+                canvas.drawRoundRect(RectF(cx - 62f, 82f, cx + 62f, 100f), 9f, 9f, p)
+            }
+            "bucket_hat" -> {
+                canvas.drawRoundRect(RectF(cx - 50f, 48f, cx + 50f, 94f), 16f, 16f, p)
+                p.shader = null; p.color = shadeColor(col, -0.16f)
+                canvas.drawOval(RectF(cx - 74f, 80f, cx + 74f, 108f), p)
+            }
+            "headband" -> {
+                canvas.drawRoundRect(RectF(cx - 58f, 84f, cx + 58f, 98f), 7f, 7f, p)
+                p.shader = null; p.color = Color.parseColor("#E50914")
+                canvas.drawRect(cx - 10f, 88f, cx + 10f, 92f, p)
+            }
+            "visor" -> {
+                canvas.drawRoundRect(RectF(cx - 58f, 84f, cx + 58f, 96f), 6f, 6f, p)
+                p.shader = null; p.color = shadeColor(col, -0.20f)
+                canvas.drawOval(RectF(cx - 66f, 86f, cx + 66f, 106f), p)
+            }
+        }
     }
 }

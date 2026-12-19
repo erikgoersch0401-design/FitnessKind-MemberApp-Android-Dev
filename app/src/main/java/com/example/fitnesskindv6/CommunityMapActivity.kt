@@ -320,6 +320,11 @@ class CommunityMapActivity : AppCompatActivity() {
     }
 
     private fun setupCanvasAndControls() {
+        lifecycleScope.launch {
+            CloudContentSyncManager.brandProfile.collectLatest {
+                pushMapData()
+            }
+        }
         mapCanvas.showStudios = layerStudios
         mapCanvas.showFriends = layerFriends
         mapCanvas.showHeatmap = layerHeatmap
@@ -1290,6 +1295,7 @@ class CommunityMapActivity : AppCompatActivity() {
     private fun pushMapData() {
         val selectedByKey = displayedSelectedStudios.associateBy { it.key }
         val catalog = getMergedStudioCatalog()
+        val brand = CloudContentSyncManager.brandProfile.value
         val studioPins = catalog.mapNotNull { gym ->
             val key = normalizeStudioKey(gym.shortName)
             if (studioFilterKey != "all" && key != studioFilterKey) return@mapNotNull null
@@ -1301,15 +1307,15 @@ class CommunityMapActivity : AppCompatActivity() {
                 key = key,
                 displayName = gym.name,
                 shortName = gym.shortName,
-                address = gym.address,
+                address = gym.address.ifBlank { brand.address },
                 lat = gym.lat,
                 lng = gym.lng,
                 occupancy = sel?.occupancy ?: gym.occupancy,
-                openingHours = gym.openingHours,
-                phone = gym.phone,
+                openingHours = gym.openingHours.ifBlank { brand.openingHours },
+                phone = gym.phone.ifBlank { brand.phone },
                 googleMapsUrl = gym.googleMapsUrl,
                 reviewUrl = gym.reviewUrl,
-                bannerImageUrl = gym.bannerImageUrl,
+                bannerImageUrl = gym.bannerImageUrl.ifBlank { brand.primaryMediaUrl },
                 isFavorite = sel?.isFavorite == true,
                 isSelected = sel != null,
                 updatedAt = gym.updatedAt,
@@ -1643,18 +1649,40 @@ class CommunityMapActivity : AppCompatActivity() {
     }
 
     private fun showStudioDetailDialog(pin: CommunityMapCanvasView.MapStudioPin) {
+        val brand = CloudContentSyncManager.brandProfile.value
+        val effectiveBannerUrl = pin.bannerImageUrl.ifBlank { brand.primaryMediaUrl }
+        val d = resources.displayMetrics.density
         var dlgRef: AlertDialog? = null
         dlgRef = showFixedScrollDialog(
             title = pin.displayName,
             bodyBuilder = { root ->
+                if (effectiveBannerUrl.isNotBlank()) {
+                    val ivBanner = ImageView(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            (130 * d).toInt()
+                        ).apply { bottomMargin = (10 * d).toInt() }
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundColor(Color.parseColor("#111827"))
+                    }
+                    CloudMediaLoader.loadBanner(
+                        imageView = ivBanner,
+                        rawUrl = effectiveBannerUrl,
+                        fallbackDrawableRes = R.drawable.logo_fitness_kind,
+                        centerCrop = true
+                    )
+                    root.addView(ivBanner)
+                }
                 val distLine = pin.distKm?.let { "Entfernung: ca. ${formatDistanceKm(it)}" }
                     ?: "Entfernung sichtbar nach Standort-Freigabe"
+                val brandLine = if (brand.shortName.isNotBlank()) "Marke: ${brand.shortName}" else ""
                 addInfoCard(
                     root,
                     "Adresse & Oeffnungszeiten",
-                    listOf(
-                        pin.address.ifBlank { "Keine Adresse hinterlegt" },
-                        "Oeffnungszeiten: ${pin.openingHours}",
+                    listOfNotNull(
+                        brandLine.ifBlank { null },
+                        pin.address.ifBlank { brand.address.ifBlank { "Keine Adresse hinterlegt" } },
+                        "Oeffnungszeiten: ${pin.openingHours.ifBlank { brand.openingHours.ifBlank { "Siehe Studio" } }}",
                         distLine
                     )
                 )
@@ -1832,11 +1860,17 @@ class CommunityMapActivity : AppCompatActivity() {
                 root.addView(shareRow)
 
                 // 2. Genauigkeit
+                root.addView(TextView(this).apply {
+                    text = "Standort-Genauigkeit: Ungefähr rundet auf ca. 200 m (empfohlen), Genau zeigt deine exakte Position für freigegebene Kontakte."
+                    textSize = 11.5f
+                    setTextColor(Color.parseColor("#CBD5E1"))
+                    setPadding(0, (8 * d).toInt(), 0, (4 * d).toInt())
+                })
                 val precRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
-                    setPadding(0, (6 * d).toInt(), 0, (8 * d).toInt())
+                    setPadding(0, (2 * d).toInt(), 0, (8 * d).toInt())
                 }
-                listOf("approx" to "Ungefaehr (empf.)", "exact" to "Genau").forEach { (key, lbl) ->
+                listOf("approx" to "Ungefähr (empf.)", "exact" to "Genau").forEach { (key, lbl) ->
                     precRow.addView(Button(this).apply {
                         text = if (precision == key) "[ $lbl ]" else lbl
                         textSize = 11f
@@ -1852,13 +1886,16 @@ class CommunityMapActivity : AppCompatActivity() {
                 }
                 root.addView(precRow)
 
-                // 3. Geist-Modus, Ebenen, Entdeckt, Benachrichtigungen
-                fun addToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-                    root.addView(SwitchCompat(this).apply {
+                // 3. Geist-Modus, Ebenen, Entdeckt, Benachrichtigungen — jede Einstellung mit 1-Satz-Erklaerung
+                fun addToggle(title: String, helpSentence: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+                    val box = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+                    }
+                    box.addView(SwitchCompat(this).apply {
                         text = title
                         setTextColor(Color.WHITE)
                         isChecked = checked
-                        setPadding(0, (7 * d).toInt(), 0, (7 * d).toInt())
                         setOnCheckedChangeListener { _, isChecked ->
                             onChange(isChecked)
                             persistSettings()
@@ -1867,35 +1904,70 @@ class CommunityMapActivity : AppCompatActivity() {
                             pushMapData()
                         }
                     })
+                    box.addView(TextView(this).apply {
+                        text = helpSentence
+                        textSize = 11f
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        setPadding(0, (2 * d).toInt(), 0, 0)
+                    })
+                    root.addView(box)
                 }
 
-                addToggle("Geist-Modus (sofort pausieren)", ghostMode || shareMode == "none") {
+                addToggle(
+                    "Geist-Modus (sofort pausieren)",
+                    "Verbirgt deinen Standort sofort vor allen anderen; du selbst siehst dein BitMe weiterhin.",
+                    ghostMode || shareMode == "none"
+                ) {
                     ghostMode = it
                     if (!it && shareMode == "none") shareMode = "friends"
                     syncOwnPresenceToCloud()
                 }
-                addToggle("Ebene: Wetter (Open-Meteo)", layerWeather) {
+                addToggle(
+                    "Ebene: Wetter (Open-Meteo)",
+                    "Blendet Live-Temperatur und dezente Wetter-Animationen am Kartenausschnitt ein oder aus.",
+                    layerWeather
+                ) {
                     layerWeather = it
                     mapCanvas.showWeather = it
                     scheduleWeatherFetch(immediate = true)
                 }
-                addToggle("Ebene: Heatmap (anonymisiert ab $MIN_HEATMAP_GROUP)", layerHeatmap) {
+                addToggle(
+                    "Ebene: Heatmap (anonymisiert ab $MIN_HEATMAP_GROUP)",
+                    "Zeigt nur anonyme Aktivitäts-Zonen ab $MIN_HEATMAP_GROUP Personen — niemals einzelne Nutzer.",
+                    layerHeatmap
+                ) {
                     layerHeatmap = it
                     mapCanvas.showHeatmap = it
                 }
-                addToggle("Ebene: Studios", layerStudios) {
+                addToggle(
+                    "Ebene: Studios",
+                    "Zeigt alle Cloud-Studios mit Live-Auslastung, Öffnungszeiten und Route über der Heatmap.",
+                    layerStudios
+                ) {
                     layerStudios = it
                     mapCanvas.showStudios = it
                 }
-                addToggle("Ebene: Freunde", layerFriends) {
+                addToggle(
+                    "Ebene: Freunde",
+                    "Zeigt BitMe-Avatare von Freunden, die ihren Standort aktiv für dich freigegeben haben.",
+                    layerFriends
+                ) {
                     layerFriends = it
                     mapCanvas.showFriends = it
                 }
-                addToggle("Entdeckt Prozent (Verlauf)", discoverEnabled) {
+                addToggle(
+                    "Entdeckt Prozent (Verlauf)",
+                    "Zählt optional deine eindeutig besuchten 2-km-Kartenfelder; jederzeit löschbar.",
+                    discoverEnabled
+                ) {
                     discoverEnabled = it
                     if (it && ownLat != null && ownLng != null) recordDiscoveredCell(ownLat!!, ownLng!!)
                 }
-                addToggle("Benachrichtigungen zur Map", mapNotifications) {
+                addToggle(
+                    "Benachrichtigungen zur Map",
+                    "Informiert dich optional bei neuen Map-Hinweisen; verlangt nur bei Aktivierung die System-Erlaubnis.",
+                    mapNotifications
+                ) {
                     mapNotifications = it
                     if (it && Build.VERSION.SDK_INT >= 33 &&
                         ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

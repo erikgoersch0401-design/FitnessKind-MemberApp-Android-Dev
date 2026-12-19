@@ -1047,9 +1047,27 @@ class JoinActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun showDocumentsSheet() {
-        val docs = listOf("AGB", "Datenschutz", "Mitgliedschaftsvertrag", "Hausordnung")
+        val docs = listOf("AGB", "Datenschutz", "Impressum", "Widerrufsbelehrung", "Hausordnung", "Mitgliedschaftsvertrag")
         showSelectionSheet("Vertrags Dokumente", docs) { doc ->
-            Toast.makeText(this, "Öffne $doc (PDF)...", Toast.LENGTH_SHORT).show()
+            if (doc == "Mitgliedschaftsvertrag") {
+                val brand = CloudContentSyncManager.brandProfile.value
+                val brandLong = brand.fullLegalName.ifBlank { brand.shortName.ifBlank { "Studio" } }
+                val addr = brand.address.ifBlank { "" }
+                val contractText = buildString {
+                    appendLine("MITGLIEDSCHAFTSVERTRAG")
+                    appendLine(if (addr.isNotBlank()) "$brandLong · $addr" else brandLong)
+                    appendLine()
+                    appendLine("Mitglied: ${etFirstName.text.toString().trim()} ${etLastName.text.toString().trim()}")
+                    appendLine("Anschrift: ${etStreet.text.toString().trim()} ${etHouseNumber.text.toString().trim()}, ${etZipCode.text.toString().trim()} ${etCity.text.toString().trim()}")
+                    appendLine("Tarif: ${selectedMembership ?: "Noch nicht gewählt"}")
+                    appendLine("Monatlicher Beitrag: ${String.format(java.util.Locale.GERMANY, "%.2f €", selectedMembershipPrice)}")
+                    appendLine()
+                    appendLine("Mit Abschluss dieses Vertrages gelten die aktuellen AGB und die Hausordnung des Studios.")
+                }
+                LegalTextsHelper.showSingleDocumentDialog(this, doc, contractText)
+            } else {
+                LegalTextsHelper.showSingleDocumentDialog(this, doc)
+            }
         }
     }
 

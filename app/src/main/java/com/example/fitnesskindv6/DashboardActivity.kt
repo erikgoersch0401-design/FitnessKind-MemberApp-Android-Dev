@@ -53,6 +53,7 @@ class DashboardActivity : AppCompatActivity() {
     private fun showHelpBottomSheet() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_help_menu, null)
+        LegalTextsHelper.bindHelpMenuSheet(this, view, null) { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }

@@ -131,7 +131,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="12dp"
-            android:text="Deine Daten sind bei uns sicher. Wir verwenden modernste Verschlüsselung und geben nichts an Dritte weiter."
+            android:text="Datenschutzerklärung liegt noch nicht vor – bitte an das Studio wenden."
             android:textColor="?attr/text_secondary"
             android:visibility="gone" />
 
@@ -157,7 +157,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:padding="12dp"
-            android:text="FitnessKind V6 GmbH\nMusterstraße 123\n12345 Musterstadt\nVertreten durch: Erik Muster"
+            android:text="Impressum liegt noch nicht vor – bitte an das Studio wenden."
             android:textColor="?attr/text_secondary"
             android:visibility="gone" />
 

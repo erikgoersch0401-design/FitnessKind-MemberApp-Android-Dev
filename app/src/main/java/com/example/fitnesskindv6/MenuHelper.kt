@@ -1793,6 +1793,7 @@ object MenuHelper {
 
     fun showInfoSupportDialog(activity: AppCompatActivity) {
         MenuFactory.createStandardMenu(activity, R.layout.bottom_sheet_info_support) { view, dialog ->
+            LegalTextsHelper.bindInfoSupportSheet(activity, view)
             val btnClose = view.findViewById<ImageButton>(R.id.btn_close_info)
             val containerStudioCards = view.findViewById<LinearLayout>(R.id.containerStudioCards)
             val items = listOf(
@@ -1823,17 +1824,28 @@ object MenuHelper {
     }
 
     private fun setupContactCategory(activity: AppCompatActivity, view: View) {
+        val brand = CloudContentSyncManager.brandProfile.value
+        val brandName = brand.shortName.ifBlank { "Studio" }
         view.findViewById<TextView>(R.id.tvContactEmail)?.setOnClickListener {
+            if (brand.email.isBlank()) {
+                Toast.makeText(activity, "Kontakt-E-Mail liegt noch nicht vor – bitte an das Studio wenden.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             showExitConfirmation(activity, activity.getString(R.string.topic_email)) {
                 activity.startActivity(Intent(Intent.ACTION_SENDTO).apply {
-                    data = Uri.parse("mailto:service@fitnessking.de")
-                    putExtra(Intent.EXTRA_SUBJECT, "Support Anfrage - FitnessKind App")
+                    data = Uri.parse("mailto:${brand.email}")
+                    putExtra(Intent.EXTRA_SUBJECT, "Support Anfrage - $brandName App")
                 })
             }
         }
         view.findViewById<TextView>(R.id.tvContactWeb)?.setOnClickListener {
+            if (brand.website.isBlank()) {
+                Toast.makeText(activity, "Studio-Webseite liegt noch nicht vor – bitte an das Studio wenden.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val safeUrl = if (brand.website.startsWith("http", ignoreCase = true)) brand.website else "https://${brand.website}"
             showExitConfirmation(activity, activity.getString(R.string.topic_web)) {
-                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.fitnessking.de")))
+                activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)))
             }
         }
     }

@@ -140,7 +140,7 @@
                 android:textSize="15sp"
                 android:lineSpacingExtra="4dp"
                 android:visibility="gone"
-                android:text="Du hast bereits Zugangsdaten?\n\nNutze die E-Mail-Adresse, die du bei deiner Anmeldung im Studio angegeben hast. Falls du bereits ein Passwort erstellt hast, kannst du dich direkt einloggen.\n\n\nDu bist neu hier oder hast dein Passwort vergessen?\n\nKlicke auf den Button „Passwort vergessen? / Noch nicht registriert?“:\n\n1. Gib deine hinterlegte E-Mail-Adresse ein.\n2. Du erhältst eine E-Mail zur Account-Aktivierung.\n3. Lege dein neues Passwort fest und bestätige es.\n4. Melde dich anschließend mit deinen Daten an.\n\n\nProbleme bei der Anmeldung?\n\nE-Mail: service@fitnessking.de\nVor Ort: Sprich uns einfach im Studio an." />
+                android:text="Du hast bereits Zugangsdaten?\n\nNutze die E-Mail-Adresse, die du bei deiner Anmeldung im Studio angegeben hast. Falls du bereits ein Passwort erstellt hast, kannst du dich direkt einloggen.\n\n\nDu bist neu hier oder hast dein Passwort vergessen?\n\nKlicke auf den Button „Passwort vergessen? / Noch nicht registriert?“:\n\n1. Gib deine hinterlegte E-Mail-Adresse ein.\n2. Du erhältst eine E-Mail zur Account-Aktivierung.\n3. Lege dein neues Passwort fest und bestätige es.\n4. Melde dich anschließend mit deinen Daten an.\n\n\nProbleme bei der Anmeldung?\n\nKontakt: Nutze den Bereich „Hilfe &amp; Informationen“ in der App oder sprich uns einfach vor Ort im Studio an." />
 
             <View
                 android:layout_width="match_parent"

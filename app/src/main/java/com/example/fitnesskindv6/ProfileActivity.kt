@@ -83,17 +83,21 @@ class ProfileActivity : AppCompatActivity() {
             }
         }
 
-        // Foto/GIF-Banner in der oberen Taskleiste live aus der Cloud beobachten
+        // Foto/GIF-Banner in der oberen Taskleiste live aus der Cloud beobachten (inkl. Brand primaryMediaUrl Fallback)
         val cardTopHotbarBanner = findViewById<View>(R.id.cardTopHotbarBanner)
         val ivTopHotbarBanner = findViewById<ImageView>(R.id.ivTopHotbarBanner)
         lifecycleScope.launch {
-            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
+            kotlinx.coroutines.flow.combine(
+                CloudContentSyncManager.dashboardConfig,
+                CloudContentSyncManager.brandProfile
+            ) { config, brand -> config to brand }.collectLatest { (config, brand) ->
                 if (cardTopHotbarBanner != null && ivTopHotbarBanner != null) {
-                    if (config.topHotbarBannerActive) {
+                    val effectiveUrl = config.topHotbarBannerUrl.ifBlank { brand.primaryMediaUrl }
+                    if (config.topHotbarBannerActive || brand.primaryMediaUrl.isNotBlank()) {
                         cardTopHotbarBanner.visibility = View.VISIBLE
                         CloudMediaLoader.loadBanner(
                             imageView = ivTopHotbarBanner,
-                            rawUrl = config.topHotbarBannerUrl,
+                            rawUrl = effectiveUrl,
                             centerCrop = true,
                             isStartupBanner = false
                         )

@@ -315,6 +315,7 @@ class LoginActivity : AppCompatActivity() {
     private fun showHelpBottomSheet() {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_info_support, null)
+        LegalTextsHelper.bindInfoSupportSheet(this, view)
         val btnClose = view.findViewById<ImageButton>(R.id.btn_close_info)
         val containerStudioCards = view.findViewById<LinearLayout>(R.id.containerStudioCards)
 
@@ -353,22 +354,33 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun setupContactCategory(view: View) {
+        val brand = CloudContentSyncManager.brandProfile.value
+        val brandName = brand.shortName.ifBlank { "Studio" }
         val tvEmail = view.findViewById<TextView>(R.id.tvContactEmail)
         val tvWeb = view.findViewById<TextView>(R.id.tvContactWeb)
 
         tvEmail?.setOnClickListener {
+            if (brand.email.isBlank()) {
+                Toast.makeText(this, "Kontakt-E-Mail liegt noch nicht vor – bitte an das Studio wenden.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
             showExitConfirmation(getString(R.string.topic_email)) {
                 val intent = Intent(Intent.ACTION_SENDTO).apply {
-                    data = Uri.parse("mailto:service@fitnessking.de")
-                    putExtra(Intent.EXTRA_SUBJECT, "Support Anfrage - FitnessKind App")
+                    data = Uri.parse("mailto:${brand.email}")
+                    putExtra(Intent.EXTRA_SUBJECT, "Support Anfrage - $brandName App")
                 }
                 startActivity(intent)
             }
         }
 
         tvWeb?.setOnClickListener {
+            if (brand.website.isBlank()) {
+                Toast.makeText(this, "Studio-Webseite liegt noch nicht vor – bitte an das Studio wenden.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val safeUrl = if (brand.website.startsWith("http", ignoreCase = true)) brand.website else "https://${brand.website}"
             showExitConfirmation(getString(R.string.topic_web)) {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.fitnessking.de"))
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl))
                 startActivity(intent)
             }
         }

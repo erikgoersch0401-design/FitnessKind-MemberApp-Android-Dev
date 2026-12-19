@@ -97,12 +97,41 @@ data class BrandProfileData(
     val legalForm: String = "",
     val fullLegalName: String = "FitnessKind",
     val primaryMediaUrl: String = "",
+    val primaryMediaType: String = "",
+    val street: String = "",
+    val houseNumber: String = "",
+    val zipCode: String = "",
+    val city: String = "",
     val address: String = "",
     val phone: String = "",
     val email: String = "",
+    val website: String = "",
+    val managingDirector: String = "",
+    val commercialRegister: String = "",
+    val vatId: String = "",
     val openingHours: String = "",
     val updatedAt: Long = 0L,
     val isLoadedFromCloud: Boolean = false
+)
+
+data class LegalTextEntry(
+    val key: String = "",
+    val title: String = "",
+    val content: String = "",
+    val versionDate: String = "",
+    val active: Boolean = true,
+    val webUrl: String = "",
+    val updatedAt: Long = 0L,
+    val updatedBy: String = ""
+)
+
+data class LegalTextsState(
+    val docs: Map<String, LegalTextEntry> = emptyMap(),
+    val updatedAt: Long = 0L,
+    val updatedBy: String = "",
+    val source: String = "Noch nicht geladen",
+    val isLoadedFromCloud: Boolean = false,
+    val isOfflineCache: Boolean = false
 )
 
 /**
@@ -113,6 +142,7 @@ object CloudContentSyncManager {
 
     private const val TAG = "CloudContentSync"
     private const val PREFS_CLOUD_BANNERS = "cloud_banners_cache"
+    private const val PREFS_CLOUD_BRAND_LEGAL = "cloud_brand_legal_cache"
     private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = mutableListOf<ListenerRegistration>()
 
@@ -124,6 +154,9 @@ object CloudContentSyncManager {
 
     private val _brandProfile = MutableStateFlow(BrandProfileData())
     val brandProfile: StateFlow<BrandProfileData> = _brandProfile.asStateFlow()
+
+    private val _legalTexts = MutableStateFlow(LegalTextsState())
+    val legalTexts: StateFlow<LegalTextsState> = _legalTexts.asStateFlow()
 
     private val _hasCloudNews = MutableStateFlow(false)
     val hasCloudNews: StateFlow<Boolean> = _hasCloudNews.asStateFlow()
@@ -152,14 +185,16 @@ object CloudContentSyncManager {
         val roomDb = AppDatabase.getDatabase(appContext)
         val firestore = FirebaseFirestore.getInstance()
 
-        // Zuletzt gecachte System-Banner sofort bereitstellen (für verzögerungsfreien App-Neustart / Login / Hotbar)
+        // Zuletzt gecachte System-Banner, Brand-Profil & Rechtstexte sofort bereitstellen (Offline-Cache)
         hydrateCachedSystemBanners(appContext)
+        hydrateCachedBrandAndLegal(appContext)
 
         Log.d(TAG, "Starting Firestore realtime sync listeners...")
 
         listenNews(firestore, roomDb)
         listenGlobalDashboard(appContext, firestore)
-        listenBrandProfile(firestore)
+        listenBrandProfile(appContext, firestore)
+        listenLegalTexts(appContext, firestore)
         listenCourses(firestore, roomDb)
         listenChallenges(firestore, roomDb)
         listenMemberships(firestore, roomDb)
@@ -803,8 +838,85 @@ object CloudContentSyncManager {
         listeners.add(reg)
     }
 
+    private fun composeBrandAddress(street: String, houseNumber: String, zipCode: String, city: String, fallback: String): String {
+        val line1 = listOf(street.trim(), houseNumber.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+        val line2 = listOf(zipCode.trim(), city.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+        val joined = listOf(line1, line2).filter { it.isNotEmpty() }.joinToString(", ")
+        return joined.ifBlank { fallback.trim() }
+    }
+
+    private fun hydrateCachedBrandAndLegal(appContext: Context) {
+        val prefs = appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE)
+        val cachedShort = prefs.getString("shortName", "") ?: ""
+        val cachedPrim = prefs.getString("primaryMediaUrl", "") ?: ""
+        if (cachedShort.isNotBlank() || cachedPrim.isNotBlank()) {
+            val st = prefs.getString("street", "") ?: ""
+            val hn = prefs.getString("houseNumber", "") ?: ""
+            val zp = prefs.getString("zipCode", "") ?: ""
+            val ct = prefs.getString("city", "") ?: ""
+            val rawAddr = prefs.getString("address", "") ?: ""
+            _brandProfile.value = BrandProfileData(
+                shortName = cachedShort.ifBlank { "FitnessKind" },
+                companyName = (prefs.getString("companyName", "") ?: "").ifBlank { cachedShort.ifBlank { "FitnessKind" } },
+                legalForm = prefs.getString("legalForm", "") ?: "",
+                fullLegalName = (prefs.getString("fullLegalName", "") ?: "").ifBlank { cachedShort.ifBlank { "FitnessKind" } },
+                primaryMediaUrl = cachedPrim,
+                primaryMediaType = prefs.getString("primaryMediaType", "") ?: "",
+                street = st,
+                houseNumber = hn,
+                zipCode = zp,
+                city = ct,
+                address = composeBrandAddress(st, hn, zp, ct, rawAddr),
+                phone = prefs.getString("phone", "") ?: "",
+                email = prefs.getString("email", "") ?: "",
+                website = prefs.getString("website", "") ?: "",
+                managingDirector = prefs.getString("managingDirector", "") ?: "",
+                commercialRegister = prefs.getString("commercialRegister", "") ?: "",
+                vatId = prefs.getString("vatId", "") ?: "",
+                openingHours = prefs.getString("openingHours", "") ?: "",
+                updatedAt = prefs.getLong("brandUpdatedAt", 0L),
+                isLoadedFromCloud = false
+            )
+        }
+        val cachedLegalJson = prefs.getString("legalTextsJson", "") ?: ""
+        if (cachedLegalJson.isNotBlank()) {
+            try {
+                val root = org.json.JSONObject(cachedLegalJson)
+                val map = linkedMapOf<String, LegalTextEntry>()
+                val docsObj = root.optJSONObject("docs")
+                if (docsObj != null) {
+                    val keys = docsObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = docsObj.optJSONObject(k) ?: continue
+                        map[k] = LegalTextEntry(
+                            key = k,
+                            title = item.optString("title", ""),
+                            content = item.optString("content", ""),
+                            versionDate = item.optString("versionDate", ""),
+                            active = item.optBoolean("active", true),
+                            webUrl = item.optString("webUrl", ""),
+                            updatedAt = item.optLong("updatedAt", 0L),
+                            updatedBy = item.optString("updatedBy", "")
+                        )
+                    }
+                }
+                _legalTexts.value = LegalTextsState(
+                    docs = map,
+                    updatedAt = root.optLong("updatedAt", 0L),
+                    updatedBy = root.optString("updatedBy", ""),
+                    source = "Offline-Cache (admin_config/legal_texts)",
+                    isLoadedFromCloud = false,
+                    isOfflineCache = true
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to parse cached legal texts: ${e.message}")
+            }
+        }
+    }
+
     // 8. Zentrale Studio-Identität („Mein Fitnessstudio“): admin_config/brand_profile
-    private fun listenBrandProfile(firestore: FirebaseFirestore) {
+    private fun listenBrandProfile(appContext: Context, firestore: FirebaseFirestore) {
         val reg = firestore.collection("admin_config").document("brand_profile")
             .addSnapshotListener { doc, error ->
                 if (error != null) {
@@ -818,20 +930,154 @@ object CloudContentSyncManager {
                 val fullLegalName = doc.getStringFlex("fullLegalName", "")
                     .ifBlank { listOf(companyName, legalForm).filter { it.isNotBlank() }.joinToString(" ") }
                     .ifBlank { shortName }
-                val primaryMediaUrl = doc.getStringFlex("primaryMediaUrl", "")
+
+                // Fallback fuer primaryMediaUrl & primaryMediaType aus mediaItems / primaryMediaId (heilt aeltere Dokumente)
+                var primaryMediaUrl = doc.getStringFlex("primaryMediaUrl", "")
+                var primaryMediaType = doc.getStringFlex("primaryMediaType", "")
+                val primaryMediaId = doc.getStringFlex("primaryMediaId", "")
+                val rawMedia = doc.get("mediaItems") as? List<*>
+                if ((primaryMediaUrl.isBlank() || primaryMediaType.isBlank()) && !rawMedia.isNullOrEmpty()) {
+                    val maps = rawMedia.mapNotNull { it as? Map<*, *> }
+                    val picked = maps.firstOrNull { (it["id"]?.toString() ?: "") == primaryMediaId && primaryMediaId.isNotBlank() }
+                        ?: maps.firstOrNull { (it["url"]?.toString() ?: "").isNotBlank() }
+                    if (picked != null) {
+                        if (primaryMediaUrl.isBlank()) primaryMediaUrl = picked["url"]?.toString()?.trim().orEmpty()
+                        if (primaryMediaType.isBlank()) primaryMediaType = picked["type"]?.toString()?.trim().orEmpty()
+                    }
+                }
+
+                val street = doc.getStringFlex("street", "")
+                val houseNumber = doc.getStringFlex("houseNumber", "")
+                val zipCode = doc.getStringFlex("zipCode", "")
+                val city = doc.getStringFlex("city", "")
+                val composedAddr = composeBrandAddress(street, houseNumber, zipCode, city, doc.getStringFlex("address", ""))
+                val phone = doc.getStringFlex("phone", "")
+                val email = doc.getStringFlex("email", "")
+                val website = doc.getStringFlex("website", "")
+                val managingDirector = doc.getStringFlex("managingDirector", "")
+                val commercialRegister = doc.getStringFlex("commercialRegister", "")
+                val vatId = doc.getStringFlex("vatId", "")
+                val openingHours = doc.getStringFlex("openingHours", "")
+                val updatedAt = doc.getLongFlex("updatedAt", System.currentTimeMillis())
+
                 _brandProfile.value = BrandProfileData(
                     shortName = shortName,
                     companyName = companyName,
                     legalForm = legalForm,
                     fullLegalName = fullLegalName,
                     primaryMediaUrl = primaryMediaUrl,
-                    address = doc.getStringFlex("address", ""),
-                    phone = doc.getStringFlex("phone", ""),
-                    email = doc.getStringFlex("email", ""),
-                    openingHours = doc.getStringFlex("openingHours", ""),
-                    updatedAt = doc.getLongFlex("updatedAt", System.currentTimeMillis()),
+                    primaryMediaType = primaryMediaType,
+                    street = street,
+                    houseNumber = houseNumber,
+                    zipCode = zipCode,
+                    city = city,
+                    address = composedAddr,
+                    phone = phone,
+                    email = email,
+                    website = website,
+                    managingDirector = managingDirector,
+                    commercialRegister = commercialRegister,
+                    vatId = vatId,
+                    openingHours = openingHours,
+                    updatedAt = updatedAt,
                     isLoadedFromCloud = true
                 )
+
+                appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+                    .putString("shortName", shortName)
+                    .putString("companyName", companyName)
+                    .putString("legalForm", legalForm)
+                    .putString("fullLegalName", fullLegalName)
+                    .putString("primaryMediaUrl", primaryMediaUrl)
+                    .putString("primaryMediaType", primaryMediaType)
+                    .putString("street", street)
+                    .putString("houseNumber", houseNumber)
+                    .putString("zipCode", zipCode)
+                    .putString("city", city)
+                    .putString("address", composedAddr)
+                    .putString("phone", phone)
+                    .putString("email", email)
+                    .putString("website", website)
+                    .putString("managingDirector", managingDirector)
+                    .putString("commercialRegister", commercialRegister)
+                    .putString("vatId", vatId)
+                    .putString("openingHours", openingHours)
+                    .putLong("brandUpdatedAt", updatedAt)
+                    .apply()
+
+                if (primaryMediaUrl.isNotBlank()) {
+                    CloudMediaLoader.prefetch(appContext, primaryMediaUrl)
+                }
+            }
+        listeners.add(reg)
+    }
+
+    // 9. Zentrale Rechtstexte aus der Cloud (admin_config/legal_texts) — 0% Hardcoding
+    private fun listenLegalTexts(appContext: Context, firestore: FirebaseFirestore) {
+        val reg = firestore.collection("admin_config").document("legal_texts")
+            .addSnapshotListener { doc, error ->
+                if (error != null) {
+                    Log.w(TAG, "legal_texts listener error: ${error.message}")
+                    return@addSnapshotListener
+                }
+                if (doc == null || !doc.exists()) {
+                    _legalTexts.value = LegalTextsState(
+                        docs = emptyMap(),
+                        updatedAt = System.currentTimeMillis(),
+                        source = "Cloud (admin_config/legal_texts · noch leer)",
+                        isLoadedFromCloud = true,
+                        isOfflineCache = false
+                    )
+                    return@addSnapshotListener
+                }
+                val rawTexts = doc.get("texts") as? Map<*, *> ?: emptyMap<Any, Any>()
+                val parsed = linkedMapOf<String, LegalTextEntry>()
+                val cacheDocs = org.json.JSONObject()
+                for ((kAny, vAny) in rawTexts) {
+                    val key = kAny?.toString()?.trim().orEmpty()
+                    val m = vAny as? Map<*, *> ?: continue
+                    if (key.isEmpty()) continue
+                    val entry = LegalTextEntry(
+                        key = key,
+                        title = m["title"]?.toString()?.trim().orEmpty(),
+                        content = m["content"]?.toString()?.trim().orEmpty(),
+                        versionDate = m["versionDate"]?.toString()?.trim().orEmpty(),
+                        active = (m["active"] as? Boolean) ?: true,
+                        webUrl = m["webUrl"]?.toString()?.trim().orEmpty(),
+                        updatedAt = (m["updatedAt"] as? Number)?.toLong() ?: 0L,
+                        updatedBy = m["updatedBy"]?.toString()?.trim().orEmpty()
+                    )
+                    parsed[key] = entry
+                    cacheDocs.put(
+                        key,
+                        org.json.JSONObject()
+                            .put("title", entry.title)
+                            .put("content", entry.content)
+                            .put("versionDate", entry.versionDate)
+                            .put("active", entry.active)
+                            .put("webUrl", entry.webUrl)
+                            .put("updatedAt", entry.updatedAt)
+                            .put("updatedBy", entry.updatedBy)
+                    )
+                }
+                val updatedAt = doc.getLongFlex("updatedAt", System.currentTimeMillis())
+                val updatedBy = doc.getStringFlex("updatedBy", "")
+                _legalTexts.value = LegalTextsState(
+                    docs = parsed,
+                    updatedAt = updatedAt,
+                    updatedBy = updatedBy,
+                    source = "Cloud (admin_config/legal_texts)",
+                    isLoadedFromCloud = true,
+                    isOfflineCache = false
+                )
+
+                val cacheRoot = org.json.JSONObject()
+                    .put("updatedAt", updatedAt)
+                    .put("updatedBy", updatedBy)
+                    .put("docs", cacheDocs)
+                appContext.getSharedPreferences(PREFS_CLOUD_BRAND_LEGAL, Context.MODE_PRIVATE).edit()
+                    .putString("legalTextsJson", cacheRoot.toString())
+                    .apply()
             }
         listeners.add(reg)
     }

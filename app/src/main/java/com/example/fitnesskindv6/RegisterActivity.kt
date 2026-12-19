@@ -512,6 +512,7 @@ class RegisterActivity : AppCompatActivity() {
     private fun showLegalSheet(title: String) {
         val dialog = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_help_menu, null)
+        LegalTextsHelper.bindHelpMenuSheet(this, view, title) { dialog.dismiss() }
         dialog.setContentView(view)
         dialog.show()
     }

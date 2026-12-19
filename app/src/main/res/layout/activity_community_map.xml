@@ -257,13 +257,13 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Rechte vertikale Steuerungsleiste (Standort, Studio, Globus, Ebenen, Geist-Modus, Check-in, BitMe) -->
+    <!-- Rechte vertikale Steuerungsleiste mit klaren deutschen Beschriftungen (keine Raetsel-Icons) -->
     <LinearLayout
         android:id="@+id/layoutRightButtons"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginEnd="12dp"
-        android:gravity="center"
+        android:layout_marginEnd="8dp"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
         app:layout_constraintBottom_toTopOf="@id/llSelectedStudiosStripWrap"
         app:layout_constraintEnd_toEndOf="parent"
@@ -271,33 +271,55 @@
 
         <ImageButton
             android:id="@+id/btnCenterLocation"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#E6090C14"
             android:contentDescription="Mein Standort"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@android:drawable/ic_menu_mylocation"
             app:tint="#FFFFFF" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Standort"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
         <ImageButton
             android:id="@+id/btnBuilding"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_green_border"
             android:contentDescription="Mein Studio"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_home"
             app:tint="#FFFFFF" />
 
         <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Studio"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/btnGlobeToggle"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#E6090C14"
             android:clickable="true"
@@ -306,58 +328,113 @@
             android:gravity="center"
             android:text="3D"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Globus"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
             android:textStyle="bold" />
 
         <ImageButton
             android:id="@+id/btnLayersToggle"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#E6090C14"
             android:contentDescription="Karten-Ebenen"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_filter"
             app:tint="#FFFFFF" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Ebenen"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
         <ImageButton
             android:id="@+id/btnGhostMode"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_red_border"
             android:contentDescription="Geist-Modus"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_eye_hidden"
             app:tint="#FFFFFF" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Geist"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
         <ImageButton
             android:id="@+id/btnCheckInMap"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_red_border"
             android:contentDescription="Einchecken"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_tick"
             app:tint="#FFFFFF" />
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="Check-in"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
+
         <ImageButton
             android:id="@+id/btnOpenBitMe3D"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:layout_marginTop="8dp"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/bg_circle_button"
             android:backgroundTint="#E6090C14"
             android:contentDescription="BitMe Editor"
-            android:padding="10dp"
+            android:padding="9dp"
             android:scaleType="centerInside"
             android:src="@drawable/ic_person"
             app:tint="#FFFFFF" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
+            android:background="#CC090C14"
+            android:paddingHorizontal="4dp"
+            android:text="BitMe"
+            android:textColor="#F8FAFC"
+            android:textSize="9sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- Entdeckt-Prozent Pill + Heatmap-Legende unten ueber der Leiste -->
@@ -488,17 +565,33 @@
         android:paddingHorizontal="8dp"
         app:layout_constraintBottom_toBottomOf="parent">
 
-        <ImageButton
-            android:id="@+id/btnMenu"
-            android:layout_width="46dp"
-            android:layout_height="46dp"
-            android:background="@drawable/bg_circle_button"
-            android:backgroundTint="#141824"
-            android:contentDescription="C.Map-Einstellungen"
-            android:padding="10dp"
-            android:scaleType="centerInside"
-            android:src="@drawable/ic_settings_white"
-            app:tint="#FFFFFF" />
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageButton
+                android:id="@+id/btnMenu"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_circle_button"
+                android:backgroundTint="#141824"
+                android:contentDescription="C.Map-Einstellungen"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_settings_white"
+                app:tint="#FFFFFF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:text="C.Map"
+                android:textColor="#E2E8F0"
+                android:textSize="9sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvFriendAvatars"

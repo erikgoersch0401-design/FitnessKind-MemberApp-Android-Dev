@@ -123,6 +123,7 @@ class HomeFragment : Fragment() {
                     }
                     scheduleCloudRotatorRebuild()
                 }
+                applyCloudDashboardConfig(CloudContentSyncManager.dashboardConfig.value)
             }
         }
     }
@@ -132,12 +133,18 @@ class HomeFragment : Fragment() {
         if (rootView != null && isAdded) {
             val cardHero = rootView.findViewById<View>(R.id.cardHomeHeroBanner)
             val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
+            val brandPrimaryUrl = CloudContentSyncManager.brandProfile.value.primaryMediaUrl.trim()
             if (cardHero != null && ivHero != null) {
-                if (config.homeHeroBannerActive && (config.homeHeroBannerUrl.isNotBlank() || !CloudMediaLoader.isNetworkConnected(requireContext()))) {
+                val effectiveHeroUrl = if (config.homeHeroBannerActive && config.homeHeroBannerUrl.isNotBlank()) {
+                    config.homeHeroBannerUrl
+                } else {
+                    brandPrimaryUrl
+                }
+                if (effectiveHeroUrl.isNotBlank() || (config.homeHeroBannerActive && !CloudMediaLoader.isNetworkConnected(requireContext()))) {
                     cardHero.visibility = View.VISIBLE
                     CloudMediaLoader.loadBanner(
                         imageView = ivHero,
-                        rawUrl = config.homeHeroBannerUrl,
+                        rawUrl = effectiveHeroUrl,
                         fallbackDrawableRes = R.drawable.logo_fitness_kind,
                         centerCrop = true
                     )

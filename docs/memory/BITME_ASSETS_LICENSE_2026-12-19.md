@@ -1,53 +1,53 @@
-# BitMe Asset-, Lizenz- & Meshy.ai-Vorlagen-Audit (19.12.2026)
+# BitMe Asset-, Lizenz- & Meshy.ai-Vorlagen-Audit (19.12.2026 · v3.1.0)
 
-> **Prüfzeitpunkt:** 19.12.2026, 10:45 Uhr (MEZ / Europe/Berlin)  
+> **Prüfzeitpunkt:** 19.12.2026, 11:52 Uhr (MEZ / Europe/Berlin)  
 > **Gültig für:** `FitnessKindV6`, `WebToolFK`, `WebToolFKWindowsApp`, `WebAppFKWindowsApp`, `FitnessKindTogetherCoding`
 
 ---
 
-## 1. Vollständige Suche & Inventar der alten BitMe-Vorlagen (`m1–m6` / `f1–f6`)
+## 1. Bestätigte Fundorte der alten BitMe-Vorlagen (`m1–m5` / `f1–f5`) & Meshy-Konto
 
-Geprüft wurden alle **5 Repositories** (inklusive kompletter Git-Historie), alle **Google-Drive-Ordner** (`1v0GTrlDL7IlYPs70mTGbwjk35cBqLTDz` & `FitnessKind` `1-U8piXhsDh1LTH5PmsANUf6MowY1v-IZ`) sowie die **Coding-Historie** (`FitnessKindTogetherCoding/agent-history/`).
+- **Meshy-Konto (bestätigt 19.12.2026):** Eriks richtiges Meshy-Profil läuft über **`fk.erik23@gmail.com`** *(PayPal-Zahlung Meshy Pro 19,00 € am 11.10.2026 über `erik04.01goersch@gmail.com`; keine Passwörter oder Zugangsdaten im Repo, README oder Chat)*. Download der Menschen-Modelle aus der Meshy-Galerie läuft zur Ablage in Google Drive Ordner `FitnessKind` (`1-U8piXhsDh1LTH5PmsANUf6MowY1v-IZ`).
+- **Nur `m1–m5` und `f1–f5` (10 Meshy-GLB-Dateien, `m6`/`f6` existierten als Alt-Vorlagen nie):**
 
-### 1.1 Gefundene Meshy.ai-GLB-Vorlagen (`m1–m5` & `f1–f5` = 10 Dateien)
-
-| Vorlage | Größe | Git-Historie (`FitnessKindV6 @ b11d342`) | Git-Historie (`WebToolFK @ 9aebd03` & Windows-Repos) | Google-Drive-Archiv |
+| Vorlage | Größe | Git-Historie (`FitnessKindV6 @ b11d342`) | Git-Historie (`WebToolFK @ 9aebd03` & Windows-Repos) | Google-Drive-Archiv (17.12.2026) |
 | :--- | ---: | :--- | :--- | :--- |
-| `BitME_Standard_F1.glb` | 35,53 MB | `app/src/main/assets/models/BitME_Standard_F1.glb` | `app/models/BitME_Standard_F1.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_F2.glb` | 43,81 MB | `app/src/main/assets/models/BitME_Standard_F2.glb` | `app/models/BitME_Standard_F2.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_F3.glb` | 35,65 MB | `app/src/main/assets/models/BitME_Standard_F3.glb` | `app/models/BitME_Standard_F3.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_F4.glb` | 35,67 MB | `app/src/main/assets/models/BitME_Standard_F4.glb` | `app/models/BitME_Standard_F4.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_F5.glb` | 31,61 MB | `app/src/main/assets/models/BitME_Standard_F5.glb` | `app/models/BitME_Standard_F5.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_M1.glb` | 39,95 MB | `app/src/main/assets/models/BitME_Standard_M1.glb` | `app/models/BitME_Standard_M1.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_M2.glb` | 45,87 MB | `app/src/main/assets/models/BitME_Standard_M2.glb` | `app/models/BitME_Standard_M2.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_M3.glb` | 45,18 MB | `app/src/main/assets/models/BitME_Standard_M3.glb` | `app/models/BitME_Standard_M3.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_M4.glb` | 49,34 MB | `app/src/main/assets/models/BitME_Standard_M4.glb` | `app/models/BitME_Standard_M4.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `BitME_Standard_M5.glb` | 37,69 MB | `app/src/main/assets/models/BitME_Standard_M5.glb` | `app/models/BitME_Standard_M5.glb` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
-| `m6` / `f6` | — | **Nicht vorhanden** (auch in `BitMe3DActivity.kt @ b11d342` nur `m1..m5` / `f1..f5`) | **Nicht vorhanden** | **Nicht vorhanden** (alle Drive-Ordner geprüft) |
+| `BitME_Standard_F1.glb` | 35,53 MB | `app/src/main/assets/models/BitME_Standard_F1.glb` | `app/models/BitME_Standard_F1.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_F2.glb` | 43,81 MB | `app/src/main/assets/models/BitME_Standard_F2.glb` | `app/models/BitME_Standard_F2.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_F3.glb` | 35,65 MB | `app/src/main/assets/models/BitME_Standard_F3.glb` | `app/models/BitME_Standard_F3.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_F4.glb` | 35,67 MB | `app/src/main/assets/models/BitME_Standard_F4.glb` | `app/models/BitME_Standard_F4.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_F5.glb` | 31,61 MB | `app/src/main/assets/models/BitME_Standard_F5.glb` | `app/models/BitME_Standard_F5.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_M1.glb` | 39,95 MB | `app/src/main/assets/models/BitME_Standard_M1.glb` | `app/models/BitME_Standard_M1.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_M2.glb` | 45,87 MB | `app/src/main/assets/models/BitME_Standard_M2.glb` | `app/models/BitME_Standard_M2.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_M3.glb` | 45,18 MB | `app/src/main/assets/models/BitME_Standard_M3.glb` | `app/models/BitME_Standard_M3.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_M4.glb` | 49,34 MB | `app/src/main/assets/models/BitME_Standard_M4.glb` | `app/models/BitME_Standard_M4.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `BitME_Standard_M5.glb` | 37,69 MB | `app/src/main/assets/models/BitME_Standard_M5.glb` | `app/models/BitME_Standard_M5.glb` / `renderer/models/...` | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
+| `Anatomic_3D_Modell_for_TP.glb` | 45,75 MB | `app/src/main/assets/models/Anatomic_3D_Modell_for_TP.glb` | — | `FitnessKindV6_2026-12-17.zip` (`1w7fxRwu9QpV6PWryDUWC3V0AccFghhsu`) |
 
-### 1.2 Weitere zugehörige Referenz- & Backup-Dateien in Google Drive
-- `FitnessKind_BitMe_Referenz_Snapchat_Avatar_Manager.mp4` — Drive-Ordner `FitnessKind` (`1-U8piXhsDh1LTH5PmsANUf6MowY1v-IZ`), Datei-ID `1cUpA-MUxXMNsjAFHYGLsvz0bUCkHz__Q` (5,7 MB, Stil- & UX-Referenz).
-- `WebToolFK_2026-12-17.zip` (`1LnETdWqlksrZpU_ygDgO_uRSyUYyL-Zw`), `WebToolFKWindowsApp_2026-12-17.zip` (`1mLecCoYZv655evpXTRwyJ_9Ud45FPiaz`), `WebAppFKWindowsApp_2026-12-17.zip` (`1GfLtHN1AcucgufACe0hcGF7e2vHX_oAy`).
-- `bitme-legacy-sources-2026-12-19.tar.gz` (`1vm7Yv6gDTqJIpQwC8nEiDo0J9N0Ht-qW`) & `BITME_LEGACY_BACKUP_2026-12-19.md` (`1luGtSLNYtiz3pl181Y3zlNCX198wse9G`).
+- **Windows-Repo-Historie:** `WebToolFKWindowsApp @ cda73b1` & `WebAppFKWindowsApp @ f37b0b9` (`renderer/models/BitME_Standard_*.glb`).
+- **Weitere Drive-Archive:** `WebToolFK_2026-12-17.zip` (`1LnETdWqlksrZpU_ygDgO_uRSyUYyL-Zw`), `WebToolFKWindowsApp_2026-12-17.zip` (`1mLecCoYZv655evpXTRwyJ_9Ud45FPiaz`), `WebAppFKWindowsApp_2026-12-17.zip` (`1GfLtHN1AcucgufACe0hcGF7e2vHX_oAy`), `bitme-legacy-sources-2026-12-19.tar.gz` (`1vm7Yv6gDTqJIpQwC8nEiDo0J9N0Ht-qW`), `BITME_LEGACY_BACKUP_2026-12-19.md` (`1luGtSLNYtiz3pl181Y3zlNCX198wse9G`).
+- **Ausgewertete Referenzvideos in Google Drive (`FitnessKind`, `1-U8piXhsDh1LTH5PmsANUf6MowY1v-IZ`):**
+  1. `FitnessKind_BitMe_Referenz_Snapchat_Avatar_Manager.mp4` (`1cUpA-MUxXMNsjAFHYGLsvz0bUCkHz__Q`, 5,7 MB)
+  2. `FitnessKind_BitMe_Referenz_Snapchat_Avatar_Manager_Detail.mp4` (`1WMGgy875V0YY8VoX4EgKJFU0atwK4n9s`, 19,9 MB, 106,8 s)
 
 ---
 
 ## 2. Herkunft- & Lizenzprüfung: Meshy.ai (`m1–m5` / `f1–f5`)
 
-Geprüft am **19.12.2026** anhand der offiziellen Meshy.ai Terms of Use (`https://www.meshy.ai/terms-of-use`, Stand 04.12.2026) und Meshy Help Center (`help.meshy.ai`):
-- **Meshy Paid Plans (Pro / Studio / Enterprise):** Der zahlende Nutzer hält volle private und kommerzielle Nutzungsrechte an privat generierten Modellen ohne Namensnennungspflicht (sofern nicht in die Meshy Community veröffentlicht und keine fremden Marken/Urheberrechte als Vorlage genutzt wurden).
-- **Meshy Free Plan:** Meshy behält die IP-Rechte; der Nutzer erhält lediglich eine **CC BY 4.0**-Lizenz mit Pflicht-Attribution (*„Model created with Meshy – CC BY 4.0 License“*).
-- **Meshy Community:** Modelle sind CC0, bieten aber keine Garantie gegen Rechte Dritter.
-- **Ergebnis für FitnessKind:** Da der historische Meshy-Tarif (Free vs. Pro) der alten `.glb`-Dateien im Repo nicht belegt ist **und** native 3D-GLB-Viewer (`SceneView` / `Filament`) in Android den 16-KB-Fehler verursachten (+ 446 MB App-Größe), werden **keine Meshy-.glb-Dateien blind kopiert oder in die Apps eingebunden**. Sie bleiben unverändert als Referenz in Git & Google Drive archiviert; als Stil-Messlatte (3D-Proportionen, Licht, Schatten, weiche Übergänge) dienen ausschließlich **100 % eigenständige, neu programmierte FitnessKind-Assets** (inkl. 6 männlichen `m1–m6` und 6 weiblichen `f1–f6` Basis-Archetypen).
+Geprüft am **19.12.2026** anhand der offiziellen Meshy.ai Terms of Use (`https://www.meshy.ai/terms-of-use`):
+- **Meshy Paid Plans (Pro / Studio / Enterprise):** Volle private & kommerzielle Nutzungsrechte ohne Namensnennungspflicht für privat generierte Modelle (keine fremden Marken als Vorlage). Eriks PayPal-Beleg bestätigt **Meshy Pro (19,00 €, 11.10.2026)**, Profil `fk.erik23@gmail.com`.
+- **Meshy Free Plan:** CC BY 4.0 mit Namensnennungspflicht.
+- **Verbindlicher Umgang in FitnessKind:** Die ~400 MB GLB-Dateien werden **nicht wieder in die Apps eingebaut** (kein `SceneView`/`Filament`, kein 16-KB-Fehler, keine 446 MB App-Größe), sondern dienen ausschließlich als **Stil-Messlatte & Archiv**. Alle produktiven BitMe-Assets in v3.1.0 sind **100 % eigenständige, lizenzfreie FitnessKind-Eigenentwicklungen**.
 
 ---
 
-## 3. Asset- & Lizenz-Register (BitMe Engine v3.0 — 3D-Look Eigenentwicklung)
+## 3. Asset- & Lizenz-Register (BitMe Engine v3.1.0 — 3D-Look Eigenentwicklung)
 
 | Asset-Gruppe | Komponenten / Varianten | Herkunft | Lizenz | Marken-/Copyright-Check |
 | :--- | :--- | :--- | :--- | :--- |
-| **Basis-Figuren (`m1–m6`, `f1–f6`)** | 6 männliche + 6 weibliche Archetypen, 4 Körperformen (`slim`, `athletic`, `broad`, `curvy`), Höhe `0.90–1.10`, 8 Hauttöne | 100 % FitnessKind Eigenentwicklung (`bitme-engine.js` & `BitMeRenderer.kt`, prozedurale 3-Punkt-Licht-/Schatten-Vektor-Engine) | Eigenes Werk / lizenzfrei für FitnessKind | Kein Bitmoji-/Snapchat-Nachbau, keine fremden Meshes |
-| **Haare & Gesichtsmerkmale** | 12 Haarformen, 14 Haarfarben + optionale Strähnen, 6 Augenformen × 8 Farben, 5 Brauenformen, 4 Nasenformen, 7 Mund-/Lächeln-Stile, 6 Bartformen × Bartfarbe, Sommersprossen, Falten | 100 % FitnessKind Eigenentwicklung (prozedurale 3D-Shading-Kurven) | Eigenes Werk / lizenzfrei für FitnessKind | Eigene Geometrie & Lichtmodell |
-| **Fashion, Kleiderschrank & Sport-Outfits** | 10 kuratierte Outfits (inkl. FitnessKind Sport-/Coach-/Runner-/Yoga-/Street-Looks), 8 Oberteile, 7 Jacken, 8 Hosen/Röcke/Kleider, 6 Schuhe, 6 Brillen (mit/ohne Tönung), 6 Kopfbedeckungen, Uhr (links/rechts/beide), Rucksack, 6 Schmuck-Varianten | 100 % FitnessKind Eigenentwicklung (ohne fremde Markenlogos) | Eigenes Werk / lizenzfrei für FitnessKind | Keine Markenlogos, kein 1:1-Nachbau |
-| **Posen, Selfie & Szenerien** | 8 Posen (`stand`, `wave`, `thumbs_up`, `training`, `selfie`, `peace`, `arms_crossed`, `cheer`), 4 Zoom-Ansichten (`full`, `upper`, `face`, `selfie`), 8 Szenerien (`studio`, `aurora`, `park`, `beach`, `city`, `gradient_slate`, `gradient_crimson`, `transparent`) | 100 % FitnessKind Eigenentwicklung (prozedurale Canvas-Szenerien & GIF89a/PNG-Exporter) | Eigenes Werk / lizenzfrei für FitnessKind | 100 % rechtefrei |
-| **UI-Icons (Editor)** | Reine geometrische SVG-Linien-Icons (Web) / Android Vector/Canvas-Icons | 100 % FitnessKind Eigenentwicklung | Eigenes Werk / lizenzfrei für FitnessKind | 0 UI-Emojis, keine Fremd-Icon-Marken |
+| **Basis-Figuren & Körperbau** | 12 eigene Archetypen (`m1–m6`, `f1–f6`), 5 Körperformen (`slim`, `lean_fit`, `athletic`, `broad`, `curvy`), Größe `92–108 %`, 8 Hauttöne | 100 % FitnessKind Eigenentwicklung (`bitme-engine.js` & `BitMeRenderer.kt`) | Eigenes Werk / lizenzfrei | Kein Bitmoji-/Snapchat-Nachbau, 0 Alt-GLBs |
+| **Gesicht, Ohren & Piercings** | 5 Gesichtsformen (`oval`, `round`, `square`, `heart`, `diamond`), 4 Ohrenformen (`standard`, `small`, `large`, `pointed`), Hörgerät (L/R/L+R), 6 Augenformen × 8 Farben, 5 Brauen, 4 Nasen, 7 Münder, 6 Bärte × Bartfarbe, Ohr-/Nasen-/Brauen-Piercings × 5 Farben, Sommersprossen, Falten | 100 % FitnessKind Eigenentwicklung (prozedurale 3-Punkt-Licht-Geometrie) | Eigenes Werk / lizenzfrei | Eigene Formen & Lichtführung |
+| **Haare & Farben** | 13 Haarformen, 14 Haarfarben + optionale Strähnen | 100 % FitnessKind Eigenentwicklung | Eigenes Werk / lizenzfrei | Eigene Kurven & Glanzbögen |
+| **Fashion, Kleiderschrank & Sport** | 10 kuratierte Outfits + eigene benannte Outfits, 8 Oberteile, 7 Jacken, 9 Hosen/Röcke/Kleider, 6 Schuhe, 6 Brillen (mit/ohne Tönung), 6 Kopfbedeckungen, Uhr (links/rechts/beide), Rucksack, 6 Schmuck-Varianten | 100 % FitnessKind Eigenentwicklung | Eigenes Werk / lizenzfrei | Keine fremden Markenlogos |
+| **Haustiere (optional)** | 5 eigene 3D-Look-Haustiere neben der Figur (`dog_puppy`, `cat`, `shiba`, `bunny`, `parrot`) × 6 Farben, einheitliche Position & Community-Karten-Größe | 100 % FitnessKind Eigenentwicklung | Eigenes Werk / lizenzfrei | 100 % eigenständige Geometrie |
+| **Selfie, Posen & Szenerien** | 9 Posen (inkl. **Sitz-Pose** `sit`), 8 Selfie-Posen, 2 Selfie-Ausschnitte (`face`/`upper`), getrennte Selfie-Hintergründe, 11 Szenerien/Farbverläufe (inkl. `cozy_room`, `gradient_sky`, `gradient_sunset`, `transparent`) | 100 % FitnessKind Eigenentwicklung | Eigenes Werk / lizenzfrei | 100 % rechtefrei, 0 UI-Emojis |

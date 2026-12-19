@@ -38,6 +38,9 @@ data class BitMeProfileData(
     val bodyShape: String = "athletic",
     val heightScale: Float = 1.0f,
     val skinTone: String = "#E7B58E",
+    val faceShape: String = "oval",
+    val earStyle: String = "standard",
+    val earAccessory: String = "none",
     val hairStyle: String = "short_sport",
     val hairColor: String = "#332118",
     val hairHighlightColor: String = "",
@@ -48,6 +51,10 @@ data class BitMeProfileData(
     val mouthStyle: String = "smile",
     val beardStyle: String = "none",
     val beardColor: String = "#332118",
+    val piercingEar: String = "none",
+    val piercingNose: String = "none",
+    val piercingBrow: String = "none",
+    val piercingColor: String = "#E2E8F0",
     val hasFreckles: Boolean = false,
     val hasWrinkles: Boolean = false,
     val topStyle: String = "tshirt",
@@ -68,18 +75,23 @@ data class BitMeProfileData(
     val hasBackpack: Boolean = false,
     val backpackColor: String = "#262B36",
     val jewelry: String = "none",
+    val petStyle: String = "none",
+    val petColor: String = "#D49A6A",
     val pose: String = "stand",
     val cameraView: String = "full",
     val bgStyle: String = "aurora",
+    val selfiePose: String = "smile_wave",
+    val selfieCamera: String = "face",
+    val selfieBg: String = "use_scene",
     val savedOutfits: List<SavedBitMeOutfit> = emptyList(),
     val promptUsed: String = "",
     val updatedAt: Long = 0L
 ) : Serializable {
 
-    // Kompaktes Cloud-Schema mit exakt 26 Top-Level-Keys (Firestore Rules <= 35 Keys, 1:1 kompatibel mit WebApp & Windows)
+    // Kompaktes Cloud-Schema mit exakt 27 Top-Level-Keys (Firestore Rules <= 35 Keys, 1:1 kompatibel mit WebApp & Windows)
     fun toFirestoreMap(): Map<String, Any> = mapOf(
         "version" to version.coerceAtLeast(3),
-        "engineVersion" to "3.0.0",
+        "engineVersion" to "3.1.0",
         "license" to "FitnessKind Eigenentwicklung (lizenzfrei)",
         "archetype" to archetype,
         "gender" to gender,
@@ -104,6 +116,9 @@ data class BitMeProfileData(
         },
         "updatedAt" to updatedAt,
         "face" to mapOf(
+            "faceShape" to faceShape,
+            "earStyle" to earStyle,
+            "earAccessory" to earAccessory,
             "hairHighlightColor" to hairHighlightColor,
             "eyeStyle" to eyeStyle,
             "eyebrowStyle" to eyebrowStyle,
@@ -111,6 +126,10 @@ data class BitMeProfileData(
             "mouthStyle" to mouthStyle,
             "beardStyle" to beardStyle,
             "beardColor" to beardColor,
+            "piercingEar" to piercingEar,
+            "piercingNose" to piercingNose,
+            "piercingBrow" to piercingBrow,
+            "piercingColor" to piercingColor,
             "hasFreckles" to hasFreckles,
             "hasWrinkles" to hasWrinkles
         ),
@@ -128,7 +147,14 @@ data class BitMeProfileData(
             "watchColor" to watchColor,
             "hasBackpack" to hasBackpack,
             "backpackColor" to backpackColor,
-            "jewelry" to jewelry
+            "jewelry" to jewelry,
+            "petStyle" to petStyle,
+            "petColor" to petColor
+        ),
+        "selfie" to mapOf(
+            "selfiePose" to selfiePose,
+            "selfieCamera" to selfieCamera,
+            "selfieBg" to selfieBg
         )
     )
 
@@ -140,6 +166,7 @@ data class BitMeProfileData(
             (map["face"] as? Map<String, Any>)?.let { merged.putAll(it) }
             (map["layer"] as? Map<String, Any>)?.let { merged.putAll(it) }
             (map["acc"] as? Map<String, Any>)?.let { merged.putAll(it) }
+            (map["selfie"] as? Map<String, Any>)?.let { merged.putAll(it) }
 
             fun str(k: String, d: String) = (merged[k] as? String)?.trim()?.takeIf { it.isNotEmpty() } ?: d
             fun strAllowEmpty(k: String, d: String) = (merged[k] as? String)?.trim() ?: d
@@ -194,6 +221,9 @@ data class BitMeProfileData(
                 bodyShape = str("bodyShape", "athletic"),
                 heightScale = hScale,
                 skinTone = str("skinTone", "#E7B58E"),
+                faceShape = str("faceShape", "oval"),
+                earStyle = str("earStyle", "standard"),
+                earAccessory = str("earAccessory", "none"),
                 hairStyle = str("hairStyle", "short_sport"),
                 hairColor = hairCol,
                 hairHighlightColor = strAllowEmpty("hairHighlightColor", ""),
@@ -204,6 +234,10 @@ data class BitMeProfileData(
                 mouthStyle = str("mouthStyle", "smile"),
                 beardStyle = str("beardStyle", "none"),
                 beardColor = str("beardColor", hairCol),
+                piercingEar = str("piercingEar", "none"),
+                piercingNose = str("piercingNose", "none"),
+                piercingBrow = str("piercingBrow", "none"),
+                piercingColor = str("piercingColor", "#E2E8F0"),
                 hasFreckles = bool("hasFreckles", false),
                 hasWrinkles = bool("hasWrinkles", false),
                 topStyle = topStyle,
@@ -224,9 +258,14 @@ data class BitMeProfileData(
                 hasBackpack = bool("hasBackpack", false),
                 backpackColor = str("backpackColor", "#262B36"),
                 jewelry = str("jewelry", "none"),
+                petStyle = str("petStyle", "none"),
+                petColor = str("petColor", "#D49A6A"),
                 pose = str("pose", "stand"),
                 cameraView = str("cameraView", "full"),
                 bgStyle = bg,
+                selfiePose = str("selfiePose", "smile_wave"),
+                selfieCamera = str("selfieCamera", "face"),
+                selfieBg = str("selfieBg", "use_scene"),
                 savedOutfits = rawOutfits,
                 promptUsed = strAllowEmpty("promptUsed", ""),
                 updatedAt = ts
@@ -282,13 +321,6 @@ object BitMeRenderer {
         BitMeArchetype("f4", "F4 Street", "f", "curvy", 0.98f, "#935A34", "curly", "#16181F", "thick", "laugh", "none"),
         BitMeArchetype("f5", "F5 Energy", "f", "athletic", 1.00f, "#FCE2CF", "long_straight", "#B53620", "natural", "selfie_grin", "none"),
         BitMeArchetype("f6", "F6 Pro", "f", "curvy", 1.02f, "#6D3F22", "braids", "#16181F", "arched", "smile", "none")
-    )
-
-    val bodyShapes = listOf(
-        BitMeOption("slim", "Schlank"),
-        BitMeOption("athletic", "Athletisch"),
-        BitMeOption("broad", "Kräftig"),
-        BitMeOption("curvy", "Kurvig")
     )
 
     val hairStyles = listOf(
@@ -495,8 +527,98 @@ object BitMeRenderer {
         BitMeOption("white", "Weiß", "#F1F5F9")
     )
 
+    val bodyShapes = listOf(
+        BitMeOption("slim", "Schlank"),
+        BitMeOption("lean_fit", "Definiert"),
+        BitMeOption("athletic", "Athletisch"),
+        BitMeOption("broad", "Kräftig"),
+        BitMeOption("curvy", "Kurvig")
+    )
+
+    val faceShapes = listOf(
+        BitMeOption("oval", "Oval"),
+        BitMeOption("round", "Weich Rund"),
+        BitMeOption("square", "Markant"),
+        BitMeOption("heart", "Herzform"),
+        BitMeOption("diamond", "Schmal")
+    )
+
+    val earStyles = listOf(
+        BitMeOption("standard", "Normal"),
+        BitMeOption("small", "Klein"),
+        BitMeOption("large", "Groß"),
+        BitMeOption("pointed", "Spitz")
+    )
+
+    val earAccessories = listOf(
+        BitMeOption("none", "Ohne"),
+        BitMeOption("hearing_left", "Hörgerät L"),
+        BitMeOption("hearing_right", "Hörgerät R"),
+        BitMeOption("hearing_both", "Hörgerät L+R")
+    )
+
+    val piercingEarStyles = listOf(
+        BitMeOption("none", "Kein Ohr-Piercing"),
+        BitMeOption("stud", "Ohrstecker"),
+        BitMeOption("ring", "Ohr-Ring"),
+        BitMeOption("double_ring", "Doppel-Ring"),
+        BitMeOption("helix", "Helix-Cuff")
+    )
+
+    val piercingNoseStyles = listOf(
+        BitMeOption("none", "Kein Nasen-Piercing"),
+        BitMeOption("stud", "Nasen-Stecker"),
+        BitMeOption("ring", "Nasen-Ring"),
+        BitMeOption("septum", "Septum")
+    )
+
+    val piercingBrowStyles = listOf(
+        BitMeOption("none", "Kein Brauen-Piercing"),
+        BitMeOption("barbell", "Brauen-Stecker"),
+        BitMeOption("ring", "Brauen-Ring")
+    )
+
+    val piercingColors = listOf(
+        BitMeOption("silver", "Silber", "#E2E8F0"),
+        BitMeOption("gold", "Gold", "#F59E0B"),
+        BitMeOption("rosegold", "Roségold", "#F4A3A8"),
+        BitMeOption("black", "Schwarz", "#16181F"),
+        BitMeOption("fk_red", "FK Akzent", "#CC1818")
+    )
+
+    val petStyles = listOf(
+        BitMeOption("none", "Kein Haustier"),
+        BitMeOption("dog_puppy", "Hund (Welpe)"),
+        BitMeOption("cat", "Katze"),
+        BitMeOption("shiba", "Sport-Hund"),
+        BitMeOption("bunny", "Kaninchen"),
+        BitMeOption("parrot", "Papagei")
+    )
+
+    val petColors = listOf(
+        BitMeOption("caramel", "Karamell", "#D49A6A"),
+        BitMeOption("espresso", "Schoko", "#4A3327"),
+        BitMeOption("snow", "Schneeweiß", "#F1F5F9"),
+        BitMeOption("ginger", "Fuchsrot", "#C86D32"),
+        BitMeOption("slate", "Silbergrau", "#64748B"),
+        BitMeOption("emerald", "Smaragd", "#10B981")
+    )
+
+    data class SelfiePreset(val id: String, val label: String, val pose: String, val mouth: String, val eye: String)
+    val selfiePoses = listOf(
+        SelfiePreset("smile_wave", "Freundlich", "wave", "broad_smile", "natural"),
+        SelfiePreset("peace_wink", "Peace & Zwinkern", "peace", "smile", "wink"),
+        SelfiePreset("thumbs_grin", "Daumen hoch", "thumbs_up", "broad_smile", "wide"),
+        SelfiePreset("selfie_classic", "Selfie-Hand", "selfie", "selfie_grin", "natural"),
+        SelfiePreset("happy_laugh", "Lachen", "cheer", "laugh", "relaxed"),
+        SelfiePreset("sport_focus", "Fokus", "arms_crossed", "determined", "sport"),
+        SelfiePreset("cool_smirk", "Cool", "stand", "smirk", "relaxed"),
+        SelfiePreset("gym_pump", "Training", "training", "broad_smile", "sport")
+    )
+
     val poses = listOf(
         BitMeOption("stand", "Stehen"),
+        BitMeOption("sit", "Sitzen"),
         BitMeOption("wave", "Winken"),
         BitMeOption("thumbs_up", "Daumen hoch"),
         BitMeOption("training", "Training"),
@@ -506,16 +628,24 @@ object BitMeRenderer {
         BitMeOption("cheer", "Jubel")
     )
 
-    val scenes = listOf(
+    val scenesPlaces = listOf(
         BitMeOption("aurora", "Nordlicht"),
+        BitMeOption("cozy_room", "Lounge"),
         BitMeOption("studio", "Fitness-Studio"),
         BitMeOption("park", "Stadtpark"),
         BitMeOption("beach", "Strand"),
-        BitMeOption("city", "Skyline"),
+        BitMeOption("city", "Skyline")
+    )
+
+    val scenesGradients = listOf(
+        BitMeOption("gradient_sky", "Pastell-Himmel"),
+        BitMeOption("gradient_sunset", "Abendrot"),
         BitMeOption("gradient_slate", "Neutral Edel"),
         BitMeOption("gradient_crimson", "FK Akzent"),
         BitMeOption("transparent", "Transparent")
     )
+
+    val scenes = scenesPlaces + scenesGradients
 
     val fashionPresets = listOf(
         BitMeFashionPreset("urban_layer", "Urban Layer", "street") { c ->
@@ -637,17 +767,18 @@ object BitMeRenderer {
         val canvas = Canvas(bmp)
         val S = size.toFloat()
 
-        drawScene(canvas, overrideBg ?: cfg.bgStyle, S)
+        val effBg = overrideBg ?: if (cameraView == "selfie" && cfg.selfieBg.isNotBlank() && cfg.selfieBg != "use_scene") cfg.selfieBg else cfg.bgStyle
+        drawScene(canvas, effBg, S)
 
         val isFemale = cfg.gender == "f"
         val shoulderMult = when (cfg.bodyShape) {
-            "broad" -> 1.13f; "slim" -> 0.90f; "curvy" -> 0.95f; else -> 1.0f
+            "broad" -> 1.14f; "slim" -> 0.89f; "lean_fit" -> 0.96f; "curvy" -> 0.95f; else -> 1.03f
         }
         val waistMult = when (cfg.bodyShape) {
-            "broad" -> 1.10f; "slim" -> 0.88f; "curvy" -> 0.86f; else -> 0.96f
+            "broad" -> 1.11f; "slim" -> 0.87f; "lean_fit" -> 0.90f; "curvy" -> 0.85f; else -> 0.96f
         }
         val hipMult = when (cfg.bodyShape) {
-            "curvy" -> 1.16f; "broad" -> 1.08f; "slim" -> 0.90f; else -> if (isFemale) 1.05f else 0.96f
+            "curvy" -> 1.17f; "broad" -> 1.09f; "slim" -> 0.89f; "lean_fit" -> 0.94f; else -> if (isFemale) 1.05f else 0.97f
         }
         val hScale = if (forceUniformMap) 1.0f else cfg.heightScale.coerceIn(0.92f, 1.08f)
 
@@ -657,13 +788,17 @@ object BitMeRenderer {
 
         when (cameraView) {
             "face" -> {
-                canvas.translate(256f, 256f); canvas.scale(2.15f, 2.15f); canvas.translate(-256f, -148f)
+                canvas.translate(256f, 268f); canvas.scale(2.04f, 2.04f); canvas.translate(-256f, -142f)
             }
             "selfie" -> {
-                canvas.translate(256f, 256f); canvas.scale(1.68f, 1.68f); canvas.translate(-256f, -182f)
+                if (cfg.selfieCamera == "upper") {
+                    canvas.translate(256f, 262f); canvas.scale(1.48f, 1.48f); canvas.translate(-256f, -192f)
+                } else {
+                    canvas.translate(256f, 268f); canvas.scale(1.92f, 1.92f); canvas.translate(-256f, -150f)
+                }
             }
             "upper" -> {
-                canvas.translate(256f, 256f); canvas.scale(1.42f, 1.42f); canvas.translate(-256f, -206f)
+                canvas.translate(256f, 264f); canvas.scale(1.38f, 1.38f); canvas.translate(-256f, -200f)
             }
             "lower" -> {
                 canvas.translate(256f, 256f); canvas.scale(1.48f, 1.48f); canvas.translate(-256f, -372f)
@@ -672,7 +807,8 @@ object BitMeRenderer {
                 canvas.translate(256f, 256f); canvas.scale(1.95f, 1.95f); canvas.translate(-256f, -424f)
             }
             else -> {
-                canvas.translate(256f, 470f); canvas.scale(0.95f, 0.95f * hScale); canvas.translate(-256f, -470f)
+                // Grosszuegiger Kopfraum oben, damit Top-Leiste niemals den Kopf beruehrt
+                canvas.translate(256f, 474f); canvas.scale(0.89f, 0.89f * hScale); canvas.translate(-256f, -458f)
             }
         }
 
@@ -691,6 +827,18 @@ object BitMeRenderer {
         val isSkirt = cfg.bottomStyle == "pleated_skirt"
 
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        // Sitz-Hocker fuer Sitz-Pose
+        if (cfg.pose == "sit" && (cameraView == "full" || cameraView == "lower")) {
+            p.shader = LinearGradient(cx - 72f, 336f, cx + 72f, 462f, Color.parseColor("#334155"), Color.parseColor("#0F172A"), Shader.TileMode.CLAMP)
+            canvas.drawRoundRect(RectF(cx - 68f, 344f, cx + 68f, 368f), 9f, 9f, p)
+            p.shader = null
+            p.color = Color.parseColor("#1E293B")
+            canvas.drawRect(cx - 56f, 368f, cx - 44f, 460f, p)
+            canvas.drawRect(cx + 44f, 368f, cx + 56f, 460f, p)
+            p.color = Color.parseColor("#CC1818")
+            canvas.drawRect(cx - 42f, 353f, cx + 42f, 357f, p)
+        }
 
         // 1. Boden-Kontaktschatten
         if (cameraView == "full" || cameraView == "lower" || cameraView == "shoes") {
@@ -861,21 +1009,63 @@ object BitMeRenderer {
         canvas.drawRect(cx - 22f, 178f, cx + 22f, 208f, p)
         p.shader = null
 
+        // Ohren mit Form/Groesse, Hoergeraet & Ohr-Piercings
+        val earRx = when (cfg.earStyle) { "small" -> 8f; "large" -> 13f; else -> 10f }
+        val earRy = when (cfg.earStyle) { "small" -> 12f; "large" -> 19f; else -> 15f }
+        val pCol = parseHex(cfg.piercingColor, Color.parseColor("#E2E8F0"))
         for (dir in intArrayOf(-1, 1)) {
-            val ex = cx + dir * 57f
-            p.shader = cylinderShader(ex - 10f, ex + 10f, skin, 0.10f, 0.25f)
-            canvas.drawOval(RectF(ex - 10f, 121f, ex + 10f, 151f), p)
+            val ex = cx + dir * (if (cfg.earStyle == "large") 59f else 57f)
+            val ey = 136f
+            p.shader = cylinderShader(ex - earRx, ex + earRx, skin, 0.12f, 0.25f)
+            if (cfg.earStyle == "pointed") {
+                val ep = Path().apply {
+                    moveTo(ex - dir * 4f, ey - 10f)
+                    quadTo(ex + dir * 16f, ey - 20f, ex + dir * 13f, ey - 4f)
+                    quadTo(ex + dir * 10f, ey + 15f, ex - dir * 2f, ey + 14f)
+                    close()
+                }
+                canvas.drawPath(ep, p)
+            } else {
+                canvas.drawOval(RectF(ex - earRx, ey - earRy, ex + earRx, ey + earRy), p)
+            }
             p.shader = null
-            if (cfg.jewelry == "earrings_stud" || cfg.jewelry == "necklace_and_studs") {
-                p.color = Color.parseColor("#F8FAFC")
-                canvas.drawCircle(ex + dir * 1f, 147f, 3.2f, p)
-            } else if (cfg.jewelry == "earrings_hoop") {
-                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.6f; color = Color.parseColor("#F59E0B") }
-                canvas.drawCircle(ex + dir * 1f, 151f, 6.2f, hp)
+
+            val hasHear = cfg.earAccessory == "hearing_both" ||
+                (cfg.earAccessory == "hearing_left" && dir == -1) ||
+                (cfg.earAccessory == "hearing_right" && dir == 1)
+            if (hasHear) {
+                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 4f; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#94A3B8") }
+                val hr = earRy * 0.72f
+                canvas.drawArc(RectF(ex + dir * 2f - hr, ey - 2f - hr, ex + dir * 2f + hr, ey - 2f + hr), if (dir < 0) 135f else -45f, 115f, false, hp)
+                p.color = Color.parseColor("#F59E0B")
+                canvas.drawCircle(ex - dir * 2f, ey + 4f, 3.2f, p)
+            }
+
+            if (cfg.piercingEar == "stud" || cfg.jewelry == "earrings_stud" || cfg.jewelry == "necklace_and_studs") {
+                p.color = if (cfg.piercingEar != "none") pCol else Color.parseColor("#F8FAFC")
+                canvas.drawCircle(ex + dir * 1f, ey + earRy * 0.74f, 3.2f, p)
+            }
+            if (cfg.piercingEar == "ring" || cfg.piercingEar == "double_ring" || cfg.jewelry == "earrings_hoop") {
+                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.6f; color = if (cfg.piercingEar != "none") pCol else Color.parseColor("#F59E0B") }
+                canvas.drawCircle(ex + dir * 1f, ey + earRy * 0.96f, 5.8f, hp)
+                if (cfg.piercingEar == "double_ring") {
+                    hp.strokeWidth = 2.1f
+                    canvas.drawCircle(ex + dir * 5f, ey + earRy * 0.56f, 4.2f, hp)
+                }
+            }
+            if (cfg.piercingEar == "helix") {
+                val hp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 2.8f; color = pCol }
+                canvas.drawCircle(ex + dir * (earRx * 0.6f), ey - earRy * 0.42f, 4.2f, hp)
             }
         }
 
-        val jawW = if (isFemale) 48f else 53f
+        // 5 Gesichtsformen (oval, round, square, heart, diamond)
+        val cheekW = when (cfg.faceShape) { "round" -> 61f; "diamond" -> 54f; "square" -> 59f; else -> 57f }
+        val jawW = when (cfg.faceShape) {
+            "square" -> 60f; "round" -> 56f; "heart" -> 39f; "diamond" -> 41f
+            else -> if (isFemale) 48f else 53f
+        }
+        val chinY = when (cfg.faceShape) { "round" -> 193f; "diamond" -> 200f; else -> 196f }
         p.shader = RadialGradient(
             cx - 18f, 106f, 82f,
             intArrayOf(skinLight, skin, skinDark, shadeColor(skin, -0.28f)),
@@ -884,10 +1074,10 @@ object BitMeRenderer {
         )
         val headPath = Path().apply {
             moveTo(cx, 66f)
-            cubicTo(cx + 48f, 66f, cx + 60f, 96f, cx + 57f, 134f)
-            cubicTo(cx + 55f, 166f, cx + jawW * 0.52f, 192f, cx, 196f)
-            cubicTo(cx - jawW * 0.52f, 192f, cx - 55f, 166f, cx - 57f, 134f)
-            cubicTo(cx - 60f, 96f, cx - 48f, 66f, cx, 66f)
+            cubicTo(cx + 48f, 66f, cx + cheekW + 3f, 96f, cx + cheekW, 134f)
+            cubicTo(cx + cheekW - 2f, 166f, cx + jawW * 0.56f, chinY - 4f, cx, chinY)
+            cubicTo(cx - jawW * 0.56f, chinY - 4f, cx - cheekW + 2f, 166f, cx - cheekW, 134f)
+            cubicTo(cx - cheekW - 3f, 96f, cx - 48f, 66f, cx, 66f)
             close()
         }
         canvas.drawPath(headPath, p)
@@ -907,7 +1097,7 @@ object BitMeRenderer {
             }
         }
         if (cfg.hasWrinkles) {
-            val wp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = withAlpha(skinDeep, 92) }
+            val wp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 1.4f; color = withAlpha(skinDeep, 92) }
             canvas.drawLine(cx - 20f, 98f, cx + 20f, 98f, wp)
             canvas.drawLine(cx - 16f, 104f, cx + 16f, 104f, wp)
         }
@@ -919,6 +1109,36 @@ object BitMeRenderer {
         drawNose(canvas, cx, cfg.noseStyle, skinLight, skinDark)
         drawMouth(canvas, cx, cfg.mouthStyle, isFemale)
 
+        // Nasen- & Brauen-Piercings
+        if (cfg.piercingNose != "none") {
+            val np = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pCol; strokeWidth = 2.1f }
+            when (cfg.piercingNose) {
+                "stud" -> canvas.drawCircle(cx + 9.5f, 145.5f, 2.2f, np)
+                "ring" -> {
+                    np.style = Paint.Style.STROKE
+                    canvas.drawArc(RectF(cx + 6.4f, 142.9f, cx + 13.6f, 150.1f), -20f, 260f, false, np)
+                }
+                "septum" -> {
+                    np.style = Paint.Style.STROKE
+                    canvas.drawArc(RectF(cx - 4.4f, 146.1f, cx + 4.4f, 154.9f), 25f, 130f, false, np)
+                }
+            }
+        }
+        if (cfg.piercingBrow != "none") {
+            val bp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pCol; strokeWidth = 2.0f }
+            when (cfg.piercingBrow) {
+                "barbell" -> {
+                    canvas.drawLine(cx + 31f, 104f, cx + 33f, 114f, bp)
+                    canvas.drawCircle(cx + 31f, 104f, 1.9f, bp)
+                    canvas.drawCircle(cx + 33f, 114f, 1.9f, bp)
+                }
+                "ring" -> {
+                    bp.style = Paint.Style.STROKE
+                    canvas.drawArc(RectF(cx + 27.8f, 104.8f, cx + 36.2f, 113.2f), -35f, 240f, false, bp)
+                }
+            }
+        }
+
         // Haare vorn, Brille, Kopfbedeckung
         drawHairFront(canvas, cx, cfg.hairStyle, hair, highlight)
         if (cfg.glassesStyle != "none") {
@@ -928,8 +1148,106 @@ object BitMeRenderer {
             drawHeadwear(canvas, cx, cfg.headwear, parseHex(cfg.headwearColor, Color.parseColor("#B89F7D")))
         }
 
+        // Optionales Haustier (eigene 3D-Look Assets, einheitliche Position)
+        if (cfg.petStyle != "none" && (cameraView == "full" || cameraView == "upper" || cameraView == "selfie")) {
+            drawPet(canvas, cx, cfg.petStyle, parseHex(cfg.petColor, Color.parseColor("#D49A6A")), cameraView)
+        }
+
         canvas.restore()
         return bmp
+    }
+
+    private fun drawPet(canvas: Canvas, cx: Float, petStyle: String, petCol: Int, cameraView: String) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val dark = shadeColor(petCol, -0.26f)
+        val light = shadeColor(petCol, 0.24f)
+        if (petStyle == "parrot") {
+            val px = cx - 72f; val py = 198f
+            p.shader = cylinderShader(px - 18f, px + 18f, petCol, 0.24f, 0.24f)
+            canvas.drawOval(RectF(px - 16f, py - 24f, px + 16f, py + 24f), p)
+            p.shader = null
+            p.color = shadeColor(petCol, -0.18f)
+            canvas.drawOval(RectF(px - 16f, py - 14f, px + 4f, py + 22f), p)
+            p.color = light
+            canvas.drawCircle(px + 2f, py - 24f, 13f, p)
+            p.color = Color.parseColor("#F59E0B")
+            val bk = Path().apply { moveTo(px + 13f, py - 26f); quadTo(px + 24f, py - 22f, px + 16f, py - 15f); close() }
+            canvas.drawPath(bk, p)
+            p.color = Color.parseColor("#0F172A")
+            canvas.drawCircle(px + 6f, py - 26f, 2.6f, p)
+            p.color = Color.WHITE
+            canvas.drawCircle(px + 5.2f, py - 27f, 1.0f, p)
+            return
+        }
+        if (cameraView != "full") return
+        val px = cx + 114f; val py = 436f
+        p.shader = RadialGradient(px, py + 26f, 40f, intArrayOf(Color.argb(108, 0, 0, 0), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawOval(RectF(px - 38f, py + 16f, px + 38f, py + 36f), p)
+        p.shader = null
+
+        if (petStyle == "bunny") {
+            p.color = light
+            canvas.drawCircle(px + 24f, py + 12f, 8f, p)
+        } else {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 7f; strokeCap = Paint.Cap.ROUND; color = dark }
+            val tPath = Path().apply {
+                moveTo(px + 20f, py + 8f)
+                if (petStyle == "cat") cubicTo(px + 44f, py - 4f, px + 40f, py - 32f, px + 28f, py - 36f)
+                else quadTo(px + 38f, py - 8f, px + 34f, py - 22f)
+            }
+            canvas.drawPath(tPath, tp)
+        }
+
+        p.shader = cylinderShader(px - 26f, px + 26f, petCol, 0.22f, 0.24f)
+        canvas.drawOval(RectF(px - 26f, py - 18f, px + 26f, py + 26f), p)
+        p.shader = null
+        p.color = withAlpha(light, 185)
+        canvas.drawOval(RectF(px - 15f, py - 6f, px + 11f, py + 22f), p)
+        p.color = dark
+        canvas.drawOval(RectF(px - 20f, py + 17f, px - 4f, py + 27f), p)
+        canvas.drawOval(RectF(px + 2f, py + 17f, px + 18f, py + 27f), p)
+
+        if (petStyle == "dog_puppy" || petStyle == "shiba" || petStyle == "cat") {
+            val cp = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.style = Paint.Style.STROKE; strokeWidth = 4.2f; color = Color.parseColor("#CC1818") }
+            val cPath = Path().apply { moveTo(px - 15f, py - 14f); quadTo(px, py - 8f, px + 15f, py - 14f) }
+            canvas.drawPath(cPath, cp)
+            p.color = Color.parseColor("#F59E0B")
+            canvas.drawCircle(px, py - 9f, 3.2f, p)
+        }
+
+        val hx = px - 2f; val hy = py - 30f
+        p.color = dark
+        when (petStyle) {
+            "bunny" -> {
+                canvas.drawOval(RectF(hx - 17f, hy - 48f, hx - 3f, hy - 8f), p)
+                canvas.drawOval(RectF(hx + 3f, hy - 48f, hx + 17f, hy - 8f), p)
+                p.color = Color.parseColor("#FDA4AF")
+                canvas.drawOval(RectF(hx - 13.5f, hy - 40f, hx - 6.5f, hy - 14f), p)
+                canvas.drawOval(RectF(hx + 6.5f, hy - 40f, hx + 13.5f, hy - 14f), p)
+            }
+            "cat", "shiba" -> {
+                val e1 = Path().apply { moveTo(hx - 20f, hy - 6f); lineTo(hx - 16f, hy - 28f); lineTo(hx - 4f, hy - 14f); close() }
+                val e2 = Path().apply { moveTo(hx + 20f, hy - 6f); lineTo(hx + 16f, hy - 28f); lineTo(hx + 4f, hy - 14f); close() }
+                canvas.drawPath(e1, p); canvas.drawPath(e2, p)
+            }
+            else -> {
+                canvas.drawOval(RectF(hx - 28f, hy - 13f, hx - 14f, hy + 17f), p)
+                canvas.drawOval(RectF(hx + 14f, hy - 13f, hx + 28f, hy + 17f), p)
+            }
+        }
+        p.shader = RadialGradient(hx - 6f, hy - 6f, 26f, intArrayOf(light, petCol, dark), floatArrayOf(0f, 0.65f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawOval(RectF(hx - 22f, hy - 19f, hx + 22f, hy + 19f), p)
+        p.shader = null
+        p.color = Color.argb(185, 255, 255, 255)
+        canvas.drawOval(RectF(hx - 9f, hy, hx + 9f, hy + 12f), p)
+        p.color = Color.parseColor("#111827")
+        canvas.drawCircle(hx - 8f, hy - 2f, 3.3f, p)
+        canvas.drawCircle(hx + 8f, hy - 2f, 3.3f, p)
+        p.color = Color.WHITE
+        canvas.drawCircle(hx - 9f, hy - 3.2f, 1.2f, p)
+        canvas.drawCircle(hx + 7f, hy - 3.2f, 1.2f, p)
+        p.color = if (petStyle == "bunny" || petStyle == "cat") Color.parseColor("#F472B6") else Color.parseColor("#0F172A")
+        canvas.drawOval(RectF(hx - 3.4f, hy + 1.6f, hx + 3.4f, hy + 6.4f), p)
     }
 
     private fun drawScene(canvas: Canvas, bg: String, S: Float) {
@@ -943,6 +1261,17 @@ object BitMeRenderer {
                 canvas.drawRect(0f, 0f, S, S, p)
                 p.shader = RadialGradient(S * 0.72f, S * 0.28f, S * 0.45f, intArrayOf(Color.argb(110, 104, 240, 198), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, S, S, p)
+            }
+            "cozy_room" -> {
+                p.shader = LinearGradient(0f, 0f, 0f, S * 0.78f, intArrayOf(Color.parseColor("#F5D7B0"), Color.parseColor("#E6B883"), Color.parseColor("#C8925B")), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S * 0.78f, p)
+                p.shader = RadialGradient(S * 0.20f, S * 0.25f, S * 0.55f, intArrayOf(Color.argb(155, 255, 251, 235), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S * 0.78f, p)
+                p.shader = LinearGradient(0f, S * 0.78f, 0f, S, Color.parseColor("#A47148"), Color.parseColor("#6F472B"), Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, S * 0.78f, S, S, p)
+                p.shader = null
+                p.color = Color.argb(185, 187, 224, 209)
+                canvas.drawRoundRect(RectF(S * 0.14f, S * 0.83f, S * 0.86f, S * 0.96f), 12f, 12f, p)
             }
             "studio" -> {
                 p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#151924"), Color.parseColor("#1F2533"), Color.parseColor("#0F121A")), floatArrayOf(0f, 0.65f, 1f), Shader.TileMode.CLAMP)
@@ -968,6 +1297,14 @@ object BitMeRenderer {
                 p.shader = LinearGradient(0f, 0f, 0f, S, intArrayOf(Color.parseColor("#0F172A"), Color.parseColor("#312E81"), Color.parseColor("#7C2D12"), Color.parseColor("#111827")), floatArrayOf(0f, 0.52f, 0.78f, 1f), Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, S, S, p)
             }
+            "gradient_sky" -> {
+                p.shader = LinearGradient(0f, 0f, S, S, intArrayOf(Color.parseColor("#DBEAFE"), Color.parseColor("#C7D2FE"), Color.parseColor("#E0E7FF")), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
+            "gradient_sunset" -> {
+                p.shader = LinearGradient(0f, 0f, S, S, intArrayOf(Color.parseColor("#3B1D5A"), Color.parseColor("#BE4B6A"), Color.parseColor("#F59E6C")), null, Shader.TileMode.CLAMP)
+                canvas.drawRect(0f, 0f, S, S, p)
+            }
             "gradient_crimson" -> {
                 p.shader = LinearGradient(0f, 0f, S, S, intArrayOf(Color.parseColor("#14141C"), Color.parseColor("#231218"), Color.parseColor("#0D0E14")), null, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, S, S, p)
@@ -991,6 +1328,7 @@ object BitMeRenderer {
 
         data class Limb(val sx: Float, val sy: Float, val ex: Float, val ey: Float, val wx: Float, val wy: Float)
         val (left, right) = when (pose) {
+            "sit" -> Limb(lShX, lShY, lShX - 16f, lShY + 46f, cx - 34f, topY + 114f) to Limb(rShX, rShY, rShX + 16f, rShY + 46f, cx + 34f, topY + 114f)
             "wave" -> Limb(lShX, lShY, lShX - 14f, lShY + 52f, lShX - 10f, lShY + 102f) to Limb(rShX, rShY, rShX + 36f, rShY - 10f, rShX + 54f, rShY - 62f)
             "thumbs_up" -> Limb(lShX, lShY, lShX - 14f, lShY + 52f, lShX - 8f, lShY + 100f) to Limb(rShX, rShY, rShX + 28f, rShY + 42f, rShX + 24f, rShY + 2f)
             "training" -> Limb(lShX, lShY, lShX - 38f, lShY + 14f, lShX - 42f, lShY - 34f) to Limb(rShX, rShY, rShX + 38f, rShY + 14f, rShX + 42f, rShY - 34f)

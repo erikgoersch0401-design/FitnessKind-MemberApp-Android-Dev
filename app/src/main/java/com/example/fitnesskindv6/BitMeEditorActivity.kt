@@ -51,10 +51,12 @@ class BitMeEditorActivity : AppCompatActivity() {
     private val undoStack = ArrayDeque<BitMeProfileData>()
     private val redoStack = ArrayDeque<BitMeProfileData>()
 
-    private var mainTab = "fashion" // fashion | wardrobe | avatar
+    private var mainTab = "fashion" // fashion | wardrobe | avatar | selfie | pet | scene
     private var fashionFilter = "all" // all | sport | street | casual | saved | cloud
     private var wardrobeCat = "top" // top | jacket | bottom | dress | shoes | sport | glasses | headwear | watch | backpack | jewelry
-    private var avatarCat = "archetype" // archetype | skin | hair | eyes | brows_nose | mouth | beard | details | poses | scenes
+    private var avatarCat = "face_cam" // face_cam | hair | beard_piercing | skin_ears | eyes_brows | nose_mouth | body
+    private var selfieCat = "poses" // poses | framing | bg
+    private var sceneCat = "places" // places | gradients | poses
     private var currentStoragePath = ""
     private var cloudTemplates: List<Pair<String, BitMeProfileData>> = emptyList()
 
@@ -91,7 +93,7 @@ class BitMeEditorActivity : AppCompatActivity() {
             override fun handleOnBackPressed() { confirmCancel() }
         })
 
-        // 1. GROSSE ZENTRALE 3D-LOOK VORSCHAU-BUEHNE (~44 % Hoehe)
+        // 1. GROSSE ZENTRALE 3D-LOOK VORSCHAU-BUEHNE (~44 % Hoehe, Kopf frei von Buttons!)
         val stageFrame = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0B111C"))
             layoutParams = LinearLayout.LayoutParams(
@@ -110,29 +112,24 @@ class BitMeEditorActivity : AppCompatActivity() {
         }
         stageFrame.addView(ivPreviewMain)
 
-        // Top Overlay: Abbrechen | Zoom | Speichern
+        // Saubere obere Leiste: nur Abbrechen links und Speichern rechts (niemals ueber dem Kopf!)
         val topOverlay = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(10.dpPx(), 8.dpPx(), 10.dpPx(), 8.dpPx())
+            setPadding(12.dpPx(), 10.dpPx(), 12.dpPx(), 6.dpPx())
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP
             )
         }
-        val btnCancel = makePillButton("Abbrechen", "#B30F172A", "#F8FAFC") { confirmCancel() }
-        zoomBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = 6.dpPx()
-                marginEnd = 6.dpPx()
-            }
+        val btnCancel = makePillButton("Abbrechen", "#CC0F172A", "#F8FAFC") { confirmCancel() }
+        val topSpacer = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         }
         btnSave = makePillButton("Speichern", "#E50914", "#FFFFFF") { saveBitMeToCloud() }
         topOverlay.addView(btnCancel)
-        topOverlay.addView(zoomBar)
+        topOverlay.addView(topSpacer)
         topOverlay.addView(btnSave)
         stageFrame.addView(topOverlay)
 
@@ -182,13 +179,28 @@ class BitMeEditorActivity : AppCompatActivity() {
         stageFrame.addView(bottomOverlay)
         root.addView(stageFrame)
 
-        // 2. DREI KLARE HAUPT-REITER: Fashion | Kleiderschrank | Avatar
-        mainTabBar = LinearLayout(this).apply {
+        // 1b. KOMPAKTE ZOOM-LEISTE DIREKT UNTER DER BUEHNE (0 Ueberlappung mit der Figur!)
+        zoomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0F131C"))
+            setPadding(8.dpPx(), 5.dpPx(), 8.dpPx(), 5.dpPx())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(zoomBar)
+
+        // 2. KLARE HAUPT-REITER (horizontal scrollbar): Fashion | Kleiderschrank | Avatar | Selfie | Haustier | Szenerie
+        val mainTabScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
             setBackgroundColor(Color.parseColor("#161A24"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        root.addView(mainTabBar)
+        mainTabBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        mainTabScroll.addView(mainTabBar)
+        root.addView(mainTabScroll)
 
         // 3. UNTERKATEGORIEN (horizontal scrollbar)
         val subScroll = HorizontalScrollView(this).apply {
@@ -238,10 +250,10 @@ class BitMeEditorActivity : AppCompatActivity() {
 
     private fun renderZoomBar() {
         zoomBar.removeAllViews()
-        val views = listOf("full" to "Ganz", "upper" to "Ober", "face" to "Kopf", "selfie" to "Selfie")
+        val views = listOf("full" to "Ganzkörper", "upper" to "Oberkörper", "face" to "Gesicht", "selfie" to "Selfie")
         for ((id, lbl) in views) {
             val active = currentConfig.cameraView == id
-            zoomBar.addView(makePillButton(lbl, if (active) "#E50914" else "#990F172A", "#FFFFFF") {
+            zoomBar.addView(makePillButton(lbl, if (active) "#E50914" else "#1E2534", "#FFFFFF") {
                 currentConfig = currentConfig.copy(cameraView = id)
                 ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, id))
                 renderZoomBar()
@@ -254,20 +266,30 @@ class BitMeEditorActivity : AppCompatActivity() {
         val tabs = listOf(
             "fashion" to "Fashion",
             "wardrobe" to "Kleiderschrank",
-            "avatar" to "Avatar"
+            "avatar" to "Avatar",
+            "selfie" to "Selfie",
+            "pet" to "Haustier",
+            "scene" to "Szenerie"
         )
         for ((id, label) in tabs) {
             val active = mainTab == id
             val btn = Button(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 13.5f
+                textSize = 13f
+                setPadding(14.dpPx(), 0, 14.dpPx(), 0)
                 setTextColor(if (active) Color.WHITE else Color.parseColor("#94A3B8"))
                 setBackgroundColor(if (active) Color.parseColor("#24E50914") else Color.TRANSPARENT)
-                layoutParams = LinearLayout.LayoutParams(0, 44.dpPx(), 1f)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 42.dpPx())
                 setOnClickListener {
                     mainTab = id
-                    if (id == "fashion") currentConfig = currentConfig.copy(cameraView = "full")
+                    val nextCam = when (id) {
+                        "fashion", "pet", "scene" -> "full"
+                        "selfie" -> "selfie"
+                        "avatar" -> if (avatarCat == "body") "full" else "face"
+                        else -> currentConfig.cameraView
+                    }
+                    currentConfig = currentConfig.copy(cameraView = nextCam)
                     refreshAll()
                 }
             }
@@ -328,16 +350,13 @@ class BitMeEditorActivity : AppCompatActivity() {
 
             "avatar" -> {
                 val subs = listOf(
-                    Triple("archetype", "Figur m1-f6", "full"),
-                    Triple("skin", "Hautton", "face"),
-                    Triple("hair", "Haare", "face"),
-                    Triple("eyes", "Augen", "face"),
-                    Triple("brows_nose", "Brauen/Nase", "face"),
-                    Triple("mouth", "Mund", "face"),
-                    Triple("beard", "Bart", "face"),
-                    Triple("details", "Details", "face"),
-                    Triple("poses", "Posen & Selfie", "full"),
-                    Triple("scenes", "Szenerie", "full")
+                    Triple("face_cam", "Kamera / Gesicht", "face"),
+                    Triple("hair", "Haare & Farben", "face"),
+                    Triple("beard_piercing", "Bart & Piercings", "face"),
+                    Triple("skin_ears", "Haut & Ohren", "face"),
+                    Triple("eyes_brows", "Augen & Brauen", "face"),
+                    Triple("nose_mouth", "Nase & Mund", "face"),
+                    Triple("body", "Körperbau", "full")
                 )
                 for ((id, label, cam) in subs) {
                     subCatBar.addView(makeSubChip(label, avatarCat == id) {
@@ -349,6 +368,41 @@ class BitMeEditorActivity : AppCompatActivity() {
                     })
                 }
                 renderAvatarContent()
+            }
+
+            "selfie" -> {
+                val subs = listOf(
+                    "poses" to "Selfie-Posen",
+                    "framing" to "Kamera-Ausschnitt",
+                    "bg" to "Selfie-Hintergründe"
+                )
+                for ((id, label) in subs) {
+                    subCatBar.addView(makeSubChip(label, selfieCat == id) {
+                        selfieCat = id
+                        renderSubCatsAndContent()
+                    })
+                }
+                renderSelfieContent()
+            }
+
+            "pet" -> {
+                subCatBar.addView(makeSubChip("Haustier neben der Figur (einheitliche Größe)", true) {})
+                renderPetContent()
+            }
+
+            "scene" -> {
+                val subs = listOf(
+                    "places" to "Szenerien & Orte",
+                    "gradients" to "Farbverläufe",
+                    "poses" to "Posen (Stand / Sitz / Sport)"
+                )
+                for ((id, label) in subs) {
+                    subCatBar.addView(makeSubChip(label, sceneCat == id) {
+                        sceneCat = id
+                        renderSubCatsAndContent()
+                    })
+                }
+                renderScenePoseContent()
             }
         }
     }
@@ -567,61 +621,21 @@ class BitMeEditorActivity : AppCompatActivity() {
     private fun renderAvatarContent() {
         val grid = makeTileGrid()
         when (avatarCat) {
-            "archetype" -> {
+            "face_cam" -> {
+                for (fs in BitMeRenderer.faceShapes) {
+                    val pv = currentConfig.copy(faceShape = fs.id, glassesStyle = "none")
+                    grid.addView(makeVisualTile("Gesicht: ${fs.label}", currentConfig.faceShape == fs.id, pv, "face") {
+                        applyChange { it.copy(faceShape = fs.id) }
+                    })
+                }
                 for (a in BitMeRenderer.archetypes) {
                     val pv = currentConfig.copy(
                         archetype = a.id, gender = a.gender, bodyShape = a.bodyShape, heightScale = a.heightScale,
                         skinTone = a.skinTone, hairStyle = a.hairStyle, hairColor = a.hairColor,
                         eyebrowStyle = a.eyebrowStyle, mouthStyle = a.mouthStyle, beardStyle = a.beardStyle
                     )
-                    grid.addView(makeVisualTile(a.label, currentConfig.archetype == a.id, pv, "full") {
+                    grid.addView(makeVisualTile(a.label, currentConfig.archetype == a.id, pv, "face") {
                         applyChange { pv.copy(savedOutfits = it.savedOutfits) }
-                    })
-                }
-                contentContainer.addView(grid)
-                addToggleChipsRow(
-                    "Körperform (Community-Karte bleibt einheitlich groß)",
-                    BitMeRenderer.bodyShapes.map { it.label to (currentConfig.bodyShape == it.id) }
-                ) { idx ->
-                    applyChange { it.copy(bodyShape = BitMeRenderer.bodyShapes[idx].id) }
-                }
-                // Groessen-Regler
-                val hBox = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(8.dpPx(), 10.dpPx(), 8.dpPx(), 4.dpPx())
-                }
-                val hLbl = TextView(this).apply {
-                    text = "Größe: ${(currentConfig.heightScale * 100).toInt()} %"
-                    setTextColor(Color.parseColor("#CBD5E1"))
-                    textSize = 12.5f
-                }
-                val seek = SeekBar(this).apply {
-                    max = 16
-                    progress = ((currentConfig.heightScale - 0.92f) * 100f).toInt().coerceIn(0, 16)
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 10.dpPx() }
-                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                        override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                            if (fromUser) {
-                                val nextScale = 0.92f + p / 100f
-                                hLbl.text = "Größe: ${(nextScale * 100).toInt()} %"
-                                currentConfig = currentConfig.copy(heightScale = nextScale)
-                                ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, currentConfig.cameraView))
-                            }
-                        }
-                        override fun onStartTrackingTouch(sb: SeekBar?) {}
-                        override fun onStopTrackingTouch(sb: SeekBar?) {}
-                    })
-                }
-                hBox.addView(hLbl)
-                hBox.addView(seek)
-                contentContainer.addView(hBox)
-            }
-            "skin" -> {
-                for (st in BitMeRenderer.skinTones) {
-                    val pv = currentConfig.copy(skinTone = st.hex)
-                    grid.addView(makeVisualTile(st.label, currentConfig.skinTone.equals(st.hex, true), pv, "face") {
-                        applyChange { it.copy(skinTone = st.hex) }
                     })
                 }
                 contentContainer.addView(grid)
@@ -641,57 +655,73 @@ class BitMeEditorActivity : AppCompatActivity() {
                     applyChange { it.copy(hairHighlightColor = hex) }
                 }
             }
-            "eyes" -> {
-                for (es in BitMeRenderer.eyeStyles) {
-                    val pv = currentConfig.copy(eyeStyle = es.id, glassesStyle = "none")
-                    grid.addView(makeVisualTile(es.label, currentConfig.eyeStyle == es.id, pv, "face") {
-                        applyChange { it.copy(eyeStyle = es.id) }
-                    })
-                }
-                contentContainer.addView(grid)
-                addColorSwatchRow("Augenfarbe", BitMeRenderer.eyeColors, currentConfig.eyeColor) { hex ->
-                    applyChange { it.copy(eyeColor = hex) }
-                }
-            }
-            "brows_nose" -> {
-                for (eb in BitMeRenderer.eyebrowStyles) {
-                    val pv = currentConfig.copy(eyebrowStyle = eb.id, glassesStyle = "none")
-                    grid.addView(makeVisualTile("Braue: ${eb.label}", currentConfig.eyebrowStyle == eb.id, pv, "face") {
-                        applyChange { it.copy(eyebrowStyle = eb.id) }
-                    })
-                }
-                for (ns in BitMeRenderer.noseStyles) {
-                    val pv = currentConfig.copy(noseStyle = ns.id)
-                    grid.addView(makeVisualTile("Nase: ${ns.label}", currentConfig.noseStyle == ns.id, pv, "face") {
-                        applyChange { it.copy(noseStyle = ns.id) }
-                    })
-                }
-                contentContainer.addView(grid)
-            }
-            "mouth" -> {
-                for (ms in BitMeRenderer.mouthStyles) {
-                    val pv = currentConfig.copy(mouthStyle = ms.id)
-                    grid.addView(makeVisualTile(ms.label, currentConfig.mouthStyle == ms.id, pv, "face") {
-                        applyChange { it.copy(mouthStyle = ms.id) }
-                    })
-                }
-                contentContainer.addView(grid)
-            }
-            "beard" -> {
+            "beard_piercing" -> {
                 for (bs in BitMeRenderer.beardStyles) {
                     val pv = currentConfig.copy(beardStyle = bs.id)
                     grid.addView(makeVisualTile(bs.label, currentConfig.beardStyle == bs.id, pv, "face") {
                         applyChange { it.copy(beardStyle = bs.id) }
                     })
                 }
+                for (pe in BitMeRenderer.piercingEarStyles) {
+                    val pv = currentConfig.copy(piercingEar = pe.id)
+                    grid.addView(makeVisualTile(pe.label, currentConfig.piercingEar == pe.id, pv, "face") {
+                        applyChange { it.copy(piercingEar = pe.id) }
+                    })
+                }
+                for (pn in BitMeRenderer.piercingNoseStyles) {
+                    val pv = currentConfig.copy(piercingNose = pn.id)
+                    grid.addView(makeVisualTile(pn.label, currentConfig.piercingNose == pn.id, pv, "face") {
+                        applyChange { it.copy(piercingNose = pn.id) }
+                    })
+                }
+                for (pb in BitMeRenderer.piercingBrowStyles) {
+                    val pv = currentConfig.copy(piercingBrow = pb.id, glassesStyle = "none")
+                    grid.addView(makeVisualTile(pb.label, currentConfig.piercingBrow == pb.id, pv, "face") {
+                        applyChange { it.copy(piercingBrow = pb.id) }
+                    })
+                }
                 contentContainer.addView(grid)
                 addColorSwatchRow("Bartfarbe", BitMeRenderer.hairColors.take(11), currentConfig.beardColor) { hex ->
                     applyChange { it.copy(beardColor = hex) }
                 }
-            }
-            "details" -> {
+                addColorSwatchRow("Piercing-Farbe", BitMeRenderer.piercingColors, currentConfig.piercingColor) { hex ->
+                    applyChange { it.copy(piercingColor = hex) }
+                }
                 addToggleChipsRow(
-                    "Gesichts-Details (optional)",
+                    "Brille & Tönung (Schnellwahl)",
+                    BitMeRenderer.glassesStyles.map { it.label to (currentConfig.glassesStyle == it.id) } +
+                        listOf((if (currentConfig.glassesTinted) "Tönung: An" else "Tönung: Aus") to currentConfig.glassesTinted)
+                ) { idx ->
+                    if (idx < BitMeRenderer.glassesStyles.size) {
+                        val gs = BitMeRenderer.glassesStyles[idx].id
+                        applyChange { it.copy(glassesStyle = gs) }
+                    } else {
+                        applyChange { it.copy(glassesTinted = !it.glassesTinted, glassesStyle = if (it.glassesStyle == "none") "wayfarer" else it.glassesStyle) }
+                    }
+                }
+            }
+            "skin_ears" -> {
+                for (st in BitMeRenderer.skinTones) {
+                    val pv = currentConfig.copy(skinTone = st.hex)
+                    grid.addView(makeVisualTile(st.label, currentConfig.skinTone.equals(st.hex, true), pv, "face") {
+                        applyChange { it.copy(skinTone = st.hex) }
+                    })
+                }
+                for (ea in BitMeRenderer.earStyles) {
+                    val pv = currentConfig.copy(earStyle = ea.id, headwear = "none")
+                    grid.addView(makeVisualTile("Ohren: ${ea.label}", currentConfig.earStyle == ea.id, pv, "face") {
+                        applyChange { it.copy(earStyle = ea.id) }
+                    })
+                }
+                for (ec in BitMeRenderer.earAccessories) {
+                    val pv = currentConfig.copy(earAccessory = ec.id, headwear = "none")
+                    grid.addView(makeVisualTile(ec.label, currentConfig.earAccessory == ec.id, pv, "face") {
+                        applyChange { it.copy(earAccessory = ec.id) }
+                    })
+                }
+                contentContainer.addView(grid)
+                addToggleChipsRow(
+                    "Haut-Details (optional)",
                     listOf(
                         "Sommersprossen: ${if (currentConfig.hasFreckles) "An" else "Aus"}" to currentConfig.hasFreckles,
                         "Charakter-Falten: ${if (currentConfig.hasWrinkles) "An" else "Aus"}" to currentConfig.hasWrinkles
@@ -702,23 +732,157 @@ class BitMeEditorActivity : AppCompatActivity() {
                     }
                 }
             }
-            "poses" -> {
-                for (ps in BitMeRenderer.poses) {
-                    val pv = currentConfig.copy(pose = ps.id)
-                    val cam = if (ps.id == "selfie") "selfie" else "full"
-                    grid.addView(makeVisualTile(ps.label, currentConfig.pose == ps.id, pv, cam) {
-                        applyChange {
-                            it.copy(pose = ps.id, cameraView = if (ps.id == "selfie") "selfie" else it.cameraView)
-                        }
+            "eyes_brows" -> {
+                for (es in BitMeRenderer.eyeStyles) {
+                    val pv = currentConfig.copy(eyeStyle = es.id, glassesStyle = "none")
+                    grid.addView(makeVisualTile("Auge: ${es.label}", currentConfig.eyeStyle == es.id, pv, "face") {
+                        applyChange { it.copy(eyeStyle = es.id) }
+                    })
+                }
+                for (eb in BitMeRenderer.eyebrowStyles) {
+                    val pv = currentConfig.copy(eyebrowStyle = eb.id, glassesStyle = "none")
+                    grid.addView(makeVisualTile("Braue: ${eb.label}", currentConfig.eyebrowStyle == eb.id, pv, "face") {
+                        applyChange { it.copy(eyebrowStyle = eb.id) }
+                    })
+                }
+                contentContainer.addView(grid)
+                addColorSwatchRow("Augenfarbe", BitMeRenderer.eyeColors, currentConfig.eyeColor) { hex ->
+                    applyChange { it.copy(eyeColor = hex) }
+                }
+            }
+            "nose_mouth" -> {
+                for (ns in BitMeRenderer.noseStyles) {
+                    val pv = currentConfig.copy(noseStyle = ns.id)
+                    grid.addView(makeVisualTile("Nase: ${ns.label}", currentConfig.noseStyle == ns.id, pv, "face") {
+                        applyChange { it.copy(noseStyle = ns.id) }
+                    })
+                }
+                for (ms in BitMeRenderer.mouthStyles) {
+                    val pv = currentConfig.copy(mouthStyle = ms.id)
+                    grid.addView(makeVisualTile("Mund: ${ms.label}", currentConfig.mouthStyle == ms.id, pv, "face") {
+                        applyChange { it.copy(mouthStyle = ms.id) }
                     })
                 }
                 contentContainer.addView(grid)
             }
-            "scenes" -> {
-                for (sc in BitMeRenderer.scenes) {
+            "body" -> {
+                for (bs in BitMeRenderer.bodyShapes) {
+                    val pv = currentConfig.copy(bodyShape = bs.id)
+                    grid.addView(makeVisualTile(bs.label, currentConfig.bodyShape == bs.id, pv, "full") {
+                        applyChange { it.copy(bodyShape = bs.id) }
+                    })
+                }
+                contentContainer.addView(grid)
+                val hBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(8.dpPx(), 10.dpPx(), 8.dpPx(), 4.dpPx())
+                }
+                val hLbl = TextView(this).apply {
+                    text = "Größe: ${(currentConfig.heightScale * 100).toInt()} % (Karte bleibt einheitlich)"
+                    setTextColor(Color.parseColor("#CBD5E1"))
+                    textSize = 12f
+                }
+                val seek = SeekBar(this).apply {
+                    max = 16
+                    progress = ((currentConfig.heightScale - 0.92f) * 100f).toInt().coerceIn(0, 16)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 10.dpPx() }
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                            if (fromUser) {
+                                val nextScale = 0.92f + p / 100f
+                                hLbl.text = "Größe: ${(nextScale * 100).toInt()} % (Karte bleibt einheitlich)"
+                                currentConfig = currentConfig.copy(heightScale = nextScale)
+                                ivPreviewMain.setImageBitmap(BitMeRenderer.render(currentConfig, 512, currentConfig.cameraView))
+                            }
+                        }
+                        override fun onStartTrackingTouch(sb: SeekBar?) {}
+                        override fun onStopTrackingTouch(sb: SeekBar?) {}
+                    })
+                }
+                hBox.addView(hLbl)
+                hBox.addView(seek)
+                contentContainer.addView(hBox)
+            }
+        }
+    }
+
+    private fun renderSelfieContent() {
+        val grid = makeTileGrid()
+        when (selfieCat) {
+            "poses" -> {
+                for (sp in BitMeRenderer.selfiePoses) {
+                    val pv = currentConfig.copy(selfiePose = sp.id, pose = sp.pose, mouthStyle = sp.mouth, eyeStyle = sp.eye)
+                    grid.addView(makeVisualTile(sp.label, currentConfig.selfiePose == sp.id, pv, "selfie") {
+                        applyChange { it.copy(selfiePose = sp.id, pose = sp.pose, mouthStyle = sp.mouth, eyeStyle = sp.eye, cameraView = "selfie") }
+                    })
+                }
+                contentContainer.addView(grid)
+            }
+            "framing" -> {
+                val opts = listOf("face" to "Gesicht (Nah)", "upper" to "Oberkörper & Pose")
+                for ((id, lbl) in opts) {
+                    val pv = currentConfig.copy(selfieCamera = id)
+                    grid.addView(makeVisualTile(lbl, currentConfig.selfieCamera == id, pv, "selfie") {
+                        applyChange { it.copy(selfieCamera = id, cameraView = "selfie") }
+                    })
+                }
+                contentContainer.addView(grid)
+            }
+            "bg" -> {
+                val list = listOf(BitMeOption("use_scene", "Wie Szenerie")) + BitMeRenderer.scenes
+                for (sc in list) {
+                    val effBg = if (sc.id == "use_scene") currentConfig.bgStyle else sc.id
+                    val pv = currentConfig.copy(selfieBg = sc.id, bgStyle = effBg)
+                    grid.addView(makeVisualTile(sc.label, currentConfig.selfieBg == sc.id, pv, "selfie", overrideBg = effBg) {
+                        applyChange { it.copy(selfieBg = sc.id, cameraView = "selfie") }
+                    })
+                }
+                contentContainer.addView(grid)
+            }
+        }
+    }
+
+    private fun renderPetContent() {
+        val grid = makeTileGrid()
+        for (ps in BitMeRenderer.petStyles) {
+            val pv = currentConfig.copy(petStyle = ps.id)
+            grid.addView(makeVisualTile(ps.label, currentConfig.petStyle == ps.id, pv, "full") {
+                applyChange { it.copy(petStyle = ps.id, cameraView = "full") }
+            })
+        }
+        contentContainer.addView(grid)
+        addColorSwatchRow("Haustier-Farbe", BitMeRenderer.petColors, currentConfig.petColor) { hex ->
+            applyChange { it.copy(petColor = hex, petStyle = if (it.petStyle == "none") "dog_puppy" else it.petStyle, cameraView = "full") }
+        }
+    }
+
+    private fun renderScenePoseContent() {
+        val grid = makeTileGrid()
+        when (sceneCat) {
+            "places" -> {
+                for (sc in BitMeRenderer.scenesPlaces) {
                     val pv = currentConfig.copy(bgStyle = sc.id)
                     grid.addView(makeVisualTile(sc.label, currentConfig.bgStyle == sc.id, pv, "full", overrideBg = sc.id) {
                         applyChange { it.copy(bgStyle = sc.id) }
+                    })
+                }
+                contentContainer.addView(grid)
+            }
+            "gradients" -> {
+                for (sc in BitMeRenderer.scenesGradients) {
+                    val pv = currentConfig.copy(bgStyle = sc.id)
+                    grid.addView(makeVisualTile(sc.label, currentConfig.bgStyle == sc.id, pv, "full", overrideBg = sc.id) {
+                        applyChange { it.copy(bgStyle = sc.id) }
+                    })
+                }
+                contentContainer.addView(grid)
+            }
+            "poses" -> {
+                for (ps in BitMeRenderer.poses) {
+                    val pv = currentConfig.copy(pose = ps.id)
+                    grid.addView(makeVisualTile(ps.label, currentConfig.pose == ps.id, pv, "full") {
+                        applyChange { it.copy(pose = ps.id) }
                     })
                 }
                 contentContainer.addView(grid)

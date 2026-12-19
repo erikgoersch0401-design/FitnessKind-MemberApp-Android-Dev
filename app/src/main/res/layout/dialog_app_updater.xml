@@ -57,10 +57,71 @@
             android:background="@drawable/bg_status_input"
             android:paddingHorizontal="14dp"
             android:paddingVertical="10dp"
-            android:text="Version wird ermittelt…"
+            android:text="Installiert: Version wird ermittelt…"
             android:textColor="?attr/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvUpdaterLiveChecking"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#263B82F6"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:text="Prüfe gerade …"
+            android:textColor="#93C5FD"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/layoutUpdaterLiveStatusCard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_status_input"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp">
+
+            <TextView
+                android:id="@+id/tvUpdaterLastChecked"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Zuletzt ausgelesen: noch keine erfolgreiche Prüfung durchgeführt"
+                android:textColor="?attr/text_primary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvUpdaterLastUpdated"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Zuletzt geupdatet: noch kein Update über den Updater installiert"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvUpdaterNextAutoCheck"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Nächster automatischer Check: spätestens in 6 Stunden"
+                android:textColor="?attr/text_secondary"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvUpdaterLatestRelease"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Neuestes gefundenes Release: noch kein Release erfolgreich ausgelesen"
+                android:textColor="?attr/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvUpdaterMetaInfo"
@@ -98,7 +159,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tippe auf „Nach Updates suchen“, um den aktuellen Release-Stand zu prüfen."
+                android:text="Tippe auf „Auf Updates prüfen“, um sofort ohne Cache nach dem neuesten Release zu suchen."
                 android:textColor="?attr/text_primary"
                 android:textSize="13.5sp" />
         </LinearLayout>
@@ -124,6 +185,18 @@
             android:textColor="#F87171"
             android:textSize="12.5sp"
             android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvUpdaterSecondaryNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="#24F59E0B"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="9dp"
+            android:textColor="#FBBF24"
+            android:textSize="12sp"
             android:visibility="gone" />
 
         <LinearLayout
@@ -219,7 +292,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Nach Updates suchen" />
+                android:text="Auf Updates prüfen" />
 
             <Button
                 android:id="@+id/btnInstallAndroidUpdate"
@@ -232,6 +305,16 @@
                 android:textColor="#FFFFFF"
                 android:visibility="gone" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvUpdaterManualHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_horizontal"
+            android:text="Manuelle Prüfung läuft immer sofort, ohne Cache und ohne Cooldown."
+            android:textColor="?attr/text_secondary"
+            android:textSize="11.5sp" />
 
         <Button
             android:id="@+id/btnOpenReleaseInBrowser"

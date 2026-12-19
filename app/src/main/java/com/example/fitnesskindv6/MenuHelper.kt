@@ -1550,11 +1550,17 @@ object MenuHelper {
 
             fun updateAppUpdateStatusLabel(enabled: Boolean) {
                 val lastCheckMs = AppUpdateHelper.getLastCheckedAtMillis(activity)
-                val ts = com.example.fitnesskindv6.ai.CrownBotConnectionStore.formatBerlinTimestamp(lastCheckMs)
+                val lastSrc = AppUpdateHelper.getLastCheckedSource(activity)
                 tvAppUpdateStatus?.text = if (enabled) {
-                    "Quelle: Cloud-Updater · Aktiv · Stand: $ts"
+                    if (lastCheckMs > 0L) {
+                        val ts = AppUpdateHelper.formatBerlinTimestamp(lastCheckMs)
+                        val srcPart = if (lastSrc.isNotBlank()) " · Quelle: $lastSrc" else ""
+                        "Automatische Hinweise aktiv (6-Std.-Takt & Start-Check > 15 Min.) · Zuletzt ausgelesen: $ts$srcPart"
+                    } else {
+                        "Automatische Hinweise aktiv (6-Std.-Takt & Start-Check > 15 Min.) · noch keine erfolgreiche Prüfung durchgeführt"
+                    }
                 } else {
-                    "Quelle: Cloud-Updater · Deaktiviert (keine automatischen Update-Hinweise)"
+                    "Automatische Update-Hinweise deaktiviert (manuelle Prüfung im App-Updater bleibt sofort nutzbar)"
                 }
             }
 
@@ -1592,7 +1598,7 @@ object MenuHelper {
                         if (isChecked) {
                             AppUpdateHelper.clearNotifiedSignature(activity)
                             activity.lifecycleScope.launch {
-                                AppUpdateHelper.checkForUpdatesNow(activity)
+                                AppUpdateHelper.checkForUpdatesNow(activity, isManual = true)
                                 updateAppUpdateStatusLabel(true)
                             }
                         } else {
@@ -1612,7 +1618,7 @@ object MenuHelper {
             sAppUpdates?.setOnCheckedChangeListener(listener)
             btnCheckUpdate?.setOnClickListener {
                 dialog.dismiss()
-                AppUpdateHelper.showUpdaterDialog(activity)
+                AppUpdateHelper.showUpdaterDialog(activity, forceManualCheck = true)
             }
             btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()

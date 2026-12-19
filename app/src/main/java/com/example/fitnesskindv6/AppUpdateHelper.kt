@@ -19,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.firebase.Firebase
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.CancellationException
@@ -28,6 +29,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -67,10 +69,18 @@ data class AndroidUpdateState(
     val releaseCertSha256: String = "",
     val releasePageUrl: String = "https://github.com/erikgoersch0401-design/FitnessKindV6/releases/latest",
     val releaseNotes: String = "",
-    val statusMessage: String = "Aktuellster Stand installiert.",
+    val statusMessage: String = "Tippe auf „Auf Updates prüfen“, um sofort ohne Cache nach dem neuesten Release zu suchen.",
     val errorMessage: String = "",
     val firestoreErrorNote: String = "",
-    val checkedAtMillis: Long = 0L
+    val checkedAtMillis: Long = 0L,
+    val isChecking: Boolean = false,
+    val checkingStartedAtMillis: Long = 0L,
+    val checkingModeLabel: String = "",
+    val lastSuccessfulCheckedAtMillis: Long = 0L,
+    val lastSuccessfulSourceLabel: String = "",
+    val lastInstalledAtMillis: Long = 0L,
+    val lastInstalledVersionCode: Long = 0L,
+    val lastInstalledVersionName: String = ""
 )
 
 private data class ApkDownloadProgress(
@@ -106,6 +116,20 @@ object AppUpdateHelper {
     private const val PREFS_UPDATE_NOTIFY = "app_update_notify_prefs"
     private const val KEY_LAST_NOTIFIED_SIG = "last_notified_version_sig"
     private const val KEY_LAST_CHECKED_AT = "last_checked_at_millis"
+    private const val KEY_LAST_CHECKED_SOURCE = "last_checked_source"
+    private const val KEY_LAST_ATTEMPT_AT = "last_attempt_at_millis"
+    private const val KEY_LAST_INSTALLED_AT = "last_installed_at_millis"
+    private const val KEY_LAST_INSTALLED_CODE = "last_installed_version_code"
+    private const val KEY_LAST_INSTALLED_NAME = "last_installed_version_name"
+    private const val KEY_LAST_AUTO_WORKER_AT = "last_auto_worker_run_millis"
+    private const val KEY_LAST_REMOTE_CODE = "last_remote_version_code"
+    private const val KEY_LAST_REMOTE_NAME = "last_remote_version_name"
+    private const val KEY_LAST_REMOTE_TAG = "last_remote_tag_name"
+    private const val KEY_LAST_REMOTE_PUBLISHED = "last_remote_published_berlin"
+
+    const val START_STALE_INTERVAL_MS = 15L * 60L * 1000L
+    const val ANTI_SPAM_INTERVAL_MS = 60L * 1000L
+    private const val AUTO_WORKER_INTERVAL_MS = 6L * 60L * 60L * 1000L
 
     // Rückkehr-nach-Installation & Installations-Erlaubnis Status
     private const val KEY_PENDING_TARGET_CODE = "pending_install_target_code"
@@ -190,13 +214,124 @@ object AppUpdateHelper {
             is UnknownHostException -> "Keine Verbindung zum Server (offline oder DNS nicht erreichbar)."
             is SocketTimeoutException -> "Zeitüberschreitung bei der Server-Antwort."
             is SSLException -> "Sichere HTTPS-Verbindung konnte nicht aufgebaut werden (TLS/Datum prüfen)."
-            else -> "Unerwarteter Verbindungs- oder Verarbeitungsfehler (${e.javaClass.simpleName})."
+            else -> "Verbindungs- oder Verarbeitungsfehler beim Abruf."
         }
     }
 
+    private fun germanFirestoreErrorCause(e: Exception): String {
+        if (e is FirebaseFirestoreException) {
+            return when (e.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Cloud-Leseberechtigung (Firestore) derzeit nicht freigegeben."
+                FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                    "Cloud-Anmeldung für Firestore derzeit nicht aktiv."
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Cloud-Server (Firestore) vorübergehend nicht erreichbar."
+                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                    "Zeitüberschreitung beim Abruf der Cloud-Zweitquelle."
+                else ->
+                    "Cloud-Zweitquelle (Firestore) lieferte Fehlerstatus (${e.code.name})."
+            }
+        }
+        return germanExceptionCause(e)
+    }
+
     fun getLastCheckedAtMillis(context: Context): Long {
+        val saved = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_CHECKED_AT, 0L)
+        return maxOf(saved, _updateState.value.lastSuccessfulCheckedAtMillis)
+    }
+
+    fun getLastCheckedSource(context: Context): String {
+        val cur = _updateState.value.lastSuccessfulSourceLabel.trim()
+        if (cur.isNotBlank()) return cur
         return context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
-            .getLong(KEY_LAST_CHECKED_AT, _updateState.value.checkedAtMillis)
+            .getString(KEY_LAST_CHECKED_SOURCE, "").orEmpty().trim()
+    }
+
+    fun getLastInstalledAtMillis(context: Context): Long {
+        val saved = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+            .getLong(KEY_LAST_INSTALLED_AT, 0L)
+        return maxOf(saved, _updateState.value.lastInstalledAtMillis)
+    }
+
+    fun buildNextAutoCheckLabel(context: Context): String {
+        val enabled = com.example.fitnesskindv6.ai.NotificationHelper.isAppUpdateNotificationEnabled(context)
+        if (!enabled) {
+            return "Hintergrund-Check deaktiviert (im Benachrichtigungen-Menü einschaltbar); beim App-Start bei Auslese älter als 15 Min."
+        }
+        val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+        val lastAuto = prefs.getLong(KEY_LAST_AUTO_WORKER_AT, 0L)
+        val now = System.currentTimeMillis()
+        if (lastAuto > 0L) {
+            val dueAt = lastAuto + AUTO_WORKER_INTERVAL_MS
+            if (dueAt > now) {
+                val remainMin = ((dueAt - now) / 60_000L).coerceAtLeast(1L)
+                val hrs = remainMin / 60L
+                val mins = remainMin % 60L
+                val rel = if (hrs > 0L) "spätestens in $hrs Std. $mins Min." else "spätestens in $mins Min."
+                return "$rel (ca. ${formatBerlinTimestamp(dueAt)}, 6-Stunden-Takt – WorkManager garantiert keinen exakten Zeitpunkt; beim App-Start zusätzlich bei Auslese älter als 15 Min.)"
+            }
+        }
+        return "spätestens in 6 Stunden (6-Stunden-Takt – WorkManager garantiert keinen exakten Zeitpunkt; beim App-Start zusätzlich bei Auslese älter als 15 Min.)"
+    }
+
+    /**
+     * Hydratisiert gespeicherte echte Zeitstempel aus SharedPreferences (und erfasst ggf. einen
+     * frisch abgeschlossenen Pending-Install beim Kaltstart nach APK-Installation).
+     */
+    fun ensureHydrated(context: Context) {
+        val (curName, curCode) = getInstalledVersion(context)
+        val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+
+        // Falls ein Update ueber den Updater angestossen wurde und die App nun mit dem neuen Build laeuft:
+        // echten Installations-Zeitstempel dauerhaft speichern (falls noch nicht durch handleActivityResumed geschehen).
+        val pendingTarget = prefs.getLong(KEY_PENDING_TARGET_CODE, 0L)
+        if (pendingTarget > 0L && curCode >= pendingTarget) {
+            val installedNow = System.currentTimeMillis()
+            prefs.edit()
+                .putLong(KEY_LAST_INSTALLED_AT, installedNow)
+                .putLong(KEY_LAST_INSTALLED_CODE, curCode)
+                .putString(KEY_LAST_INSTALLED_NAME, curName)
+                .apply()
+        }
+
+        val cur = _updateState.value
+        val savedCheckedAt = prefs.getLong(KEY_LAST_CHECKED_AT, 0L)
+        val savedCheckedSource = prefs.getString(KEY_LAST_CHECKED_SOURCE, "").orEmpty()
+        val savedInstalledAt = prefs.getLong(KEY_LAST_INSTALLED_AT, 0L)
+        val savedInstalledCode = prefs.getLong(KEY_LAST_INSTALLED_CODE, 0L)
+        val savedInstalledName = prefs.getString(KEY_LAST_INSTALLED_NAME, "").orEmpty()
+        val savedRemCode = prefs.getLong(KEY_LAST_REMOTE_CODE, 0L)
+        val savedRemName = prefs.getString(KEY_LAST_REMOTE_NAME, "").orEmpty()
+        val savedRemTag = prefs.getString(KEY_LAST_REMOTE_TAG, "").orEmpty()
+        val savedRemPub = prefs.getString(KEY_LAST_REMOTE_PUBLISHED, "").orEmpty()
+
+        val effCheckedAt = maxOf(cur.lastSuccessfulCheckedAtMillis, savedCheckedAt)
+        val effSource = cur.lastSuccessfulSourceLabel.ifBlank { savedCheckedSource }
+        val effRemCode = if (cur.remoteVersionCode > 0L) cur.remoteVersionCode else savedRemCode
+        val effRemName = cur.remoteVersionName.ifBlank { savedRemName }
+        val effRemTag = cur.remoteTagName.ifBlank { savedRemTag }
+        val effRemPub = cur.publishedAtBerlin.ifBlank { savedRemPub }
+        val effHasUpdate = effRemCode > curCode && effRemCode > 0L
+
+        _updateState.value = cur.copy(
+            currentVersionName = curName,
+            currentVersionCode = curCode,
+            currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+            remoteVersionCode = effRemCode,
+            remoteVersionName = effRemName,
+            remoteTagName = effRemTag,
+            publishedAtBerlin = effRemPub,
+            hasUpdate = effHasUpdate,
+            updateCount = if (effHasUpdate) maxOf(1, cur.updateCount) else 0,
+            sourceLabel = cur.sourceLabel.ifBlank { effSource },
+            lastSuccessfulCheckedAtMillis = effCheckedAt,
+            lastSuccessfulSourceLabel = effSource,
+            lastInstalledAtMillis = maxOf(cur.lastInstalledAtMillis, savedInstalledAt),
+            lastInstalledVersionCode = if (cur.lastInstalledVersionCode > 0L) cur.lastInstalledVersionCode else savedInstalledCode,
+            lastInstalledVersionName = cur.lastInstalledVersionName.ifBlank { savedInstalledName }
+        )
     }
 
     fun clearNotifiedSignature(context: Context) {
@@ -207,13 +342,23 @@ object AppUpdateHelper {
     }
 
     fun formatBerlinTimestamp(millis: Long): String {
-        val safeMs = if (millis > 0L) millis else System.currentTimeMillis()
+        if (millis <= 0L) return ""
         val tz = TimeZone.getTimeZone("Europe/Berlin")
         val sdf = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).apply {
             timeZone = tz
         }
-        val tzShort = if (tz.inDaylightTime(Date(safeMs))) "MESZ" else "MEZ"
-        return "${sdf.format(Date(safeMs))} Uhr ($tzShort)"
+        val tzShort = if (tz.inDaylightTime(Date(millis))) "MESZ" else "MEZ"
+        return "${sdf.format(Date(millis))} Uhr ($tzShort)"
+    }
+
+    fun formatBerlinTimestampWithSeconds(millis: Long): String {
+        if (millis <= 0L) return ""
+        val tz = TimeZone.getTimeZone("Europe/Berlin")
+        val sdf = SimpleDateFormat("dd.MM.yyyy, HH:mm:ss", Locale.GERMANY).apply {
+            timeZone = tz
+        }
+        val tzShort = if (tz.inDaylightTime(Date(millis))) "MESZ" else "MEZ"
+        return "${sdf.format(Date(millis))} Uhr ($tzShort)"
     }
 
     private fun formatIsoToBerlin(iso: String): String {
@@ -299,9 +444,48 @@ object AppUpdateHelper {
         }
     }
 
+    private fun buildHonestStatusMessage(
+        hasUpdate: Boolean,
+        remName: String,
+        remCode: Long,
+        publishedBerlin: String,
+        sourceLabel: String,
+        checkedAtMillis: Long
+    ): String {
+        val labelVer = buildVersionLabel(remName, remCode)
+        val pubPart = if (publishedBerlin.isNotBlank()) ", veröffentlicht am $publishedBerlin" else ""
+        val srcPart = if (sourceLabel.isNotBlank()) "Quelle: $sourceLabel" else "Quelle: GitHub Releases"
+        val chkPart = formatBerlinTimestamp(checkedAtMillis).takeIf { it.isNotBlank() }?.let { "geprüft am $it" }.orEmpty()
+        return if (hasUpdate) {
+            val tail = listOf(srcPart, chkPart).filter { it.isNotBlank() }.joinToString(", ")
+            "Neues Update gefunden: $labelVer$pubPart ($tail)."
+        } else {
+            val chkSeg = if (chkPart.isNotBlank()) ", $chkPart" else ""
+            "Kein neueres Update: neuestes Release ist $labelVer$pubPart$chkSeg ($srcPart)."
+        }
+    }
+
     private fun maybeNotifyAboutUpdate(context: Context, state: AndroidUpdateState) {
         val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
-        prefs.edit().putLong(KEY_LAST_CHECKED_AT, state.checkedAtMillis).apply()
+        // Echten Auslese-Zeitstempel NUR bei erfolgreicher Pruefung aktualisieren — bei Fehler bleibt der letzte erfolgreiche Stand stehen!
+        if (state.ok && state.lastSuccessfulCheckedAtMillis > 0L) {
+            val editor = prefs.edit()
+                .putLong(KEY_LAST_CHECKED_AT, state.lastSuccessfulCheckedAtMillis)
+            if (state.lastSuccessfulSourceLabel.isNotBlank()) {
+                editor.putString(KEY_LAST_CHECKED_SOURCE, state.lastSuccessfulSourceLabel)
+            }
+            if (state.remoteVersionCode > 0L) {
+                editor.putLong(KEY_LAST_REMOTE_CODE, state.remoteVersionCode)
+                editor.putString(KEY_LAST_REMOTE_NAME, state.remoteVersionName)
+                editor.putString(KEY_LAST_REMOTE_TAG, state.remoteTagName)
+                editor.putString(KEY_LAST_REMOTE_PUBLISHED, state.publishedAtBerlin)
+            }
+            editor.apply()
+        }
+
+        if (!state.ok) {
+            return
+        }
 
         if (!state.hasUpdate || state.remoteVersionCode <= state.currentVersionCode) {
             prefs.edit().remove(KEY_LAST_NOTIFIED_SIG).apply()
@@ -343,6 +527,7 @@ object AppUpdateHelper {
      * Vergleich AUSSCHLIESSLICH ueber versionCode (kein String-Vergleich auf versionName -> keine Endlosschleife).
      */
     fun applyCloudConfigSnapshot(context: Context, config: GlobalDashboardConfig) {
+        ensureHydrated(context)
         val (curName, curCode) = getInstalledVersion(context)
         val existing = _updateState.value
         // Niemals einen bereits neueren GitHub-Release-Stand durch einen aelteren Firestore-Snapshot ueberschreiben
@@ -350,16 +535,14 @@ object AppUpdateHelper {
             return
         }
         val remCode = config.androidLatestVersionCode
-        val hasUpdate = remCode > curCode && remCode > 0L
+        if (remCode <= 0L) return
+        val nowMs = System.currentTimeMillis()
+        val hasUpdate = remCode > curCode
         val count = if (hasUpdate) maxOf(1, config.androidUpdateCommitCount) else 0
-        val labelVer = buildVersionLabel(config.androidLatestVersionName, remCode)
-        val ts = formatBerlinTimestamp(if (config.updatedAt > 0L) config.updatedAt else System.currentTimeMillis())
-        val msg = if (hasUpdate) {
-            if (count == 1) "1 neuer Commit verfügbar: $labelVer" else "$count neue Commits verfügbar: $labelVer"
-        } else {
-            "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-        }
-        val next = AndroidUpdateState(
+        val ts = formatBerlinTimestamp(if (config.updatedAt > 0L) config.updatedAt else nowMs)
+        val src = "Firestore Cloud-Konfiguration"
+        val msg = buildHonestStatusMessage(hasUpdate, config.androidLatestVersionName, remCode, ts, src, nowMs)
+        val next = existing.copy(
             ok = true,
             currentVersionName = curName,
             currentVersionCode = curCode,
@@ -369,7 +552,7 @@ object AppUpdateHelper {
             remoteTagName = config.androidReleaseTag,
             hasUpdate = hasUpdate,
             updateCount = count,
-            sourceLabel = "Firestore Cloud-Konfiguration",
+            sourceLabel = src,
             publishedAtBerlin = ts,
             apkDownloadUrl = config.androidApkDownloadUrl,
             apkSizeBytes = config.androidApkSizeBytes,
@@ -377,28 +560,58 @@ object AppUpdateHelper {
             releaseNotes = config.androidReleaseNotes,
             statusMessage = msg,
             errorMessage = "",
-            checkedAtMillis = System.currentTimeMillis()
+            firestoreErrorNote = "",
+            checkedAtMillis = nowMs,
+            isChecking = false,
+            lastSuccessfulCheckedAtMillis = nowMs,
+            lastSuccessfulSourceLabel = src
         )
         _updateState.value = next
         maybeNotifyAboutUpdate(context, next)
     }
 
     /**
-     * Prueft GitHub Releases (+ release-meta.json + GitHub Compare API fuer echte Commits)
+     * Prueft GitHub Releases (+ cache-gebustete Direkt-release-meta.json + GitHub Compare API fuer echte Commits)
      * sowie optional Firestore admin_config/global_dashboard und vergleicht STRIKT nur ueber versionCode.
-     * - Immer ohne HTTP-Cache (useCaches = false, Cache-Control: no-cache).
-     * - Kaputte/unvollstaendige Releases oder ungueltige Firestore-Metadaten blockieren nie:
-     *   es wird immer der neueste GUELTIGE Stand (gueltige https-APK, Groesse >= 1 MB, 64-Hex SHA-256) gewaehlt.
-     * - Firestore-Fehler werden nie still geschluckt, sondern sichtbar dokumentiert.
+     * - Immer ohne HTTP-Cache (useCaches = false, Cache-Control: no-cache, plus ?_cb= Cache-Buster fuer release-meta.json).
+     * - Manuelle Pruefung laeuft immer sofort ohne Cooldown oder Drossel.
+     * - Kaputte/unvollstaendige Releases oder ungueltige Firestore-Metadaten blockieren nie.
+     * - Firestore-Fehler blockieren die GitHub-Pruefung nie und werden getrennt als klarer deutscher Hinweis gezeigt.
+     * - Schlaegt die Pruefung komplett fehl, bleibt der letzte erfolgreiche Auslese-Zeitstempel stehen.
      */
-    suspend fun checkForUpdatesNow(context: Context): AndroidUpdateState = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdatesNow(
+        context: Context,
+        isManual: Boolean = true,
+        fromWorker: Boolean = false
+    ): AndroidUpdateState = withContext(Dispatchers.IO) {
+        ensureHydrated(context)
         val (curName, curCode) = getInstalledVersion(context)
         val nowMs = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+        val attemptEdit = prefs.edit().putLong(KEY_LAST_ATTEMPT_AT, nowMs)
+        if (fromWorker) {
+            attemptEdit.putLong(KEY_LAST_AUTO_WORKER_AT, nowMs)
+        }
+        attemptEdit.apply()
 
-        // 1. Primaerquelle: GitHub Releases (prueft Liste der letzten Releases + Direkt-Fallback release-meta.json)
+        val prev = _updateState.value
+        val modeLabel = when {
+            isManual -> "manuell, ohne Cache & ohne Cooldown"
+            fromWorker -> "automatischer 6-Stunden-Check"
+            else -> "automatischer Start-Check"
+        }
+        _updateState.value = prev.copy(
+            currentVersionName = curName,
+            currentVersionCode = curCode,
+            isChecking = true,
+            checkingStartedAtMillis = nowMs,
+            checkingModeLabel = modeLabel
+        )
+
+        // 1. Primaerquelle: GitHub Releases (prueft IMMER sowohl Direkt release-meta.json?_cb=... als auch Releases-Liste und waehlt den hoechsten gueltigen Stand)
         val ghResult = fetchLatestValidGithubReleaseApk(curName, curCode, nowMs)
 
-        // 2. Sekundaerquelle: Firestore admin_config/global_dashboard (Fehler sichtbar machen, ungueltige Metadaten duerfen nicht blockieren)
+        // 2. Sekundaerquelle: Firestore admin_config/global_dashboard (Fehler klar deutsch melden, aber GitHub NIE blockieren!)
         var fsCandidate: AndroidUpdateState? = null
         var fsErrorNote = ""
         try {
@@ -430,12 +643,9 @@ object AppUpdateHelper {
                 if (remCode > 0L) {
                     val hasUpdate = remCode > curCode
                     val count = if (hasUpdate) maxOf(1, rawCount) else 0
-                    val labelVer = buildVersionLabel(remName, remCode)
-                    val msg = if (hasUpdate) {
-                        if (count == 1) "1 neuer Commit verfügbar: $labelVer" else "$count neue Commits verfügbar: $labelVer"
-                    } else {
-                        "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-                    }
+                    val pubBerlin = formatBerlinTimestamp(updatedAt)
+                    val src = "Firestore Cloud-Konfiguration"
+                    val msg = buildHonestStatusMessage(hasUpdate, remName, remCode, pubBerlin, src, nowMs)
                     val rawFs = AndroidUpdateState(
                         ok = true,
                         currentVersionName = curName,
@@ -446,8 +656,8 @@ object AppUpdateHelper {
                         remoteTagName = remTag,
                         hasUpdate = hasUpdate,
                         updateCount = count,
-                        sourceLabel = "Firestore Cloud-Konfiguration",
-                        publishedAtBerlin = formatBerlinTimestamp(updatedAt),
+                        sourceLabel = src,
+                        publishedAtBerlin = pubBerlin,
                         apkDownloadUrl = apkUrl,
                         apkSizeBytes = apkSize,
                         apkSha256 = apkSha,
@@ -461,12 +671,13 @@ object AppUpdateHelper {
                     if (fsInvalidReason == null) {
                         fsCandidate = rawFs
                     } else if (remCode > curCode) {
-                        fsErrorNote = "Cloud-Release-Eintrag (Build $remCode) wurde übersprungen, da Metadaten unvollständig sind (APK-Link, Größe oder SHA-256 ungültig)."
+                        fsErrorNote = "Hinweis Cloud-Zweitquelle (Firestore): Eintrag Build $remCode wurde übersprungen (APK-Link, Größe oder SHA-256 unvollständig). Primärquelle GitHub Releases bleibt davon unberührt."
                     }
                 }
             }
         } catch (e: Exception) {
-            fsErrorNote = "Firestore-Zweitquelle nicht erreichbar (${germanExceptionCause(e)})."
+            val cause = germanFirestoreErrorCause(e)
+            fsErrorNote = "Hinweis Cloud-Zweitquelle (Firestore): $cause Primärquelle GitHub Releases wurde unabhängig frisch geprüft. Nächster Schritt: Für App-Updates über GitHub ist nichts weiter nötig; Admins können bei Bedarf die Firestore-Regeln prüfen."
         }
 
         val ghValid = ghResult.ok && (!ghResult.hasUpdate || validateMandatoryIntegrityMetadata(ghResult) == null)
@@ -479,21 +690,53 @@ object AppUpdateHelper {
             else -> ghResult
         }
 
-        val chosen = if (fsErrorNote.isNotBlank()) {
-            if (!chosenBase.ok) {
-                chosenBase.copy(
-                    firestoreErrorNote = fsErrorNote,
-                    errorMessage = if (chosenBase.errorMessage.isNotBlank()) {
-                        "${chosenBase.errorMessage}\nZusatzhinweis Cloud: $fsErrorNote"
-                    } else {
-                        "Update-Prüfung fehlgeschlagen: $fsErrorNote Nächster Schritt: Internetverbindung prüfen und erneut versuchen."
-                    }
-                )
-            } else {
-                chosenBase.copy(firestoreErrorNote = fsErrorNote)
-            }
+        val doneMs = System.currentTimeMillis()
+        val chosen = if (chosenBase.ok) {
+            val honestMsg = buildHonestStatusMessage(
+                hasUpdate = chosenBase.hasUpdate,
+                remName = chosenBase.remoteVersionName,
+                remCode = chosenBase.remoteVersionCode,
+                publishedBerlin = chosenBase.publishedAtBerlin,
+                sourceLabel = chosenBase.sourceLabel,
+                checkedAtMillis = doneMs
+            )
+            chosenBase.copy(
+                statusMessage = honestMsg,
+                firestoreErrorNote = fsErrorNote,
+                checkedAtMillis = doneMs,
+                isChecking = false,
+                checkingStartedAtMillis = 0L,
+                checkingModeLabel = "",
+                lastSuccessfulCheckedAtMillis = doneMs,
+                lastSuccessfulSourceLabel = chosenBase.sourceLabel,
+                lastInstalledAtMillis = prev.lastInstalledAtMillis,
+                lastInstalledVersionCode = prev.lastInstalledVersionCode,
+                lastInstalledVersionName = prev.lastInstalledVersionName
+            )
         } else {
-            chosenBase
+            // Bei Fehler: letzte erfolgreiche Auslese-Zeit, Quelle & zuletzt gefundenes Release NICHT ueberschreiben!
+            val combinedErr = if (fsErrorNote.isNotBlank()) {
+                if (chosenBase.errorMessage.isNotBlank()) {
+                    "${chosenBase.errorMessage}\n\n$fsErrorNote"
+                } else {
+                    "Update-Prüfung fehlgeschlagen: $fsErrorNote Nächster Schritt: Internetverbindung prüfen und erneut auf „Auf Updates prüfen“ tippen."
+                }
+            } else {
+                chosenBase.errorMessage
+            }
+            prev.copy(
+                ok = false,
+                currentVersionName = curName,
+                currentVersionCode = curCode,
+                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+                statusMessage = "Aktuelle Update-Prüfung fehlgeschlagen – letzter erfolgreicher Stand bleibt sichtbar.",
+                errorMessage = combinedErr,
+                firestoreErrorNote = "",
+                checkedAtMillis = doneMs,
+                isChecking = false,
+                checkingStartedAtMillis = 0L,
+                checkingModeLabel = ""
+            )
         }
 
         _updateState.value = chosen
@@ -502,23 +745,33 @@ object AppUpdateHelper {
     }
 
     /**
-     * Automatischer Start-Check (z. B. beim Oeffnen von ProfileActivity/LoginActivity).
-     * Die 60-Sekunden-Drossel dient ausschliesslich als API-Schutz bei schnellen Activity-Wechseln;
-     * jede manuelle Pruefung (force = true oder checkForUpdatesNow) umgeht sie immer sicher.
+     * Automatischer Start-Check (App-Start & normales Oeffnen des Updater-Dialogs):
+     * - Prueft automatisch neu, wenn noch keine erfolgreiche Auslese vorliegt ODER die letzte erfolgreiche Auslese aelter als 15 Minuten ist.
+     * - Die 60-Sekunden-Drossel schuetzt ausschliesslich vor API-Spam bei schnellen Activity-Wechseln.
+     * - Jede manuelle Pruefung (force = true oder checkForUpdatesNow) umgeht sowohl 15-Minuten-Regel als auch 60-Sekunden-Drossel immer sofort!
      */
     suspend fun checkForUpdatesIfStale(
         context: Context,
-        minIntervalMs: Long = 60_000L,
+        maxAgeMs: Long = START_STALE_INTERVAL_MS,
+        antiSpamMs: Long = ANTI_SPAM_INTERVAL_MS,
         force: Boolean = false
     ): AndroidUpdateState {
-        if (!force) {
-            val lastMs = getLastCheckedAtMillis(context)
-            val cur = _updateState.value
-            if (lastMs > 0L && (System.currentTimeMillis() - lastMs) < minIntervalMs && cur.checkedAtMillis > 0L) {
-                return cur
-            }
+        ensureHydrated(context)
+        if (force) {
+            return checkForUpdatesNow(context, isManual = true)
         }
-        return checkForUpdatesNow(context)
+        val now = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
+        val lastAttemptMs = prefs.getLong(KEY_LAST_ATTEMPT_AT, 0L)
+        if (lastAttemptMs > 0L && (now - lastAttemptMs) < antiSpamMs) {
+            return _updateState.value
+        }
+        val lastSuccessMs = getLastCheckedAtMillis(context)
+        val cur = _updateState.value
+        if (lastSuccessMs > 0L && (now - lastSuccessMs) < maxAgeMs && cur.remoteVersionCode > 0L) {
+            return cur
+        }
+        return checkForUpdatesNow(context, isManual = false, fromWorker = false)
     }
 
     private fun openHttpGet(
@@ -555,11 +808,12 @@ object AppUpdateHelper {
     }
 
     /**
-     * Zero-Rate-Limit Direkt-Fallback ueber https://github.com/.../releases/latest/download/release-meta.json (ohne Cache).
+     * Zero-Rate-Limit Direkt-Abruf ueber https://github.com/.../releases/latest/download/release-meta.json?_cb=<ts>
+     * (ohne HTTP-Cache und mit Cache-Buster gegen GitHub-CDN-Verzoegerung; SHA-256- und Groessenpruefung bleiben unveraendert streng).
      */
     private fun fetchLatestFromDirectReleaseMeta(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState? {
         return try {
-            val directMetaUrl = "https://github.com/$GITHUB_REPO/releases/latest/download/release-meta.json"
+            val directMetaUrl = "https://github.com/$GITHUB_REPO/releases/latest/download/release-meta.json?_cb=$nowMs"
             val conn = openHttpGet(directMetaUrl, "application/json", 20000)
             val code = conn.responseCode
             if (code !in 200..299) {
@@ -580,19 +834,15 @@ object AppUpdateHelper {
             val expectedSha = meta.optString("apkSha256", "").trim()
             val certSha = meta.optString("certSha256", "").trim().ifBlank { KNOWN_RELEASE_CERT_SHA256 }
             val metaCommitCount = meta.optInt("commitCount", 1).coerceAtLeast(1)
-            val publishedBerlin = meta.optString("publishedAtBerlin", "").trim()
-                .ifBlank { formatIsoToBerlin(meta.optString("publishedAtIso", "")) }
+            val publishedBerlin = formatIsoToBerlin(meta.optString("publishedAtIso", ""))
+                .ifBlank { meta.optString("publishedAtBerlin", "").trim() }
                 .ifBlank { formatBerlinTimestamp(nowMs) }
             val releaseNotes = meta.optString("releaseNotes", "").trim()
             val apkUrl = "https://github.com/$GITHUB_REPO/releases/download/$tagName/$apkFileName"
             val hasUpdate = remCode > curCode
-            val labelVer = buildVersionLabel(remVersionName, remCode)
             val count = if (hasUpdate) metaCommitCount else 0
-            val statusMsg = if (hasUpdate) {
-                if (count == 1) "1 neuer Commit verfügbar: $labelVer" else "$count neue Commits verfügbar: $labelVer"
-            } else {
-                "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-            }
+            val src = "Direkt-Fallback release-meta.json"
+            val statusMsg = buildHonestStatusMessage(hasUpdate, remVersionName, remCode, publishedBerlin, src, nowMs)
             val candidate = AndroidUpdateState(
                 ok = true,
                 currentVersionName = curName,
@@ -604,7 +854,7 @@ object AppUpdateHelper {
                 remoteCommitSha = remCommitSha,
                 hasUpdate = hasUpdate,
                 updateCount = count,
-                sourceLabel = "GitHub Releases Direkt (release-meta.json)",
+                sourceLabel = src,
                 publishedAtBerlin = publishedBerlin,
                 apkDownloadUrl = apkUrl,
                 apkFileName = apkFileName,
@@ -664,7 +914,8 @@ object AppUpdateHelper {
         var metaObj: JSONObject? = null
         if (metaJsonUrl.isNotBlank()) {
             try {
-                val metaConn = openHttpGet(metaJsonUrl, "application/json")
+                val sep = if (metaJsonUrl.contains("?")) "&" else "?"
+                val metaConn = openHttpGet("$metaJsonUrl${sep}_cb=$nowMs", "application/json")
                 if (metaConn.responseCode in 200..299) {
                     val metaRaw = metaConn.inputStream.bufferedReader().use { it.readText() }
                     metaObj = JSONObject(metaRaw)
@@ -718,8 +969,9 @@ object AppUpdateHelper {
                 .find(releaseBody)?.groupValues?.getOrNull(1)?.toIntOrNull()
             ?: 0
 
-        val publishedBerlin = metaObj?.optString("publishedAtBerlin", "")?.trim().orEmpty()
+        val publishedBerlin = formatIsoToBerlin(metaObj?.optString("publishedAtIso", "").orEmpty())
             .ifBlank { formatIsoToBerlin(publishedAtIso) }
+            .ifBlank { metaObj?.optString("publishedAtBerlin", "")?.trim().orEmpty() }
             .ifBlank { formatBerlinTimestamp(nowMs) }
 
         val cleanNotes = metaObj?.optString("releaseNotes", "")?.trim().orEmpty()
@@ -760,12 +1012,7 @@ object AppUpdateHelper {
             }
         }
 
-        val labelVer = buildVersionLabel(remVersionName, remCode)
-        val statusMsg = if (hasUpdate) {
-            if (realCommitCount == 1) "1 neuer Commit verfügbar: $labelVer" else "$realCommitCount neue Commits verfügbar: $labelVer"
-        } else {
-            "Du nutzt bereits den aktuellsten Stand ($curName · Build $curCode)."
-        }
+        val statusMsg = buildHonestStatusMessage(hasUpdate, remVersionName, remCode, publishedBerlin, sourceLabel, nowMs)
 
         return AndroidUpdateState(
             ok = true,
@@ -794,60 +1041,46 @@ object AppUpdateHelper {
     }
 
     /**
-     * Findet die NEUESTE GUELTIGE Release-Version:
-     * - Prueft die letzten 8 GitHub-Releases (ohne Cache): ist das neueste kaputt/ohne APK/ohne SHA-256,
-     *   faellt der Updater auf den naechsten gueltigen Stand zurueck statt zu blockieren!
-     * - Bei HTTP-Fehlern ODER fehlenden APK/Metadaten greift zusaetzlich der Direkt-Fallback (release-meta.json).
+     * Findet die NEUESTE GUELTIGE Release-Version ohne Cache:
+     * - Prueft IMMER sowohl die cache-gebustete Direkt-release-meta.json (Zero-Rate-Limit)
+     *   als auch die letzten 8 GitHub-Releases ueber die API und waehlt den hoechsten GUELTIGEN versionCode!
+     * - So kann weder ein kurzzeitig veralteter API-Edge-Cache noch ein Mobilfunk-NAT HTTP 403
+     *   ein frisch veroeffentlichtes Release (z. B. Build 11/12) verstecken.
      */
     private fun fetchLatestValidGithubReleaseApk(curName: String, curCode: Long, nowMs: Long): AndroidUpdateState {
-        return try {
+        val directCandidate = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
+        var apiBest: AndroidUpdateState? = null
+        var firstFailure: AndroidUpdateState? = null
+        var apiHttpError: AndroidUpdateState? = null
+
+        try {
             val listConn = openHttpGet(GITHUB_RELEASES_LIST_API)
             val httpCode = listConn.responseCode
             if (httpCode in 200..299) {
                 val rawList = listConn.inputStream.bufferedReader().use { it.readText() }
                 listConn.disconnect()
                 val arr = JSONArray(rawList)
-                var firstFailure: AndroidUpdateState? = null
-                var bestValid: AndroidUpdateState? = null
                 for (i in 0 until arr.length()) {
                     val relObj = arr.optJSONObject(i) ?: continue
                     if (relObj.optBoolean("draft", false)) continue
                     val cand = parseGithubReleaseJsonToCandidate(relObj, curName, curCode, nowMs)
                     val isComplete = cand.ok && (!cand.hasUpdate || validateMandatoryIntegrityMetadata(cand) == null)
                     if (isComplete) {
-                        if (bestValid == null || cand.remoteVersionCode > bestValid.remoteVersionCode) {
-                            bestValid = cand
+                        if (apiBest == null || cand.remoteVersionCode > apiBest.remoteVersionCode) {
+                            apiBest = cand
                         }
                     } else if (firstFailure == null) {
                         firstFailure = cand
                     }
                 }
-                if (bestValid != null) return bestValid
-
-                // API antwortete, aber APK/Metadaten fehlten -> Direkt-Fallback versuchen!
-                val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
-                if (directFallback != null) return directFallback
-
-                return firstFailure ?: AndroidUpdateState(
-                    ok = false,
-                    currentVersionName = curName,
-                    currentVersionCode = curCode,
-                    currentCommitSha = BuildConfig.APP_GIT_COMMIT,
-                    sourceLabel = "GitHub Releases",
-                    statusMessage = "Kein gültiges Release verfügbar.",
-                    errorMessage = "Kein gültiges Update gefunden: Auf GitHub liegt aktuell kein Release mit vollständiger APK und SHA-256-Prüfsumme vor. Nächster Schritt: In wenigen Minuten erneut prüfen oder Release-Seite im Browser öffnen.",
-                    checkedAtMillis = nowMs
-                )
             } else {
                 listConn.disconnect()
-                val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
-                if (directFallback != null) return directFallback
                 val errText = when (httpCode) {
-                    403 -> "Update-Prüfung vorübergehend begrenzt (HTTP 403). Ursache: GitHub-API-Limit kurzzeitig erreicht und Direkt-Abruf nicht erreichbar. Nächster Schritt: In wenigen Minuten erneut auf „Auf Updates prüfen“ tippen oder im Browser öffnen."
-                    404 -> "Kein Release gefunden (HTTP 404). Ursache: Auf GitHub ist noch kein veröffentlichtes Release hinterlegt. Nächster Schritt: Release im Repository prüfen und danach erneut suchen."
-                    else -> "Update-Prüfung fehlgeschlagen (HTTP $httpCode). Ursache: GitHub-Server hat die Anfrage abgelehnt. Nächster Schritt: Internetverbindung prüfen und in einer Minute erneut versuchen."
+                    403 -> "Update-Prüfung vorübergehend begrenzt (HTTP 403). Ursache: GitHub-API-Limit kurzzeitig erreicht und Direkt-Abruf nicht erreichbar. Nächster Schritt: In wenigen Minuten erneut auf „Auf Updates prüfen“ tippen oder Release-Seite im Browser öffnen."
+                    404 -> "Kein Release gefunden (HTTP 404). Ursache: Auf GitHub ist noch kein veröffentlichtes Release hinterlegt. Nächster Schritt: Release im Repository prüfen und danach erneut auf „Auf Updates prüfen“ tippen."
+                    else -> "Update-Prüfung fehlgeschlagen (HTTP $httpCode). Ursache: GitHub-Server hat die Anfrage abgelehnt. Nächster Schritt: Internetverbindung prüfen und erneut auf „Auf Updates prüfen“ tippen."
                 }
-                return AndroidUpdateState(
+                apiHttpError = AndroidUpdateState(
                     ok = false,
                     currentVersionName = curName,
                     currentVersionCode = curCode,
@@ -859,9 +1092,7 @@ object AppUpdateHelper {
                 )
             }
         } catch (e: Exception) {
-            val directFallback = fetchLatestFromDirectReleaseMeta(curName, curCode, nowMs)
-            if (directFallback != null) return directFallback
-            AndroidUpdateState(
+            apiHttpError = AndroidUpdateState(
                 ok = false,
                 currentVersionName = curName,
                 currentVersionCode = curCode,
@@ -872,6 +1103,28 @@ object AppUpdateHelper {
                 checkedAtMillis = nowMs
             )
         }
+
+        // Hoechsten gueltigen Stand aus Direkt-release-meta.json und GitHub-API-Liste waehlen!
+        if (directCandidate != null && apiBest != null) {
+            return if (directCandidate.remoteVersionCode > apiBest.remoteVersionCode) {
+                directCandidate
+            } else {
+                apiBest
+            }
+        }
+        if (directCandidate != null) return directCandidate
+        if (apiBest != null) return apiBest
+        if (apiHttpError != null) return apiHttpError
+        return firstFailure ?: AndroidUpdateState(
+            ok = false,
+            currentVersionName = curName,
+            currentVersionCode = curCode,
+            currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+            sourceLabel = "GitHub Releases",
+            statusMessage = "Kein gültiges Release verfügbar.",
+            errorMessage = "Kein gültiges Update gefunden: Auf GitHub liegt aktuell kein Release mit vollständiger APK und SHA-256-Prüfsumme vor. Nächster Schritt: In wenigen Minuten erneut auf „Auf Updates prüfen“ tippen oder Release-Seite im Browser öffnen.",
+            checkedAtMillis = nowMs
+        )
     }
 
     private fun fetchRealCompareCommitCount(baseSha: String, headSha: String): Int {
@@ -1176,9 +1429,13 @@ object AppUpdateHelper {
         // Fall 2: Nutzer kehrt nach gestarteter APK-Installation in die App zurueck
         if (pendingTargetCode > 0L) {
             if (curCode >= pendingTargetCode) {
-                // Erfolgreich aktualisiert!
+                // Erfolgreich aktualisiert! Echten Installations-Zeitstempel dauerhaft sichern.
+                val nowMs = System.currentTimeMillis()
                 cleanupCachedUpdateApks(activity)
                 prefs.edit()
+                    .putLong(KEY_LAST_INSTALLED_AT, nowMs)
+                    .putLong(KEY_LAST_INSTALLED_CODE, curCode)
+                    .putString(KEY_LAST_INSTALLED_NAME, curName)
                     .remove(KEY_PENDING_TARGET_CODE)
                     .remove(KEY_PENDING_TARGET_NAME)
                     .remove(KEY_PENDING_FROM_CODE)
@@ -1189,7 +1446,9 @@ object AppUpdateHelper {
                     .apply()
                 com.example.fitnesskindv6.ai.NotificationHelper.cancelAppUpdateNotification(activity)
 
-                val nowMs = System.currentTimeMillis()
+                val prevCheckedAt = prefs.getLong(KEY_LAST_CHECKED_AT, _updateState.value.lastSuccessfulCheckedAtMillis)
+                val prevCheckedSrc = prefs.getString(KEY_LAST_CHECKED_SOURCE, _updateState.value.lastSuccessfulSourceLabel).orEmpty()
+                val prevPub = prefs.getString(KEY_LAST_REMOTE_PUBLISHED, _updateState.value.publishedAtBerlin).orEmpty()
                 _updateState.value = AndroidUpdateState(
                     ok = true,
                     currentVersionName = curName,
@@ -1199,10 +1458,15 @@ object AppUpdateHelper {
                     remoteVersionCode = curCode,
                     hasUpdate = false,
                     updateCount = 0,
-                    sourceLabel = "Lokal installiert",
-                    publishedAtBerlin = formatBerlinTimestamp(nowMs),
-                    statusMessage = "Update abgeschlossen: Du nutzt jetzt $curName (Build $curCode).",
-                    checkedAtMillis = nowMs
+                    sourceLabel = prevCheckedSrc.ifBlank { "App-Updater Installation" },
+                    publishedAtBerlin = prevPub.ifBlank { formatBerlinTimestamp(nowMs) },
+                    statusMessage = "Update abgeschlossen: Du nutzt jetzt v$curName (Build $curCode), installiert am ${formatBerlinTimestamp(nowMs)}.",
+                    checkedAtMillis = prevCheckedAt,
+                    lastSuccessfulCheckedAtMillis = prevCheckedAt,
+                    lastSuccessfulSourceLabel = prevCheckedSrc,
+                    lastInstalledAtMillis = nowMs,
+                    lastInstalledVersionCode = curCode,
+                    lastInstalledVersionName = curName
                 )
 
                 AlertDialog.Builder(activity)
@@ -1249,15 +1513,22 @@ object AppUpdateHelper {
         }
     }
 
-    fun showUpdaterDialog(activity: AppCompatActivity) {
+    fun showUpdaterDialog(activity: AppCompatActivity, forceManualCheck: Boolean = false) {
+        ensureHydrated(activity)
         MenuFactory.createStandardMenu(activity, R.layout.dialog_app_updater) { view, dialog ->
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseAppUpdaterSheet)
             val tvVer = view.findViewById<TextView>(R.id.tvUpdaterVersionInfo)
+            val tvLiveChecking = view.findViewById<TextView>(R.id.tvUpdaterLiveChecking)
+            val tvLastChecked = view.findViewById<TextView>(R.id.tvUpdaterLastChecked)
+            val tvLastUpdated = view.findViewById<TextView>(R.id.tvUpdaterLastUpdated)
+            val tvNextAutoCheck = view.findViewById<TextView>(R.id.tvUpdaterNextAutoCheck)
+            val tvLatestRelease = view.findViewById<TextView>(R.id.tvUpdaterLatestRelease)
             val tvMeta = view.findViewById<TextView>(R.id.tvUpdaterMetaInfo)
             val tvBadge = view.findViewById<TextView>(R.id.tvUpdaterBadgePill)
             val tvStatus = view.findViewById<TextView>(R.id.tvUpdaterStatus)
             val tvChecksum = view.findViewById<TextView>(R.id.tvUpdaterChecksumInfo)
             val tvError = view.findViewById<TextView>(R.id.tvUpdaterErrorBox)
+            val tvSecondaryNote = view.findViewById<TextView>(R.id.tvUpdaterSecondaryNote)
             val layoutPermission = view.findViewById<View>(R.id.layoutUpdaterPermissionCard)
             val tvPermissionText = view.findViewById<TextView>(R.id.tvUpdaterPermissionText)
             val btnOpenPermSettings = view.findViewById<Button>(R.id.btnOpenInstallPermissionSettings)
@@ -1271,6 +1542,7 @@ object AppUpdateHelper {
             val btnOpenBrowser = view.findViewById<Button>(R.id.btnOpenReleaseInBrowser)
 
             var activeDownloadJob: Job? = null
+            var stateCollectJob: Job? = null
             var lastVerifiedApk: File? = null
 
             fun showError(msg: String?) {
@@ -1280,6 +1552,16 @@ object AppUpdateHelper {
                 } else {
                     tvError.text = msg
                     tvError.visibility = View.VISIBLE
+                }
+            }
+
+            fun showSecondaryNote(msg: String?) {
+                if (msg.isNullOrBlank()) {
+                    tvSecondaryNote.visibility = View.GONE
+                    tvSecondaryNote.text = ""
+                } else {
+                    tvSecondaryNote.text = msg
+                    tvSecondaryNote.visibility = View.VISIBLE
                 }
             }
 
@@ -1303,40 +1585,83 @@ object AppUpdateHelper {
                 }
                 tvVer.text = "Installiert: v${st.currentVersionName} (Build ${st.currentVersionCode} · $signLabel)"
 
-                val metaParts = mutableListOf<String>()
-                if (st.sourceLabel.isNotBlank()) metaParts.add("Quelle: ${st.sourceLabel}")
-                val ts = st.publishedAtBerlin.ifBlank { formatBerlinTimestamp(st.checkedAtMillis) }
-                if (ts.isNotBlank()) metaParts.add("Stand: $ts")
-                if (metaParts.isNotEmpty()) {
-                    tvMeta.text = metaParts.joinToString(" · ")
-                    tvMeta.visibility = View.VISIBLE
+                // Live-Hinweis waehrend aktiver Pruefung
+                if (st.isChecking) {
+                    val startStr = formatBerlinTimestampWithSeconds(
+                        if (st.checkingStartedAtMillis > 0L) st.checkingStartedAtMillis else System.currentTimeMillis()
+                    )
+                    val modePart = if (st.checkingModeLabel.isNotBlank()) " · ${st.checkingModeLabel}" else ""
+                    tvLiveChecking.text = "Prüfe gerade … (Start: $startStr$modePart)"
+                    tvLiveChecking.visibility = View.VISIBLE
+                    btnCheck.isEnabled = false
                 } else {
-                    tvMeta.visibility = View.GONE
+                    tvLiveChecking.visibility = View.GONE
+                    if (activeDownloadJob?.isActive != true) {
+                        btnCheck.isEnabled = true
+                    }
                 }
 
+                // 1. Zuletzt ausgelesen (echter gespeicherter Zeitstempel der letzten erfolgreichen Pruefung + Quelle)
+                val lastCheckedMs = maxOf(st.lastSuccessfulCheckedAtMillis, getLastCheckedAtMillis(activity))
+                val lastCheckedSrc = st.lastSuccessfulSourceLabel.ifBlank { getLastCheckedSource(activity) }
+                tvLastChecked.text = if (lastCheckedMs > 0L) {
+                    val srcPart = if (lastCheckedSrc.isNotBlank()) " · Quelle: $lastCheckedSrc" else ""
+                    "Zuletzt ausgelesen: ${formatBerlinTimestamp(lastCheckedMs)}$srcPart"
+                } else {
+                    "Zuletzt ausgelesen: noch keine erfolgreiche Prüfung durchgeführt"
+                }
+
+                // 2. Zuletzt geupdatet (echter Installations-Zeitstempel — nie erfunden)
+                val lastInstMs = maxOf(st.lastInstalledAtMillis, getLastInstalledAtMillis(activity))
+                tvLastUpdated.text = if (lastInstMs > 0L) {
+                    val instBuild = if (st.lastInstalledVersionCode > 0L) {
+                        " (${buildVersionLabel(st.lastInstalledVersionName, st.lastInstalledVersionCode)})"
+                    } else {
+                        ""
+                    }
+                    "Zuletzt geupdatet: ${formatBerlinTimestamp(lastInstMs)}$instBuild · Quelle: App-Updater Installation"
+                } else {
+                    "Zuletzt geupdatet: noch kein Update über den Updater installiert"
+                }
+
+                // 3. Naechster automatischer Check (ehrlich ohne falsche Genauigkeit)
+                tvNextAutoCheck.text = "Nächster automatischer Check: ${buildNextAutoCheckLabel(activity)}"
+
+                // 4. Neuestes gefundenes Release (Version, Build, Veroeffentlichungszeitpunkt, Quelle)
+                tvLatestRelease.text = if (st.remoteVersionCode > 0L) {
+                    val relVer = buildVersionLabel(st.remoteVersionName, st.remoteVersionCode)
+                    val pubPart = if (st.publishedAtBerlin.isNotBlank()) " · veröffentlicht: ${st.publishedAtBerlin}" else ""
+                    val srcPart = if (lastCheckedSrc.isNotBlank()) " · Quelle: $lastCheckedSrc" else ""
+                    "Neuestes gefundenes Release: $relVer$pubPart$srcPart"
+                } else {
+                    "Neuestes gefundenes Release: noch kein Release erfolgreich ausgelesen"
+                }
+
+                tvMeta.visibility = View.GONE
+
                 tvStatus.text = st.statusMessage
-                val integrityErr = if (st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
+                val integrityErr = if (st.ok && st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
                     validateMandatoryIntegrityMetadata(st)
                 } else {
                     null
                 }
                 val primaryErr = st.errorMessage.takeIf { !st.ok || it.isNotBlank() } ?: integrityErr
-                val combinedErr = listOfNotNull(
-                    primaryErr?.takeIf { it.isNotBlank() },
-                    st.firestoreErrorNote.takeIf { it.isNotBlank() }
-                ).joinToString("\n\n")
-                showError(combinedErr.ifBlank { null })
+                showError(primaryErr?.takeIf { it.isNotBlank() })
+                // Firestore-Zweitquellen-Hinweis getrennt vom roten Primaerfehler zeigen, damit GitHub nie blockiert wirkt
+                showSecondaryNote(if (st.ok) st.firestoreErrorNote.takeIf { it.isNotBlank() } else null)
                 refreshPermissionCard()
 
-                if (st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
+                if (st.ok && st.hasUpdate && st.remoteVersionCode > st.currentVersionCode) {
                     val count = maxOf(1, st.updateCount)
                     tvBadge.text = if (count > 99) "99+" else count.toString()
                     tvBadge.visibility = View.VISIBLE
                     btnInstall.visibility = if (st.apkDownloadUrl.isNotBlank()) View.VISIBLE else View.GONE
-                    btnInstall.text = if (isSignatureSwitchNeededBeforeDownload(activity, st)) {
-                        "Signaturwechsel-Hinweis öffnen"
-                    } else {
-                        "Update installieren"
+                    if (activeDownloadJob?.isActive != true) {
+                        btnInstall.text = if (isSignatureSwitchNeededBeforeDownload(activity, st)) {
+                            "Signaturwechsel-Hinweis öffnen"
+                        } else {
+                            "Update installieren"
+                        }
                     }
                     btnOpenBrowser.visibility = View.VISIBLE
                 } else {
@@ -1350,17 +1675,17 @@ object AppUpdateHelper {
                 if (sha256HexRegex.matches(st.apkSha256.trim())) {
                     val s = st.apkSha256.trim()
                     checkParts.add("SHA-256: ${s.take(12)}…${s.takeLast(8)}")
-                } else if (st.hasUpdate) {
+                } else if (st.ok && st.hasUpdate) {
                     checkParts.add("SHA-256: fehlt/ungültig")
                 }
-                if (checkParts.isNotEmpty() && st.hasUpdate) {
+                if (checkParts.isNotEmpty() && st.ok && st.hasUpdate) {
                     tvChecksum.text = checkParts.joinToString(" · ")
                     tvChecksum.visibility = View.VISIBLE
                 } else {
                     tvChecksum.visibility = View.GONE
                 }
 
-                if (st.releaseNotes.isNotBlank() && st.hasUpdate) {
+                if (st.releaseNotes.isNotBlank() && st.ok && st.hasUpdate) {
                     tvNotes.text = st.releaseNotes
                     tvNotes.visibility = View.VISIBLE
                 } else {
@@ -1375,26 +1700,39 @@ object AppUpdateHelper {
                     }
                 }
             }
+
+            // Live-Updates im offenen Dialog: jede manuelle ODER automatische Pruefung aktualisiert sofort!
+            stateCollectJob = activity.lifecycleScope.launch {
+                updateState.collectLatest { st ->
+                    if (dialog.isShowing) {
+                        renderState(st)
+                    }
+                }
+            }
+
             dialog.setOnDismissListener {
                 activeDownloadJob?.cancel()
+                stateCollectJob?.cancel()
                 activePermissionRefreshCallback = null
             }
 
             renderState(_updateState.value)
 
-            fun runUpdateSearch() {
+            fun runUpdateSearch(isManual: Boolean) {
                 if (activeDownloadJob?.isActive == true) return
                 btnCheck.isEnabled = false
                 btnInstall.isEnabled = false
-                showError(null)
-                tvStatus.text = "Prüfe GitHub-Releases auf neue Builds…"
                 layoutProgress.visibility = View.VISIBLE
-                tvProgressPhase.text = "Prüfe Release-Metadaten & Commits (ohne Cache)…"
+                tvProgressPhase.text = if (isManual) {
+                    "Prüfe GitHub Releases & release-meta.json (sofort, ohne Cache)…"
+                } else {
+                    "Prüfe GitHub Releases (ohne Cache)…"
+                }
                 tvProgressPercent.text = "…"
                 energyBar.setProgressState(18, true)
 
                 activity.lifecycleScope.launch {
-                    val res = checkForUpdatesNow(activity)
+                    val res = checkForUpdatesNow(activity, isManual = isManual, fromWorker = false)
                     renderState(res)
                     energyBar.setProgressState(if (res.ok) 100 else 0, false)
                     layoutProgress.postDelayed({
@@ -1513,7 +1851,8 @@ object AppUpdateHelper {
                 openReleaseInBrowserSafe(targetUrl)
             }
 
-            btnCheck.setOnClickListener { runUpdateSearch() }
+            // Manuelle Pruefung startet IMMER sofort ohne Cache und ohne Cooldown — auch direkt zweimal hintereinander!
+            btnCheck.setOnClickListener { runUpdateSearch(isManual = true) }
 
             btnInstall.setOnClickListener {
                 // Laufenden Download abbrechen
@@ -1529,7 +1868,7 @@ object AppUpdateHelper {
                 }
 
                 val st = _updateState.value
-                if (!st.hasUpdate || st.remoteVersionCode <= st.currentVersionCode) {
+                if (!st.ok || !st.hasUpdate || st.remoteVersionCode <= st.currentVersionCode) {
                     showError("Kein neueres Update verfügbar (installiert: Build ${st.currentVersionCode}). Nächster Schritt: Bei Bedarf erneut auf „Auf Updates prüfen“ tippen.")
                     return@setOnClickListener
                 }
@@ -1575,9 +1914,21 @@ object AppUpdateHelper {
 
             btnClose?.setOnClickListener {
                 activeDownloadJob?.cancel()
+                stateCollectJob?.cancel()
                 dialog.dismiss()
             }
-            runUpdateSearch()
+
+            // Beim Oeffnen: bei direkter Suche (z. B. Benachrichtigungen-Menue) immer sofort manuell pruefen;
+            // beim normalen Oeffnen automatisch pruefen, falls noch keine Auslese vorliegt oder die letzte erfolgreiche Auslese aelter als 15 Min. ist.
+            if (forceManualCheck) {
+                runUpdateSearch(isManual = true)
+            } else {
+                val lastSuccessMs = getLastCheckedAtMillis(activity)
+                val isStale = lastSuccessMs <= 0L || (System.currentTimeMillis() - lastSuccessMs) >= START_STALE_INTERVAL_MS
+                if (isStale) {
+                    runUpdateSearch(isManual = false)
+                }
+            }
         }.show()
     }
 }

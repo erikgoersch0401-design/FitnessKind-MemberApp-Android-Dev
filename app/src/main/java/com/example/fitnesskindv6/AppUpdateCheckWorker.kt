@@ -25,7 +25,7 @@ class AppUpdateCheckWorker(
             return Result.success()
         }
         return try {
-            AppUpdateHelper.checkForUpdatesNow(applicationContext)
+            AppUpdateHelper.checkForUpdatesNow(applicationContext, isManual = false, fromWorker = true)
             Result.success()
         } catch (_: Exception) {
             Result.retry()

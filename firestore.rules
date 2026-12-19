@@ -387,24 +387,23 @@ service cloud.firestore {
       );
     }
 
+    function isOptStr(data, field, maxLen) {
+      let v = data.get(field, '');
+      return v is string && v.size() <= maxLen;
+    }
+
     function isValidOptionalBool(data, field) {
-      return !(field in data) || data[field] is bool;
+      return data.get(field, false) is bool;
     }
 
     function isValidOptionalInt(data, field, minVal, maxVal) {
-      return !(field in data) || (
-        data[field] is int &&
-        data[field] >= minVal &&
-        data[field] <= maxVal
-      );
+      let v = data.get(field, minVal);
+      return v is int && v >= minVal && v <= maxVal;
     }
 
     function isValidOptionalNumber(data, field, minVal, maxVal) {
-      return !(field in data) || (
-        data[field] is number &&
-        data[field] >= minVal &&
-        data[field] <= maxVal
-      );
+      let v = data.get(field, minVal);
+      return v is number && v >= minVal && v <= maxVal;
     }
 
     function isValidTimestampOrMillis(val) {
@@ -412,7 +411,8 @@ service cloud.firestore {
     }
 
     function isValidOptionalTimestampOrMillis(data, field) {
-      return !(field in data) || isValidTimestampOrMillis(data[field]);
+      let v = data.get(field, 0);
+      return v is timestamp || (v is int && v >= 0);
     }
 
     function isValidUrl(url) {
@@ -422,10 +422,11 @@ service cloud.firestore {
     }
 
     function isValidOptionalUrlOrEmpty(data, field) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidUrl(data[field])
+      let v = data.get(field, '');
+      return v is string && (
+        v == '' || (
+          v.size() <= 2048 &&
+          v.matches('^https?://.*')
         )
       );
     }
@@ -437,22 +438,22 @@ service cloud.firestore {
     }
 
     function isValidOptionalHttpsUrlOrEmpty(data, field, maxLen) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidHttpsUrl(data[field], maxLen)
+      let v = data.get(field, '');
+      return v is string && (
+        v == '' || (
+          v.size() <= maxLen &&
+          v.matches('^https://.*')
         )
       );
     }
 
     function isValidOptionalSecretManagerRef(data, field) {
-      return !(field in data) || (
-        data[field] is string &&
-        data[field].size() <= 256 && (
-          data[field] == '' ||
-          data[field].matches('^projects/[A-Za-z0-9_-]+/secrets/[A-Za-z0-9_-]+(/versions/[A-Za-z0-9_-]+)?$')
-        )
-      );
+      let v = data.get(field, '');
+      return v is string &&
+        v.size() <= 256 && (
+          v == '' ||
+          v.matches('^projects/[A-Za-z0-9_-]+/secrets/[A-Za-z0-9_-]+(/versions/[A-Za-z0-9_-]+)?$')
+        );
     }
 
     function isValidEmail(email) {
@@ -463,10 +464,12 @@ service cloud.firestore {
     }
 
     function isValidOptionalEmailOrEmpty(data, field) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidEmail(data[field])
+      let v = data.get(field, '');
+      return v is string && (
+        v == '' || (
+          v.size() >= 5 &&
+          v.size() <= 254 &&
+          v.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$')
         )
       );
     }
@@ -476,7 +479,8 @@ service cloud.firestore {
     }
 
     function isValidOptionalList(data, field, maxSize) {
-      return !(field in data) || isValidList(data[field], maxSize);
+      let v = data.get(field, []);
+      return v is list && v.size() <= maxSize;
     }
 
     // PCI-DSS Guard: Strictly forbids storing raw credit/debit card numbers or CVV/CVC anywhere
@@ -787,15 +791,7 @@ service cloud.firestore {
 
     function isValidBitMeTariffLimitsMap(mapData) {
       return mapData is map &&
-        mapData.keys().size() <= 30 &&
-        hasNoForbiddenPaymentCardFields(mapData) &&
-        hasNoRawSecretFields(mapData) &&
-        hasNoFullIbanField(mapData) &&
-        !mapData.keys().hasAny([
-          'apiKey', 'token', 'accessToken', 'botToken',
-          'meshyApiKey', 'tripoApiKey', 'password',
-          'secretRefMeshy', 'secretRefTripo'
-        ]) &&
+        mapData.keys().hasOnly(['standard', 'basic', 'premium', 'vip']) &&
         isValidOptionalInt(mapData, 'standard', 0, 50) &&
         isValidOptionalInt(mapData, 'basic', 0, 50) &&
         isValidOptionalInt(mapData, 'premium', 0, 50) &&
@@ -803,14 +799,7 @@ service cloud.firestore {
     }
 
     function isValidBitMeRenderProviderConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny([
-          'apiKey', 'secretKey', 'token', 'accessToken', 'botToken',
-          'webhookSecret', 'meshyApiKey', 'tripoApiKey', 'password'
-        ]) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'contractVersion', 'activeMotor', 'enabled', 'killSwitch', 'workerBaseUrl',
           'stylizeEnabled', 'stylizeModel', 'stylizeRegion', 'monthlyLimitDefault',
           'tariffLimits', 'globalMonthlyBudgetEur', 'estimatedCostPerJobEur',
@@ -821,47 +810,39 @@ service cloud.firestore {
         ]) &&
         hasRequiredFields(['updatedAt']) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'contractVersion', 0, 32) &&
+        isOptStr(data, 'contractVersion', 32) &&
         (!('activeMotor' in data) || data.activeMotor in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2']) &&
         isValidOptionalBool(data, 'enabled') &&
         isValidOptionalBool(data, 'killSwitch') &&
         isValidOptionalHttpsUrlOrEmpty(data, 'workerBaseUrl', 512) &&
         isValidOptionalBool(data, 'stylizeEnabled') &&
-        isValidOptionalString(data, 'stylizeModel', 0, 120) &&
-        isValidOptionalString(data, 'stylizeRegion', 0, 64) &&
+        isOptStr(data, 'stylizeModel', 120) &&
+        isOptStr(data, 'stylizeRegion', 64) &&
         isValidOptionalInt(data, 'monthlyLimitDefault', 0, 50) &&
         (!('tariffLimits' in data) || isValidBitMeTariffLimitsMap(data.tariffLimits)) &&
         isValidOptionalNumber(data, 'globalMonthlyBudgetEur', 0, 100000) &&
         isValidOptionalNumber(data, 'estimatedCostPerJobEur', 0, 100) &&
         (!('motorAPreferred' in data) || data.motorAPreferred in ['', 'meshy', 'tripo']) &&
-        isValidOptionalString(data, 'motorBStatus', 0, 64) &&
+        isOptStr(data, 'motorBStatus', 64) &&
         isValidOptionalSecretManagerRef(data, 'secretRefMeshy') &&
         isValidOptionalSecretManagerRef(data, 'secretRefTripo') &&
-        isValidOptionalString(data, 'provider', 0, 64) &&
+        isOptStr(data, 'provider', 64) &&
         isValidOptionalHttpsUrlOrEmpty(data, 'endpointUrl', 512) &&
-        isValidOptionalString(data, 'modelName', 0, 120) &&
-        isValidOptionalString(data, 'maskedKey', 0, 64) &&
-        isValidOptionalString(data, 'status', 0, 80) &&
-        isValidOptionalString(data, 'updatedAtBerlin', 0, 64) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
-        isValidOptionalString(data, 'providerId', 0, 64) &&
-        isValidOptionalString(data, 'providerLabel', 0, 120) &&
+        isOptStr(data, 'modelName', 120) &&
+        isOptStr(data, 'maskedKey', 64) &&
+        isOptStr(data, 'status', 80) &&
+        isOptStr(data, 'updatedAtBerlin', 64) &&
+        isOptStr(data, 'updatedBy', 140) &&
+        isOptStr(data, 'providerId', 64) &&
+        isOptStr(data, 'providerLabel', 120) &&
         isValidOptionalBool(data, 'connected') &&
         isValidOptionalBool(data, 'hasApiKey') &&
-        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
+        isOptStr(data, 'apiKeyMasked', 64) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
     function isValidBitMeGeneratorPublicConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny([
-          'apiKey', 'secretKey', 'token', 'accessToken', 'botToken',
-          'webhookSecret', 'meshyApiKey', 'tripoApiKey', 'password',
-          'secretRefMeshy', 'secretRefTripo'
-        ]) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'contractVersion', 'enabled', 'killSwitch', 'workerBaseUrl',
           'activeMotor', 'activeMotorLabel', 'stylizeEnabled',
           'monthlyLimitDefault', 'tariffLimits', 'privacyNoticeText',
@@ -870,20 +851,20 @@ service cloud.firestore {
         hasRequiredFields([
           'enabled', 'killSwitch', 'stylizeEnabled', 'monthlyLimitDefault', 'updatedAt'
         ]) &&
-        isValidOptionalString(data, 'contractVersion', 0, 32) &&
+        isOptStr(data, 'contractVersion', 32) &&
         data.enabled is bool &&
         data.killSwitch is bool &&
         isValidOptionalHttpsUrlOrEmpty(data, 'workerBaseUrl', 512) &&
         (!('activeMotor' in data) || data.activeMotor in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2']) &&
-        isValidOptionalString(data, 'activeMotorLabel', 0, 120) &&
+        isOptStr(data, 'activeMotorLabel', 120) &&
         data.stylizeEnabled is bool &&
         data.monthlyLimitDefault is int &&
         data.monthlyLimitDefault >= 0 &&
         data.monthlyLimitDefault <= 50 &&
         (!('tariffLimits' in data) || isValidBitMeTariffLimitsMap(data.tariffLimits)) &&
-        isValidOptionalString(data, 'privacyNoticeText', 0, 1200) &&
+        isOptStr(data, 'privacyNoticeText', 1200) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'updatedAtBerlin', 0, 64) &&
+        isOptStr(data, 'updatedAtBerlin', 64) &&
         (
           !('updatedBy' in data) || (
             data.updatedBy is string &&
@@ -1573,10 +1554,7 @@ service cloud.firestore {
 
     // 17. Admin Config (Brand Profile, Legal Texts & Studio Bank) + Brand Audit Log
     function isValidBrandProfile(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'companyName', 'legalForm', 'legalFormCustom', 'effectiveLegalForm',
           'fullLegalName', 'shortName', 'street', 'houseNumber', 'zipCode', 'city',
           'address', 'phone', 'email', 'website', 'managingDirector',
@@ -1588,32 +1566,32 @@ service cloud.firestore {
         hasRequiredFields(['shortName', 'updatedAt']) &&
         validStringLength(data, 'shortName', 1, 120) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'companyName', 0, 160) &&
-        isValidOptionalString(data, 'legalForm', 0, 80) &&
-        isValidOptionalString(data, 'legalFormCustom', 0, 80) &&
-        isValidOptionalString(data, 'effectiveLegalForm', 0, 80) &&
-        isValidOptionalString(data, 'fullLegalName', 0, 240) &&
-        isValidOptionalString(data, 'street', 0, 160) &&
-        isValidOptionalString(data, 'houseNumber', 0, 24) &&
-        isValidOptionalString(data, 'zipCode', 0, 20) &&
-        isValidOptionalString(data, 'city', 0, 120) &&
-        isValidOptionalString(data, 'address', 0, 300) &&
-        isValidOptionalString(data, 'phone', 0, 64) &&
+        isOptStr(data, 'companyName', 160) &&
+        isOptStr(data, 'legalForm', 80) &&
+        isOptStr(data, 'legalFormCustom', 80) &&
+        isOptStr(data, 'effectiveLegalForm', 80) &&
+        isOptStr(data, 'fullLegalName', 240) &&
+        isOptStr(data, 'street', 160) &&
+        isOptStr(data, 'houseNumber', 24) &&
+        isOptStr(data, 'zipCode', 20) &&
+        isOptStr(data, 'city', 120) &&
+        isOptStr(data, 'address', 300) &&
+        isOptStr(data, 'phone', 64) &&
         isValidOptionalEmailOrEmpty(data, 'email') &&
         isValidOptionalUrlOrEmpty(data, 'website') &&
-        isValidOptionalString(data, 'managingDirector', 0, 160) &&
-        isValidOptionalString(data, 'commercialRegister', 0, 160) &&
-        isValidOptionalString(data, 'vatId', 0, 64) &&
-        isValidOptionalString(data, 'openingHours', 0, 1000) &&
-        isValidOptionalString(data, 'socialInstagram', 0, 200) &&
-        isValidOptionalString(data, 'socialTiktok', 0, 200) &&
-        isValidOptionalString(data, 'socialFacebook', 0, 200) &&
-        isValidOptionalString(data, 'socialYoutube', 0, 200) &&
+        isOptStr(data, 'managingDirector', 160) &&
+        isOptStr(data, 'commercialRegister', 160) &&
+        isOptStr(data, 'vatId', 64) &&
+        isOptStr(data, 'openingHours', 1000) &&
+        isOptStr(data, 'socialInstagram', 200) &&
+        isOptStr(data, 'socialTiktok', 200) &&
+        isOptStr(data, 'socialFacebook', 200) &&
+        isOptStr(data, 'socialYoutube', 200) &&
         isValidOptionalBool(data, 'syncToBriefkopf') &&
         isValidOptionalList(data, 'mediaItems', 200) &&
-        isValidOptionalString(data, 'primaryMediaId', 0, 128) &&
+        isOptStr(data, 'primaryMediaId', 128) &&
         isValidOptionalUrlOrEmpty(data, 'primaryMediaUrl') &&
-        isValidOptionalString(data, 'primaryMediaType', 0, 32) &&
+        isOptStr(data, 'primaryMediaType', 32) &&
         (
           !('updatedBy' in data) || (
             data.updatedBy is string &&
@@ -1626,10 +1604,7 @@ service cloud.firestore {
     }
 
     function isValidLegalTextsConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
+      return hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
         hasRequiredFields(['texts', 'updatedAt']) &&
         data.texts is map &&
         data.texts.keys().size() <= 15 &&
@@ -1713,16 +1688,13 @@ service cloud.firestore {
     }
 
     function isValidBrandAuditLog(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields(['timestamp', 'action', 'actorUid', 'actorName', 'details']) &&
+      return hasOnlyAllowedFields(['timestamp', 'action', 'actorUid', 'actorName', 'details']) &&
         hasRequiredFields(['timestamp', 'action', 'actorUid', 'actorName']) &&
         isValidTimestampOrMillis(data.timestamp) &&
         validStringLength(data, 'action', 1, 80) &&
         validStringLength(data, 'actorUid', 1, 128) &&
         validStringLength(data, 'actorName', 1, 140) &&
-        isValidOptionalString(data, 'details', 0, 1500);
+        isOptStr(data, 'details', 1500);
     }
 
     // 18. Email Outbox (Staff Queue, Admin Update/Delete, Strict Schema)
@@ -1760,21 +1732,18 @@ service cloud.firestore {
 
     // 19. Cloud BitMe Studio Templates (Standard User Read, Admin Write; Zero Secrets/Card/IBAN)
     function isValidBitMeTemplate(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'name', 'promptUsed', 'imageUrl', 'storagePath', 'ext',
           'version', 'license', 'config', 'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['name', 'updatedAt']) &&
         validStringLength(data, 'name', 1, 120) &&
-        isValidOptionalString(data, 'promptUsed', 0, 600) &&
+        isOptStr(data, 'promptUsed', 600) &&
         isValidOptionalUrlOrEmpty(data, 'imageUrl') &&
-        isValidOptionalString(data, 'storagePath', 0, 300) &&
+        isOptStr(data, 'storagePath', 300) &&
         (!('ext' in data) || data.ext in ['png', 'gif', 'webp']) &&
         isValidOptionalNumber(data, 'version', 1, 10000) &&
-        isValidOptionalString(data, 'license', 0, 200) &&
+        isOptStr(data, 'license', 200) &&
         (
           !('config' in data) || (
             data.config is map &&
@@ -2577,10 +2546,8 @@ service cloud.firestore {
       // Secret Manager refs & masked status metadata only (raw API keys/tokens strictly forbidden).
       allow read: if isAdmin();
       allow create: if isAdmin() &&
-        hasNoRawSecretFields(request.resource.data) &&
         isValidBitMeRenderProviderConfig(request.resource.data);
       allow update: if isAdmin() &&
-        hasNoRawSecretFields(request.resource.data) &&
         isValidBitMeRenderProviderConfig(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt']);
       allow delete: if false;

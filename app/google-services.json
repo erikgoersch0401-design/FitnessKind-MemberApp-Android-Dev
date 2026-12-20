@@ -12,7 +12,12 @@
           "package_name": "com.example.fitnesskindv6"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "528142173067-cp8kmf2h2dp6b90r8gfq2v9f1il5pq3p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyA-BqT_6Gdbc4iUvXGO1Yk9QtaezmeoBEQ"
@@ -20,7 +25,41 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "528142173067-cp8kmf2h2dp6b90r8gfq2v9f1il5pq3p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:528142173067:android:f1d69b014ff3106a05658e",
+        "android_client_info": {
+          "package_name": "de.fitnesskind.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "528142173067-cp8kmf2h2dp6b90r8gfq2v9f1il5pq3p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA-BqT_6Gdbc4iUvXGO1Yk9QtaezmeoBEQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "528142173067-cp8kmf2h2dp6b90r8gfq2v9f1il5pq3p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

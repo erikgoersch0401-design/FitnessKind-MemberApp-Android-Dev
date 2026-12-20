@@ -1709,14 +1709,25 @@ object MenuHelper {
                 if (sGps.isChecked) {
                     sGps.isChecked = false
                     val perms = mutableListOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION)
-                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) perms.add(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    if (!BuildConfig.IS_PLAY_STORE_BUILD && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        perms.add(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    }
                     locationLauncher.launch(perms.toTypedArray())
                 } else {
                     sharedPrefs.edit().putBoolean("gps_checkin_enabled", false).apply()
-                    activity.stopService(Intent(activity, GpsWelcomeService::class.java))
+                    if (!BuildConfig.IS_PLAY_STORE_BUILD) {
+                        try {
+                            activity.stopService(Intent(activity, GpsWelcomeService::class.java))
+                        } catch (_: Exception) {}
+                    }
                     fusedLocationClient.removeLocationUpdates(locationCallback)
                     layoutLocation?.visibility = View.GONE
                 }
+            }
+
+            val btnDeleteOwnAccount = view.findViewById<Button>(R.id.btnDeleteOwnAccount)
+            btnDeleteOwnAccount?.setOnClickListener {
+                showDeleteOwnAccountFlow(activity, dialog)
             }
 
             dialog.setOnDismissListener {
@@ -1725,6 +1736,74 @@ object MenuHelper {
             }
             btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()
+    }
+
+    private fun showDeleteOwnAccountFlow(activity: AppCompatActivity, parentDialog: android.app.Dialog) {
+        val currentFbUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+        if (currentFbUser == null) {
+            Toast.makeText(activity, "Bitte melde dich zuerst an, um dein Konto zu löschen.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val input = EditText(activity).apply {
+            hint = "LÖSCHEN eingeben"
+            setSingleLine(true)
+        }
+        val container = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (18 * activity.resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(activity)
+            .setTitle("Konto dauerhaft löschen?")
+            .setMessage(
+                "Folgende Daten werden sofort und unwiderruflich gelöscht:\n" +
+                    "• Dein FitnessKind-Login und dein Nutzerprofil\n" +
+                    "• Deine Trainingspläne, Verläufe und Benachrichtigungen\n" +
+                    "• Dein Profilbild sowie BitMe-Selfies und Renders\n\n" +
+                    "Hinweis: Bestehende Studioverträge und gesetzliche Rechnungsbelege beim Studio bleiben unberührt.\n\n" +
+                    "Tippe zur Bestätigung das Wort LÖSCHEN ein:"
+            )
+            .setView(container)
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Unwiderruflich löschen") { _, _ ->
+                val typed = input.text?.toString()?.trim().orEmpty()
+                if (!typed.equals("LÖSCHEN", ignoreCase = true) && !typed.equals("LOESCHEN", ignoreCase = true)) {
+                    Toast.makeText(activity, "Abbruch: Bitte exakt LÖSCHEN eingeben.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                Toast.makeText(activity, "Konto wird gelöscht…", Toast.LENGTH_SHORT).show()
+                activity.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                    val result = FitnessKindAuthBridge.deleteOwnAccount(typed)
+                    if (result.ok) {
+                        try {
+                            val db = AppDatabase.getDatabase(activity)
+                            db.userDao().getCurrentUser()?.let { db.userDao().deleteUser(it) }
+                        } catch (_: Exception) {}
+                        try {
+                            activity.getSharedPreferences("login_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+                            activity.getSharedPreferences("gps_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+                        } catch (_: Exception) {}
+                        try {
+                            com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                        } catch (_: Exception) {}
+                        activity.runOnUiThread {
+                            try { parentDialog.dismiss() } catch (_: Exception) {}
+                            Toast.makeText(activity, result.errorGerman.ifBlank { "Dein Konto wurde dauerhaft gelöscht." }, Toast.LENGTH_LONG).show()
+                            val intent = Intent(activity, LoginActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                            }
+                            activity.startActivity(intent)
+                            activity.finish()
+                        }
+                    } else {
+                        activity.runOnUiThread {
+                            Toast.makeText(activity, result.errorGerman.ifBlank { "Kontolöschung fehlgeschlagen." }, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun updateAddressFromLocation(activity: AppCompatActivity, location: android.location.Location, tv: TextView?) {

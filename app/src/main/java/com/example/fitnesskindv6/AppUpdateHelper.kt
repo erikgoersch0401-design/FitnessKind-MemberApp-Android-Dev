@@ -587,6 +587,26 @@ object AppUpdateHelper {
         ensureHydrated(context)
         val (curName, curCode) = getInstalledVersion(context)
         val nowMs = System.currentTimeMillis()
+        if (BuildConfig.IS_PLAY_STORE_BUILD) {
+            val playState = AndroidUpdateState(
+                ok = true,
+                currentVersionName = curName,
+                currentVersionCode = curCode,
+                currentCommitSha = BuildConfig.APP_GIT_COMMIT,
+                remoteVersionName = curName,
+                remoteVersionCode = curCode,
+                hasUpdate = false,
+                updateCount = 0,
+                sourceLabel = "Google Play Store",
+                publishedAtBerlin = BuildConfig.APP_BUILT_AT_BERLIN,
+                statusMessage = "Updates für diese Version werden automatisch über den Google Play Store verwaltet.",
+                checkedAtMillis = nowMs,
+                lastSuccessfulCheckedAtMillis = nowMs,
+                lastSuccessfulSourceLabel = "Google Play Store"
+            )
+            _updateState.value = playState
+            return@withContext playState
+        }
         val prefs = context.getSharedPreferences(PREFS_UPDATE_NOTIFY, Context.MODE_PRIVATE)
         val attemptEdit = prefs.edit().putLong(KEY_LAST_ATTEMPT_AT, nowMs)
         if (fromWorker) {
@@ -1387,6 +1407,7 @@ object AppUpdateHelper {
      * 2) Rueckkehr nach Installation -> prueft versionCode und zeigt klare deutsche Rueckmeldung.
      */
     fun handleActivityResumed(activity: AppCompatActivity) {
+        if (BuildConfig.IS_PLAY_STORE_BUILD) return
         if (activity is MainActivity) return
 
         // Laufenden Updater-Dialog live aktualisieren (z. B. nach Rueckkehr aus Android-Einstellung)
@@ -1514,6 +1535,37 @@ object AppUpdateHelper {
     }
 
     fun showUpdaterDialog(activity: AppCompatActivity, forceManualCheck: Boolean = false) {
+        if (BuildConfig.IS_PLAY_STORE_BUILD) {
+            val (curName, curCode) = getInstalledVersion(activity)
+            val builtAt = BuildConfig.APP_BUILT_AT_BERLIN.ifBlank { "Google Play Release" }
+            AlertDialog.Builder(activity)
+                .setTitle("App-Updates (Google Play)")
+                .setMessage(
+                    "Installierte Version: v$curName (Build $curCode)\n" +
+                        "Stand: $builtAt\n" +
+                        "Quelle: Google Play Store (${BuildConfig.APPLICATION_ID})\n\n" +
+                        "Updates für die Play-Store-Version von FitnessKind werden sicher und automatisch über den Google Play Store bereitgestellt."
+                )
+                .setPositiveButton("Im Google Play Store öffnen") { _, _ ->
+                    val pkg = BuildConfig.APPLICATION_ID
+                    try {
+                        activity.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+                        )
+                    } catch (_: Exception) {
+                        try {
+                            activity.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+                            )
+                        } catch (_: Exception) {
+                            Toast.makeText(activity, "Google Play Store konnte nicht geöffnet werden.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                .setNegativeButton("Schließen", null)
+                .show()
+            return
+        }
         ensureHydrated(activity)
         MenuFactory.createStandardMenu(activity, R.layout.dialog_app_updater) { view, dialog ->
             val btnClose = view.findViewById<ImageButton>(R.id.btnCloseAppUpdaterSheet)

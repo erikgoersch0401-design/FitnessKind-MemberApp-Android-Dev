@@ -134,15 +134,12 @@ class JoinActivity : AppCompatActivity() {
     private lateinit var btnMinorOpen: Button
     private lateinit var cbAcceptTerms: CheckBox
 
-    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                selectedImageUri = uri
-                ivProfilePreview.setImageURI(uri)
-                isImageSelected = true
-                validateStep()
-            }
+    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            selectedImageUri = uri
+            ivProfilePreview.setImageURI(uri)
+            isImageSelected = true
+            validateStep()
         }
     }
 
@@ -601,7 +598,7 @@ class JoinActivity : AppCompatActivity() {
         etBic.addTextChangedListener(genericWatcher)
 
         // Step 8
-        findViewById<Button>(R.id.btnSelectImage).setOnClickListener { pickImageLauncher.launch(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)) }
+        findViewById<Button>(R.id.btnSelectImage).setOnClickListener { pickImageLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         findViewById<Button>(R.id.btnDefaultImage).setOnClickListener {
             selectedImageUri = null
             ivProfilePreview.setImageResource(R.drawable.ic_person)

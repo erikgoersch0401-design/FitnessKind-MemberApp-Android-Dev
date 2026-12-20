@@ -2020,10 +2020,14 @@ class CommunityMapActivity : AppCompatActivity() {
                 val camState = if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     "Erlaubt"
                 } else "Nicht freigegeben"
-                val mediaPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
-                val photoState = if (ContextCompat.checkSelfPermission(this, mediaPerm) == PackageManager.PERMISSION_GRANTED) {
-                    "Erlaubt"
-                } else "Nicht freigegeben"
+                val photoState = if (BuildConfig.IS_PLAY_STORE_BUILD) {
+                    "System-Fotoauswahl (kein Dauerzugriff nötig)"
+                } else {
+                    val mediaPerm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+                    if (ContextCompat.checkSelfPermission(this, mediaPerm) == PackageManager.PERMISSION_GRANTED) {
+                        "Erlaubt"
+                    } else "Nicht freigegeben"
+                }
 
                 addInfoCard(
                     root,

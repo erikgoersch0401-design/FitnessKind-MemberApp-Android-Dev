@@ -52,6 +52,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            applicationId = "de.fitnesskind.app"
+            buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "true")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"play_store\"")
+        }
+        create("direct") {
+            dimension = "distribution"
+            applicationId = "com.example.fitnesskindv6"
+            buildConfigField("boolean", "IS_PLAY_STORE_BUILD", "false")
+            buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"github_direct\"")
+        }
+    }
+
     signingConfigs {
         if (hasReleaseKeystore) {
             create("release") {
@@ -69,6 +85,9 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            ndk {
+                debugSymbolLevel = "FULL"
+            }
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }

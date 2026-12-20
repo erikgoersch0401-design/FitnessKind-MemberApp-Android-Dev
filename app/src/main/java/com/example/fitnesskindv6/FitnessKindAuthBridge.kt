@@ -115,14 +115,61 @@ object FitnessKindAuthBridge {
         AuthBridgeLoginResult(ok = true, uid = createdUid, docId = createdUid)
     }
 
-    private fun postJson(urlStr: String, payload: JSONObject): Pair<Int, JSONObject> {
+    suspend fun deleteOwnAccount(confirmText: String): AuthBridgeLoginResult = withContext(Dispatchers.IO) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+            ?: return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "unauthenticated",
+                errorGerman = "Bitte melde dich zuerst an, um dein Konto zu löschen."
+            )
+        val idToken = try {
+            currentUser.getIdToken(true).await()?.token.orEmpty()
+        } catch (e: Exception) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "token_error",
+                errorGerman = "Sitzung konnte nicht bestätigt werden. Bitte kurz neu anmelden und erneut versuchen."
+            )
+        }
+        if (idToken.isBlank()) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "token_empty",
+                errorGerman = "Kein gültiges Anmelde-Token vorhanden."
+            )
+        }
+        val body = JSONObject().apply { put("confirmText", confirmText.trim()) }
+        val (httpCode, json) = postJson("$BASE_URL/api/account/delete", body, bearerToken = idToken)
+        val ok = httpCode in 200..299 && json.optBoolean("ok", false)
+        if (!ok) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = json.optString("reason", "delete_failed"),
+                errorGerman = json.optString("errorGerman", "Kontolöschung fehlgeschlagen (HTTP $httpCode).")
+            )
+        }
+        AuthBridgeLoginResult(
+            ok = true,
+            uid = currentUser.uid,
+            errorGerman = json.optString("messageGerman", "Dein Konto wurde dauerhaft gelöscht.")
+        )
+    }
+
+    private fun postJson(
+        urlStr: String,
+        payload: JSONObject,
+        bearerToken: String = ""
+    ): Pair<Int, JSONObject> {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 20_000
+            readTimeout = 25_000
             doOutput = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (bearerToken.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer $bearerToken")
+            }
         }
         return try {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }

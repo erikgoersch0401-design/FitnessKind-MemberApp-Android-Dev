@@ -97,17 +97,14 @@ class RegisterActivity : AppCompatActivity() {
     private val locationPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
     private val mapPermissionLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) {}
 
-    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val uri = result.data?.data
-            if (uri != null) {
-                selectedImageUri = uri
-                ivProfilePreview.setImageURI(uri)
-                ivProfilePreview.imageTintList = null
-                ivProfilePreview.setPadding(0, 0, 0, 0)
-                isImageSelected = true
-                validateStep()
-            }
+    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            selectedImageUri = uri
+            ivProfilePreview.setImageURI(uri)
+            ivProfilePreview.imageTintList = null
+            ivProfilePreview.setPadding(0, 0, 0, 0)
+            isImageSelected = true
+            validateStep()
         }
     }
 
@@ -234,7 +231,7 @@ class RegisterActivity : AppCompatActivity() {
 
         // Step 5
         findViewById<Button>(R.id.btnSelectImage).setOnClickListener { 
-            pickImageLauncher.launch(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)) 
+            pickImageLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) 
         }
         findViewById<Button>(R.id.btnDefaultImage).setOnClickListener {
             selectedImageUri = null
@@ -444,7 +441,7 @@ class RegisterActivity : AppCompatActivity() {
     }
 
     private fun setupStep4() {
-        findViewById<Button>(R.id.btnSelectImage).setOnClickListener { pickImageLauncher.launch(Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)) }
+        findViewById<Button>(R.id.btnSelectImage).setOnClickListener { pickImageLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         findViewById<Button>(R.id.btnDefaultImage).setOnClickListener {
             selectedImageUri = null
             ivProfilePreview.setImageResource(R.drawable.ic_person)

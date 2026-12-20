@@ -109,7 +109,7 @@
         </activity>
 
         <activity-alias
-            android:name="com.example.fitnesskindv6.HealthConnectRationaleActivity"
+            android:name=".HealthConnectRationaleActivity"
             android:exported="true"
             android:targetActivity=".VitalwerteActivity"
             android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
@@ -174,7 +174,11 @@
         </activity>
 
         <service android:name=".GpsWelcomeService" android:enabled="true" android:exported="false" android:foregroundServiceType="location" />
-        <service android:name=".TrainingService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse" tools:ignore="ForegroundServiceType" />
+        <service android:name=".TrainingService" android:enabled="true" android:exported="false" android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Active workout session timer and rest countdown notification requested by the user" />
+        </service>
         <receiver android:name=".CheckInReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".MorningReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".BootReceiver" android:enabled="true" android:exported="false">

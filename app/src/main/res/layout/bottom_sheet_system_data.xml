@@ -209,4 +209,46 @@
             app:tint="?attr/selected_red" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginVertical="8dp"
+        android:background="?attr/divider_color" />
+
+    <!-- Google Play Pflicht: Selbst-Kontoloeschung -->
+    <LinearLayout
+        android:id="@+id/layoutDeleteAccountSection"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="4dp"
+        android:paddingVertical="8dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Konto &amp; Datenschutz"
+            android:textColor="?attr/text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:text="Du kannst dein FitnessKind-Konto und alle zugehörigen App-Daten jederzeit selbst und dauerhaft löschen."
+            android:textColor="?attr/text_secondary"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnDeleteOwnAccount"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Konto dauerhaft löschen"
+            android:textColor="#DC2626"
+            app:strokeColor="#DC2626" />
+    </LinearLayout>
+
 </LinearLayout>

@@ -168,35 +168,42 @@ jobs:
                   f.write(f"- {n}\n")
           PY
 
-      - name: Build Signed Release APK
+      - name: Build Signed Direct APK & Google Play Store AAB
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          sh gradlew :app:assembleRelease --no-daemon \
+          sh gradlew :app:assembleDirectRelease :app:bundlePlayRelease :app:processPlayReleaseManifest --no-daemon \
             -PappVersionCode="${{ steps.meta.outputs.version_code }}" \
             -PappVersionName="${{ steps.meta.outputs.version_name }}" \
             -PappGitCommit="${{ github.sha }}" \
             -PappBuiltAtBerlin="${{ steps.meta.outputs.built_at_berlin }}"
 
-      - name: Verify 16-KB ELF Alignment, zipalign & Release Signature
+      - name: Verify 16-KB ELF Alignment, zipalign, Release Signature & Play Store Policy
         id: verify
         run: |
           set -e
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK="app/build/outputs/apk/direct/release/app-direct-release.apk"
+          AAB="app/build/outputs/bundle/playRelease/app-play-release.aab"
+          PLAY_MANIFEST="app/build/intermediates/merged_manifests/playRelease/processPlayReleaseManifest/AndroidManifest.xml"
           if [ ! -f "$APK" ]; then
-            echo "ERROR: Release APK not found at $APK"
+            echo "ERROR: Direct Release APK not found at $APK"
             exit 1
           fi
-          ls -lh "$APK"
+          if [ ! -f "$AAB" ]; then
+            echo "ERROR: Play Store Release AAB not found at $AAB"
+            exit 1
+          fi
+          ls -lh "$APK" "$AAB"
 
-          # 1. Verify 16-KB ELF alignment across all .so libraries
-          mkdir -p /tmp/apk_check
+          # 1. Verify 16-KB ELF alignment across all .so libraries in APK & AAB
+          mkdir -p /tmp/apk_check /tmp/aab_check
           unzip -o "$APK" "lib/*" -d /tmp/apk_check >/dev/null 2>&1 || true
+          unzip -o "$AAB" "base/lib/*" -d /tmp/aab_check >/dev/null 2>&1 || true
           FAIL=0
           SO_COUNT=0
-          for so in $(find /tmp/apk_check -name "*.so" 2>/dev/null | sort); do
+          for so in $(find /tmp/apk_check /tmp/aab_check -name "*.so" 2>/dev/null | sort); do
             SO_COUNT=$((SO_COUNT + 1))
             ALIGN=$(readelf -lW "$so" | awk '$1=="LOAD" {print $NF}')
             echo "$so -> LOAD alignments: $ALIGN"
@@ -212,13 +219,28 @@ jobs:
             echo "ERROR: 16-KB ELF alignment check failed!"
             exit 1
           fi
-          echo "16-KB ELF PASS ($SO_COUNT libraries checked)"
+          echo "16-KB ELF PASS ($SO_COUNT libraries checked across APK + AAB)"
 
-          # 2. Verify zipalign -P 16
+          # 2. Verify Play Store merged manifest policy compliance (de.fitnesskind.app, zero forbidden permissions!)
+          if [ ! -f "$PLAY_MANIFEST" ]; then
+            PLAY_MANIFEST=$(find app/build/intermediates/merged_manifests/playRelease -name "AndroidManifest.xml" | head -n 1)
+          fi
+          echo "Checking Play Store Manifest: $PLAY_MANIFEST"
+          grep -q 'package="de.fitnesskind.app"' "$PLAY_MANIFEST" || { echo "ERROR: Play manifest package is not de.fitnesskind.app!"; exit 1; }
+          for forbidden in REQUEST_INSTALL_PACKAGES ACCESS_BACKGROUND_LOCATION FOREGROUND_SERVICE_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO READ_EXTERNAL_STORAGE AD_ID GpsWelcomeService; do
+            if grep -q "$forbidden" "$PLAY_MANIFEST"; then
+              echo "ERROR: Forbidden Play Store permission/component found in playRelease manifest: $forbidden"
+              exit 1
+            fi
+          done
+          grep -q "PROPERTY_SPECIAL_USE_FGS_SUBTYPE" "$PLAY_MANIFEST" || { echo "ERROR: Missing PROPERTY_SPECIAL_USE_FGS_SUBTYPE in playRelease manifest!"; exit 1; }
+          echo "PLAY STORE POLICY MANIFEST CHECK PASS (de.fitnesskind.app, 0 forbidden permissions)"
+
+          # 3. Verify zipalign -P 16 on Direct APK
           BT_DIR=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -n 1)
           "$BT_DIR/zipalign" -c -P 16 -v 4 "$APK" | tail -n 15
 
-          # 3. Verify Release Signature (must NOT be Android Debug and MUST match fixed Release Keystore from v2.1-b3!)
+          # 4. Verify Release Signature (must NOT be Android Debug and MUST match fixed Release Keystore from v2.1-b3!)
           CERT_OUT=$("$BT_DIR/apksigner" verify --print-certs "$APK")
           echo "$CERT_OUT"
           if echo "$CERT_OUT" | grep -qi "CN=Android Debug"; then
@@ -231,20 +253,26 @@ jobs:
             echo "ERROR: Release certificate SHA-256 mismatch! Expected $EXPECTED_RELEASE_CERT (v2.1-b3), got $CERT_SHA256"
             exit 1
           fi
-          echo "RELEASE CERTIFICATE CONTINUITY PASS: identical to v2.1-b3 ($CERT_SHA256)"
+          jarsigner -verify "$AAB" >/dev/null
+          echo "RELEASE CERTIFICATE CONTINUITY PASS (APK + AAB signed): identical to v2.1-b3 ($CERT_SHA256)"
 
-          # 4. Compute exact Size & SHA-256 checksum
+          # 5. Compute exact Size & SHA-256 checksums for APK & AAB
           APK_SIZE=$(stat -c%s "$APK")
           APK_SHA256=$(sha256sum "$APK" | awk '{print $1}')
+          AAB_SIZE=$(stat -c%s "$AAB")
+          AAB_SHA256=$(sha256sum "$AAB" | awk '{print $1}')
           echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+          echo "aab_size=$AAB_SIZE" >> "$GITHUB_OUTPUT"
+          echo "aab_sha256=$AAB_SHA256" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=$CERT_SHA256" >> "$GITHUB_OUTPUT"
           echo "so_count=$SO_COUNT" >> "$GITHUB_OUTPUT"
 
       - name: Generate release-meta.json & Publish GitHub Release
         run: |
           set -e
-          cp app/build/outputs/apk/release/app-release.apk "$APK_NAME"
+          cp app/build/outputs/apk/direct/release/app-direct-release.apk "$APK_NAME"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$AAB_NAME"
 
           python3 - <<'PY'
           import json, os
@@ -259,6 +287,10 @@ jobs:
               "apkFileName": os.environ["APK_NAME"],
               "apkSizeBytes": int(os.environ["APK_SIZE"]),
               "apkSha256": os.environ["APK_SHA256"],
+              "playAabFileName": os.environ["AAB_NAME"],
+              "playApplicationId": "de.fitnesskind.app",
+              "playAabSizeBytes": int(os.environ["AAB_SIZE"]),
+              "playAabSha256": os.environ["AAB_SHA256"],
               "certSha256": os.environ["CERT_SHA256"],
               "signingType": "release_keystore",
               "commitSha": os.environ["COMMIT_SHA"],
@@ -267,6 +299,7 @@ jobs:
               "previousCommitSha": os.environ.get("PREV_SHA", ""),
               "commitCount": int(os.environ["COMMIT_COUNT"]),
               "page16KbVerified": True,
+              "playPolicyManifestVerified": True,
               "soLibrariesChecked": int(os.environ["SO_COUNT"]),
               "source": "GitHub Releases + GitHub Actions Release-Build",
               "publishedAtIso": os.environ["BUILT_ISO"],
@@ -279,11 +312,12 @@ jobs:
 
           body = (
               f"## FitnessKind Android Release {meta['versionName']} (Build {meta['versionCode']})\n\n"
-              f"- **Signatur:** Fester Release-Keystore (kein Debug-Build)\n"
-              f"- **16-KB-Prüfung:** Bestanden ({meta['soLibrariesChecked']}/{meta['soLibrariesChecked']} .so-Libs `0x4000` + `zipalign -P 16`)\n"
-              f"- **Commits seit letztem Release:** {meta['commitCount']} (Quelle: {meta['source']} · Stand: {meta['publishedAtBerlin']})\n"
-              f"- **Dateigröße:** {meta['apkSizeBytes']} Bytes\n"
-              f"- **SHA-256:** `{meta['apkSha256']}`\n\n"
+              f"- **Google Play Store Bundle (`.aab`):** `{meta['playAabFileName']}` (`de.fitnesskind.app`, {meta['playAabSizeBytes']} Bytes, SHA-256 `{meta['playAabSha256']}`)\n"
+              f"- **Direkt-Updater APK (`.apk`):** `{meta['apkFileName']}` (`com.example.fitnesskindv6`, {meta['apkSizeBytes']} Bytes, SHA-256 `{meta['apkSha256']}`)\n"
+              f"- **Signatur:** Fester Release-Keystore (kein Debug-Build, APK + AAB verifiziert)\n"
+              f"- **16-KB-Prüfung:** Bestanden ({meta['soLibrariesChecked']} .so-Libs `0x4000` + `zipalign -P 16`)\n"
+              f"- **Play-Store-Manifest-Prüfung:** Bestanden (`de.fitnesskind.app`, 0 verbotene Permissions)\n"
+              f"- **Commits seit letztem Release:** {meta['commitCount']} (Quelle: {meta['source']} · Stand: {meta['publishedAtBerlin']})\n\n"
               f"### Änderungen\n{notes_lines}\n\n"
               f"<!-- FK_RELEASE_META\n"
               f"versionCode={meta['versionCode']}\n"
@@ -292,6 +326,8 @@ jobs:
               f"commitCount={meta['commitCount']}\n"
               f"apkSizeBytes={meta['apkSizeBytes']}\n"
               f"apkSha256={meta['apkSha256']}\n"
+              f"playAabSizeBytes={meta['playAabSizeBytes']}\n"
+              f"playAabSha256={meta['playAabSha256']}\n"
               f"publishedAtBerlin={meta['publishedAtBerlin']}\n"
               f"-->\n"
           )
@@ -299,8 +335,8 @@ jobs:
               f.write(body)
           PY
 
-          gh release create "$TAG" "$APK_NAME" "release-meta.json" \
-            --title "FitnessKindV6 v${VN} (Build ${VC} · Release-APK 16-KB)" \
+          gh release create "$TAG" "$APK_NAME" "$AAB_NAME" "release-meta.json" \
+            --title "FitnessKind v${VN} (Build ${VC} · Play Store AAB + Direct APK)" \
             --notes-file /tmp/release_body.md \
             --latest
         env:
@@ -309,8 +345,11 @@ jobs:
           VN: ${{ steps.meta.outputs.version_name }}
           TAG: ${{ steps.meta.outputs.tag_name }}
           APK_NAME: FitnessKindV6-release-b${{ steps.meta.outputs.version_code }}.apk
+          AAB_NAME: FitnessKind-PlayStore-de.fitnesskind.app-b${{ steps.meta.outputs.version_code }}.aab
           APK_SIZE: ${{ steps.verify.outputs.apk_size }}
           APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}
+          AAB_SIZE: ${{ steps.verify.outputs.aab_size }}
+          AAB_SHA256: ${{ steps.verify.outputs.aab_sha256 }}
           CERT_SHA256: ${{ steps.verify.outputs.cert_sha256 }}
           SO_COUNT: ${{ steps.verify.outputs.so_count }}
           COMMIT_SHA: ${{ github.sha }}
@@ -320,12 +359,13 @@ jobs:
           BUILT_ISO: ${{ steps.meta.outputs.built_at_iso }}
           BUILT_BERLIN: ${{ steps.meta.outputs.built_at_berlin }}
 
-      - name: Upload Release APK Artifact
+      - name: Upload Release APK & Play Store AAB Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FitnessKindV6-Release-APK-b${{ steps.meta.outputs.version_code }}
+          name: FitnessKind-Release-b${{ steps.meta.outputs.version_code }}
           path: |
-            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/direct/release/app-direct-release.apk
+            app/build/outputs/bundle/playRelease/app-play-release.aab
             release-meta.json
 
       - name: Cleanup Keystore

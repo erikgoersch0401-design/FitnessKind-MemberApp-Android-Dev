@@ -53,12 +53,20 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data.get('deleted', false) != true;
     }
 
+    function isNotRevokedAdminDoc() {
+      return !firestore.exists(/databases/(default)/documents/webtool_admins/$(request.auth.uid))
+        || (
+          firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data.get('isBlocked', false) != true
+          && firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data.get('deleted', false) != true
+        );
+    }
+
     function getAdminDocData() {
       return firestore.get(/databases/(default)/documents/webtool_admins/$(request.auth.uid)).data;
     }
 
     function isAdmin() {
-      return isStandardUser() && (
+      return isStandardUser() && isNotRevokedAdminDoc() && (
         ('admin' in request.auth.token && request.auth.token.admin == true) ||
         ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin']) ||
         (
@@ -71,7 +79,7 @@ service firebase.storage {
     }
 
     function isStaff() {
-      return isStandardUser() && (
+      return isStandardUser() && isNotRevokedAdminDoc() && (
         isAdmin() ||
         ('staff' in request.auth.token && request.auth.token.staff == true) ||
         ('role' in request.auth.token && request.auth.token.role in ['staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']) ||
@@ -84,7 +92,7 @@ service firebase.storage {
     }
 
     function isFinanceAdmin() {
-      return isStandardUser() && (
+      return isStandardUser() && isNotRevokedAdminDoc() && (
         ('financeAdmin' in request.auth.token && request.auth.token.financeAdmin == true) ||
         isAdmin() ||
         ('role' in request.auth.token && request.auth.token.role == 'finance_admin') ||
@@ -105,23 +113,46 @@ service firebase.storage {
       );
     }
 
-    // Teilnehmer-Pruefung fuer private Direct-Chats (1:1 zu firestore.rules Abschnitt 9)
+    // Teilnehmer-Pruefung fuer private Direct-Chats (1:1 zu firestore.rules: participants + uids mit is-list-Guard; literale Pfade fuer Storage CEL)
     function isDirectChatParticipant(chatId) {
       return isStandardUser()
         && firestore.exists(/databases/(default)/documents/direct_chats/$(chatId))
         && (
-          request.auth.uid in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) ||
-          (isStaff() && 'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []))
+          (
+            firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', [])
+          ) || (
+            firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', [])
+          ) || (
+            isStaff() && (
+              (
+                firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) is list &&
+                'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', [])
+              ) || (
+                firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', []) is list &&
+                'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', [])
+              )
+            )
+          )
         );
     }
 
     function isDirectChatStaffAuthorized(chatId) {
       return isStaff()
         && firestore.exists(/databases/(default)/documents/direct_chats/$(chatId))
-        && 'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []);
+        && (
+          (
+            firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) is list &&
+            'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', [])
+          ) || (
+            firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', []) is list &&
+            'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', [])
+          )
+        );
     }
 
-    // Gruppen-Mitgliedschaftspruefung ausschliesslich ueber autoritatives groups/{groupId}-Dokument (kein self-writable users.groupIds)
+    // Gruppen-Mitgliedschaftspruefung ausschliesslich ueber autoritatives groups/{groupId}-Dokument (1:1 zu firestore.rules)
     function isGroupMember(groupId) {
       return isStandardUser()
         && firestore.exists(/databases/(default)/documents/groups/$(groupId))
@@ -132,6 +163,24 @@ service firebase.storage {
           ) || (
             firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('memberUids', []) is list &&
             request.auth.uid in firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('memberUids', [])
+          ) || (
+            firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('participants', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('participants', [])
+          ) ||
+          firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('creatorUid', '') == request.auth.uid ||
+          firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('createdByUid', '') == request.auth.uid
+        );
+    }
+
+    function isGroupAdmin(groupId) {
+      return isStandardUser()
+        && firestore.exists(/databases/(default)/documents/groups/$(groupId))
+        && (
+          firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('creatorUid', '') == request.auth.uid ||
+          firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('createdByUid', '') == request.auth.uid ||
+          (
+            firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('adminUids', []) is list &&
+            request.auth.uid in firestore.get(/databases/(default)/documents/groups/$(groupId)).data.get('adminUids', [])
           )
         );
     }
@@ -242,10 +291,14 @@ service firebase.storage {
     match /profile_pics/{userId}/{fileName} {
       allow get: if true;
       allow list: if isOwner(userId) || isStaff();
-      allow create, update: if (isOwner(userId) || isStaff())
+      allow create, update: if (
+          isOwner(userId) ||
+          (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()))
+        )
         && isNonEmptyUnder(10 * 1024 * 1024)
         && isSafeRasterImage();
-      allow delete: if isOwner(userId) || isStaff();
+      allow delete: if isOwner(userId) ||
+        (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()));
     }
 
     // Legacy-flache Profilbilder: nur eigener UID-Praefix mit Trennzeichen ohne Filename-Squatting
@@ -259,17 +312,19 @@ service firebase.storage {
         && fileName[request.auth.uid.size():request.auth.uid.size() + 1] in ['_', '.', '-']
         && isNonEmptyUnder(10 * 1024 * 1024)
         && isSafeRasterImage();
-      allow update, delete: if isStaff();
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     match /group_profiles/{groupId}/{fileName} {
-      allow get: if true;
+      allow get: if isGroupMember(groupId) || isStaff();
       allow list: if isGroupMember(groupId) || isStaff();
-      allow create: if (isGroupMember(groupId) || isStaff())
+      allow create: if (isGroupAdmin(groupId) || isStaff())
         && resource == null
         && isNonEmptyUnder(5 * 1024 * 1024)
         && isSafeRasterImage();
-      allow update, delete: if isStaff();
+      allow update: if false;
+      allow delete: if isStaff();
     }
 
     match /banners/{allPaths=**} {
@@ -310,7 +365,8 @@ service firebase.storage {
         && resource == null
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
-      allow update, delete: if isDirectChatStaffAuthorized(chatId);
+      allow update: if false;
+      allow delete: if isDirectChatStaffAuthorized(chatId);
     }
 
     match /chat_media/{chatId}/{fileName} {
@@ -320,7 +376,8 @@ service firebase.storage {
         && resource == null
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
-      allow update, delete: if isDirectChatStaffAuthorized(chatId);
+      allow update: if false;
+      allow delete: if isDirectChatStaffAuthorized(chatId);
     }
 
     match /group_media/{groupId}/{fileName} {
@@ -330,16 +387,21 @@ service firebase.storage {
         && resource == null
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
-      allow update, delete: if isStaff();
+      allow update: if false;
+      allow delete: if isStaff();
     }
 
     match /service_media/{userId}/{fileName} {
       allow get: if isOwner(userId) || isStaff();
       allow list: if isOwner(userId) || isStaff();
-      allow create, update: if (isOwner(userId) || isStaff())
+      allow create, update: if (
+          isOwner(userId) ||
+          (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()))
+        )
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
-      allow delete: if isOwner(userId) || isStaff();
+      allow delete: if isOwner(userId) ||
+        (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()));
     }
 
     match /experience_comments/{postId}/{fileName} {
@@ -351,7 +413,8 @@ service firebase.storage {
         && firestore.exists(/databases/(default)/documents/experience_posts/$(postId))
         && isNonEmptyUnder(15 * 1024 * 1024)
         && (isSafeRasterImage() || isSafeAudio());
-      allow update, delete: if isStaff();
+      allow update: if false;
+      allow delete: if isStaff();
     }
 
     // ========================================================================
@@ -372,6 +435,18 @@ service firebase.storage {
         && isNonEmptyUnder(10 * 1024 * 1024)
         && isSafeRasterImage();
       allow delete: if isAdmin() || isStaff();
+    }
+
+    // Community Experience Medien (Owner-Upload mit Rasterbild/Video- & 25-MB-Schutz; kein SVG)
+    match /experience_media/{userId}/{fileName} {
+      allow get: if isStandardUser();
+      allow list: if isOwner(userId) || isStaff();
+      allow create: if isOwner(userId)
+        && resource == null
+        && isNonEmptyUnder(25 * 1024 * 1024)
+        && (isSafeRasterImage() || isSafeVideo());
+      allow update: if false;
+      allow delete: if isOwner(userId) || isStaff();
     }
 
     // Unterschriebene Vertrags-PDFs: unveraenderlich nach Neuanlage, kein Client-Read

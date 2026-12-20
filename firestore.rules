@@ -35,19 +35,28 @@ rules_version = '2';
 //   - botPaused / archived / autoClosed / emailCopyEnabled / isLegacyHistory: bool (optional)
 //   - relatedTicketIds: list<string> (optional, <= 20 items)
 //
-// Subcollection: support_tickets/{ticketId}/messages/{msgId}
+// Subcollection: support_tickets/{ticketId}/messages/{msgId} (CUSTOMER-FACING ONLY)
 //   - timestamp: timestamp | int >= 0 (required, immutable)
 //   - medium: string (optional) enum ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'intern', 'web', 'phone']
 //   - sender / senderUid / senderName / staffName: string (optional, <= 128)
-//   - senderRole: string (optional) enum ['customer', 'staff', 'bot', 'system', 'internal_note']
+//   - senderRole: string (optional) enum ['customer', 'staff', 'bot', 'system'] ('internal_note' FORBIDDEN here)
 //   - text: string (optional, <= 8000)
 //   - mediaUrl: string (optional, http(s) URL <= 2048 or empty)
 //   - mediaType / mediaName: string (optional, bounded)
 //   - mediaSize: int (optional, 0..26214400)
-//   - internalOnly / isSystemMessage: bool (optional; internalOnly hidden from customers)
+//   - internalOnly: bool (optional; MUST be false if present — internal notes live strictly in `internal_notes/{noteId}`)
+//   - isSystemMessage: bool (optional)
 //   - deliveryStatus: string (optional) enum ['empfangen', 'gesendet', 'fehlgeschlagen', 'intern', 'ausstehend']
 //   - deliveryError / externalMessageId / ticketId / ticketNumber / replyToId: string (optional, bounded)
 //   - status: int (optional, 0..10)
+//
+// Subcollection: support_tickets/{ticketId}/internal_notes/{noteId} (STAFF/ADMIN-ONLY)
+//   - text: string (required, 1..8000)
+//   - authorUid: string (required, == auth.uid on create, immutable, 1..128)
+//   - authorName / updatedBy: string (optional, <= 140)
+//   - timestamp: timestamp | int >= 0 (required, immutable)
+//   - createdAt / updatedAt: timestamp | int >= 0 (optional; createdAt immutable)
+//   - Strictly forbids raw secrets, payment card fields, and full IBANs
 //
 // Collection: webtool_channel_connections/{channelId}  (ADMIN-ONLY; MASKED METADATA ONLY)
 //   - channelId: string (required, matches doc ID, enum ['whatsapp', 'telegram', 'email', 'chat'])
@@ -69,6 +78,7 @@ rules_version = '2';
 //   - mail_cloud: non-secret mail gateway metadata (admin only; forbids plaintext passwords)
 //   - voicemail_flow: call greeting, GDPR consent announcement, DTMF menu, bot disclosure, retentionDays (staff read, admin write)
 //   - bitme_render_provider: BitMe Cloud-Generierung & render provider config (ADMIN-ONLY read/write; Secret Manager refs & masked metadata ONLY; forbids raw API keys/tokens)
+//   - widget_api_secrets: Weather & custom-feed API keys (ADMIN-ONLY read/write; delete denied; allowlist ONLY weatherApiKey, customFeedApiKey, updatedAt, updatedBy; NEVER readable by standard users or non-admin staff)
 //   - webseite_live / webseite_schedules: published website content (standard user read, admin write)
 //   - Other config docs (webseite, webseite_builder, webseite_agent_tools, personnel_counter, ticket_pdf_schedule, android_content_log): staff read, admin write
 //
@@ -128,9 +138,9 @@ rules_version = '2';
 // Collection: admin_config/{docId}  (EXPLICIT PER-DOCUMENT RULES ONLY; NO WILDCARD)
 //   - brand_profile: central studio identity, legal name, structured address/register/VAT metadata, contact info & brand media gallery (public read for pre-login Join/Register/Website branding & § 5 DDG imprint, admin write; createdAt immutable; delete denied)
 //   - legal_texts: centrally managed statutory German § 5 DDG legal documents map (Impressum, Datenschutz, AGB, Widerruf, Hausordnung, Teilnahmebedingungen, Preisliste; texts <= 15 keys, updatedAt, updatedBy, createdAt; public read before login, admin write; createdAt immutable; delete denied)
-//   - map_config: central Map API-Key config for CARTO Basemaps (provider, providerLabel, apiKey <= 512, apiKeyMasked, test status & audit fields; standard user read, admin create/update/delete)
+//   - map_config: central Map tile config for CARTO Basemaps (provider in ['carto'], providerLabel, apiKey <= 512, apiKeyMasked, test status & audit fields; CARTO tile keys are public referer-restricted client tile keys — NEVER server/private API keys; standard user read, admin create/update/delete)
 //   - studio_bank: masked studio bank account & SEPA creditor metadata (FINANCE-ADMIN ONLY read/write; createdAt immutable; delete denied; forbids full IBAN/card/secrets)
-//   - global_dashboard / app_content: app banner & dashboard config (standard user read, admin write; delete denied)
+//   - global_dashboard / app_content: app banner, dashboard, non-secret widgetApiConfig & Android release metadata config (standard user read, admin write; delete denied; strictly FORBIDS raw API keys/secrets at top-level and inside widgetApiConfig)
 //
 // Collection: brand_audit_log/{logId}  (APPEND-ONLY IMMUTABLE; STAFF READ, ADMIN CREATE WITH actorUid == auth.uid; UPDATE/DELETE DENIED)
 //   - timestamp, action, actorUid (required, == auth.uid), actorName, details
@@ -184,14 +194,15 @@ rules_version = '2';
 // Collection: community_map_heatmap/{cellId}  (ANONYMIZED ~2 KM GRID CELLS; k-ANONYMITY >= 3; ZERO PII / ZERO UIDS)
 //   - cellId (required, == docId, '^-?[0-9]+\\.[0-9]{2}_-?[0-9]+\\.[0-9]{2}$'), cellLat (-90..90), cellLng (-180..180), activeCount (int 0..100000), updatedAt (required int within +-2m of server time)
 //   - optional: studioHint (<= 120), source (<= 80)
-//   - List: staff or standard users with activeCount >= 3; Get: staff with activeCount >= 3 or non-staff standard users; Create/Update: non-staff standard users with strict +1 / stale-reset counter integrity; Delete: admin only
+//   - Get & List: standard users/staff strictly with activeCount >= 3 (symmetric k-anonymity); Create/Update: server-only (client writes blocked to prevent coordinate poisoning & count inflation); Delete: admin only
 //
 // Collection: friendships/{friendshipId}  (PARTICIPANT-SCOPED; STRICT ANTI-SPOOFING CONSENT)
 //   - status (required) enum ['pending', 'accepted', 'rejected'], users/uids (list of 2 distinct UIDs matching [fromUid, toUid], immutable on update), fromUid, toUid, fromUser, toUser, fromName, toName, userNames (map <= 4), timestamp, createdAt, updatedAt, acceptedAt, isKundenservice
 //   - Read/Delete: admin or listed participant; Create: sender-bound pending OR kundenservice auto-accept; Update: recipient-only pending -> accepted/rejected transition
 //
 // Standard Collections:
-//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; optional Cloud BitMe fields independent of profilePicUrl: bitMeProfile <= 35 keys, bitMeImageUrl, bitMeImagePath <= 300, useBitMeAvatar, bitMeUpdatedAt; FORBIDS mapSettings & discoveredCells on staff-readable root doc; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat, private_map/settings [strictly owner-only, ZERO staff access])
+//   - users/{userId} (optional CrownBot fields: crownBotShareKnowledgeConsent, crownBotShareKnowledgeUpdatedAt, aiMemory <= 2000; optional Cloud BitMe fields independent of profilePicUrl: bitMeProfile <= 35 keys, bitMeImageUrl, bitMeImagePath <= 300, useBitMeAvatar, bitMeUpdatedAt; FORBIDS mapSettings, discoveredCells & passwordHash on all client writes, forbids password on self-create & users/kundenservice and locks password immutable on owner updates; split get/list with non-admin staff exclusion for isAdmin/role/roles/rolesList and admin write invariant enforcing isAdmin == true on admin-role docs; subcollections: training_plans, workout_logs, check_ins, notifications, vital_snapshots, assistant_chat, private_map/settings [strictly owner-only, ZERO staff access])
+//   - user_credentials/{uid} (SERVER-ONLY password hash vault via Admin SDK; client read/write strictly denied)
 //   - webtool_admins/{adminDocId}
 //   - direct_chats/{chatId} (+ messages) — private user-to-user chats strictly isolated to participants
 //   - studios/{studioId} (+ muscles)
@@ -200,8 +211,18 @@ rules_version = '2';
 //   - news/{newsId} (standard user read; staff/admin create/update/delete)
 //   - challenges/{challengeId} (standard user read; staff/admin create/update/delete)
 //   - training_plans/{planId} (top-level official studio catalog: standard user read; staff/admin create/update/delete; separate from users/{userId}/training_plans/{planId})
-//   - experience_posts/{postId} (+ comments)
+//   - experience_posts/{postId} (+ comments; incl. pollVotes, comment likes/reactions/repliesCount)
 //   - experience_comment_reports/{reportId}
+//   - experience_stories/{storyId} (standard user read, author/staff manage, self-toggle viewedBy)
+//   - experience_highlights/{highlightId} (standard user read, owner/author/staff manage)
+//   - experience_follows/{followId} (standard user read, followerUid owns edge)
+//   - experience_reports/{reportId} (staff read/update moderation status, standard user create own report, admin delete)
+//   - experience_post_alerts/{alertId} (subscriberUid manages; targetUid may read & clear active=false)
+//   - groups/{groupId} (+ messages; member/creator/staff scoped)
+//   - email_ticket_meta/{metaId} (staff read/write, admin delete, bounded without secrets)
+//   - service_requests/{reqId} (+ customer-facing messages & staff-only internal_notes; parent doc forbids staff notes/internalNote; owner or staff read/create with parent existence enforcement, staff update, admin delete)
+//   - metadata/{docId} (staff read / +1 counter increment; admin create/update; members/unauth denied)
+//   - uid_registry/{uid} (staff read/reserve; admin update/delete; members/unauth denied)
 //   - webtool_followups/{followupId}
 //   - webtool_system_mail_templates/{templateId}
 // ============================================================================
@@ -228,8 +249,7 @@ service cloud.firestore {
     }
 
     function uidUnchanged() {
-      return !('uid' in request.resource.data) ||
-        request.resource.data.uid == request.auth.uid;
+      return request.resource.data.get('uid', request.auth.uid) == request.auth.uid;
     }
 
     function uidNotModified() {
@@ -242,9 +262,9 @@ service cloud.firestore {
     // Any user tagged as coding-only via token claims OR present in `together_coding_users`
     // is strictly blocked from accessing studio, customer, finance, ticket, bot, or access data.
     function isCodingUser() {
-      return isAuthenticated() && (
-        ('codingOnly' in request.auth.token && request.auth.token.codingOnly == true) ||
-        ('role' in request.auth.token && request.auth.token.role == 'together_coding') ||
+      return request.auth != null && (
+        request.auth.token.get('codingOnly', false) == true ||
+        request.auth.token.get('role', '') == 'together_coding' ||
         exists(/databases/$(database)/documents/together_coding_users/$(request.auth.uid))
       );
     }
@@ -257,23 +277,38 @@ service cloud.firestore {
         get(path).data.get('isBlocked', false) != true;
     }
 
+    function isNonAnonNonCodingAuth(a) {
+      let t = a.token;
+      return t.firebase.sign_in_provider != 'anonymous' &&
+        !(
+          t.get('codingOnly', false) == true ||
+          t.get('role', '') == 'together_coding' ||
+          exists(/databases/$(database)/documents/together_coding_users/$(a.uid))
+        );
+    }
+
     // Standard authenticated non-anonymous studio member (strictly excludes anonymous & coding-only users;
     // inherited by isAdmin(), isStaff(), and isFinanceAdmin())
     function isStandardUser() {
-      return isAuthenticated() &&
-        request.auth.token.firebase.sign_in_provider != 'anonymous' &&
-        !isCodingUser();
+      return request.auth != null && isNonAnonNonCodingAuth(request.auth);
     }
 
     // Trusted internal admin document check (only admins can write `webtool_admins`)
     function isActiveAdminDoc(d) {
-      return (!('isBlocked' in d) || d.isBlocked != true) &&
-        (!('deleted' in d) || d.deleted != true);
+      return d.get('isBlocked', false) != true &&
+        d.get('deleted', false) != true;
+    }
+
+    // Custom-claim revocation guard: if a `webtool_admins/{uid}` doc exists and is blocked or deleted,
+    // stale privileged custom claims MUST NOT be accepted until re-activated.
+    function isNotRevokedAdminDoc() {
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return !exists(p) || isActiveAdminDoc(get(p).data);
     }
 
     function hasActiveWebtoolAdminDoc() {
-      return exists(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)) &&
-        isActiveAdminDoc(get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data);
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return exists(p) && isActiveAdminDoc(get(p).data);
     }
 
     function getAdminDocData() {
@@ -282,30 +317,30 @@ service cloud.firestore {
 
     function isActiveAdminDocWithAdminRole(d) {
       return isActiveAdminDoc(d) && (
-        ('isAdmin' in d && d.isAdmin == true) ||
-        ('role' in d && d.role in ['super_admin', 'admin', 'studio_admin'])
+        d.get('isAdmin', false) == true ||
+        d.get('role', '') in ['super_admin', 'admin', 'studio_admin']
       );
     }
 
     function isActiveAdminDocWithStaffRole(d) {
       return isActiveAdminDoc(d) && (
-        ('isAdmin' in d && d.isAdmin == true) ||
-        ('role' in d && d.role in ['super_admin', 'admin', 'studio_admin']) ||
-        ('isWebToolAdmin' in d && d.isWebToolAdmin == true)
+        d.get('isAdmin', false) == true ||
+        d.get('role', '') in ['super_admin', 'admin', 'studio_admin'] ||
+        d.get('isWebToolAdmin', false) == true
       );
     }
 
     function isActiveAdminDocWithFinanceRole(d) {
       return isActiveAdminDoc(d) && (
-        ('isAdmin' in d && d.isAdmin == true) ||
-        ('role' in d && d.role in ['super_admin', 'admin', 'studio_admin', 'finance_admin']) ||
+        d.get('isAdmin', false) == true ||
+        d.get('role', '') in ['super_admin', 'admin', 'studio_admin', 'finance_admin'] ||
         (
           'permissions' in d &&
           d.permissions is map && (
-            ('finanzen' in d.permissions && d.permissions.finanzen == true) ||
-            ('finance' in d.permissions && d.permissions.finance == true) ||
-            ('payments' in d.permissions && d.permissions.payments == true) ||
-            ('sepa' in d.permissions && d.permissions.sepa == true)
+            d.permissions.get('finanzen', false) == true ||
+            d.permissions.get('finance', false) == true ||
+            d.permissions.get('payments', false) == true ||
+            d.permissions.get('sepa', false) == true
           )
         )
       );
@@ -313,32 +348,44 @@ service cloud.firestore {
 
     // Role checks assuming caller has already verified `isStandardUser()`
     function hasAdminClaimOrDoc() {
-      return ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin']) ||
+      let t = request.auth.token;
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return (
         (
-          exists(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)) &&
-          isActiveAdminDocWithAdminRole(get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data)
-        );
+          t.get('admin', false) == true ||
+          t.get('role', '') in ['super_admin', 'admin', 'studio_admin']
+        ) && isNotRevokedAdminDoc()
+      ) || (
+        exists(p) && isActiveAdminDocWithAdminRole(get(p).data)
+      );
     }
 
     function hasStaffClaimOrDoc() {
-      return ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('staff' in request.auth.token && request.auth.token.staff == true) ||
-        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin', 'staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']) ||
+      let t = request.auth.token;
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return (
         (
-          exists(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)) &&
-          isActiveAdminDocWithStaffRole(get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data)
-        );
+          t.get('admin', false) == true ||
+          t.get('staff', false) == true ||
+          t.get('role', '') in ['super_admin', 'admin', 'studio_admin', 'staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']
+        ) && isNotRevokedAdminDoc()
+      ) || (
+        exists(p) && isActiveAdminDocWithStaffRole(get(p).data)
+      );
     }
 
     function hasFinanceAdminClaimOrDoc() {
-      return ('financeAdmin' in request.auth.token && request.auth.token.financeAdmin == true) ||
-        ('admin' in request.auth.token && request.auth.token.admin == true) ||
-        ('role' in request.auth.token && request.auth.token.role in ['super_admin', 'admin', 'studio_admin', 'finance_admin']) ||
+      let t = request.auth.token;
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return (
         (
-          exists(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)) &&
-          isActiveAdminDocWithFinanceRole(get(/databases/$(database)/documents/webtool_admins/$(request.auth.uid)).data)
-        );
+          t.get('financeAdmin', false) == true ||
+          t.get('admin', false) == true ||
+          t.get('role', '') in ['super_admin', 'admin', 'studio_admin', 'finance_admin']
+        ) && isNotRevokedAdminDoc()
+      ) || (
+        exists(p) && isActiveAdminDocWithFinanceRole(get(p).data)
+      );
     }
 
     // Studio Administrator (custom claim or active admin record in `webtool_admins`)
@@ -372,62 +419,64 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function validStringLength(data, field, minLen, maxLen) {
-      return field in data &&
-        data[field] is string &&
-        data[field].size() >= minLen &&
-        data[field].size() <= maxLen;
+    function isStrMax(v, maxLen) {
+      return v is string && v.size() <= maxLen;
     }
 
-    function isValidOptionalString(data, field, minLen, maxLen) {
-      return !(field in data) || (
-        data[field] is string &&
-        data[field].size() >= minLen &&
-        data[field].size() <= maxLen
-      );
+    function isStr2(a, b, maxLen) {
+      return a is string && a.size() <= maxLen && b is string && b.size() <= maxLen;
     }
 
-    function isValidOptionalBool(data, field) {
-      return !(field in data) || data[field] is bool;
+    function isStr3(a, b, c, maxLen) {
+      return a is string && a.size() <= maxLen &&
+        b is string && b.size() <= maxLen &&
+        c is string && c.size() <= maxLen;
     }
 
-    function isValidOptionalInt(data, field, minVal, maxVal) {
-      return !(field in data) || (
-        data[field] is int &&
-        data[field] >= minVal &&
-        data[field] <= maxVal
-      );
+    function isStr4(a, b, c, d, maxLen) {
+      return a is string && a.size() <= maxLen &&
+        b is string && b.size() <= maxLen &&
+        c is string && c.size() <= maxLen &&
+        d is string && d.size() <= maxLen;
     }
 
-    function isValidOptionalNumber(data, field, minVal, maxVal) {
-      return !(field in data) || (
-        data[field] is number &&
-        data[field] >= minVal &&
-        data[field] <= maxVal
-      );
+    function isStrRange(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isIntRange(v, minVal, maxVal) {
+      return v is int && v >= minVal && v <= maxVal;
+    }
+
+    function isNonNegInt(v, maxVal) {
+      return v is int && v >= 0 && v <= maxVal;
+    }
+
+    function isNumRange(v, minVal, maxVal) {
+      return v is number && v >= minVal && v <= maxVal;
     }
 
     function isValidTimestampOrMillis(val) {
       return val is timestamp || (val is int && val >= 0);
     }
 
-    function isValidOptionalTimestampOrMillis(data, field) {
-      return !(field in data) || isValidTimestampOrMillis(data[field]);
+    function isTs2(a, b) {
+      return ((a is int && a >= 0) || a is timestamp) &&
+        ((b is int && b >= 0) || b is timestamp);
     }
 
     function isValidUrl(url) {
       return url is string &&
         url.size() <= 2048 &&
-        (url.matches('^https://.*') || url.matches('^http://.*'));
+        url.matches('^https?://.*');
     }
 
-    function isValidOptionalUrlOrEmpty(data, field) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidUrl(data[field])
-        )
-      );
+    function isUrlOrEmpty(v) {
+      return v == '' || (v.matches('^https?://.*') && v.size() <= 2048);
+    }
+
+    function isUrlMaxOrEmpty(v, maxLen) {
+      return v is string && v.size() <= maxLen && (v == '' || v.matches('^https?://.*'));
     }
 
     function isValidHttpsUrl(url, maxLen) {
@@ -436,22 +485,14 @@ service cloud.firestore {
         url.matches('^https://.*');
     }
 
-    function isValidOptionalHttpsUrlOrEmpty(data, field, maxLen) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidHttpsUrl(data[field], maxLen)
-        )
-      );
+    function isHttpsUrlOrEmpty(v, maxLen) {
+      return v is string && v.size() <= maxLen && (v == '' || v.matches('^https://.*'));
     }
 
-    function isValidOptionalSecretManagerRef(data, field) {
-      return !(field in data) || (
-        data[field] is string &&
-        data[field].size() <= 256 && (
-          data[field] == '' ||
-          data[field].matches('^projects/[A-Za-z0-9_-]+/secrets/[A-Za-z0-9_-]+(/versions/[A-Za-z0-9_-]+)?$')
-        )
+    function isSecretRefOrEmpty(v) {
+      return v is string && v.size() <= 256 && (
+        v == '' ||
+        v.matches('^projects/[A-Za-z0-9_-]+/secrets/[A-Za-z0-9_-]+(/versions/[A-Za-z0-9_-]+)?$')
       );
     }
 
@@ -462,21 +503,82 @@ service cloud.firestore {
         email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
     }
 
-    function isValidOptionalEmailOrEmpty(data, field) {
-      return !(field in data) || (
-        data[field] is string && (
-          data[field] == '' ||
-          isValidEmail(data[field])
-        )
-      );
+    function isEmailOrEmpty(v) {
+      return v == '' || (v.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$') && v.size() <= 254);
+    }
+
+    function isNonEmailActor(v, maxLen) {
+      return v is string &&
+        v.size() <= maxLen &&
+        !v.matches('.*@.*') &&
+        v.matches('^[^@\\r\\n]*$');
     }
 
     function isValidList(listVal, maxSize) {
       return listVal is list && listVal.size() <= maxSize;
     }
 
+    function isList2(a, b, maxSize) {
+      return a is list && a.size() <= maxSize && b is list && b.size() <= maxSize;
+    }
+
+    function isList4(a, b, c, d, maxSize) {
+      return a is list && a.size() <= maxSize &&
+        b is list && b.size() <= maxSize &&
+        c is list && c.size() <= maxSize &&
+        d is list && d.size() <= maxSize;
+    }
+
+    function validStringLength(data, field, minLen, maxLen) {
+      return isStrRange(data.get(field, null), minLen, maxLen);
+    }
+
+    function optStr(data, field, maxLen) {
+      return isStrMax(data.get(field, ''), maxLen);
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isStrRange(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return data.get(field, false) is bool;
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return isIntRange(data.get(field, minVal), minVal, maxVal);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return isNumRange(data.get(field, minVal), minVal, maxVal);
+    }
+
+    function isValidOptionalTimestampOrMillis(data, field) {
+      return isValidTimestampOrMillis(data.get(field, 0));
+    }
+
+    function isValidOptionalUrlOrEmpty(data, field) {
+      return isUrlOrEmpty(data.get(field, ''));
+    }
+
+    function isValidOptionalHttpsUrlOrEmpty(data, field, maxLen) {
+      return isHttpsUrlOrEmpty(data.get(field, ''), maxLen);
+    }
+
+    function isValidOptionalSecretManagerRef(data, field) {
+      return isSecretRefOrEmpty(data.get(field, ''));
+    }
+
+    function isValidOptionalEmailOrEmpty(data, field) {
+      return isEmailOrEmpty(data.get(field, ''));
+    }
+
+    function isValidOptionalNonEmailActor(data, field, maxLen) {
+      return isNonEmailActor(data.get(field, ''), maxLen);
+    }
+
     function isValidOptionalList(data, field, maxSize) {
-      return !(field in data) || isValidList(data[field], maxSize);
+      return isValidList(data.get(field, []), maxSize);
     }
 
     // PCI-DSS Guard: Strictly forbids storing raw credit/debit card numbers or CVV/CVC anywhere
@@ -502,14 +604,36 @@ service cloud.firestore {
       return !data.keys().hasAny(['iban', 'ibanProtected', 'rawIban', 'fullIban']);
     }
 
+    // Combined Card + Raw Secret + Full IBAN Guard for non-allowlisted docs/nested maps
+    function hasNoForbiddenSensitiveFields(data) {
+      return !data.keys().hasAny([
+        'cardNumber', 'card_number', 'pan', 'primaryAccountNumber', 'rawCardNumber',
+        'cvv', 'cvc', 'cvv2', 'cvc2', 'cid', 'securityCode', 'security_code',
+        'cardPin', 'pin', 'trackData', 'track1', 'track2', 'rawCardData', 'expiryCvv',
+        'rawSecret', 'unmaskedSecret', 'plainPassword', 'passwordPlain',
+        'secretKey', 'liveSecretKey', 'apiSecret', 'apiSecretPlain',
+        'webhookSecret', 'webhookSecretPlain', 'privateKey', 'openAiKey', 'geminiApiKey',
+        'iban', 'ibanProtected', 'rawIban', 'fullIban'
+      ]);
+    }
+
+    // Webtool/Dashboard Secret Guard: Forbids raw API keys, OAuth/bot tokens & plaintext passwords
+    function hasNoWebtoolSecretKeys(data) {
+      return !data.keys().hasAny([
+        'weatherApiKey', 'customFeedApiKey', 'refreshToken', 'clientSecret',
+        'apiKey', 'botToken', 'accessToken',
+        'password', 'imapPassword', 'smtpPassword', 'appPassword'
+      ]);
+    }
+
     // ========================================================================
     // Domain Validators (MUST be called in BOTH create and update rules)
     // ========================================================================
 
     // 1. Support Tickets & Messages
     function isValidSupportTicket(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasOnlyAllowedFields([
+      let k = data.keys();
+      return k.hasOnly([
           'ticketId', 'ticketNumber', 'customerUid', 'uid', 'customerName',
           'customerUsername', 'customerAvatar', 'customerEmail', 'contactUnknown',
           'senderKey', 'senderAddress', 'senderPhone', 'telegramId',
@@ -523,64 +647,95 @@ service cloud.firestore {
           'emailCopyEnabled', 'isLegacyHistory',
           'voicemailTicketId', 'phoneNumber', 'studio', 'callbackRequested'
         ]) &&
-        hasRequiredFields(['status']) &&
+        'status' in data &&
         data.status in [
           'offen', 'bearbeitung', 'in_bearbeitung', 'beantwortet',
           'wartet_auf_kunde', 'erledigt', 'closed', 'geschlossen'
         ] &&
-        (!('medium' in data) || data.medium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf']) &&
-        (!('channel' in data) || data.channel in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf']) &&
-        (!('lastMedium' in data) || data.lastMedium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf']) &&
-        isValidOptionalString(data, 'ticketId', 0, 128) &&
-        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
-        isValidOptionalString(data, 'customerUid', 0, 128) &&
-        isValidOptionalString(data, 'uid', 0, 128) &&
-        isValidOptionalString(data, 'customerName', 0, 140) &&
-        isValidOptionalString(data, 'customerUsername', 0, 80) &&
-        isValidOptionalString(data, 'customerAvatar', 0, 2048) &&
-        isValidOptionalEmailOrEmpty(data, 'customerEmail') &&
-        isValidOptionalBool(data, 'contactUnknown') &&
-        isValidOptionalString(data, 'senderKey', 0, 256) &&
-        isValidOptionalString(data, 'senderAddress', 0, 256) &&
-        isValidOptionalString(data, 'senderPhone', 0, 64) &&
-        isValidOptionalString(data, 'telegramId', 0, 64) &&
-        isValidOptionalString(data, 'chatId', 0, 160) &&
-        isValidOptionalString(data, 'category', 0, 80) &&
-        isValidOptionalString(data, 'subject', 0, 240) &&
-        isValidOptionalString(data, 'source', 0, 64) &&
-        isValidOptionalString(data, 'assignedTo', 0, 128) &&
-        isValidOptionalString(data, 'assignedLastName', 0, 80) &&
-        isValidOptionalString(data, 'assignedToUid', 0, 128) &&
-        isValidOptionalString(data, 'assignedToName', 0, 140) &&
-        isValidOptionalString(data, 'assignedAdminName', 0, 140) &&
-        isValidOptionalTimestampOrMillis(data, 'assignedAt') &&
-        isValidOptionalBool(data, 'botPaused') &&
-        isValidOptionalBool(data, 'archived') &&
-        isValidOptionalList(data, 'relatedTicketIds', 20) &&
-        isValidOptionalString(data, 'lastMessage', 0, 4000) &&
-        isValidOptionalString(data, 'lastMessageText', 0, 4000) &&
-        isValidOptionalString(data, 'lastMessageSender', 0, 140) &&
-        isValidOptionalString(data, 'lastMessageSenderUid', 0, 128) &&
-        isValidOptionalTimestampOrMillis(data, 'lastMessageTimestamp') &&
-        isValidOptionalInt(data, 'messageCount', 0, 100000) &&
-        isValidOptionalInt(data, 'unreadCount', 0, 10000) &&
-        isValidOptionalInt(data, 'unreadByAdmin', 0, 10000) &&
-        isValidOptionalInt(data, 'unreadByCustomer', 0, 10000) &&
-        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
-        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalTimestampOrMillis(data, 'lastActivityAt') &&
-        isValidOptionalTimestampOrMillis(data, 'closedAt') &&
-        isValidOptionalString(data, 'closedBy', 0, 140) &&
-        isValidOptionalString(data, 'closedReason', 0, 160) &&
-        isValidOptionalTimestampOrMillis(data, 'reopenedAt') &&
-        isValidOptionalString(data, 'reopenReason', 0, 240) &&
-        isValidOptionalBool(data, 'autoClosed') &&
-        isValidOptionalBool(data, 'emailCopyEnabled') &&
-        isValidOptionalBool(data, 'isLegacyHistory') &&
-        isValidOptionalString(data, 'voicemailTicketId', 0, 128) &&
-        isValidOptionalString(data, 'phoneNumber', 0, 64) &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
-        isValidOptionalBool(data, 'callbackRequested');
+        (
+          !k.hasAny(['medium', 'channel', 'lastMedium']) ||
+          [data.get('medium', 'chat'), data.get('channel', 'chat'), data.get('lastMedium', 'chat')]
+            .hasOnly(['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf'])
+        ) &&
+        (
+          !k.hasAny(['ticketId', 'customerUid', 'uid', 'assignedTo', 'assignedToUid', 'lastMessageSenderUid', 'voicemailTicketId']) || (
+            isStr4(data.get('ticketId', ''), data.get('customerUid', ''), data.get('uid', ''), data.get('assignedTo', ''), 128) &&
+            isStr3(data.get('assignedToUid', ''), data.get('lastMessageSenderUid', ''), data.get('voicemailTicketId', ''), 128)
+          )
+        ) &&
+        (
+          !k.hasAny(['ticketNumber', 'senderPhone', 'telegramId', 'source', 'phoneNumber', 'customerUsername', 'category', 'assignedLastName']) || (
+            isStr4(data.get('ticketNumber', ''), data.get('senderPhone', ''), data.get('telegramId', ''), data.get('source', ''), 64) &&
+            isStrMax(data.get('phoneNumber', ''), 64) &&
+            isStr3(data.get('customerUsername', ''), data.get('category', ''), data.get('assignedLastName', ''), 80)
+          )
+        ) &&
+        (
+          !k.hasAny(['customerName', 'assignedToName', 'assignedAdminName', 'lastMessageSender', 'closedBy', 'studio']) || (
+            isStr4(data.get('customerName', ''), data.get('assignedToName', ''), data.get('assignedAdminName', ''), data.get('lastMessageSender', ''), 140) &&
+            isStr2(data.get('closedBy', ''), data.get('studio', ''), 140)
+          )
+        ) &&
+        (
+          !k.hasAny(['senderKey', 'senderAddress', 'chatId', 'closedReason', 'subject', 'reopenReason', 'lastMessage', 'lastMessageText', 'customerAvatar', 'customerEmail']) || (
+            isStr2(data.get('senderKey', ''), data.get('senderAddress', ''), 256) &&
+            isStr2(data.get('chatId', ''), data.get('closedReason', ''), 160) &&
+            isStr2(data.get('subject', ''), data.get('reopenReason', ''), 240) &&
+            isStr2(data.get('lastMessage', ''), data.get('lastMessageText', ''), 4000) &&
+            isStrMax(data.get('customerAvatar', ''), 2048) &&
+            isEmailOrEmpty(data.get('customerEmail', ''))
+          )
+        ) &&
+        (
+          !k.hasAny(['contactUnknown', 'botPaused', 'archived', 'autoClosed', 'emailCopyEnabled', 'isLegacyHistory', 'callbackRequested', 'relatedTicketIds']) || (
+            [
+              data.get('contactUnknown', false), data.get('botPaused', false),
+              data.get('archived', false), data.get('autoClosed', false),
+              data.get('emailCopyEnabled', false), data.get('isLegacyHistory', false),
+              data.get('callbackRequested', false)
+            ].hasOnly([true, false]) &&
+            isValidList(data.get('relatedTicketIds', []), 20)
+          )
+        ) &&
+        (
+          !k.hasAny(['assignedAt', 'lastMessageTimestamp', 'createdAt', 'updatedAt', 'lastActivityAt', 'closedAt', 'reopenedAt']) || (
+            isTs2(data.get('assignedAt', 0), data.get('lastMessageTimestamp', 0)) &&
+            isTs2(data.get('createdAt', 0), data.get('updatedAt', 0)) &&
+            isTs2(data.get('lastActivityAt', 0), data.get('closedAt', 0)) &&
+            isValidTimestampOrMillis(data.get('reopenedAt', 0))
+          )
+        ) &&
+        (
+          !k.hasAny(['messageCount', 'unreadCount', 'unreadByAdmin', 'unreadByCustomer']) || (
+            isNonNegInt(data.get('messageCount', 0), 100000) &&
+            isNonNegInt(data.get('unreadCount', 0), 10000) &&
+            isNonNegInt(data.get('unreadByAdmin', 0), 10000) &&
+            isNonNegInt(data.get('unreadByCustomer', 0), 10000)
+          )
+        );
+    }
+
+    function isValidCustomerSupportTicketCreate(d) {
+      let uid = request.auth.uid;
+      return (d.get('customerUid', '') == uid || d.get('uid', '') == uid) &&
+        d.get('customerUid', uid) == uid &&
+        d.get('uid', uid) == uid &&
+        d.status == 'offen' &&
+        [
+          d.get('assignedTo', ''), d.get('assignedToUid', ''),
+          d.get('assignedToName', ''), d.get('assignedAdminName', ''),
+          d.get('closedBy', '')
+        ].hasOnly(['']) &&
+        !d.keys().hasAny([
+          'voicemailTicketId', 'closedReason', 'assignedLastName',
+          'relatedTicketIds', 'assignedAt', 'closedAt'
+        ]) &&
+        [d.get('autoClosed', false), d.get('botPaused', false), d.get('archived', false)].hasOnly([false]) &&
+        [
+          d.get('messageCount', 0), d.get('unreadCount', 0),
+          d.get('unreadByAdmin', 0), d.get('unreadByCustomer', 0)
+        ].hasOnly([0, 1]) &&
+        d.get('lastMessageSenderUid', uid) == uid;
     }
 
     function isTicketCustomerOwner(ticketData) {
@@ -595,36 +750,74 @@ service cloud.firestore {
         isTicketCustomerOwner(get(/databases/$(database)/documents/support_tickets/$(ticketId)).data);
     }
 
+    function isServiceRequestOwnerData(reqId, d) {
+      return isStandardUser() && (
+        reqId == request.auth.uid ||
+        d.get('uid', '') == request.auth.uid ||
+        d.get('userId', '') == request.auth.uid ||
+        d.get('customerUid', '') == request.auth.uid
+      );
+    }
+
+    function isParentServiceRequestOwner(reqId) {
+      let p = /databases/$(database)/documents/service_requests/$(reqId);
+      return exists(p) && isServiceRequestOwnerData(reqId, get(p).data);
+    }
+
     function isValidSupportTicketMessage(data) {
       return hasNoForbiddenPaymentCardFields(data) &&
         hasOnlyAllowedFields([
           'timestamp', 'medium', 'sender', 'senderUid', 'senderRole', 'senderName',
-          'staffName', 'text', 'mediaUrl', 'mediaType', 'mediaName', 'mediaSize',
-          'internalOnly', 'isSystemMessage', 'deliveryStatus', 'deliveryError',
-          'externalMessageId', 'ticketId', 'ticketNumber', 'replyToId', 'status'
+          'staffName', 'staffLastName', 'text', 'mediaUrl', 'mediaUrls', 'audioUrl',
+          'mediaType', 'mediaMime', 'mediaName', 'mediaSize', 'mediaOverlayJson',
+          'isHd', 'internalOnly', 'isSystemMessage', 'deliveryStatus', 'deliveryError',
+          'externalMessageId', 'ticketId', 'ticketNumber', 'replyToId',
+          'replyToSender', 'replyToText', 'reactions', 'status'
         ]) &&
         hasRequiredFields(['timestamp']) &&
         isValidTimestampOrMillis(data.timestamp) &&
-        (!('medium' in data) || data.medium in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'intern', 'web', 'phone', 'anruf']) &&
-        (!('senderRole' in data) || data.senderRole in ['customer', 'staff', 'bot', 'system', 'internal_note']) &&
-        (!('deliveryStatus' in data) || data.deliveryStatus in ['empfangen', 'gesendet', 'fehlgeschlagen', 'intern', 'ausstehend']) &&
-        isValidOptionalString(data, 'sender', 0, 140) &&
-        isValidOptionalString(data, 'senderUid', 0, 128) &&
-        isValidOptionalString(data, 'senderName', 0, 140) &&
-        isValidOptionalString(data, 'staffName', 0, 140) &&
-        isValidOptionalString(data, 'text', 0, 8000) &&
-        isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
-        isValidOptionalString(data, 'mediaType', 0, 64) &&
-        isValidOptionalString(data, 'mediaName', 0, 256) &&
-        isValidOptionalInt(data, 'mediaSize', 0, 26214400) &&
-        isValidOptionalBool(data, 'internalOnly') &&
-        isValidOptionalBool(data, 'isSystemMessage') &&
-        isValidOptionalString(data, 'deliveryError', 0, 1000) &&
-        isValidOptionalString(data, 'externalMessageId', 0, 256) &&
-        isValidOptionalString(data, 'ticketId', 0, 128) &&
-        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
-        isValidOptionalString(data, 'replyToId', 0, 128) &&
-        isValidOptionalInt(data, 'status', 0, 10);
+        data.get('medium', 'chat') in ['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'intern', 'web', 'phone', 'anruf'] &&
+        // Internal notes MUST live in staff-only `internal_notes/{noteId}`, NEVER in customer-facing `messages/{msgId}`.
+        data.get('senderRole', 'customer') in ['customer', 'staff', 'bot', 'system'] &&
+        (!('internalOnly' in data) || data.internalOnly == false) &&
+        data.get('deliveryStatus', 'gesendet') in ['empfangen', 'gesendet', 'fehlgeschlagen', 'intern', 'ausstehend'] &&
+        isStr4(data.get('sender', ''), data.get('senderName', ''), data.get('staffName', ''), data.get('replyToSender', ''), 140) &&
+        isStr4(data.get('senderUid', ''), data.get('ticketId', ''), data.get('replyToId', ''), data.get('mediaMime', ''), 128) &&
+        isStr2(data.get('staffLastName', ''), data.get('ticketNumber', ''), 80) &&
+        isStrMax(data.get('text', ''), 8000) &&
+        isStrMax(data.get('mediaOverlayJson', ''), 4000) &&
+        isStrMax(data.get('replyToText', ''), 500) &&
+        isUrlOrEmpty(data.get('mediaUrl', '')) &&
+        isUrlOrEmpty(data.get('audioUrl', '')) &&
+        isValidList(data.get('mediaUrls', []), 10) &&
+        isStrMax(data.get('mediaType', ''), 64) &&
+        isStr2(data.get('mediaName', ''), data.get('externalMessageId', ''), 256) &&
+        isIntRange(data.get('mediaSize', 0), 0, 26214400) &&
+        [
+          data.get('isHd', false),
+          data.get('isSystemMessage', false)
+        ].hasOnly([true, false]) &&
+        isStrMax(data.get('deliveryError', ''), 1000) &&
+        (
+          !('reactions' in data) || (
+            data.reactions is map &&
+            data.reactions.keys().size() <= 50
+          )
+        ) &&
+        isIntRange(data.get('status', 0), 0, 10);
+    }
+
+    function isValidInternalNote(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasOnlyAllowedFields([
+          'text', 'authorUid', 'authorName', 'timestamp', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['text', 'authorUid', 'timestamp']) &&
+        validStringLength(data, 'text', 1, 8000) &&
+        validStringLength(data, 'authorUid', 1, 128) &&
+        isStr2(data.get('authorName', ''), data.get('updatedBy', ''), 140) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        isTs2(data.get('createdAt', 0), data.get('updatedAt', 0));
     }
 
     // 2. Channel Connections (Admin-Only; Masked Metadata Only — Raw Secrets Live in webtool_secrets)
@@ -670,23 +863,22 @@ service cloud.firestore {
 
     // 3. WebTool Config Docs
     function isValidUnifiedBotConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny(['apiKey', 'botToken', 'accessToken']) &&
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
         data.keys().size() <= 35 &&
-        isValidOptionalBool(data, 'enabled') &&
-        isValidOptionalBool(data, 'autoReplyEnabled') &&
-        isValidOptionalBool(data, 'approvalRequired') &&
-        isValidOptionalString(data, 'mode', 0, 64) &&
-        isValidOptionalString(data, 'systemPrompt', 0, 8000) &&
-        isValidOptionalString(data, 'greetingMessage', 0, 1500) &&
-        isValidOptionalString(data, 'fallbackMessage', 0, 1500) &&
-        isValidOptionalString(data, 'signature', 0, 500) &&
-        isValidOptionalList(data, 'escalationKeywords', 100) &&
-        isValidOptionalList(data, 'channels', 10) &&
-        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 0, 128);
+        [
+          data.get('enabled', false),
+          data.get('autoReplyEnabled', false),
+          data.get('approvalRequired', false)
+        ].hasOnly([true, false]) &&
+        isStrMax(data.get('mode', ''), 64) &&
+        isStrMax(data.get('systemPrompt', ''), 8000) &&
+        isStr2(data.get('greetingMessage', ''), data.get('fallbackMessage', ''), 1500) &&
+        isStrMax(data.get('signature', ''), 500) &&
+        isValidList(data.get('escalationKeywords', []), 100) &&
+        isValidList(data.get('channels', []), 10) &&
+        isValidTimestampOrMillis(data.get('updatedAt', 0)) &&
+        isStrMax(data.get('updatedBy', ''), 128);
     }
 
     function isValidBankDetailsConfig(data) {
@@ -696,63 +888,106 @@ service cloud.firestore {
           'accountHolder', 'iban', 'bic', 'bankName', 'creditorId',
           'updatedAt', 'updatedBy'
         ]) &&
-        isValidOptionalString(data, 'accountHolder', 0, 140) &&
-        isValidOptionalString(data, 'iban', 0, 42) &&
-        isValidOptionalString(data, 'bic', 0, 16) &&
-        isValidOptionalString(data, 'bankName', 0, 140) &&
-        isValidOptionalString(data, 'creditorId', 0, 64) &&
-        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 0, 128);
+        isStr2(data.get('accountHolder', ''), data.get('bankName', ''), 140) &&
+        isStrMax(data.get('iban', ''), 42) &&
+        isStrMax(data.get('bic', ''), 16) &&
+        isStrMax(data.get('creditorId', ''), 64) &&
+        isValidTimestampOrMillis(data.get('updatedAt', 0)) &&
+        isStrMax(data.get('updatedBy', ''), 128);
     }
 
     function isValidBriefkopfOrCompanyConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
         data.keys().size() <= 30 &&
-        isValidOptionalString(data, 'companyName', 0, 240) &&
-        isValidOptionalString(data, 'department', 0, 160) &&
-        isValidOptionalString(data, 'address', 0, 300) &&
-        isValidOptionalString(data, 'street', 0, 160) &&
-        isValidOptionalString(data, 'zipCode', 0, 20) &&
-        isValidOptionalString(data, 'city', 0, 120) &&
-        isValidOptionalString(data, 'country', 0, 80) &&
-        isValidOptionalEmailOrEmpty(data, 'email') &&
-        isValidOptionalString(data, 'phone', 0, 64) &&
-        isValidOptionalUrlOrEmpty(data, 'website') &&
-        isValidOptionalString(data, 'taxId', 0, 64) &&
-        isValidOptionalString(data, 'footerNote', 0, 2000) &&
-        isValidOptionalUrlOrEmpty(data, 'logoUrl') &&
-        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 0, 128);
+        isStrMax(data.get('companyName', ''), 240) &&
+        isStr2(data.get('department', ''), data.get('street', ''), 160) &&
+        isStrMax(data.get('address', ''), 300) &&
+        isStrMax(data.get('zipCode', ''), 20) &&
+        isStr2(data.get('city', ''), data.get('updatedBy', ''), 128) &&
+        isStrMax(data.get('country', ''), 80) &&
+        isEmailOrEmpty(data.get('email', '')) &&
+        isStr2(data.get('phone', ''), data.get('taxId', ''), 64) &&
+        isUrlOrEmpty(data.get('website', '')) &&
+        isUrlOrEmpty(data.get('logoUrl', '')) &&
+        isStrMax(data.get('footerNote', ''), 2000) &&
+        isValidTimestampOrMillis(data.get('updatedAt', 0));
+    }
+
+    // Strictly Admin-Only weather & custom-feed API keys (`webtool_config/widget_api_secrets`)
+    function isValidWidgetApiSecretsConfig(data) {
+      return hasOnlyAllowedFields([
+          'weatherApiKey', 'customFeedApiKey', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['updatedAt']) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isStr3(data.get('weatherApiKey', ''), data.get('customFeedApiKey', ''), data.get('updatedBy', ''), 512);
+    }
+
+    // Strict non-secret allowlist for `widgetApiConfig` inside member-readable dashboard/config docs
+    function isValidWidgetApiConfigMap(w) {
+      return w is map &&
+        w.keys().hasOnly([
+          'weatherProvider', 'hasWeatherApiKey', 'weatherUnits',
+          'weatherFallbackToOpenMeteo', 'customFeedUrl',
+          'hasCustomFeedApiKey', 'weatherProxyBaseUrl'
+        ]) &&
+        w.get('weatherProvider', 'open_meteo') in ['openweathermap', 'open_meteo', 'open-meteo', 'auto'] &&
+        w.get('weatherUnits', 'metric') in ['metric', 'imperial'] &&
+        [
+          w.get('hasWeatherApiKey', false),
+          w.get('hasCustomFeedApiKey', false),
+          w.get('weatherFallbackToOpenMeteo', true)
+        ].hasOnly([true, false]) &&
+        isUrlMaxOrEmpty(w.get('customFeedUrl', ''), 512) &&
+        isHttpsUrlOrEmpty(w.get('weatherProxyBaseUrl', ''), 512);
+    }
+
+    // Dedicated validator for `admin_config/global_dashboard` & `admin_config/app_content`
+    // Supports full dashboard/banner config + Android release metadata (<= 75 keys) while
+    // strictly forbidding raw API keys/secrets at top-level AND inside `widgetApiConfig`.
+    function isValidDashboardConfig(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
+        data.keys().size() <= 75 &&
+        (!('widgetApiConfig' in data) || isValidWidgetApiConfigMap(data.widgetApiConfig)) &&
+        isStr4(data.get('title', ''), data.get('tipOfTheDayTitle', ''), data.get('communityNoticeTitle', ''), data.get('voucherPromoTitle', ''), 200) &&
+        isStr2(data.get('subtitle', ''), data.get('voucherPromoCode', ''), 300) &&
+        isStr3(data.get('welcomeSubtext', ''), data.get('lastPublishedNote', ''), data.get('trainingBannerText', ''), 1000) &&
+        isStr3(data.get('tipOfTheDayContent', ''), data.get('communityNoticeText', ''), data.get('voucherPromoDesc', ''), 2000) &&
+        isValidList(data.get('bannerWidgets', []), 50) &&
+        isNonNegInt(data.get('androidLatestVersionCode', 0), 100000000) &&
+        isStrMax(data.get('androidLatestVersionName', ''), 64) &&
+        isStrMax(data.get('androidReleaseTag', ''), 120) &&
+        isNonNegInt(data.get('androidUpdateCommitCount', 0), 1000000) &&
+        isHttpsUrlOrEmpty(data.get('androidApkDownloadUrl', ''), 2048) &&
+        isNonNegInt(data.get('androidApkSizeBytes', 0), 2147483648) &&
+        (
+          !('androidApkSha256' in data) ||
+          data.androidApkSha256 == '' ||
+          (data.androidApkSha256 is string && data.androidApkSha256.matches('^[0-9a-fA-F]{64}$'))
+        ) &&
+        isStrMax(data.get('androidReleaseNotes', ''), 8000) &&
+        isTs2(data.get('androidReleaseUpdatedAt', 0), data.get('updatedAt', 0)) &&
+        isStrMax(data.get('updatedBy', ''), 140);
     }
 
     function isValidGenericWebtoolConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny(['password', 'imapPassword', 'smtpPassword', 'appPassword', 'apiKey', 'botToken', 'accessToken']) &&
-        data.keys().size() <= 60 &&
-        isValidOptionalString(data, 'title', 0, 200) &&
-        isValidOptionalString(data, 'subtitle', 0, 300) &&
-        isValidOptionalString(data, 'welcomeSubtext', 0, 1000) &&
-        isValidOptionalString(data, 'tipOfTheDayTitle', 0, 200) &&
-        isValidOptionalString(data, 'tipOfTheDayContent', 0, 2000) &&
-        isValidOptionalString(data, 'communityNoticeTitle', 0, 200) &&
-        isValidOptionalString(data, 'communityNoticeText', 0, 2000) &&
-        isValidOptionalString(data, 'voucherPromoTitle', 0, 200) &&
-        isValidOptionalString(data, 'voucherPromoDesc', 0, 2000) &&
-        isValidOptionalString(data, 'lastPublishedNote', 0, 1000) &&
-        isValidOptionalList(data, 'bannerWidgets', 50) &&
-        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 0, 140);
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
+        data.keys().size() <= 75 &&
+        (!('widgetApiConfig' in data) || isValidWidgetApiConfigMap(data.widgetApiConfig)) &&
+        isStr4(data.get('title', ''), data.get('tipOfTheDayTitle', ''), data.get('communityNoticeTitle', ''), data.get('voucherPromoTitle', ''), 200) &&
+        isStrMax(data.get('subtitle', ''), 300) &&
+        isStr2(data.get('welcomeSubtext', ''), data.get('lastPublishedNote', ''), 1000) &&
+        isStr3(data.get('tipOfTheDayContent', ''), data.get('communityNoticeText', ''), data.get('voucherPromoDesc', ''), 2000) &&
+        isValidList(data.get('bannerWidgets', []), 50) &&
+        isValidTimestampOrMillis(data.get('updatedAt', 0)) &&
+        isStrMax(data.get('updatedBy', ''), 140);
     }
 
     function isValidVoicemailFlowConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'greetingMode', 'greetingText', 'greetingAudioUrl', 'greetingAudioName',
           'privacyConsentText', 'consentRequired', 'retentionDays',
           'useCentralOpeningHours', 'ringSecondsBeforeVoicemail', 'dtmfEnabled',
@@ -762,36 +997,40 @@ service cloud.firestore {
         ]) &&
         hasRequiredFields(['updatedAt']) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        (!('greetingMode' in data) || data.greetingMode in ['tts', 'audio']) &&
-        isValidOptionalString(data, 'greetingText', 0, 2000) &&
+        data.get('greetingMode', 'tts') in ['tts', 'audio'] &&
+        optStr(data, 'greetingText', 2000) &&
         isValidOptionalUrlOrEmpty(data, 'greetingAudioUrl') &&
-        isValidOptionalString(data, 'greetingAudioName', 0, 256) &&
-        isValidOptionalString(data, 'privacyConsentText', 0, 2000) &&
+        optStr(data, 'greetingAudioName', 256) &&
+        optStr(data, 'privacyConsentText', 2000) &&
         isValidOptionalBool(data, 'consentRequired') &&
         isValidOptionalNumber(data, 'retentionDays', 7, 365) &&
         isValidOptionalBool(data, 'useCentralOpeningHours') &&
         isValidOptionalNumber(data, 'ringSecondsBeforeVoicemail', 5, 90) &&
         isValidOptionalBool(data, 'dtmfEnabled') &&
-        isValidOptionalString(data, 'dtmf1', 0, 160) &&
-        isValidOptionalString(data, 'dtmf2', 0, 160) &&
-        isValidOptionalString(data, 'dtmf3', 0, 160) &&
-        isValidOptionalString(data, 'dtmf0', 0, 160) &&
+        optStr(data, 'dtmf1', 160) &&
+        optStr(data, 'dtmf2', 160) &&
+        optStr(data, 'dtmf3', 160) &&
+        optStr(data, 'dtmf0', 160) &&
         isValidOptionalBool(data, 'botEnabled') &&
-        isValidOptionalString(data, 'botDisclosureText', 0, 1000) &&
+        optStr(data, 'botDisclosureText', 1000) &&
         isValidOptionalBool(data, 'botAskCallbackTime') &&
         isValidOptionalBool(data, 'botSendSurveyAfterDone') &&
-        isValidOptionalString(data, 'studioNumbers', 0, 4000) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        optStr(data, 'studioNumbers', 4000) &&
+        optStr(data, 'updatedBy', 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
     function isValidBitMeTariffLimitsMap(mapData) {
       return mapData is map &&
         mapData.keys().size() <= 30 &&
-        hasNoForbiddenPaymentCardFields(mapData) &&
-        hasNoRawSecretFields(mapData) &&
-        hasNoFullIbanField(mapData) &&
         !mapData.keys().hasAny([
+          'cardNumber', 'card_number', 'pan', 'primaryAccountNumber', 'rawCardNumber',
+          'cvv', 'cvc', 'cvv2', 'cvc2', 'cid', 'securityCode', 'security_code',
+          'cardPin', 'pin', 'trackData', 'track1', 'track2', 'rawCardData', 'expiryCvv',
+          'rawSecret', 'unmaskedSecret', 'plainPassword', 'passwordPlain',
+          'secretKey', 'liveSecretKey', 'apiSecret', 'apiSecretPlain',
+          'webhookSecret', 'webhookSecretPlain', 'privateKey', 'openAiKey', 'geminiApiKey',
+          'iban', 'ibanProtected', 'rawIban', 'fullIban',
           'apiKey', 'token', 'accessToken', 'botToken',
           'meshyApiKey', 'tripoApiKey', 'password',
           'secretRefMeshy', 'secretRefTripo'
@@ -803,14 +1042,7 @@ service cloud.firestore {
     }
 
     function isValidBitMeRenderProviderConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny([
-          'apiKey', 'secretKey', 'token', 'accessToken', 'botToken',
-          'webhookSecret', 'meshyApiKey', 'tripoApiKey', 'password'
-        ]) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'contractVersion', 'activeMotor', 'enabled', 'killSwitch', 'workerBaseUrl',
           'stylizeEnabled', 'stylizeModel', 'stylizeRegion', 'monthlyLimitDefault',
           'tariffLimits', 'globalMonthlyBudgetEur', 'estimatedCostPerJobEur',
@@ -821,47 +1053,39 @@ service cloud.firestore {
         ]) &&
         hasRequiredFields(['updatedAt']) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'contractVersion', 0, 32) &&
-        (!('activeMotor' in data) || data.activeMotor in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2']) &&
-        isValidOptionalBool(data, 'enabled') &&
-        isValidOptionalBool(data, 'killSwitch') &&
-        isValidOptionalHttpsUrlOrEmpty(data, 'workerBaseUrl', 512) &&
-        isValidOptionalBool(data, 'stylizeEnabled') &&
-        isValidOptionalString(data, 'stylizeModel', 0, 120) &&
-        isValidOptionalString(data, 'stylizeRegion', 0, 64) &&
-        isValidOptionalInt(data, 'monthlyLimitDefault', 0, 50) &&
+        isStrMax(data.get('contractVersion', ''), 32) &&
+        data.get('activeMotor', 'disabled') in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2'] &&
+        data.get('enabled', false) is bool &&
+        data.get('killSwitch', false) is bool &&
+        isHttpsUrlOrEmpty(data.get('workerBaseUrl', ''), 512) &&
+        data.get('stylizeEnabled', false) is bool &&
+        isStrMax(data.get('stylizeModel', ''), 120) &&
+        isStrMax(data.get('stylizeRegion', ''), 64) &&
+        isIntRange(data.get('monthlyLimitDefault', 0), 0, 50) &&
         (!('tariffLimits' in data) || isValidBitMeTariffLimitsMap(data.tariffLimits)) &&
-        isValidOptionalNumber(data, 'globalMonthlyBudgetEur', 0, 100000) &&
-        isValidOptionalNumber(data, 'estimatedCostPerJobEur', 0, 100) &&
-        (!('motorAPreferred' in data) || data.motorAPreferred in ['', 'meshy', 'tripo']) &&
-        isValidOptionalString(data, 'motorBStatus', 0, 64) &&
-        isValidOptionalSecretManagerRef(data, 'secretRefMeshy') &&
-        isValidOptionalSecretManagerRef(data, 'secretRefTripo') &&
-        isValidOptionalString(data, 'provider', 0, 64) &&
-        isValidOptionalHttpsUrlOrEmpty(data, 'endpointUrl', 512) &&
-        isValidOptionalString(data, 'modelName', 0, 120) &&
-        isValidOptionalString(data, 'maskedKey', 0, 64) &&
-        isValidOptionalString(data, 'status', 0, 80) &&
-        isValidOptionalString(data, 'updatedAtBerlin', 0, 64) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
-        isValidOptionalString(data, 'providerId', 0, 64) &&
-        isValidOptionalString(data, 'providerLabel', 0, 120) &&
-        isValidOptionalBool(data, 'connected') &&
-        isValidOptionalBool(data, 'hasApiKey') &&
-        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
-        isValidOptionalTimestampOrMillis(data, 'createdAt');
+        isNumRange(data.get('globalMonthlyBudgetEur', 0), 0, 100000) &&
+        isNumRange(data.get('estimatedCostPerJobEur', 0), 0, 100) &&
+        data.get('motorAPreferred', '') in ['', 'meshy', 'tripo'] &&
+        isStrMax(data.get('motorBStatus', ''), 64) &&
+        isSecretRefOrEmpty(data.get('secretRefMeshy', '')) &&
+        isSecretRefOrEmpty(data.get('secretRefTripo', '')) &&
+        isStrMax(data.get('provider', ''), 64) &&
+        isHttpsUrlOrEmpty(data.get('endpointUrl', ''), 512) &&
+        isStrMax(data.get('modelName', ''), 120) &&
+        isStrMax(data.get('maskedKey', ''), 64) &&
+        isStrMax(data.get('status', ''), 80) &&
+        isStrMax(data.get('updatedAtBerlin', ''), 64) &&
+        isNonEmailActor(data.get('updatedBy', ''), 140) &&
+        isStrMax(data.get('providerId', ''), 64) &&
+        isStrMax(data.get('providerLabel', ''), 120) &&
+        data.get('connected', false) is bool &&
+        data.get('hasApiKey', false) is bool &&
+        isStrMax(data.get('apiKeyMasked', ''), 64) &&
+        isValidTimestampOrMillis(data.get('createdAt', 0));
     }
 
     function isValidBitMeGeneratorPublicConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !data.keys().hasAny([
-          'apiKey', 'secretKey', 'token', 'accessToken', 'botToken',
-          'webhookSecret', 'meshyApiKey', 'tripoApiKey', 'password',
-          'secretRefMeshy', 'secretRefTripo'
-        ]) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'contractVersion', 'enabled', 'killSwitch', 'workerBaseUrl',
           'activeMotor', 'activeMotorLabel', 'stylizeEnabled',
           'monthlyLimitDefault', 'tariffLimits', 'privacyNoticeText',
@@ -870,28 +1094,21 @@ service cloud.firestore {
         hasRequiredFields([
           'enabled', 'killSwitch', 'stylizeEnabled', 'monthlyLimitDefault', 'updatedAt'
         ]) &&
-        isValidOptionalString(data, 'contractVersion', 0, 32) &&
+        optStr(data, 'contractVersion', 32) &&
         data.enabled is bool &&
         data.killSwitch is bool &&
         isValidOptionalHttpsUrlOrEmpty(data, 'workerBaseUrl', 512) &&
-        (!('activeMotor' in data) || data.activeMotor in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2']) &&
-        isValidOptionalString(data, 'activeMotorLabel', 0, 120) &&
+        data.get('activeMotor', 'disabled') in ['disabled', 'motor_a_meshy', 'motor_a_tripo', 'motor_b_gpu_phase2'] &&
+        optStr(data, 'activeMotorLabel', 120) &&
         data.stylizeEnabled is bool &&
         data.monthlyLimitDefault is int &&
         data.monthlyLimitDefault >= 0 &&
         data.monthlyLimitDefault <= 50 &&
         (!('tariffLimits' in data) || isValidBitMeTariffLimitsMap(data.tariffLimits)) &&
-        isValidOptionalString(data, 'privacyNoticeText', 0, 1200) &&
+        optStr(data, 'privacyNoticeText', 1200) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'updatedAtBerlin', 0, 64) &&
-        (
-          !('updatedBy' in data) || (
-            data.updatedBy is string &&
-            data.updatedBy.size() <= 140 &&
-            !data.updatedBy.matches('.*@.*') &&
-            data.updatedBy.matches('^[^@\\r\\n]*$')
-          )
-        );
+        optStr(data, 'updatedAtBerlin', 64) &&
+        isValidOptionalNonEmailActor(data, 'updatedBy', 140);
     }
 
     // 4. Bot Approval Drafts (Admin/Staff Only)
@@ -1238,20 +1455,32 @@ service cloud.firestore {
 
     // 13. Standard Existing Collections Validators
     function userCannotSelfEscalate(data) {
-      return (!('isAdmin' in data) || data.isAdmin == false) &&
-        (!('isWebToolAdmin' in data) || data.isWebToolAdmin == false) &&
-        (!('isStaff' in data) || data.isStaff == false) &&
-        (!('isServiceAccount' in data) || data.isServiceAccount == false) &&
-        (!('role' in data) || data.role in ['member', 'kunde', 'user', 'client', '']) &&
-        !('permissions' in data) &&
-        (!('isBlocked' in data) || data.isBlocked == false) &&
-        (!('accountStatus' in data) || data.accountStatus in ['prospect', 'guest']) &&
-        (!('isMember' in data) || data.isMember == false) &&
-        (!('isGuest' in data) || data.isGuest == false) &&
-        (!('isVerified' in data) || data.isVerified == false) &&
-        (!('openPayments' in data) || data.openPayments == 0) &&
-        !data.keys().hasAny([
-          'adminNotes', 'internalPhotoUrl', 'webtoolPayments', 'webtoolBookings',
+      let k = data.keys();
+      return (
+          !k.hasAny([
+            'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
+            'isBlocked', 'isMember', 'isGuest', 'isVerified'
+          ]) || [
+            data.get('isAdmin', false), data.get('isWebToolAdmin', false),
+            data.get('isStaff', false), data.get('isServiceAccount', false),
+            data.get('isBlocked', false), data.get('isMember', false),
+            data.get('isGuest', false), data.get('isVerified', false)
+          ].hasOnly([false])
+        ) &&
+        (
+          !k.hasAny(['role', 'accountStatus', 'openPayments', 'save_username']) || (
+            (!('role' in data) || data.role in ['member', 'kunde', 'user', 'client', '']) &&
+            (!('accountStatus' in data) || data.accountStatus in ['prospect', 'guest']) &&
+            (!('openPayments' in data) || data.openPayments == 0) &&
+            (!('save_username' in data) || (
+              data.save_username is string &&
+              !(data.save_username.lower() in ['admin', 'super_admin', 'studio_admin', 'kundenservice'])
+            ))
+          )
+        ) &&
+        !k.hasAny([
+          'roles', 'rolesList',
+          'permissions', 'adminNotes', 'internalPhotoUrl', 'webtoolPayments', 'webtoolBookings',
           'checkInQrCode', 'checkInQrUpdatedAt', 'checkInsTotal',
           'membershipTier', 'membershipPrice', 'contract',
           'tariff', 'tarif', 'membershipTariffId', 'membershipId', 'membershipType',
@@ -1268,102 +1497,227 @@ service cloud.firestore {
         ]);
     }
 
-    function isOwnBitMeImagePath(data) {
-      return !('bitMeImagePath' in data) ||
-        data.bitMeImagePath == '' || (
-          data.bitMeImagePath is string &&
-          data.bitMeImagePath.split('/').size() == 3 &&
-          data.bitMeImagePath.split('/')[0] == 'bitme_renders' &&
-          data.bitMeImagePath.split('/')[1] == request.auth.uid &&
-          data.bitMeImagePath.split('/')[2].matches('^[A-Za-z0-9._-]+$') &&
-          !data.bitMeImagePath.split('/')[2].matches('.*\\.\\..*')
-        );
+    function isOwnBitMeParts(parts) {
+      let p = parts;
+      return p.size() == 3 &&
+        p[0] == 'bitme_renders' &&
+        p[1] == request.auth.uid;
     }
 
-    function isValidUserDoc(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        !('discoveredCells' in data) &&
-        !('mapSettings' in data) &&
-        data.keys().size() <= 95 &&
-        isValidOptionalString(data, 'uid', 0, 128) &&
-        isValidOptionalString(data, 'view_username', 0, 120) &&
-        isValidOptionalString(data, 'save_username', 0, 120) &&
-        isValidOptionalString(data, 'profileName', 0, 120) &&
-        isValidOptionalString(data, 'firstName', 0, 100) &&
-        isValidOptionalString(data, 'lastName', 0, 100) &&
-        isValidOptionalString(data, 'birthDate', 0, 32) &&
-        isValidOptionalString(data, 'gender', 0, 40) &&
-        isValidOptionalString(data, 'city', 0, 120) &&
-        isValidOptionalString(data, 'zipCode', 0, 20) &&
-        isValidOptionalString(data, 'street', 0, 160) &&
-        isValidOptionalString(data, 'houseNumber', 0, 20) &&
-        isValidOptionalEmailOrEmpty(data, 'email') &&
-        isValidOptionalString(data, 'phoneMobile', 0, 64) &&
-        isValidOptionalString(data, 'phoneLandline', 0, 64) &&
-        isValidOptionalString(data, 'whatsappPhone', 0, 64) &&
-        isValidOptionalString(data, 'telegramChatId', 0, 64) &&
-        isValidOptionalString(data, 'telegramLinkCode', 0, 32) &&
-        isValidOptionalString(data, 'profilePicUrl', 0, 2048) &&
-        isValidOptionalString(data, 'internalPhotoUrl', 0, 2048) &&
-        isValidOptionalString(data, 'bio', 0, 1000) &&
-        isValidOptionalString(data, 'instagram', 0, 140) &&
-        isValidOptionalString(data, 'tiktok', 0, 140) &&
-        isValidOptionalString(data, 'xPlatform', 0, 140) &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
-        isValidOptionalString(data, 'favStudio', 0, 120) &&
-        isValidOptionalString(data, 'favoriteStudio', 0, 120) &&
-        isValidOptionalString(data, 'currentStudio', 0, 120) &&
-        isValidOptionalString(data, 'membershipTariffId', 0, 64) &&
-        isValidOptionalString(data, 'membershipId', 0, 64) &&
-        isValidOptionalString(data, 'membershipType', 0, 64) &&
-        isValidOptionalString(data, 'tariff', 0, 64) &&
-        isValidOptionalString(data, 'tarif', 0, 64) &&
-        isValidOptionalString(data, 'adminNotes', 0, 4000) &&
-        isValidOptionalString(data, 'sepaStatus', 0, 64) &&
-        isValidOptionalString(data, 'sepaIbanLast4', 0, 8) &&
-        isValidOptionalString(data, 'sepaMandateRef', 0, 64) &&
-        isValidOptionalNumber(data, 'openPayments', 0, 1000000) &&
-        isValidOptionalList(data, 'statusList', 50) &&
-        isValidOptionalList(data, 'studios', 50) &&
-        isValidOptionalList(data, 'friendIds', 500) &&
-        isValidOptionalList(data, 'groupIds', 200) &&
-        isValidOptionalList(data, 'ownTrainingPlans', 200) &&
-        isValidOptionalList(data, 'savedTrainingPlans', 200) &&
-        isValidOptionalList(data, 'subscribedTrainingPlans', 200) &&
-        isValidOptionalBool(data, 'crownBotShareKnowledgeConsent') &&
-        isValidOptionalTimestampOrMillis(data, 'crownBotShareKnowledgeUpdatedAt') &&
-        isValidOptionalString(data, 'aiMemory', 0, 2000) &&
+    function isOwnBitMeImagePath(data) {
+      return data.get('bitMeImagePath', '') == '' ||
+        data.bitMeImagePath.matches('^bitme_renders/' + request.auth.uid + '/[A-Za-z0-9._-]+$');
+    }
+
+    function isBitMePathOpt(v) {
+      return v == '' || (v.matches('^bitme_renders/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$') && v.size() <= 300);
+    }
+
+    function isValidUserAdminFields(data) {
+      return ('' +
+          data.get('uid', '') +
+          data.get('internalPhotoUrl', '') + data.get('adminNotes', '') +
+          data.get('membershipTariffId', '') + data.get('membershipId', '') +
+          data.get('membershipType', '') + data.get('tariff', '') +
+          data.get('tarif', '') + data.get('sepaStatus', '') +
+          data.get('sepaMandateRef', '') + data.get('sepaIbanLast4', '')
+        ).size() <= 6632 &&
+        (data.get('password', null) == null || ('' + data.password).size() <= 256) &&
+        data.get('openPayments', 0) >= 0 && data.get('openPayments', 0) <= 1000000;
+    }
+
+    function isNonAdminUserDoc(d) {
+      return d.get('isAdmin', false) != true &&
+        !(d.get('role', '').lower() in ['super_admin', 'admin', 'studio_admin']) &&
+        !d.get('rolesList', []).concat(d.get('roles', [])).hasAny([
+          'super_admin', 'admin', 'studio_admin',
+          'SUPER_ADMIN', 'ADMIN', 'STUDIO_ADMIN',
+          'Admin', 'Super_Admin', 'Studio_Admin'
+        ]);
+    }
+
+    function isCleanUserKeys(k) {
+      return k.size() <= 95 && !k.hasAny([
+        'cardNumber', 'card_number', 'pan', 'primaryAccountNumber', 'rawCardNumber',
+        'cvv', 'cvc', 'cvv2', 'cvc2', 'cid', 'securityCode', 'security_code',
+        'cardPin', 'pin', 'trackData', 'track1', 'track2', 'rawCardData', 'expiryCvv',
+        'rawSecret', 'unmaskedSecret', 'plainPassword', 'passwordPlain',
+        'secretKey', 'liveSecretKey', 'apiSecret', 'apiSecretPlain',
+        'webhookSecret', 'webhookSecretPlain', 'privateKey', 'openAiKey', 'geminiApiKey',
+        'iban', 'ibanProtected', 'rawIban', 'fullIban',
+        'discoveredCells', 'mapSettings', 'passwordHash'
+      ]);
+    }
+
+    function isValidBitMeKeys(bk) {
+      return bk.size() <= 35 && !bk.hasAny([
+        'cardNumber', 'cvv', 'cvc', 'iban', 'rawIban', 'fullIban',
+        'apiKey', 'token', 'accessToken', 'botToken', 'secretKey', 'privateKey',
+        'meshyApiKey', 'tripoApiKey', 'password', 'rawSecret',
+        'secretRefMeshy', 'secretRefTripo'
+      ]);
+    }
+
+    function isValidUserBaseDoc(data) {
+      return isCleanUserKeys(data.keys()) &&
+        isEmailOrEmpty(data.get('email', '')) &&
+        // CEL `'' + x` strictly rejects all non-string types (int/bool/list/map/null) and bounds total length
+        ('' +
+          data.get('view_username', '') + data.get('save_username', '') +
+          data.get('profileName', '') + data.get('city', '') +
+          data.get('studio', '') + data.get('favStudio', '') +
+          data.get('favoriteStudio', '') + data.get('currentStudio', '')
+        ).size() <= 960 &&
+        ('' +
+          data.get('firstName', '') + data.get('lastName', '') +
+          data.get('birthDate', '') + data.get('telegramLinkCode', '') +
+          data.get('gender', '') + data.get('zipCode', '') +
+          data.get('houseNumber', '') + data.get('street', '') +
+          data.get('phoneMobile', '') + data.get('phoneLandline', '') +
+          data.get('whatsappPhone', '') + data.get('telegramChatId', '') +
+          data.get('instagram', '') + data.get('tiktok', '') + data.get('xPlatform', '') +
+          data.get('profilePicUrl', '') + data.get('aiMemory', '')
+        ).size() <= 5228 &&
+        ('' + data.get('bio', '')).size() <= 1000 &&
+        // CEL `.concat()` strictly requires `list` type on every operand and bounds element counts
+        data.get('statusList', [])
+          .concat(data.get('studios', []))
+          .concat(data.get('friendIds', []))
+          .concat(data.get('groupIds', []))
+          .concat(data.get('ownTrainingPlans', []))
+          .concat(data.get('savedTrainingPlans', []))
+          .concat(data.get('subscribedTrainingPlans', [])).size() <= 1400 &&
+        data.get('crownBotShareKnowledgeConsent', false) is bool &&
+        data.get('useBitMeAvatar', false) is bool &&
+        isTs2(data.get('crownBotShareKnowledgeUpdatedAt', 0), data.get('bitMeUpdatedAt', 0)) &&
+        (!('bitMeProfile' in data) || isValidBitMeKeys(data.bitMeProfile.keys())) &&
+        isUrlOrEmpty(data.get('bitMeImageUrl', '')) &&
+        isBitMePathOpt(data.get('bitMeImagePath', ''));
+    }
+
+    function isValidUserSelfUpdate(prev, data, changed) {
+      return (
+        !changed.hasAny([
+          'uid', 'password',
+          'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
+          'role', 'roles', 'rolesList', 'permissions', 'save_username',
+          'isBlocked', 'isVerified',
+          'accountStatus', 'accountStatusUpdatedAt', 'accountStatusUpdatedBy',
+          'accountStatusConflict', 'accountStatusConflictReason',
+          'isMember', 'isGuest', 'userLabel', 'userCategory',
+          'membershipTier', 'contract', 'tariff', 'tarif',
+          'membershipTariffId', 'membershipId', 'membershipType',
+          'membershipName', 'minDuration',
+          'membershipPrice', 'contractDurationMonths',
+          'contractAcceptedAt', 'starterPackagePrice', 'discountedMonthsCount',
+          'discountedPrice', 'membershipServices', 'startDate', 'earliestTermination',
+          'openPayments', 'webtoolPayments', 'webtoolBookings',
+          'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef',
+          'checkInQrCode', 'checkInQrUpdatedAt', 'checkInsTotal',
+          'chipUid', 'chipUidNormalized', 'chipStatus', 'chipType', 'chipNote',
+          'chipUpdatedAt', 'chipUpdatedBy',
+          'adminNotes', 'internalPhotoUrl', 'createdAt'
+        ]) &&
+        (!('bitMeImagePath' in changed) || isOwnBitMeImagePath(data))
+      ) || (
+        changed.hasOnly(['checkInQrCode', 'checkInQrUpdatedAt']) &&
+        prev.get('isBlocked', false) != true &&
+        (prev.get('isMember', false) == true || prev.get('accountStatus', '') == 'member') &&
+        isStrRange(data.get('checkInQrCode', null), 16, 128) &&
+        isValidTimestampOrMillis(data.get('checkInQrUpdatedAt', -1))
+      );
+    }
+
+    function hasFinancePermMap(pm) {
+      return [
+        pm.get('finanzen', false), pm.get('finance', false),
+        pm.get('payments', false), pm.get('sepa', false)
+      ].hasAny([true]);
+    }
+
+    function adminDocLevel2(isFin, isWta) {
+      return isFin ? (isWta ? 3 : 2) : (isWta ? 1 : -1);
+    }
+
+    // Single-lookup `webtool_admins` role classifier:
+    //   0 = revoked (isBlocked/deleted), 4 = admin, 3 = staff+finance, 2 = finance-only, 1 = staff-only, -1 = none
+    function adminDocLevel(d) {
+      return (d.get('isBlocked', false) == true || d.get('deleted', false) == true) ? 0
+        : (d.get('isAdmin', false) == true || d.get('role', '') in ['super_admin', 'admin', 'studio_admin']) ? 4
+        : adminDocLevel2(
+            d.get('role', '') == 'finance_admin' || ('permissions' in d && hasFinancePermMap(d.permissions)),
+            d.get('isWebToolAdmin', false) == true
+          );
+    }
+
+    function canPrivWithLevel(lvl, t, r, prev, data, changed) {
+      return lvl != 0 && (
         (
-          !('bitMeProfile' in data) || (
-            data.bitMeProfile is map &&
-            data.bitMeProfile.keys().size() <= 35 &&
-            hasNoForbiddenPaymentCardFields(data.bitMeProfile) &&
-            hasNoRawSecretFields(data.bitMeProfile) &&
-            hasNoFullIbanField(data.bitMeProfile) &&
-            !data.bitMeProfile.keys().hasAny([
-              'apiKey', 'token', 'accessToken', 'botToken',
-              'meshyApiKey', 'tripoApiKey', 'password',
-              'secretRefMeshy', 'secretRefTripo'
-            ])
-          )
-        ) &&
-        isValidOptionalUrlOrEmpty(data, 'bitMeImageUrl') &&
+          (lvl == 4 || t.get('admin', false) == true || r in ['super_admin', 'admin', 'studio_admin']) &&
+          // Authoritative list-query invariant: any admin-role user doc MUST set isAdmin == true
+          (data.get('isAdmin', false) == true || isNonAdminUserDoc(data))
+        ) || (
+          changed.hasOnly(['sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments', 'updatedAt']) &&
+          (lvl in [2, 3] || t.get('financeAdmin', false) == true || r == 'finance_admin')
+        ) || (
+          (lvl in [1, 3] || t.get('staff', false) == true || r in ['staff', 'support', 'trainer', 'studioleitung', 'empfang', 'redakteur', 'service']) &&
+          isNonAdminUserDoc(prev) &&
+          !changed.hasAny([
+            'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
+            'role', 'roles', 'rolesList', 'permissions', 'save_username',
+            'password', 'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments'
+          ])
+        )
+      ) && isValidUserAdminFields(data);
+    }
+
+    function canPrivilegedUserUpdate(prev, data, changed) {
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return canPrivWithLevel(
+        exists(p) ? adminDocLevel(get(p).data) : -1,
+        request.auth.token,
+        request.auth.token.get('role', ''),
+        prev, data, changed
+      );
+    }
+
+    function isValidUserCreate(userId) {
+      let data = request.resource.data;
+      return isStandardUser() &&
+        !(userId == 'kundenservice' && 'password' in data) &&
         (
-          !('bitMeImagePath' in data) || (
-            data.bitMeImagePath is string &&
-            data.bitMeImagePath.size() <= 300 &&
-            (
-              data.bitMeImagePath == '' || (
-                data.bitMeImagePath.matches('^bitme_renders/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$') &&
-                !data.bitMeImagePath.matches('.*\\.\\..*')
-              )
-            )
+          (
+            request.auth.uid == userId &&
+            userId != 'kundenservice' &&
+            !('password' in data) &&
+            data.get('uid', userId) == userId &&
+            data.get('isAdmin', false) == false &&
+            (!('isAdmin' in data) || data.isAdmin == false) &&
+            userCannotSelfEscalate(data) &&
+            isOwnBitMeImagePath(data)
+          ) || (
+            hasAdminClaimOrDoc() &&
+            (isNonAdminUserDoc(data) || data.get('isAdmin', false) == true) &&
+            isValidUserAdminFields(data)
           )
+        ) && isValidUserBaseDoc(data);
+    }
+
+    function isValidUserUpdate(userId) {
+      let data = request.resource.data;
+      let prev = resource.data;
+      let changed = data.diff(prev).affectedKeys();
+      return isStandardUser() &&
+        !(userId == 'kundenservice' && 'password' in data) &&
+        (!('uid' in data) || !('uid' in prev) || data.uid == prev.uid) &&
+        (
+          (
+            request.auth.uid == userId &&
+            isValidUserSelfUpdate(prev, data, changed)
+          ) ||
+          canPrivilegedUserUpdate(prev, data, changed)
         ) &&
-        isValidOptionalBool(data, 'useBitMeAvatar') &&
-        isValidOptionalTimestampOrMillis(data, 'bitMeUpdatedAt');
+        isValidUserBaseDoc(data);
     }
 
     // 14. CrownBot Config, Status & Opt-In Anonymized Shared Knowledge Validators
@@ -1491,10 +1845,7 @@ service cloud.firestore {
     }
 
     function isValidVoicemailTicket(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'ticketNumber', 'medium', 'providerId', 'phoneNumber', 'studio',
           'customerUid', 'customerName', 'isNewContact', 'category', 'status',
           'assignedToUid', 'assignedToName', 'audioUrl', 'audioStoragePath',
@@ -1508,57 +1859,51 @@ service cloud.firestore {
         data.status in ['neu', 'gehoert', 'rueckruf_faellig', 'verpasst', 'erledigt'] &&
         isValidTimestampOrMillis(data.createdAt) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        (!('medium' in data) || data.medium in ['anruf', 'phone', 'voicemail']) &&
-        isValidOptionalString(data, 'providerId', 0, 64) &&
-        isValidOptionalString(data, 'phoneNumber', 0, 64) &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
-        isValidOptionalString(data, 'customerUid', 0, 128) &&
-        isValidOptionalString(data, 'customerName', 0, 140) &&
+        data.get('medium', 'anruf') in ['anruf', 'phone', 'voicemail'] &&
+        optStr(data, 'providerId', 64) &&
+        optStr(data, 'phoneNumber', 64) &&
+        optStr(data, 'studio', 120) &&
+        optStr(data, 'customerUid', 128) &&
+        optStr(data, 'customerName', 140) &&
         isValidOptionalBool(data, 'isNewContact') &&
-        isValidOptionalString(data, 'category', 0, 100) &&
-        isValidOptionalString(data, 'assignedToUid', 0, 128) &&
-        isValidOptionalString(data, 'assignedToName', 0, 140) &&
+        optStr(data, 'category', 100) &&
+        optStr(data, 'assignedToUid', 128) &&
+        optStr(data, 'assignedToName', 140) &&
         isValidVoicemailAudioUrlOrEmpty(data, 'audioUrl') &&
-        isValidOptionalString(data, 'audioStoragePath', 0, 512) &&
+        optStr(data, 'audioStoragePath', 512) &&
         isValidOptionalNumber(data, 'durationSec', 0, 86400) &&
         isValidOptionalBool(data, 'consentAnnouncementPlayed') &&
-        isValidOptionalString(data, 'transcript', 0, 16000) &&
-        isValidOptionalString(data, 'transcriptStatus', 0, 64) &&
-        isValidOptionalString(data, 'transcriptError', 0, 1000) &&
-        isValidOptionalString(data, 'summary', 0, 2000) &&
+        optStr(data, 'transcript', 16000) &&
+        optStr(data, 'transcriptStatus', 64) &&
+        optStr(data, 'transcriptError', 1000) &&
+        optStr(data, 'summary', 2000) &&
         isValidOptionalBool(data, 'callbackRequested') &&
-        isValidOptionalString(data, 'callbackPreferredTime', 0, 160) &&
-        isValidOptionalString(data, 'callbackOutcome', 0, 200) &&
+        optStr(data, 'callbackPreferredTime', 160) &&
+        optStr(data, 'callbackOutcome', 200) &&
         isValidOptionalBool(data, 'missedCall') &&
         isValidOptionalBool(data, 'botHandled') &&
         isValidOptionalBool(data, 'isSimulatedTest') &&
-        isValidOptionalString(data, 'internalNote', 0, 4000) &&
+        optStr(data, 'internalNote', 4000) &&
         isValidOptionalList(data, 'history', 200) &&
-        isValidOptionalString(data, 'updatedBy', 0, 140);
+        optStr(data, 'updatedBy', 140);
     }
 
     function isValidVoicemailBlocklistEntry(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'phoneNumber', 'reason', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy', 'notes'
         ]) &&
         hasRequiredFields(['phoneNumber', 'createdAt']) &&
         validStringLength(data, 'phoneNumber', 3, 64) &&
-        isValidOptionalString(data, 'reason', 0, 300) &&
+        optStr(data, 'reason', 300) &&
         isValidTimestampOrMillis(data.createdAt) &&
-        isValidOptionalString(data, 'createdBy', 0, 140) &&
+        optStr(data, 'createdBy', 140) &&
         isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
-        isValidOptionalString(data, 'notes', 0, 500);
+        optStr(data, 'updatedBy', 140) &&
+        optStr(data, 'notes', 500);
     }
 
     function isValidVoicemailAuditLog(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'timestamp', 'action', 'providerId', 'ticketId', 'actorUid', 'actorName', 'details'
         ]) &&
         hasRequiredFields(['timestamp', 'action', 'actorUid', 'actorName']) &&
@@ -1566,17 +1911,14 @@ service cloud.firestore {
         validStringLength(data, 'action', 1, 80) &&
         validStringLength(data, 'actorUid', 1, 128) &&
         validStringLength(data, 'actorName', 1, 140) &&
-        isValidOptionalString(data, 'providerId', 0, 64) &&
-        isValidOptionalString(data, 'ticketId', 0, 128) &&
-        isValidOptionalString(data, 'details', 0, 1500);
+        optStr(data, 'providerId', 64) &&
+        optStr(data, 'ticketId', 128) &&
+        optStr(data, 'details', 1500);
     }
 
     // 17. Admin Config (Brand Profile, Legal Texts & Studio Bank) + Brand Audit Log
     function isValidBrandProfile(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'companyName', 'legalForm', 'legalFormCustom', 'effectiveLegalForm',
           'fullLegalName', 'shortName', 'street', 'houseNumber', 'zipCode', 'city',
           'address', 'phone', 'email', 'website', 'managingDirector',
@@ -1586,73 +1928,43 @@ service cloud.firestore {
           'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['shortName', 'updatedAt']) &&
-        validStringLength(data, 'shortName', 1, 120) &&
-        isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'companyName', 0, 160) &&
-        isValidOptionalString(data, 'legalForm', 0, 80) &&
-        isValidOptionalString(data, 'legalFormCustom', 0, 80) &&
-        isValidOptionalString(data, 'effectiveLegalForm', 0, 80) &&
-        isValidOptionalString(data, 'fullLegalName', 0, 240) &&
-        isValidOptionalString(data, 'street', 0, 160) &&
-        isValidOptionalString(data, 'houseNumber', 0, 24) &&
-        isValidOptionalString(data, 'zipCode', 0, 20) &&
-        isValidOptionalString(data, 'city', 0, 120) &&
-        isValidOptionalString(data, 'address', 0, 300) &&
-        isValidOptionalString(data, 'phone', 0, 64) &&
-        isValidOptionalEmailOrEmpty(data, 'email') &&
-        isValidOptionalUrlOrEmpty(data, 'website') &&
-        isValidOptionalString(data, 'managingDirector', 0, 160) &&
-        isValidOptionalString(data, 'commercialRegister', 0, 160) &&
-        isValidOptionalString(data, 'vatId', 0, 64) &&
-        isValidOptionalString(data, 'openingHours', 0, 1000) &&
-        isValidOptionalString(data, 'socialInstagram', 0, 200) &&
-        isValidOptionalString(data, 'socialTiktok', 0, 200) &&
-        isValidOptionalString(data, 'socialFacebook', 0, 200) &&
-        isValidOptionalString(data, 'socialYoutube', 0, 200) &&
-        isValidOptionalBool(data, 'syncToBriefkopf') &&
-        isValidOptionalList(data, 'mediaItems', 200) &&
-        isValidOptionalString(data, 'primaryMediaId', 0, 128) &&
-        isValidOptionalUrlOrEmpty(data, 'primaryMediaUrl') &&
-        isValidOptionalString(data, 'primaryMediaType', 0, 32) &&
-        (
-          !('updatedBy' in data) || (
-            data.updatedBy is string &&
-            data.updatedBy.size() <= 140 &&
-            !data.updatedBy.matches('.*@.*') &&
-            data.updatedBy.matches('^[^@\\r\\n]*$')
-          )
-        ) &&
-        isValidOptionalTimestampOrMillis(data, 'createdAt');
+        isStrRange(data.get('shortName', null), 1, 120) &&
+        isTs2(data.updatedAt, data.get('createdAt', request.time)) &&
+        isStr3(data.get('legalForm', ''), data.get('legalFormCustom', ''), data.get('effectiveLegalForm', ''), 80) &&
+        isStr3(data.get('companyName', ''), data.get('street', ''), data.get('managingDirector', ''), 160) &&
+        isStrMax(data.get('commercialRegister', ''), 160) &&
+        isStr2(data.get('phone', ''), data.get('vatId', ''), 64) &&
+        isStr2(data.get('socialInstagram', ''), data.get('socialTiktok', ''), 200) &&
+        isStr2(data.get('socialFacebook', ''), data.get('socialYoutube', ''), 200) &&
+        isStrMax(data.get('fullLegalName', ''), 240) &&
+        isStrMax(data.get('houseNumber', ''), 24) &&
+        isStrMax(data.get('zipCode', ''), 20) &&
+        isStrMax(data.get('city', ''), 120) &&
+        isStrMax(data.get('address', ''), 300) &&
+        isStrMax(data.get('openingHours', ''), 1000) &&
+        isStrMax(data.get('primaryMediaId', ''), 128) &&
+        isStrMax(data.get('primaryMediaType', ''), 32) &&
+        isEmailOrEmpty(data.get('email', '')) &&
+        isUrlOrEmpty(data.get('website', '')) &&
+        isUrlOrEmpty(data.get('primaryMediaUrl', '')) &&
+        data.get('syncToBriefkopf', false) is bool &&
+        isValidList(data.get('mediaItems', []), 200) &&
+        isNonEmailActor(data.get('updatedBy', ''), 140);
     }
 
     function isValidLegalTextsConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
+      return hasOnlyAllowedFields(['texts', 'updatedAt', 'updatedBy', 'createdAt']) &&
         hasRequiredFields(['texts', 'updatedAt']) &&
         data.texts is map &&
         data.texts.keys().size() <= 15 &&
-        hasNoForbiddenPaymentCardFields(data.texts) &&
-        hasNoRawSecretFields(data.texts) &&
-        hasNoFullIbanField(data.texts) &&
+        hasNoForbiddenSensitiveFields(data.texts) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        (
-          !('updatedBy' in data) || (
-            data.updatedBy is string &&
-            data.updatedBy.size() <= 140 &&
-            !data.updatedBy.matches('.*@.*') &&
-            data.updatedBy.matches('^[^@\\r\\n]*$')
-          )
-        ) &&
+        isValidOptionalNonEmailActor(data, 'updatedBy', 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
     function isValidMapConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        data.keys().hasOnly([
+      return data.keys().hasOnly([
           'provider', 'providerLabel', 'apiKey', 'apiKeyMasked',
           'lastTestOk', 'lastTestMessage', 'lastTestedAt',
           'unrestrictedWarningAck', 'updatedAt', 'updatedBy'
@@ -1660,7 +1972,7 @@ service cloud.firestore {
         hasRequiredFields(['provider', 'updatedAt']) &&
         data.provider is string &&
         data.provider in ['carto'] &&
-        isValidOptionalString(data, 'providerLabel', 0, 80) &&
+        optStr(data, 'providerLabel', 80) &&
         (
           !('apiKey' in data) || (
             data.apiKey is string &&
@@ -1673,64 +1985,48 @@ service cloud.firestore {
             )
           )
         ) &&
-        isValidOptionalString(data, 'apiKeyMasked', 0, 64) &&
+        optStr(data, 'apiKeyMasked', 64) &&
         (!('lastTestOk' in data) || data.lastTestOk == null || data.lastTestOk is bool) &&
-        isValidOptionalString(data, 'lastTestMessage', 0, 400) &&
+        optStr(data, 'lastTestMessage', 400) &&
         (!('lastTestedAt' in data) || data.lastTestedAt == null || isValidTimestampOrMillis(data.lastTestedAt)) &&
         isValidOptionalBool(data, 'unrestrictedWarningAck') &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        (
-          !('updatedBy' in data) || (
-            data.updatedBy is string &&
-            data.updatedBy.size() <= 120 &&
-            !data.updatedBy.matches('.*@.*') &&
-            data.updatedBy.matches('^[^@\\r\\n]*$')
-          )
-        );
+        isValidOptionalNonEmailActor(data, 'updatedBy', 120);
     }
 
     function isValidStudioBankConfig(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'accountHolder', 'bankName', 'bic', 'creditorId', 'purposePrefix',
           'ibanLast4', 'ibanMasked', 'hasIbanConfigured',
           'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['updatedAt']) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        isValidOptionalString(data, 'accountHolder', 0, 140) &&
-        isValidOptionalString(data, 'bankName', 0, 140) &&
-        isValidOptionalString(data, 'bic', 0, 16) &&
-        isValidOptionalString(data, 'creditorId', 0, 64) &&
-        isValidOptionalString(data, 'purposePrefix', 0, 140) &&
-        isValidOptionalString(data, 'ibanLast4', 0, 8) &&
-        isValidOptionalString(data, 'ibanMasked', 0, 64) &&
+        optStr(data, 'accountHolder', 140) &&
+        optStr(data, 'bankName', 140) &&
+        optStr(data, 'bic', 16) &&
+        optStr(data, 'creditorId', 64) &&
+        optStr(data, 'purposePrefix', 140) &&
+        optStr(data, 'ibanLast4', 8) &&
+        optStr(data, 'ibanMasked', 64) &&
         isValidOptionalBool(data, 'hasIbanConfigured') &&
-        isValidOptionalString(data, 'updatedBy', 0, 140) &&
+        optStr(data, 'updatedBy', 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
     function isValidBrandAuditLog(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields(['timestamp', 'action', 'actorUid', 'actorName', 'details']) &&
+      return hasOnlyAllowedFields(['timestamp', 'action', 'actorUid', 'actorName', 'details']) &&
         hasRequiredFields(['timestamp', 'action', 'actorUid', 'actorName']) &&
         isValidTimestampOrMillis(data.timestamp) &&
         validStringLength(data, 'action', 1, 80) &&
         validStringLength(data, 'actorUid', 1, 128) &&
         validStringLength(data, 'actorName', 1, 140) &&
-        isValidOptionalString(data, 'details', 0, 1500);
+        optStr(data, 'details', 1500);
     }
 
     // 18. Email Outbox (Staff Queue, Admin Update/Delete, Strict Schema)
     function isValidEmailOutbox(data, outboxId) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'id', 'customerUid', 'customerName', 'toEmail', 'chatId',
           'ticketId', 'ticketNumber', 'staffLabel', 'subject', 'previewText',
           'body', 'status', 'createdAt', 'sentAt', 'lastAttemptAt',
@@ -1743,56 +2039,44 @@ service cloud.firestore {
         validStringLength(data, 'body', 1, 20000) &&
         data.status in ['pending', 'processing', 'sent', 'failed'] &&
         isValidTimestampOrMillis(data.createdAt) &&
-        isValidOptionalString(data, 'customerUid', 0, 128) &&
-        isValidOptionalString(data, 'customerName', 0, 140) &&
-        isValidOptionalString(data, 'chatId', 0, 160) &&
-        isValidOptionalString(data, 'ticketId', 0, 128) &&
-        isValidOptionalString(data, 'ticketNumber', 0, 64) &&
-        isValidOptionalString(data, 'staffLabel', 0, 140) &&
-        isValidOptionalString(data, 'previewText', 0, 300) &&
+        optStr(data, 'customerUid', 128) &&
+        optStr(data, 'customerName', 140) &&
+        optStr(data, 'chatId', 160) &&
+        optStr(data, 'ticketId', 128) &&
+        optStr(data, 'ticketNumber', 64) &&
+        optStr(data, 'staffLabel', 140) &&
+        optStr(data, 'previewText', 300) &&
         isValidOptionalTimestampOrMillis(data, 'sentAt') &&
         isValidOptionalTimestampOrMillis(data, 'lastAttemptAt') &&
         isValidOptionalInt(data, 'attempts', 0, 100) &&
-        isValidOptionalString(data, 'deliveryChannel', 0, 64) &&
-        isValidOptionalString(data, 'gmailMessageId', 0, 256) &&
-        isValidOptionalString(data, 'errorMessage', 0, 1000);
+        optStr(data, 'deliveryChannel', 64) &&
+        optStr(data, 'gmailMessageId', 256) &&
+        optStr(data, 'errorMessage', 1000);
     }
 
     // 19. Cloud BitMe Studio Templates (Standard User Read, Admin Write; Zero Secrets/Card/IBAN)
     function isValidBitMeTemplate(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
+      return hasOnlyAllowedFields([
           'name', 'promptUsed', 'imageUrl', 'storagePath', 'ext',
           'version', 'license', 'config', 'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
         hasRequiredFields(['name', 'updatedAt']) &&
         validStringLength(data, 'name', 1, 120) &&
-        isValidOptionalString(data, 'promptUsed', 0, 600) &&
+        optStr(data, 'promptUsed', 600) &&
         isValidOptionalUrlOrEmpty(data, 'imageUrl') &&
-        isValidOptionalString(data, 'storagePath', 0, 300) &&
-        (!('ext' in data) || data.ext in ['png', 'gif', 'webp']) &&
+        optStr(data, 'storagePath', 300) &&
+        data.get('ext', 'png') in ['png', 'gif', 'webp'] &&
         isValidOptionalNumber(data, 'version', 1, 10000) &&
-        isValidOptionalString(data, 'license', 0, 200) &&
+        optStr(data, 'license', 200) &&
         (
           !('config' in data) || (
             data.config is map &&
             data.config.keys().size() <= 35 &&
-            hasNoForbiddenPaymentCardFields(data.config) &&
-            hasNoRawSecretFields(data.config) &&
-            hasNoFullIbanField(data.config)
+            hasNoForbiddenSensitiveFields(data.config)
           )
         ) &&
         isValidTimestampOrMillis(data.updatedAt) &&
-        (
-          !('updatedBy' in data) || (
-            data.updatedBy is string &&
-            data.updatedBy.size() <= 140 &&
-            !data.updatedBy.matches('.*@.*') &&
-            data.updatedBy.matches('^[^@\\r\\n]*$')
-          )
-        ) &&
+        isValidOptionalNonEmailActor(data, 'updatedBy', 140) &&
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
@@ -2060,90 +2344,76 @@ service cloud.firestore {
     }
 
     function isValidWebtoolAdminDoc(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
+      return hasNoForbiddenSensitiveFields(data) &&
         data.keys().size() <= 60 &&
-        isValidOptionalString(data, 'view_username', 0, 120) &&
-        isValidOptionalString(data, 'save_username', 0, 120) &&
-        isValidOptionalString(data, 'profileName', 0, 120) &&
-        isValidOptionalString(data, 'loginId', 0, 120) &&
-        isValidOptionalString(data, 'firstName', 0, 100) &&
-        isValidOptionalString(data, 'lastName', 0, 100) &&
-        isValidOptionalString(data, 'personnelNumber', 0, 64) &&
-        isValidOptionalEmailOrEmpty(data, 'email') &&
-        isValidOptionalString(data, 'phone', 0, 64) &&
-        isValidOptionalString(data, 'phoneLandline', 0, 64) &&
-        isValidOptionalString(data, 'role', 0, 64) &&
-        isValidOptionalString(data, 'staffTitle', 0, 100) &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
-        isValidOptionalString(data, 'currentStudio', 0, 120) &&
+        isStr4(data.get('view_username', ''), data.get('save_username', ''), data.get('profileName', ''), data.get('loginId', ''), 120) &&
+        isStr2(data.get('studio', ''), data.get('currentStudio', ''), 120) &&
+        isStr3(data.get('firstName', ''), data.get('lastName', ''), data.get('staffTitle', ''), 100) &&
+        isStr4(data.get('personnelNumber', ''), data.get('phone', ''), data.get('phoneLandline', ''), data.get('role', ''), 64) &&
+        isEmailOrEmpty(data.get('email', '')) &&
         (
           !('profilePicUrl' in data) ||
           data.profilePicUrl == '' ||
           data.profilePicUrl == 'default' ||
           isValidUrl(data.profilePicUrl)
         ) &&
-        isValidOptionalTimestampOrMillis(data, 'photoUpdatedAt') &&
-        isValidOptionalBool(data, 'isAdmin') &&
-        isValidOptionalBool(data, 'isWebToolAdmin') &&
-        isValidOptionalBool(data, 'isBlocked') &&
-        isValidOptionalBool(data, 'deleted') &&
-        isValidOptionalList(data, 'categories', 20) &&
-        isValidOptionalList(data, 'backupCategories', 20) &&
-        isValidOptionalString(data, 'checkInQrCode', 0, 256) &&
-        isValidOptionalString(data, 'chipUid', 0, 128) &&
-        isValidOptionalString(data, 'chipUidNormalized', 0, 128) &&
-        isValidOptionalString(data, 'chipNote', 0, 500) &&
-        isValidOptionalString(data, 'notes', 0, 2000);
+        isTs2(data.get('photoUpdatedAt', 0), data.get('lastLoginAt', 0)) &&
+        isTs2(data.get('lastCheckIn', 0), data.get('updatedAt', 0)) &&
+        [
+          data.get('isAdmin', false), data.get('isWebToolAdmin', false),
+          data.get('isBlocked', false), data.get('deleted', false)
+        ].hasOnly([true, false]) &&
+        isList2(data.get('categories', []), data.get('backupCategories', []), 20) &&
+        isStrMax(data.get('checkInQrCode', ''), 256) &&
+        isStr2(data.get('chipUid', ''), data.get('chipUidNormalized', ''), 128) &&
+        isStrMax(data.get('chipNote', ''), 500) &&
+        isStrMax(data.get('notes', ''), 2000);
     }
 
     function isValidGenericContentDoc(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
         data.keys().size() <= 50 &&
-        isValidOptionalString(data, 'name', 0, 160) &&
-        isValidOptionalString(data, 'title', 0, 200) &&
-        isValidOptionalString(data, 'subtitle', 0, 300) &&
-        isValidOptionalString(data, 'description', 0, 4000) &&
-        isValidOptionalString(data, 'text', 0, 8000) &&
-        isValidOptionalString(data, 'body', 0, 8000) &&
-        isValidOptionalString(data, 'content', 0, 8000) &&
-        isValidOptionalString(data, 'message', 0, 4000) &&
-        isValidOptionalString(data, 'notes', 0, 4000) &&
-        isValidOptionalString(data, 'address', 0, 300) &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
-        isValidOptionalString(data, 'category', 0, 80) &&
-        isValidOptionalString(data, 'status', 0, 64) &&
-        isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
-        isValidOptionalUrlOrEmpty(data, 'imageUrl') &&
-        isValidOptionalUrlOrEmpty(data, 'url') &&
-        isValidOptionalList(data, 'tags', 30) &&
-        isValidOptionalList(data, 'participants', 200) &&
-        isValidOptionalList(data, 'participantUids', 200) &&
-        isValidOptionalList(data, 'exercises', 100) &&
-        isValidOptionalList(data, 'sets', 100);
+        isStrMax(data.get('name', ''), 160) &&
+        isStrMax(data.get('title', ''), 200) &&
+        isStr2(data.get('subtitle', ''), data.get('address', ''), 300) &&
+        isStr3(data.get('description', ''), data.get('message', ''), data.get('notes', ''), 4000) &&
+        isStr3(data.get('text', ''), data.get('body', ''), data.get('content', ''), 8000) &&
+        isStrMax(data.get('studio', ''), 120) &&
+        isStrMax(data.get('category', ''), 80) &&
+        isStrMax(data.get('status', ''), 64) &&
+        isUrlOrEmpty(data.get('mediaUrl', '')) &&
+        isUrlOrEmpty(data.get('imageUrl', '')) &&
+        isUrlOrEmpty(data.get('url', '')) &&
+        isValidList(data.get('tags', []), 30) &&
+        isList2(data.get('participants', []), data.get('participantUids', []), 200) &&
+        isList2(data.get('exercises', []), data.get('sets', []), 100);
     }
 
     function isValidSelfListToggle(prevList, nextList, maxSize) {
       return nextList is list &&
         nextList.size() <= maxSize &&
-        (
+        nextList.toSet().size() == nextList.size() && (
           (
+            !(request.auth.uid in prevList) &&
             nextList.size() == prevList.size() + 1 &&
-            nextList.toSet().size() == nextList.size() &&
-            nextList.toSet() == prevList.toSet().union([request.auth.uid].toSet()) &&
-            !(request.auth.uid in prevList)
+            nextList.toSet() == prevList.toSet().union([request.auth.uid].toSet())
           ) || (
-            prevList.size() > 0 &&
-            nextList.size() == prevList.size() - 1 &&
-            nextList.toSet().size() == nextList.size() &&
-            nextList.toSet() == prevList.toSet().difference([request.auth.uid].toSet()) &&
             request.auth.uid in prevList &&
-            !(request.auth.uid in nextList)
+            nextList.size() == prevList.size() - 1 &&
+            nextList.toSet() == prevList.toSet().difference([request.auth.uid].toSet())
           )
         );
+    }
+
+    function isValidSelfListRemoval(prevList, nextList) {
+      return prevList is list &&
+        nextList is list &&
+        request.auth.uid in prevList &&
+        !(request.auth.uid in nextList) &&
+        nextList.size() < prevList.size() &&
+        nextList.toSet().size() == nextList.size() &&
+        nextList.toSet() == prevList.toSet().difference([request.auth.uid].toSet());
     }
 
     function isValidCourseMemberSelfBooking() {
@@ -2174,13 +2444,32 @@ service cloud.firestore {
         isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt');
     }
 
-    function isValidExperiencePostEngagementUpdate() {
-      let changed = request.resource.data.diff(resource.data).affectedKeys();
-      let prevLikesCount = ('likesCount' in resource.data && resource.data.likesCount is int) ? resource.data.likesCount : 0;
+    function isValidExperiencePollVoteUpdate(changed) {
+      let prevPollVotes = ('pollVotes' in resource.data && resource.data.pollVotes is map) ? resource.data.pollVotes : {};
+      return changed.hasAny(['pollVotes']) &&
+        'pollVotes' in request.resource.data &&
+        request.resource.data.pollVotes is map &&
+        request.resource.data.pollVotes.keys().size() <= 5000 &&
+        request.resource.data.pollVotes.diff(prevPollVotes).affectedKeys().hasOnly([request.auth.uid]) &&
+        (
+          !(request.auth.uid in request.resource.data.pollVotes) || (
+            request.resource.data.pollVotes[request.auth.uid] is int &&
+            request.resource.data.pollVotes[request.auth.uid] >= 0 &&
+            request.resource.data.pollVotes[request.auth.uid] <= 20
+          )
+        );
+    }
+
+    function isValidExperiencePostCommentCountInc(changed) {
       let prevCommentsCount = ('commentsCount' in resource.data && resource.data.commentsCount is int) ? resource.data.commentsCount : 0;
+      return changed.hasAny(['commentsCount']) &&
+        request.resource.data.commentsCount is int &&
+        request.resource.data.commentsCount == prevCommentsCount + 1;
+    }
+
+    function isValidExperiencePostLikeUpdate(changed) {
       let prevLikedBy = ('likedBy' in resource.data && resource.data.likedBy is list) ? resource.data.likedBy : [];
       let prevLikesList = ('likes' in resource.data && resource.data.likes is list) ? resource.data.likes : [];
-      let prevLikesInt = ('likes' in resource.data && resource.data.likes is int) ? resource.data.likes : 0;
       let likeAdded = changed.hasAny(['likedBy']) &&
         'likedBy' in request.resource.data &&
         request.resource.data.likedBy is list &&
@@ -2198,66 +2487,152 @@ service cloud.firestore {
         request.resource.data.likedBy.toSet() == prevLikedBy.toSet().difference([request.auth.uid].toSet()) &&
         request.auth.uid in prevLikedBy &&
         !(request.auth.uid in request.resource.data.likedBy);
-      let validLikeOp = changed.hasOnly(['likedBy', 'likes', 'likesCount', 'updatedAt']) &&
-        changed.hasAny(['likedBy', 'likes']) &&
-        (!changed.hasAny(['likedBy']) || (likeAdded || likeRemoved)) &&
+      return changed.hasAny(['likedBy', 'likes']) &&
         (
-          !changed.hasAny(['likesCount']) || (
-            request.resource.data.likesCount is int &&
+          !changed.hasAny(['likedBy']) || (
+            (likeAdded || likeRemoved) &&
+            (!('likesCount' in resource.data) || 'likesCount' in request.resource.data) &&
+            (!('likesCount' in request.resource.data) || (request.resource.data.likesCount is int && request.resource.data.likesCount == request.resource.data.likedBy.size())) &&
+            (!('likes' in resource.data && resource.data.likes is int) || ('likes' in request.resource.data && request.resource.data.likes is int)) &&
+            (!('likes' in request.resource.data) || !(request.resource.data.likes is int) || request.resource.data.likes == request.resource.data.likedBy.size()) &&
             (
-              (likeAdded && request.resource.data.likesCount == prevLikesCount + 1) ||
-              (likeRemoved && request.resource.data.likesCount == prevLikesCount - 1)
+              !('likes' in resource.data && resource.data.likes is list) || (
+                'likes' in request.resource.data &&
+                request.resource.data.likes is list &&
+                request.resource.data.likedBy.toSet() == request.resource.data.likes.toSet()
+              )
             )
           )
         ) &&
         (
           !changed.hasAny(['likes']) ||
-          (request.resource.data.likes is list && isValidSelfListToggle(prevLikesList, request.resource.data.likes, 50000)) ||
           (
-            request.resource.data.likes is int && (
-              (likeAdded && request.resource.data.likes == prevLikesInt + 1) ||
-              (likeRemoved && request.resource.data.likes == prevLikesInt - 1)
+            !('likes' in resource.data && resource.data.likes is int) &&
+            request.resource.data.likes is list &&
+            isValidSelfListToggle(prevLikesList, request.resource.data.likes, 50000) &&
+            (
+              changed.hasAny(['likedBy']) || (
+                (!('likesCount' in resource.data) || 'likesCount' in request.resource.data) &&
+                (!('likesCount' in request.resource.data) || (request.resource.data.likesCount is int && request.resource.data.likesCount == request.resource.data.likes.size()))
+              )
             )
+          ) ||
+          (
+            !('likes' in resource.data && resource.data.likes is list) &&
+            request.resource.data.likes is int &&
+            changed.hasAny(['likedBy']) &&
+            (likeAdded || likeRemoved) &&
+            request.resource.data.likes == request.resource.data.likedBy.size()
           )
         );
-      let validCommentOp = changed.hasOnly(['commentsCount', 'updatedAt']) &&
-        changed.hasAny(['commentsCount']) &&
-        request.resource.data.commentsCount is int &&
-        request.resource.data.commentsCount == prevCommentsCount + 1;
-      return (!('authorUid' in resource.data) || resource.data.authorUid != request.auth.uid) &&
-        (validLikeOp || validCommentOp) &&
-        isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt');
+    }
+
+    function isValidExperiencePostEngagementUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isValidOptionalTimestampOrMillis(request.resource.data, 'updatedAt') && (
+        (changed.hasOnly(['commentsCount', 'updatedAt']) && isValidExperiencePostCommentCountInc(changed)) ||
+        (changed.hasOnly(['pollVotes', 'updatedAt']) && isValidExperiencePollVoteUpdate(changed)) ||
+        (changed.hasOnly(['likedBy', 'likes', 'likesCount', 'updatedAt']) && isValidExperiencePostLikeUpdate(changed))
+      );
     }
 
     function isValidExperiencePost(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        data.keys().size() <= 30 &&
-        isValidOptionalString(data, 'authorUid', 0, 128) &&
-        isValidOptionalString(data, 'authorName', 0, 140) &&
-        isValidOptionalString(data, 'caption', 0, 4000) &&
-        isValidOptionalString(data, 'text', 0, 4000) &&
+      return hasNoForbiddenSensitiveFields(data) &&
+        data.keys().size() <= 35 &&
+        isStr3(data.get('authorUid', ''), data.get('studio', ''), data.get('studioName', ''), 128) &&
+        optStr(data, 'authorName', 140) &&
+        optStr(data, 'authorPicUrl', 2048) &&
+        isStr2(data.get('caption', ''), data.get('text', ''), 4000) &&
         isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
-        isValidOptionalString(data, 'studio', 0, 120) &&
+        optStr(data, 'mediaType', 32) &&
+        optStr(data, 'pollQuestion', 300) &&
+        isValidOptionalList(data, 'pollOptions', 20) &&
+        (!('pollVotes' in data) || (data.pollVotes is map && data.pollVotes.keys().size() <= 5000)) &&
         isValidOptionalList(data, 'tags', 20) &&
+        isList2(data.get('taggedUids', []), data.get('taggedUsernames', []), 50) &&
         isValidOptionalList(data, 'likedBy', 50000) &&
+        (!('likes' in data) || isNonNegInt(data.likes, 1000000) || isValidList(data.likes, 50000)) &&
         isValidOptionalInt(data, 'likesCount', 0, 1000000) &&
-        isValidOptionalInt(data, 'commentsCount', 0, 1000000);
+        isValidOptionalInt(data, 'commentsCount', 0, 1000000) &&
+        isValidTimestampOrMillis(data.get('timestamp', 0)) &&
+        isTs2(data.get('createdAt', 0), data.get('updatedAt', 0));
     }
 
     function isValidExperienceComment(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        data.keys().size() <= 20 &&
-        isValidOptionalString(data, 'postId', 0, 128) &&
-        isValidOptionalString(data, 'authorUid', 0, 128) &&
-        isValidOptionalString(data, 'authorName', 0, 140) &&
-        isValidOptionalString(data, 'text', 0, 3000) &&
+      return hasNoForbiddenSensitiveFields(data) &&
+        data.keys().size() <= 24 &&
+        isStr3(data.get('postId', ''), data.get('authorUid', ''), data.get('parentCommentId', ''), 128) &&
+        isStr2(data.get('authorName', ''), data.get('replyToName', ''), 140) &&
+        optStr(data, 'text', 3000) &&
         isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
-        isValidOptionalString(data, 'mediaType', 0, 32) &&
-        isValidOptionalInt(data, 'reportedCount', 0, 100000);
+        optStr(data, 'mediaType', 32) &&
+        isStr2(data.get('stickerId', ''), data.get('stickerLabel', ''), 120) &&
+        isValidOptionalBool(data, 'authorIsInternal') &&
+        isValidOptionalNumber(data, 'audioDurationSec', 0, 600) &&
+        isValidOptionalList(data, 'likedBy', 10000) &&
+        isValidOptionalInt(data, 'likesCount', 0, 100000) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.keys().size() <= 5000)) &&
+        isValidOptionalInt(data, 'reactionsCount', 0, 100000) &&
+        isValidOptionalInt(data, 'repliesCount', 0, 100000) &&
+        isValidOptionalInt(data, 'reportedCount', 0, 100000) &&
+        isValidOptionalTimestampOrMillis(data, 'timestamp');
+    }
+
+    function isValidExperienceCommentLikeUpdate(changed) {
+      let prevLikedBy = ('likedBy' in resource.data && resource.data.likedBy is list) ? resource.data.likedBy : [];
+      return changed.hasAny(['likedBy']) &&
+        'likedBy' in request.resource.data &&
+        isValidSelfListToggle(prevLikedBy, request.resource.data.likedBy, 10000) &&
+        (!('likesCount' in resource.data) || 'likesCount' in request.resource.data) &&
+        (
+          !('likesCount' in request.resource.data) || (
+            request.resource.data.likesCount is int &&
+            request.resource.data.likesCount == request.resource.data.likedBy.size()
+          )
+        );
+    }
+
+    function isValidExperienceCommentReactionUpdate(changed) {
+      let prevReactions = ('reactions' in resource.data && resource.data.reactions is map) ? resource.data.reactions : {};
+      return changed.hasAny(['reactions']) &&
+        'reactions' in request.resource.data &&
+        request.resource.data.reactions is map &&
+        request.resource.data.reactions.keys().size() <= 5000 &&
+        request.resource.data.reactions.diff(prevReactions).affectedKeys().hasOnly([request.auth.uid]) &&
+        (
+          !(request.auth.uid in request.resource.data.reactions) || (
+            request.resource.data.reactions[request.auth.uid] is string &&
+            request.resource.data.reactions[request.auth.uid].size() >= 1 &&
+            request.resource.data.reactions[request.auth.uid].size() <= 16
+          )
+        ) &&
+        (!('reactionsCount' in resource.data) || 'reactionsCount' in request.resource.data) &&
+        (
+          !('reactionsCount' in request.resource.data) || (
+            request.resource.data.reactionsCount is int &&
+            request.resource.data.reactionsCount == request.resource.data.reactions.keys().size()
+          )
+        );
+    }
+
+    function isValidExperienceCommentEngagementUpdate() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return (
+        changed.hasOnly(['repliesCount']) &&
+        request.resource.data.repliesCount is int &&
+        request.resource.data.repliesCount == ((('repliesCount' in resource.data && resource.data.repliesCount is int) ? resource.data.repliesCount : 0) + 1)
+      ) || (
+        changed.hasOnly(['reportedCount']) &&
+        (!('authorUid' in resource.data) || resource.data.authorUid != request.auth.uid) &&
+        request.resource.data.reportedCount is int &&
+        request.resource.data.reportedCount == ((('reportedCount' in resource.data && resource.data.reportedCount is int) ? resource.data.reportedCount : 0) + 1)
+      ) || (
+        changed.hasOnly(['likedBy', 'likesCount']) &&
+        isValidExperienceCommentLikeUpdate(changed)
+      ) || (
+        changed.hasOnly(['reactions', 'reactionsCount']) &&
+        isValidExperienceCommentReactionUpdate(changed)
+      );
     }
 
     function isValidExperienceCommentReport(data) {
@@ -2336,17 +2711,18 @@ service cloud.firestore {
         isValidOptionalTimestampOrMillis(data, 'createdAt');
     }
 
+    function hasDirectChatUid(chatData, uid) {
+      return (
+        ('participants' in chatData && chatData.participants is list && uid in chatData.participants) ||
+        ('uids' in chatData && chatData.uids is list && uid in chatData.uids)
+      );
+    }
+
     function isDirectChatParticipant(chatData) {
       return (
-        isStandardUser() &&
-        'participants' in chatData &&
-        chatData.participants is list &&
-        request.auth.uid in chatData.participants
+        isStandardUser() && hasDirectChatUid(chatData, request.auth.uid)
       ) || (
-        isStaff() &&
-        'participants' in chatData &&
-        chatData.participants is list &&
-        'kundenservice' in chatData.participants
+        isStaff() && hasDirectChatUid(chatData, 'kundenservice')
       );
     }
 
@@ -2356,46 +2732,270 @@ service cloud.firestore {
         (
           isStaff() &&
           msgData.senderUid == 'kundenservice' &&
-          'participants' in chatData &&
-          chatData.participants is list &&
-          'kundenservice' in chatData.participants
+          hasDirectChatUid(chatData, 'kundenservice')
+        )
+      );
+    }
+
+    function isValidDirectChatMessageUpdate(chatData) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let isKundenserviceChat = hasDirectChatUid(chatData, 'kundenservice');
+      let staffActor = isKundenserviceChat && hasStaffClaimOrDoc();
+      return (hasDirectChatUid(chatData, request.auth.uid) || staffActor) && (
+        (
+          (
+            resource.data.get('senderUid', '') == request.auth.uid ||
+            (staffActor && resource.data.get('senderUid', '') == 'kundenservice')
+          ) &&
+          !changed.hasAny(['senderUid', 'timestamp', 'createdAt'])
+        ) || (
+          changed.hasOnly(['read', 'readAt', 'readBy', 'status']) &&
+          (
+            !changed.hasAny(['readBy']) ||
+            ('readBy' in request.resource.data && isValidSelfListToggle(resource.data.get('readBy', []), request.resource.data.readBy, 10))
+          )
         )
       );
     }
 
     function isValidDirectChatMessage(data) {
-      return hasNoForbiddenPaymentCardFields(data) &&
-        hasNoRawSecretFields(data) &&
-        hasNoFullIbanField(data) &&
-        hasOnlyAllowedFields([
-          'id', 'senderUid', 'senderName', 'senderAvatar', 'text',
+      return hasOnlyAllowedFields([
+          'id', 'sender', 'senderUid', 'senderName', 'senderAvatar', 'text',
           'mediaUrl', 'mediaUrls', 'mediaType', 'mediaMime', 'mediaName', 'mediaSize',
-          'audioUrl', 'replyToId', 'read', 'readAt', 'readBy', 'status',
+          'audioUrl', 'replyToId', 'replyToSender', 'replyToText', 'reactions',
+          'read', 'readAt', 'readBy', 'status',
           'timestamp', 'createdAt', 'updatedAt', 'editedAt', 'type'
         ]) &&
         hasRequiredFields(['senderUid', 'timestamp']) &&
         validStringLength(data, 'senderUid', 1, 128) &&
         isValidTimestampOrMillis(data.timestamp) &&
-        isValidOptionalString(data, 'id', 0, 128) &&
-        isValidOptionalString(data, 'senderName', 0, 140) &&
-        isValidOptionalString(data, 'senderAvatar', 0, 2048) &&
-        isValidOptionalString(data, 'text', 0, 8000) &&
-        isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
+        isStr3(data.get('id', ''), data.get('mediaMime', ''), data.get('replyToId', ''), 128) &&
+        isStr3(data.get('sender', ''), data.get('senderName', ''), data.get('replyToSender', ''), 140) &&
+        optStr(data, 'senderAvatar', 2048) &&
+        optStr(data, 'text', 8000) &&
+        optStr(data, 'replyToText', 500) &&
+        isUrlOrEmpty(data.get('mediaUrl', '')) &&
+        isUrlOrEmpty(data.get('audioUrl', '')) &&
         isValidOptionalList(data, 'mediaUrls', 10) &&
-        isValidOptionalString(data, 'mediaType', 0, 64) &&
-        isValidOptionalString(data, 'mediaMime', 0, 128) &&
-        isValidOptionalString(data, 'mediaName', 0, 256) &&
+        optStr(data, 'mediaType', 64) &&
+        optStr(data, 'mediaName', 256) &&
         isValidOptionalInt(data, 'mediaSize', 0, 26214400) &&
-        isValidOptionalUrlOrEmpty(data, 'audioUrl') &&
-        isValidOptionalString(data, 'replyToId', 0, 128) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.keys().size() <= 50)) &&
         isValidOptionalBool(data, 'read') &&
-        isValidOptionalTimestampOrMillis(data, 'readAt') &&
+        isTs2(data.get('readAt', 0), data.get('createdAt', 0)) &&
+        isTs2(data.get('updatedAt', 0), data.get('editedAt', 0)) &&
         isValidOptionalList(data, 'readBy', 10) &&
-        isValidOptionalString(data, 'status', 0, 32) &&
-        isValidOptionalTimestampOrMillis(data, 'createdAt') &&
+        (
+          !('status' in data) ||
+          (data.status is int && data.status >= 0 && data.status <= 10) ||
+          (data.status is string && data.status.size() <= 32)
+        ) &&
+        optStr(data, 'type', 32);
+    }
+
+    // 19. Community Groups, Experience Modules, Email Meta, Service Requests & Counters
+    function hasGroupMembership(data) {
+      return ('memberUids' in data && data.memberUids is list && request.auth.uid in data.memberUids) ||
+        ('members' in data && data.members is list && request.auth.uid in data.members) ||
+        ('participants' in data && data.participants is list && request.auth.uid in data.participants) ||
+        data.get('creatorUid', '') == request.auth.uid ||
+        data.get('createdByUid', '') == request.auth.uid;
+    }
+
+    function isGroupMember(data) {
+      return isStandardUser() && hasGroupMembership(data);
+    }
+
+    function isValidGroupSelfLeave() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['memberUids', 'members', 'participants', 'updatedAt', 'lastUpdate']) &&
+        changed.hasAny(['memberUids', 'members', 'participants']) &&
+        (!changed.hasAny(['memberUids']) || ('memberUids' in request.resource.data && isValidSelfListRemoval(resource.data.get('memberUids', []), request.resource.data.memberUids))) &&
+        (!changed.hasAny(['members']) || ('members' in request.resource.data && isValidSelfListRemoval(resource.data.get('members', []), request.resource.data.members))) &&
+        (!changed.hasAny(['participants']) || ('participants' in request.resource.data && isValidSelfListRemoval(resource.data.get('participants', []), request.resource.data.participants)));
+    }
+
+    function isValidGroupDoc(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        data.keys().size() <= 120 &&
+        isStr3(data.get('name', ''), data.get('createdBy', ''), data.get('lastMessageSender', ''), 140) &&
+        isStr3(data.get('createdByUid', ''), data.get('creatorUid', ''), data.get('lastMessageSenderUid', ''), 128) &&
+        optStr(data, 'description', 1000) &&
+        optStr(data, 'groupPicUrl', 2048) &&
+        optStr(data, 'lastMessageText', 4000) &&
+        isValidOptionalBool(data, 'isGroup') &&
+        isList2(data.get('memberUids', []), data.get('members', []), 200) &&
+        isValidOptionalList(data, 'participants', 200) &&
+        isValidOptionalList(data, 'adminUids', 50) &&
+        isTs2(data.get('createdAt', 0), data.get('lastUpdate', 0)) &&
+        isTs2(data.get('lastMessageTimestamp', 0), data.get('updatedAt', 0));
+    }
+
+    function isValidGroupMessage(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasOnlyAllowedFields([
+          'id', 'sender', 'senderUid', 'senderName', 'senderAvatar', 'text',
+          'mediaUrl', 'mediaUrls', 'mediaType', 'mediaMime', 'mediaName', 'mediaSize',
+          'mediaOverlayJson', 'audioUrl', 'isHd', 'replyToId', 'replyToSender', 'replyToText',
+          'reactions', 'isStarred', 'starredBy', 'read', 'readAt', 'readBy', 'status',
+          'timestamp', 'createdAt', 'updatedAt', 'editedAt', 'type'
+        ]) &&
+        hasRequiredFields(['senderUid', 'timestamp']) &&
+        validStringLength(data, 'senderUid', 1, 128) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        isStr3(data.get('id', ''), data.get('mediaMime', ''), data.get('replyToId', ''), 128) &&
+        isStr3(data.get('sender', ''), data.get('senderName', ''), data.get('replyToSender', ''), 140) &&
+        optStr(data, 'senderAvatar', 2048) &&
+        optStr(data, 'text', 8000) &&
+        optStr(data, 'mediaOverlayJson', 4000) &&
+        optStr(data, 'replyToText', 500) &&
+        isUrlOrEmpty(data.get('mediaUrl', '')) &&
+        isUrlOrEmpty(data.get('audioUrl', '')) &&
+        isValidOptionalList(data, 'mediaUrls', 10) &&
+        optStr(data, 'mediaType', 64) &&
+        optStr(data, 'mediaName', 256) &&
+        isValidOptionalInt(data, 'mediaSize', 0, 26214400) &&
+        [data.get('isHd', false), data.get('isStarred', false), data.get('read', false)].hasOnly([true, false]) &&
+        (!('reactions' in data) || (data.reactions is map && data.reactions.keys().size() <= 100)) &&
+        isList2(data.get('readBy', []), data.get('starredBy', []), 200) &&
+        isTs2(data.get('readAt', 0), data.get('createdAt', 0)) &&
+        isTs2(data.get('updatedAt', 0), data.get('editedAt', 0)) &&
+        (
+          !('status' in data) ||
+          (data.status is int && data.status >= 0 && data.status <= 10) ||
+          (data.status is string && data.status.size() <= 32)
+        ) &&
+        optStr(data, 'type', 32);
+    }
+
+    function isValidEmailTicketMeta(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        !data.keys().hasAny(['password', 'imapPassword', 'smtpPassword', 'appPassword', 'apiKey', 'accessToken', 'refreshToken']) &&
+        data.keys().size() <= 30 &&
+        isStr2(data.get('id', ''), data.get('gmailId', ''), 160) &&
+        isStr3(data.get('status', ''), data.get('priority', ''), data.get('ticketNumber', ''), 64) &&
+        isStr3(data.get('assignedTo', ''), data.get('updatedBy', ''), data.get('subject', ''), 160) &&
+        isStr2(data.get('assignedToUid', ''), data.get('ticketId', ''), 128) &&
+        isStr2(data.get('assignedLastName', ''), data.get('category', ''), 80) &&
+        optStr(data, 'notes', 4000) &&
+        [data.get('archived', false), data.get('starred', false)].hasOnly([true, false]) &&
+        isValidOptionalList(data, 'tags', 20) &&
+        isTs2(data.get('updatedAt', 0), data.get('createdAt', 0));
+    }
+
+    function isValidExperienceStory(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasOnlyAllowedFields([
+          'authorUid', 'authorName', 'authorPicUrl', 'studioName',
+          'text', 'caption', 'mediaUrl', 'mediaType', 'timestamp', 'expiresAt',
+          'viewedBy', 'createdAt', 'updatedAt', 'archived', 'isArchived',
+          'highlightId', 'highlightTitle', 'durationSec'
+        ]) &&
+        hasRequiredFields(['authorUid', 'timestamp']) &&
+        validStringLength(data, 'authorUid', 1, 128) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        optStr(data, 'authorName', 140) &&
+        optStr(data, 'authorPicUrl', 2048) &&
+        isStr3(data.get('studioName', ''), data.get('highlightId', ''), data.get('highlightTitle', ''), 128) &&
+        isStr2(data.get('text', ''), data.get('caption', ''), 2000) &&
+        isValidOptionalUrlOrEmpty(data, 'mediaUrl') &&
+        optStr(data, 'mediaType', 32) &&
+        isTs2(data.get('expiresAt', 0), data.get('createdAt', 0)) &&
         isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
-        isValidOptionalTimestampOrMillis(data, 'editedAt') &&
-        isValidOptionalString(data, 'type', 0, 32);
+        isValidOptionalList(data, 'viewedBy', 10000) &&
+        [data.get('archived', false), data.get('isArchived', false)].hasOnly([true, false]) &&
+        isValidOptionalNumber(data, 'durationSec', 0, 300);
+    }
+
+    function isValidExperienceHighlight(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasOnlyAllowedFields([
+          'authorUid', 'ownerUid', 'title', 'name', 'coverUrl', 'coverMediaUrl',
+          'storyIds', 'stories', 'timestamp', 'createdAt', 'updatedAt'
+        ]) &&
+        ('authorUid' in data || 'ownerUid' in data) &&
+        isStr2(data.get('authorUid', ''), data.get('ownerUid', ''), 128) &&
+        isStr2(data.get('title', ''), data.get('name', ''), 120) &&
+        isUrlOrEmpty(data.get('coverUrl', '')) &&
+        isUrlOrEmpty(data.get('coverMediaUrl', '')) &&
+        isList2(data.get('storyIds', []), data.get('stories', []), 100) &&
+        isTs2(data.get('timestamp', 0), data.get('createdAt', 0)) &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt');
+    }
+
+    function isValidExperienceFollow(data) {
+      return hasOnlyAllowedFields(['followerUid', 'followingUid', 'timestamp', 'createdAt']) &&
+        hasRequiredFields(['followerUid', 'followingUid', 'timestamp']) &&
+        validStringLength(data, 'followerUid', 1, 128) &&
+        validStringLength(data, 'followingUid', 1, 128) &&
+        data.followerUid != data.followingUid &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        isValidOptionalTimestampOrMillis(data, 'createdAt');
+    }
+
+    function isValidExperienceReport(data) {
+      return hasOnlyAllowedFields([
+          'postId', 'authorUid', 'authorName', 'reporterUid', 'reporterName',
+          'reason', 'note', 'status', 'timestamp', 'resolvedAt', 'resolvedBy'
+        ]) &&
+        hasRequiredFields(['postId', 'reporterUid', 'reason', 'timestamp']) &&
+        validStringLength(data, 'postId', 1, 128) &&
+        validStringLength(data, 'reporterUid', 1, 128) &&
+        validStringLength(data, 'reason', 1, 240) &&
+        isValidTimestampOrMillis(data.timestamp) &&
+        optStr(data, 'authorUid', 128) &&
+        isStr3(data.get('authorName', ''), data.get('reporterName', ''), data.get('resolvedBy', ''), 140) &&
+        optStr(data, 'note', 500) &&
+        data.get('status', 'open') in ['open', 'resolved', 'removed'] &&
+        isValidOptionalTimestampOrMillis(data, 'resolvedAt');
+    }
+
+    function isValidExperiencePostAlert(data) {
+      return hasOnlyAllowedFields(['subscriberUid', 'targetUid', 'targetName', 'active', 'updatedAt', 'createdAt']) &&
+        hasRequiredFields(['subscriberUid', 'targetUid', 'active']) &&
+        validStringLength(data, 'subscriberUid', 1, 128) &&
+        validStringLength(data, 'targetUid', 1, 128) &&
+        data.subscriberUid != data.targetUid &&
+        optStr(data, 'targetName', 140) &&
+        data.active is bool &&
+        isTs2(data.get('updatedAt', 0), data.get('createdAt', 0));
+    }
+
+    function isValidServiceRequest(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        !data.keys().hasAny(['notes', 'internalNote']) &&
+        hasOnlyAllowedFields([
+          'id', 'uid', 'userId', 'customerUid', 'studio', 'topic', 'status',
+          'priority', 'date', 'description', 'assignedTo',
+          'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        isStr4(data.get('id', ''), data.get('uid', ''), data.get('userId', ''), data.get('customerUid', ''), 128) &&
+        optStr(data, 'studio', 120) &&
+        optStr(data, 'topic', 200) &&
+        isStr3(data.get('status', ''), data.get('priority', ''), data.get('date', ''), 64) &&
+        optStr(data, 'description', 4000) &&
+        isStr2(data.get('assignedTo', ''), data.get('updatedBy', ''), 140) &&
+        isTs2(data.get('createdAt', 0), data.get('updatedAt', 0));
+    }
+
+    function isValidMetadataCounterDoc(data) {
+      return hasOnlyAllowedFields(['currentMax', 'updatedAt', 'updatedBy']) &&
+        hasRequiredFields(['currentMax']) &&
+        data.currentMax is int &&
+        data.currentMax >= 0 &&
+        data.currentMax <= 100000000 &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        optStr(data, 'updatedBy', 140);
+    }
+
+    function isValidUidRegistryDoc(data) {
+      return hasOnlyAllowedFields(['assignedAt', 'status', 'assignedBy', 'userId', 'uid', 'notes']) &&
+        hasRequiredFields(['assignedAt', 'status']) &&
+        isValidTimestampOrMillis(data.assignedAt) &&
+        data.status in ['reserved', 'assigned', 'active', 'released', 'revoked'] &&
+        optStr(data, 'assignedBy', 140) &&
+        isStr2(data.get('userId', ''), data.get('uid', ''), 128) &&
+        optStr(data, 'notes', 500);
     }
 
     // ========================================================================
@@ -2406,42 +3006,20 @@ service cloud.firestore {
     match /support_tickets/{ticketId} {
       allow read: if isStaff() || isTicketCustomerOwner(resource.data);
 
-      allow create: if isValidSupportTicket(request.resource.data) && (
-        isStaff() || (
-          isStandardUser() &&
-          (
-            ('customerUid' in request.resource.data && request.resource.data.customerUid == request.auth.uid) ||
-            ('uid' in request.resource.data && request.resource.data.uid == request.auth.uid)
-          ) &&
-          (!('customerUid' in request.resource.data) || request.resource.data.customerUid == request.auth.uid) &&
-          (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
-          request.resource.data.status == 'offen' &&
-          (!('assignedTo' in request.resource.data) || request.resource.data.assignedTo == '') &&
-          (!('assignedToUid' in request.resource.data) || request.resource.data.assignedToUid == '') &&
-          (!('assignedToName' in request.resource.data) || request.resource.data.assignedToName == '') &&
-          (!('assignedAdminName' in request.resource.data) || request.resource.data.assignedAdminName == '') &&
-          (!('closedBy' in request.resource.data) || request.resource.data.closedBy == '') &&
-          !('voicemailTicketId' in request.resource.data) &&
-          (!('autoClosed' in request.resource.data) || request.resource.data.autoClosed == false) &&
-          (!('botPaused' in request.resource.data) || request.resource.data.botPaused == false) &&
-          (!('archived' in request.resource.data) || request.resource.data.archived == false) &&
-          (!('messageCount' in request.resource.data) || request.resource.data.messageCount in [0, 1])
-        )
-      );
+      allow create: if isStandardUser() && (
+        hasStaffClaimOrDoc() ||
+        isValidCustomerSupportTicketCreate(request.resource.data)
+      ) && isValidSupportTicket(request.resource.data);
 
-      allow update: if isValidSupportTicket(request.resource.data) && (
+      allow update: if isStandardUser() && (
         (
-          isStaff() &&
+          hasStaffClaimOrDoc() &&
           areImmutableFieldsUnchanged(['ticketId', 'ticketNumber', 'createdAt'])
         ) || (
-          isTicketCustomerOwner(resource.data) &&
-          areImmutableFieldsUnchanged([
-            'ticketId', 'ticketNumber', 'customerUid', 'uid', 'createdAt',
-            'medium', 'channel', 'assignedTo', 'assignedLastName',
-            'assignedToUid', 'assignedToName', 'assignedAdminName', 'assignedAt',
-            'closedBy', 'closedReason', 'autoClosed', 'botPaused', 'archived',
-            'contactUnknown', 'relatedTicketIds', 'voicemailTicketId'
-          ]) &&
+          (
+            ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid) ||
+            ('uid' in resource.data && resource.data.uid == request.auth.uid)
+          ) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'lastMessage', 'lastMessageText', 'lastMessageSender', 'lastMessageSenderUid',
             'lastMessageTimestamp', 'lastActivityAt', 'updatedAt', 'messageCount',
@@ -2455,22 +3033,22 @@ service cloud.firestore {
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['messageCount']) || (
               request.resource.data.messageCount is int &&
-              request.resource.data.messageCount >= (('messageCount' in resource.data && resource.data.messageCount is int) ? resource.data.messageCount : 0) &&
-              request.resource.data.messageCount <= (('messageCount' in resource.data && resource.data.messageCount is int) ? resource.data.messageCount : 0) + 1
+              request.resource.data.messageCount >= resource.data.get('messageCount', 0) &&
+              request.resource.data.messageCount <= resource.data.get('messageCount', 0) + 1
             )
           ) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['unreadByAdmin']) || (
               request.resource.data.unreadByAdmin is int &&
-              request.resource.data.unreadByAdmin >= (('unreadByAdmin' in resource.data && resource.data.unreadByAdmin is int) ? resource.data.unreadByAdmin : 0) &&
-              request.resource.data.unreadByAdmin <= (('unreadByAdmin' in resource.data && resource.data.unreadByAdmin is int) ? resource.data.unreadByAdmin : 0) + 1
+              request.resource.data.unreadByAdmin >= resource.data.get('unreadByAdmin', 0) &&
+              request.resource.data.unreadByAdmin <= resource.data.get('unreadByAdmin', 0) + 1
             )
           ) &&
           (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['unreadCount']) || (
               request.resource.data.unreadCount is int &&
-              request.resource.data.unreadCount >= (('unreadCount' in resource.data && resource.data.unreadCount is int) ? resource.data.unreadCount : 0) &&
-              request.resource.data.unreadCount <= (('unreadCount' in resource.data && resource.data.unreadCount is int) ? resource.data.unreadCount : 0) + 1
+              request.resource.data.unreadCount >= resource.data.get('unreadCount', 0) &&
+              request.resource.data.unreadCount <= resource.data.get('unreadCount', 0) + 1
             )
           ) &&
           (
@@ -2479,19 +3057,17 @@ service cloud.firestore {
             request.resource.data.status == 'erledigt'
           )
         )
-      );
+      ) && isValidSupportTicket(request.resource.data);
 
       allow delete: if isAdmin();
 
       match /messages/{msgId} {
-        // Internal staff notes (`internalOnly == true` or `senderRole == 'internal_note'`)
-        // are NEVER exposed to customers.
+        // Strictly customer-facing messages ONLY (0 legacy `internalOnly`/`internal_note`
+        // docs verified live; `isValidSupportTicketMessage` enforces `internalOnly != true`
+        // and `senderRole != 'internal_note'` on all writes). Staff-only internal notes
+        // live exclusively in `internal_notes/{noteId}`.
         allow read: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) && (
-          isStaff() || (
-            isParentTicketCustomerOwner(ticketId) &&
-            (!('internalOnly' in resource.data) || resource.data.internalOnly == false) &&
-            (!('senderRole' in resource.data) || resource.data.senderRole != 'internal_note')
-          )
+          isStaff() || isParentTicketCustomerOwner(ticketId)
         );
 
         allow create: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
@@ -2503,16 +3079,34 @@ service cloud.firestore {
               'senderRole' in request.resource.data &&
               request.resource.data.senderRole == 'customer' &&
               !('staffName' in request.resource.data) &&
+              !('staffLastName' in request.resource.data) &&
               (!('ticketId' in request.resource.data) || request.resource.data.ticketId == ticketId) &&
               (!('internalOnly' in request.resource.data) || request.resource.data.internalOnly == false) &&
               (!('isSystemMessage' in request.resource.data) || request.resource.data.isSystemMessage == false)
             )
           );
 
-        allow update: if isStaff() &&
+        allow update: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          isStaff() &&
           isValidSupportTicketMessage(request.resource.data) &&
           areImmutableFieldsUnchanged(['timestamp', 'senderUid', 'ticketId']);
 
+        allow delete: if isAdmin();
+      }
+
+      // Dedicated staff-only internal notes (NEVER readable or writable by customers)
+      match /internal_notes/{noteId} {
+        allow read: if isStaff() &&
+          exists(/databases/$(database)/documents/support_tickets/$(ticketId));
+        allow create: if isStaff() &&
+          exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          isValidInternalNote(request.resource.data) &&
+          request.resource.data.authorUid == request.auth.uid;
+        allow update: if isStaff() &&
+          exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+          isValidInternalNote(request.resource.data) &&
+          areImmutableFieldsUnchanged(['authorUid', 'timestamp', 'createdAt']) &&
+          (resource.data.authorUid == request.auth.uid || hasAdminClaimOrDoc());
         allow delete: if isAdmin();
       }
     }
@@ -2568,7 +3162,9 @@ service cloud.firestore {
 
     match /webtool_config/voicemail_flow {
       allow read: if isStaff();
-      allow create, update: if isAdmin() && isValidVoicemailFlowConfig(request.resource.data);
+      allow create, update: if isAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidVoicemailFlowConfig(request.resource.data);
       allow delete: if false;
     }
 
@@ -2576,23 +3172,27 @@ service cloud.firestore {
       // Strictly Admin-Only read & write (no standard user or non-admin staff access).
       // Secret Manager refs & masked status metadata only (raw API keys/tokens strictly forbidden).
       allow read: if isAdmin();
-      allow create: if isAdmin() &&
-        hasNoRawSecretFields(request.resource.data) &&
+      allow create, update: if isAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
         isValidBitMeRenderProviderConfig(request.resource.data);
-      allow update: if isAdmin() &&
-        hasNoRawSecretFields(request.resource.data) &&
-        isValidBitMeRenderProviderConfig(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if false;
+    }
+
+    match /webtool_config/widget_api_secrets {
+      // Strictly Admin-Only read & write (NEVER readable by standard users or non-admin staff).
+      // Stores Weather / Custom-Feed API keys separated from member-readable dashboard docs.
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && isValidWidgetApiSecretsConfig(request.resource.data);
       allow delete: if false;
     }
 
     match /webtool_config/{docId} {
-      allow read: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider']) && (
+      allow read: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider', 'widget_api_secrets']) && (
         (docId in ['webseite_live', 'webseite_schedules'] && isStandardUser()) ||
         (docId in ['webseite', 'webseite_builder', 'webseite_agent_tools', 'personnel_counter', 'ticket_pdf_schedule', 'android_content_log'] && isStaff()) ||
         isAdmin()
       );
-      allow create, update: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider']) &&
+      allow create, update: if !(docId in ['unified_bot', 'bank_details', 'briefkopf', 'company_profile', 'mail_cloud', 'voicemail_flow', 'bitme_render_provider', 'widget_api_secrets']) &&
         isAdmin() &&
         isValidGenericWebtoolConfig(request.resource.data);
       allow delete: if false;
@@ -2818,14 +3418,41 @@ service cloud.firestore {
     // ========================================================================
 
     match /direct_chats/{chatId} {
-      allow read: if isDirectChatParticipant(resource.data);
+      allow get: if isDirectChatParticipant(resource.data);
+      allow list: if (
+        isStandardUser() && (
+          request.auth.uid in resource.data.uids ||
+          request.auth.uid in resource.data.participants
+        )
+      ) || (
+        isStaff() && (
+          'kundenservice' in resource.data.uids ||
+          'kundenservice' in resource.data.participants
+        )
+      );
       allow create: if isValidGenericContentDoc(request.resource.data) &&
-        isDirectChatParticipant(request.resource.data) &&
-        request.resource.data.participants.size() >= 2 &&
-        request.resource.data.participants.size() <= 10;
+        isDirectChatParticipant(request.resource.data) && (
+          (
+            'participants' in request.resource.data &&
+            request.resource.data.participants is list &&
+            request.resource.data.participants.size() >= 2 &&
+            request.resource.data.participants.size() <= 10
+          ) || (
+            'uids' in request.resource.data &&
+            request.resource.data.uids is list &&
+            request.resource.data.uids.size() >= 2 &&
+            request.resource.data.uids.size() <= 10
+          )
+        ) &&
+        (!('participants' in request.resource.data) || (request.resource.data.participants is list && request.resource.data.participants.size() >= 2 && request.resource.data.participants.size() <= 10)) &&
+        (!('uids' in request.resource.data) || (request.resource.data.uids is list && request.resource.data.uids.size() >= 2 && request.resource.data.uids.size() <= 10)) &&
+        (
+          !('participants' in request.resource.data && 'uids' in request.resource.data) ||
+          request.resource.data.participants.toSet() == request.resource.data.uids.toSet()
+        );
       allow update: if isValidGenericContentDoc(request.resource.data) &&
         isDirectChatParticipant(resource.data) &&
-        areImmutableFieldsUnchanged(['participants', 'createdAt']);
+        areImmutableFieldsUnchanged(['participants', 'uids', 'createdAt']);
       allow delete: if false;
 
       match /messages/{msgId} {
@@ -2835,21 +3462,10 @@ service cloud.firestore {
           isDirectChatParticipant(get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
           isValidDirectChatMessage(request.resource.data) &&
           isDirectChatMessageSender(request.resource.data, get(/databases/$(database)/documents/direct_chats/$(chatId)).data);
-        allow update: if exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
-          isDirectChatParticipant(get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
-          isValidDirectChatMessage(request.resource.data) && (
-            (
-              isDirectChatMessageSender(resource.data, get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
-              areImmutableFieldsUnchanged(['senderUid', 'timestamp'])
-            ) || (
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readAt', 'readBy', 'status']) &&
-              areImmutableFieldsUnchanged(['senderUid', 'timestamp', 'text', 'mediaUrl', 'mediaUrls', 'mediaType', 'mediaMime', 'mediaName', 'mediaSize', 'audioUrl', 'senderName']) &&
-              (
-                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['readBy']) ||
-                isValidSelfListToggle(resource.data.get('readBy', []), request.resource.data.readBy, 10)
-              )
-            )
-          );
+        allow update: if isStandardUser() &&
+          exists(/databases/$(database)/documents/direct_chats/$(chatId)) &&
+          isValidDirectChatMessageUpdate(get(/databases/$(database)/documents/direct_chats/$(chatId)).data) &&
+          isValidDirectChatMessage(request.resource.data);
         allow delete: if false;
       }
     }
@@ -2858,78 +3474,29 @@ service cloud.firestore {
     // 10. STANDARD EXISTING FITNESSKIND COLLECTIONS
     // ========================================================================
 
-    // Customer Profiles (PII-protected: owner or staff only; service account 'kundenservice' readable by members)
+    // Customer Profiles (PII-protected: owner or staff only; non-admin staff CANNOT read/update admin docs; service account 'kundenservice' readable by members)
     match /users/{userId} {
-      allow read: if isStandardUser() && (
+      allow get: if isStandardUser() && (
         request.auth.uid == userId ||
         userId == 'kundenservice' ||
-        hasStaffClaimOrDoc()
+        hasAdminClaimOrDoc() || (
+          hasStaffClaimOrDoc() &&
+          resource != null &&
+          isNonAdminUserDoc(resource.data)
+        )
       );
 
-      allow create: if isStandardUser() && (
-        (
-          request.auth.uid == userId &&
-          uidUnchanged() &&
-          userCannotSelfEscalate(request.resource.data) &&
-          isOwnBitMeImagePath(request.resource.data)
-        ) ||
-        hasAdminClaimOrDoc()
-      ) && isValidUserDoc(request.resource.data);
-
-      allow update: if isStandardUser() && uidNotModified() && (
-        (
-          request.auth.uid == userId && (
-            (
-              areImmutableFieldsUnchanged([
-                'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
-                'role', 'permissions', 'isBlocked', 'isVerified',
-                'accountStatus', 'accountStatusUpdatedAt', 'accountStatusUpdatedBy',
-                'accountStatusConflict', 'accountStatusConflictReason',
-                'isMember', 'isGuest', 'userLabel', 'userCategory',
-                'membershipTier', 'contract', 'tariff', 'tarif',
-                'membershipTariffId', 'membershipId', 'membershipType',
-                'membershipName', 'minDuration',
-                'membershipPrice', 'contractDurationMonths',
-                'contractAcceptedAt', 'starterPackagePrice', 'discountedMonthsCount',
-                'discountedPrice', 'membershipServices', 'startDate', 'earliestTermination',
-                'openPayments', 'webtoolPayments', 'webtoolBookings',
-                'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef',
-                'checkInQrCode', 'checkInQrUpdatedAt', 'checkInsTotal',
-                'chipUid', 'chipUidNormalized', 'chipStatus', 'chipType', 'chipNote',
-                'chipUpdatedAt', 'chipUpdatedBy',
-                'adminNotes', 'internalPhotoUrl', 'createdAt'
-              ]) &&
-              (
-                !request.resource.data.diff(resource.data).affectedKeys().hasAny(['bitMeImagePath']) ||
-                isOwnBitMeImagePath(request.resource.data)
-              )
-            ) || (
-              resource.data.get('isBlocked', false) != true &&
-              (resource.data.get('isMember', false) == true || resource.data.get('accountStatus', '') == 'member') &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkInQrCode', 'checkInQrUpdatedAt']) &&
-              'checkInQrCode' in request.resource.data &&
-              'checkInQrUpdatedAt' in request.resource.data &&
-              request.resource.data.checkInQrCode is string &&
-              request.resource.data.checkInQrCode.size() >= 16 &&
-              request.resource.data.checkInQrCode.size() <= 128 &&
-              isValidTimestampOrMillis(request.resource.data.checkInQrUpdatedAt)
-            )
-          )
-        ) ||
-        hasAdminClaimOrDoc() ||
-        (
-          hasFinanceAdminClaimOrDoc() &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments', 'updatedAt'
-          ])
-        ) || (
+      // Statically provable query-rule for Firestore list queries (no .get()/.lower()/absence checks on list)
+      allow list: if isStandardUser() && (
+        hasAdminClaimOrDoc() || (
           hasStaffClaimOrDoc() &&
-          areImmutableFieldsUnchanged([
-            'uid', 'isAdmin', 'isWebToolAdmin', 'isStaff', 'isServiceAccount',
-            'role', 'permissions', 'sepaStatus', 'sepaIbanLast4', 'sepaMandateRef', 'openPayments'
-          ])
+          resource.data.isAdmin == false
         )
-      ) && isValidUserDoc(request.resource.data);
+      );
+
+      allow create: if isValidUserCreate(userId);
+
+      allow update: if isValidUserUpdate(userId);
 
       allow delete: if isAdmin();
 
@@ -3001,6 +3568,11 @@ service cloud.firestore {
           isValidPrivateMapSettings(request.resource.data);
         allow delete: if isStandardUser() && isOwner(userId) && docId == 'settings';
       }
+    }
+
+    // Server-Only Credential Hash Vault (Admin SDK / Cloud Functions only — ZERO client access)
+    match /user_credentials/{uid} {
+      allow read, write: if false;
     }
 
     // Internal WebTool Admins & Staff Accounts (strictly separated from customers & coding users)
@@ -3087,24 +3659,28 @@ service cloud.firestore {
     match /experience_posts/{postId} {
       allow read: if isStandardUser();
       allow create: if isStandardUser() &&
-        isValidExperiencePost(request.resource.data) &&
+        'authorUid' in request.resource.data && (
+          request.resource.data.authorUid == request.auth.uid ||
+          (hasStaffClaimOrDoc() && request.resource.data.authorUid == 'kundenservice')
+        ) &&
         (!('likesCount' in request.resource.data) || request.resource.data.likesCount == 0) &&
         (!('commentsCount' in request.resource.data) || request.resource.data.commentsCount == 0) &&
         (!('likedBy' in request.resource.data) || (request.resource.data.likedBy is list && request.resource.data.likedBy.size() == 0)) &&
         (!('likes' in request.resource.data) || request.resource.data.likes == 0 || (request.resource.data.likes is list && request.resource.data.likes.size() == 0)) &&
-        (isStaff() || ('authorUid' in request.resource.data && request.resource.data.authorUid == request.auth.uid));
-      allow update: if isStandardUser() && isValidExperiencePost(request.resource.data) && (
+        (!('pollVotes' in request.resource.data) || (request.resource.data.pollVotes is map && request.resource.data.pollVotes.size() == 0)) &&
+        isValidExperiencePost(request.resource.data);
+      allow update: if isStandardUser() && (
         (
-          isStaff() &&
+          hasStaffClaimOrDoc() &&
           areImmutableFieldsUnchanged(['authorUid', 'authorName', 'createdAt', 'timestamp'])
         ) || (
           'authorUid' in resource.data &&
           resource.data.authorUid == request.auth.uid &&
-          areImmutableFieldsUnchanged(['authorUid', 'authorName', 'createdAt', 'timestamp', 'likesCount', 'commentsCount', 'likes', 'likedBy'])
+          areImmutableFieldsUnchanged(['authorUid', 'authorName', 'createdAt', 'timestamp', 'likesCount', 'commentsCount', 'likes', 'likedBy', 'pollVotes'])
         ) || (
           isValidExperiencePostEngagementUpdate()
         )
-      );
+      ) && isValidExperiencePost(request.resource.data);
       allow delete: if isStaff() || (
         isStandardUser() &&
         'authorUid' in resource.data &&
@@ -3114,29 +3690,37 @@ service cloud.firestore {
       match /comments/{commentId} {
         allow read: if isStandardUser() &&
           exists(/databases/$(database)/documents/experience_posts/$(postId));
-        allow create: if isStandardUser() &&
-          exists(/databases/$(database)/documents/experience_posts/$(postId)) &&
-          isValidExperienceComment(request.resource.data) &&
-          (!('postId' in request.resource.data) || request.resource.data.postId == postId) &&
-          (!('reportedCount' in request.resource.data) || request.resource.data.reportedCount == 0) &&
-          (isStaff() || ('authorUid' in request.resource.data && request.resource.data.authorUid == request.auth.uid));
-        allow update: if isStandardUser() &&
-          exists(/databases/$(database)/documents/experience_posts/$(postId)) &&
-          isValidExperienceComment(request.resource.data) && (
-            (
-              isStaff() &&
-              areImmutableFieldsUnchanged(['authorUid', 'authorName', 'postId', 'createdAt', 'timestamp'])
-            ) || (
-              'authorUid' in resource.data &&
-              resource.data.authorUid == request.auth.uid &&
-              areImmutableFieldsUnchanged(['authorUid', 'authorName', 'postId', 'createdAt', 'timestamp', 'reportedCount'])
-            ) || (
-              (!('authorUid' in resource.data) || resource.data.authorUid != request.auth.uid) &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportedCount']) &&
-              request.resource.data.reportedCount is int &&
-              request.resource.data.reportedCount == ((('reportedCount' in resource.data && resource.data.reportedCount is int) ? resource.data.reportedCount : 0) + 1)
+        allow create, update: if isStandardUser() &&
+          exists(/databases/$(database)/documents/experience_posts/$(postId)) && (
+            resource == null ? (
+              'authorUid' in request.resource.data && (
+                request.resource.data.authorUid == request.auth.uid ||
+                (hasStaffClaimOrDoc() && request.resource.data.authorUid == 'kundenservice')
+              ) &&
+              (!('postId' in request.resource.data) || request.resource.data.postId == postId) &&
+              (!('reportedCount' in request.resource.data) || request.resource.data.reportedCount == 0) &&
+              (!('likesCount' in request.resource.data) || request.resource.data.likesCount == 0) &&
+              (!('likedBy' in request.resource.data) || (request.resource.data.likedBy is list && request.resource.data.likedBy.size() == 0)) &&
+              (!('reactionsCount' in request.resource.data) || request.resource.data.reactionsCount == 0) &&
+              (!('reactions' in request.resource.data) || (request.resource.data.reactions is map && request.resource.data.reactions.size() == 0)) &&
+              (!('repliesCount' in request.resource.data) || request.resource.data.repliesCount == 0) &&
+              (!('authorIsInternal' in request.resource.data) || request.resource.data.authorIsInternal == false || hasStaffClaimOrDoc())
+            ) : (
+              (
+                hasStaffClaimOrDoc() &&
+                areImmutableFieldsUnchanged(['authorUid', 'authorName', 'postId', 'createdAt', 'timestamp'])
+              ) || (
+                'authorUid' in resource.data &&
+                resource.data.authorUid == request.auth.uid &&
+                areImmutableFieldsUnchanged([
+                  'authorUid', 'authorName', 'authorIsInternal', 'postId', 'createdAt', 'timestamp',
+                  'likedBy', 'likesCount', 'reactions', 'reactionsCount', 'repliesCount', 'reportedCount'
+                ])
+              ) || (
+                isValidExperienceCommentEngagementUpdate()
+              )
             )
-          );
+          ) && isValidExperienceComment(request.resource.data);
         allow delete: if isStaff() || (
           isStandardUser() &&
           'authorUid' in resource.data &&
@@ -3155,7 +3739,8 @@ service cloud.firestore {
       allow create: if isStandardUser() &&
         isValidExperienceCommentReport(request.resource.data) &&
         request.resource.data.reporterUid == request.auth.uid &&
-        request.resource.data.status == 'open';
+        request.resource.data.status == 'open' &&
+        !request.resource.data.keys().hasAny(['resolvedAt', 'resolvedBy']);
       allow update: if isStaff() &&
         isValidExperienceCommentReport(request.resource.data) &&
         areImmutableFieldsUnchanged(['postId', 'commentId', 'reporterUid', 'timestamp']);
@@ -3233,26 +3818,28 @@ service cloud.firestore {
     match /voicemail_providers/{providerId} {
       // Masked non-secret status metadata only (webhook secrets live strictly in `webtool_secrets`/env).
       allow read: if isStaff();
-      allow create: if isAdmin() && isValidVoicemailProvider(request.resource.data, providerId);
-      allow update: if isAdmin() &&
+      allow create, update: if isAdmin() &&
         isValidVoicemailProvider(request.resource.data, providerId) &&
-        areImmutableFieldsUnchanged(['providerId', 'createdAt']);
+        (resource == null || areImmutableFieldsUnchanged(['providerId', 'createdAt']));
       allow delete: if isAdmin();
     }
 
     match /voicemail_tickets/{ticketId} {
       allow read: if isStaff();
-      allow create: if isStaff() && isValidVoicemailTicket(request.resource.data);
-      allow update: if isStaff() &&
+      allow create, update: if isStaff() &&
         isValidVoicemailTicket(request.resource.data) &&
-        areImmutableFieldsUnchanged(['ticketNumber', 'createdAt', 'providerId', 'medium', 'isSimulatedTest']) &&
         (
-          !('history' in resource.data) ||
-          (
-            'history' in request.resource.data &&
-            request.resource.data.history is list &&
-            resource.data.history is list &&
-            request.resource.data.history.size() >= resource.data.history.size()
+          resource == null || (
+            areImmutableFieldsUnchanged(['ticketNumber', 'createdAt', 'providerId', 'medium', 'isSimulatedTest']) &&
+            (
+              !('history' in resource.data) ||
+              (
+                'history' in request.resource.data &&
+                request.resource.data.history is list &&
+                resource.data.history is list &&
+                request.resource.data.history.size() >= resource.data.history.size()
+              )
+            )
           )
         );
       // Hard deletion restricted to Admin (matching `support_tickets`) for GDPR retention/privacy.
@@ -3288,10 +3875,9 @@ service cloud.firestore {
       // statutory German § 5 DDG public studio imprint (contains zero customer PII/secrets);
       // writes remain strictly Admin-only with full schema validation.
       allow read: if true;
-      allow create: if isAdmin() && isValidBrandProfile(request.resource.data);
-      allow update: if isAdmin() &&
-        isValidBrandProfile(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      allow create, update: if isAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidBrandProfile(request.resource.data);
       allow delete: if false;
     }
 
@@ -3300,16 +3886,16 @@ service cloud.firestore {
       // (Impressum, Datenschutz, AGB, Widerruf, Hausordnung, Teilnahmebedingungen, Preisliste);
       // writes remain strictly Admin-only with full schema validation.
       allow read: if true;
-      allow create: if isAdmin() && isValidLegalTextsConfig(request.resource.data);
-      allow update: if isAdmin() &&
-        isValidLegalTextsConfig(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      allow create, update: if isAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidLegalTextsConfig(request.resource.data);
       allow delete: if false;
     }
 
     match /admin_config/map_config {
-      // Central Map API-Key config (e.g. CARTO Basemaps): signed-in studio members/apps
-      // read live config to load tiles without hardcoding keys in Git; strictly Admin-only writes/deletes.
+      // Central Map tile config for CARTO Basemaps (`provider in ['carto']`):
+      // CARTO tile keys are public referer-restricted client tile keys (NEVER server/private API keys).
+      // Signed-in studio members/apps read live tile config without hardcoding keys in Git; strictly Admin-only writes/deletes.
       allow read: if isStandardUser();
       allow create, update: if isAdmin() && isValidMapConfig(request.resource.data);
       allow delete: if isAdmin();
@@ -3318,22 +3904,21 @@ service cloud.firestore {
     match /admin_config/studio_bank {
       // Strictly finance-authorized Admins ONLY — never readable by members, regular staff, or unauth clients.
       allow read: if isFinanceAdmin();
-      allow create: if isFinanceAdmin() && isValidStudioBankConfig(request.resource.data);
-      allow update: if isFinanceAdmin() &&
-        isValidStudioBankConfig(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      allow create, update: if isFinanceAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidStudioBankConfig(request.resource.data);
       allow delete: if false;
     }
 
     match /admin_config/global_dashboard {
       allow read: if isStandardUser();
-      allow create, update: if isAdmin() && isValidGenericWebtoolConfig(request.resource.data);
+      allow create, update: if isAdmin() && isValidDashboardConfig(request.resource.data);
       allow delete: if false;
     }
 
     match /admin_config/app_content {
       allow read: if isStandardUser();
-      allow create, update: if isAdmin() && isValidGenericWebtoolConfig(request.resource.data);
+      allow create, update: if isAdmin() && isValidDashboardConfig(request.resource.data);
       allow delete: if false;
     }
 
@@ -3353,10 +3938,9 @@ service cloud.firestore {
 
     match /bitme_templates/{templateId} {
       allow read: if isStandardUser();
-      allow create: if isAdmin() && isValidBitMeTemplate(request.resource.data);
-      allow update: if isAdmin() &&
-        isValidBitMeTemplate(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdAt']);
+      allow create, update: if isAdmin() &&
+        (resource == null || areImmutableFieldsUnchanged(['createdAt'])) &&
+        isValidBitMeTemplate(request.resource.data);
       allow delete: if isAdmin();
     }
 
@@ -3450,32 +4034,12 @@ service cloud.firestore {
 
     match /community_map_heatmap/{cellId} {
       // Aggregated, anonymized grid cells (~2 km resolution, ZERO PII, ZERO user IDs).
-      // Server-side k-anonymity (k >= 3) on all list queries and all staff reads.
-      allow list: if (isStaff() || isStandardUser()) && resource.data.activeCount >= 3;
-      allow get: if (isStaff() && resource.data.activeCount >= 3) || (isStandardUser() && !isStaff());
-      allow create: if isStandardUser() &&
-        !isStaff() &&
-        isValidCommunityMapHeatmapCell(request.resource.data, cellId) &&
-        request.resource.data.activeCount == 1 &&
-        cellId.matches('^-?[0-9]+\\.[0-9]{2}_-?[0-9]+\\.[0-9]{2}$') &&
-        request.resource.data.updatedAt is int &&
-        request.resource.data.updatedAt >= request.time.toMillis() - 120000 &&
-        request.resource.data.updatedAt <= request.time.toMillis() + 120000;
-      allow update: if isStandardUser() &&
-        !isStaff() &&
-        isValidCommunityMapHeatmapCell(request.resource.data, cellId) &&
-        areImmutableFieldsUnchanged(['cellId', 'cellLat', 'cellLng', 'source']) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeCount', 'studioHint', 'updatedAt']) &&
-        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['studioHint']) || resource.data.get('studioHint', '') == '') &&
-        request.resource.data.updatedAt is int &&
-        request.resource.data.updatedAt >= request.time.toMillis() - 120000 &&
-        request.resource.data.updatedAt <= request.time.toMillis() + 120000 && (
-          request.resource.data.activeCount == resource.data.activeCount + 1 || (
-            resource.data.updatedAt is int &&
-            request.time.toMillis() - resource.data.updatedAt > 7200000 &&
-            request.resource.data.activeCount == 1
-          )
-        );
+      // Server-side k-anonymity (k >= 3) enforced symmetrically on BOTH `get` and `list`
+      // for all standard users & staff (since `isStaff()` inherits `isStandardUser()`).
+      // Direct client creates/updates are strictly blocked to prevent coordinate poisoning
+      // and activeCount inflation; aggregation runs exclusively via Admin SDK backend.
+      allow get, list: if isStandardUser() && resource.data.activeCount >= 3;
+      allow create, update: if false;
       allow delete: if isAdmin();
     }
 
@@ -3549,6 +4113,361 @@ service cloud.firestore {
           (('uids' in resource.data) && resource.data.uids is list && request.auth.uid in resource.data.uids)
         )
       );
+    }
+
+    // ========================================================================
+    // 11. COMMUNITY GROUPS, EXPERIENCE MODULES, SERVICE REQUESTS & COUNTERS
+    // ========================================================================
+
+    // Community Group Chats & Messages (member/creator/staff scoped)
+    match /groups/{groupId} {
+      allow get: if isStaff() || isGroupMember(resource.data);
+      allow list: if isStaff() || (
+        isStandardUser() && (
+          request.auth.uid in resource.data.memberUids ||
+          request.auth.uid in resource.data.members ||
+          request.auth.uid in resource.data.participants ||
+          resource.data.creatorUid == request.auth.uid ||
+          resource.data.createdByUid == request.auth.uid
+        )
+      );
+      allow create: if isStandardUser() &&
+        isValidGroupDoc(request.resource.data) &&
+        (
+          request.resource.data.get('creatorUid', '') == request.auth.uid ||
+          request.resource.data.get('createdByUid', '') == request.auth.uid
+        ) &&
+        (!('creatorUid' in request.resource.data) || request.resource.data.creatorUid == request.auth.uid) &&
+        (!('createdByUid' in request.resource.data) || request.resource.data.createdByUid == request.auth.uid) &&
+        (
+          request.auth.uid in request.resource.data.get('memberUids', []) ||
+          request.auth.uid in request.resource.data.get('members', []) ||
+          request.auth.uid in request.resource.data.get('participants', [])
+        );
+      allow update: if isStandardUser() &&
+        areImmutableFieldsUnchanged(['creatorUid', 'createdByUid', 'createdAt']) && (
+          hasStaffClaimOrDoc() ||
+          resource.data.get('creatorUid', '') == request.auth.uid ||
+          resource.data.get('createdByUid', '') == request.auth.uid ||
+          (
+            'adminUids' in resource.data &&
+            resource.data.adminUids is list &&
+            request.auth.uid in resource.data.adminUids &&
+            areImmutableFieldsUnchanged(['adminUids'])
+          ) ||
+          (
+            hasGroupMembership(resource.data) && (
+              (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'lastMessageText', 'lastMessageSender', 'lastMessageSenderUid',
+                  'lastMessageTimestamp', 'lastUpdate', 'updatedAt'
+                ]) &&
+                request.resource.data.get('lastMessageSenderUid', '') == request.auth.uid
+              ) ||
+              isValidGroupSelfLeave()
+            )
+          )
+        ) && isValidGroupDoc(request.resource.data);
+      allow delete: if isAdmin() || (
+        isStandardUser() && (
+          resource.data.get('creatorUid', '') == request.auth.uid ||
+          resource.data.get('createdByUid', '') == request.auth.uid
+        )
+      );
+
+      match /messages/{msgId} {
+        allow read: if exists(/databases/$(database)/documents/groups/$(groupId)) && (
+          isStaff() ||
+          isGroupMember(get(/databases/$(database)/documents/groups/$(groupId)).data)
+        );
+        allow create, update: if exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(groupId)).data) && (
+            resource == null ? (
+              request.resource.data.get('senderUid', '') == request.auth.uid &&
+              (!('reactions' in request.resource.data) || (request.resource.data.reactions is map && request.resource.data.reactions.size() == 0)) &&
+              (!('readBy' in request.resource.data) || (request.resource.data.readBy is list && request.resource.data.readBy.size() == 0)) &&
+              (!('starredBy' in request.resource.data) || (request.resource.data.starredBy is list && request.resource.data.starredBy.size() == 0))
+            ) : (
+              (
+                resource.data.senderUid == request.auth.uid &&
+                areImmutableFieldsUnchanged(['senderUid', 'timestamp', 'createdAt'])
+              ) || (
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                  'reactions', 'readBy', 'starredBy'
+                ]) &&
+                (
+                  !request.resource.data.diff(resource.data).affectedKeys().hasAny(['reactions']) || (
+                    'reactions' in request.resource.data &&
+                    request.resource.data.reactions is map &&
+                    request.resource.data.reactions.diff(
+                      ('reactions' in resource.data && resource.data.reactions is map) ? resource.data.reactions : {}
+                    ).affectedKeys().hasOnly([request.auth.uid]) &&
+                    (
+                      !(request.auth.uid in request.resource.data.reactions) || (
+                        request.resource.data.reactions[request.auth.uid] is string &&
+                        request.resource.data.reactions[request.auth.uid].size() >= 1 &&
+                        request.resource.data.reactions[request.auth.uid].size() <= 16
+                      )
+                    )
+                  )
+                ) &&
+                (
+                  !request.resource.data.diff(resource.data).affectedKeys().hasAny(['readBy']) ||
+                  ('readBy' in request.resource.data && isValidSelfListToggle(resource.data.get('readBy', []), request.resource.data.readBy, 200))
+                ) &&
+                (
+                  !request.resource.data.diff(resource.data).affectedKeys().hasAny(['starredBy']) ||
+                  ('starredBy' in request.resource.data && isValidSelfListToggle(resource.data.get('starredBy', []), request.resource.data.starredBy, 200))
+                )
+              )
+            )
+          ) && isValidGroupMessage(request.resource.data);
+        allow delete: if isAdmin() || (
+          exists(/databases/$(database)/documents/groups/$(groupId)) &&
+          isGroupMember(get(/databases/$(database)/documents/groups/$(groupId)).data) &&
+          resource.data.senderUid == request.auth.uid
+        );
+      }
+    }
+
+    // StudioManager Email Ticket Metadata — Staff Read/Write, Admin Delete
+    match /email_ticket_meta/{metaId} {
+      allow read: if isStaff();
+      allow create: if isStaff() && isValidEmailTicketMeta(request.resource.data);
+      allow update: if isStaff() &&
+        isValidEmailTicketMeta(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // Community Experience Stories (24h stories + archived highlights source)
+    match /experience_stories/{storyId} {
+      allow read: if isStandardUser();
+      allow create: if isStandardUser() &&
+        isValidExperienceStory(request.resource.data) &&
+        request.resource.data.authorUid == request.auth.uid &&
+        (!('viewedBy' in request.resource.data) || request.resource.data.viewedBy.size() == 0);
+      allow update: if isStandardUser() &&
+        isValidExperienceStory(request.resource.data) &&
+        areImmutableFieldsUnchanged(['authorUid', 'createdAt', 'timestamp']) && (
+          isStaff() ||
+          (
+            resource.data.authorUid == request.auth.uid &&
+            areImmutableFieldsUnchanged(['viewedBy'])
+          ) ||
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['viewedBy']) &&
+            'viewedBy' in request.resource.data &&
+            (
+              request.resource.data.viewedBy == resource.data.get('viewedBy', []) ||
+              isValidSelfListToggle(resource.data.get('viewedBy', []), request.resource.data.viewedBy, 10000)
+            )
+          )
+        );
+      allow delete: if isStaff() || (
+        isStandardUser() &&
+        resource.data.authorUid == request.auth.uid
+      );
+    }
+
+    // Community Experience Highlights (owner or staff manage; standard users read)
+    match /experience_highlights/{highlightId} {
+      allow read: if isStandardUser();
+      allow create: if isStandardUser() &&
+        isValidExperienceHighlight(request.resource.data) &&
+        (
+          request.resource.data.get('authorUid', '') == request.auth.uid ||
+          request.resource.data.get('ownerUid', '') == request.auth.uid
+        ) &&
+        (!('authorUid' in request.resource.data) || request.resource.data.authorUid == request.auth.uid) &&
+        (!('ownerUid' in request.resource.data) || request.resource.data.ownerUid == request.auth.uid);
+      allow update: if isStandardUser() &&
+        isValidExperienceHighlight(request.resource.data) &&
+        areImmutableFieldsUnchanged(['authorUid', 'ownerUid', 'createdAt']) && (
+          isStaff() ||
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('ownerUid', '') == request.auth.uid
+        );
+      allow delete: if isStaff() || (
+        isStandardUser() && (
+          resource.data.get('authorUid', '') == request.auth.uid ||
+          resource.data.get('ownerUid', '') == request.auth.uid
+        )
+      );
+    }
+
+    // Community Experience Follows (follower owns own follow edges)
+    match /experience_follows/{followId} {
+      allow read: if isStandardUser();
+      allow create: if isStandardUser() &&
+        isValidExperienceFollow(request.resource.data) &&
+        request.resource.data.followerUid == request.auth.uid;
+      allow update: if isStandardUser() &&
+        isValidExperienceFollow(request.resource.data) &&
+        resource.data.followerUid == request.auth.uid &&
+        areImmutableFieldsUnchanged(['followerUid', 'followingUid', 'createdAt']);
+      allow delete: if isAdmin() || (
+        isStandardUser() &&
+        resource.data.followerUid == request.auth.uid
+      );
+    }
+
+    // Community Experience Post Reports (member submit-only; staff read/resolve; admin delete)
+    match /experience_reports/{reportId} {
+      allow read: if isStaff();
+      allow create: if isStandardUser() &&
+        isValidExperienceReport(request.resource.data) &&
+        request.resource.data.reporterUid == request.auth.uid &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'open') &&
+        !request.resource.data.keys().hasAny(['resolvedAt', 'resolvedBy']);
+      allow update: if isStaff() &&
+        isValidExperienceReport(request.resource.data) &&
+        areImmutableFieldsUnchanged(['postId', 'authorUid', 'reporterUid', 'reason', 'timestamp']);
+      allow delete: if isAdmin();
+    }
+
+    // Community First-Post Alert Subscriptions (subscriber owns; target may only mark triggered alert inactive)
+    match /experience_post_alerts/{alertId} {
+      allow read: if isStandardUser() && (
+        resource.data.subscriberUid == request.auth.uid ||
+        resource.data.targetUid == request.auth.uid
+      );
+      allow create: if isStandardUser() &&
+        isValidExperiencePostAlert(request.resource.data) &&
+        request.resource.data.subscriberUid == request.auth.uid;
+      allow update: if isStandardUser() &&
+        isValidExperiencePostAlert(request.resource.data) &&
+        areImmutableFieldsUnchanged(['subscriberUid', 'targetUid', 'createdAt']) && (
+          resource.data.subscriberUid == request.auth.uid ||
+          (
+            resource.data.targetUid == request.auth.uid &&
+            resource.data.active == true &&
+            request.resource.data.active == false &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() || (
+        isStandardUser() &&
+        resource.data.subscriberUid == request.auth.uid
+      );
+    }
+
+    // Service Requests & Legacy Service Chat Messages
+    // Parent doc is customer-readable so staff-only `notes`/`internalNote` are strictly
+    // forbidden on `service_requests/{reqId}` and MUST live in `internal_notes/{noteId}`.
+    match /service_requests/{reqId} {
+      allow get: if isStaff() || (
+        isStandardUser() && (
+          reqId == request.auth.uid || (
+            resource != null && (
+              resource.data.get('uid', '') == request.auth.uid ||
+              resource.data.get('userId', '') == request.auth.uid ||
+              resource.data.get('customerUid', '') == request.auth.uid
+            )
+          )
+        )
+      );
+      allow list: if isStaff() || (
+        isStandardUser() && (
+          resource.data.uid == request.auth.uid ||
+          resource.data.userId == request.auth.uid ||
+          resource.data.customerUid == request.auth.uid
+        )
+      );
+      allow create: if isValidServiceRequest(request.resource.data) && (
+        isStaff() || (
+          isStandardUser() &&
+          reqId == request.auth.uid &&
+          (
+            request.resource.data.get('uid', '') == request.auth.uid ||
+            request.resource.data.get('userId', '') == request.auth.uid ||
+            request.resource.data.get('customerUid', '') == request.auth.uid
+          ) &&
+          (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
+          (!('userId' in request.resource.data) || request.resource.data.userId == request.auth.uid) &&
+          (!('customerUid' in request.resource.data) || request.resource.data.customerUid == request.auth.uid) &&
+          !request.resource.data.keys().hasAny(['assignedTo', 'assignedToUid', 'assignedToName', 'notes', 'internalNote']) &&
+          (!('status' in request.resource.data) || request.resource.data.status in ['offen', 'open'])
+        )
+      );
+      allow update: if isStaff() &&
+        isValidServiceRequest(request.resource.data) &&
+        areImmutableFieldsUnchanged(['uid', 'userId', 'customerUid', 'createdAt']);
+      allow delete: if isAdmin();
+
+      match /messages/{msgId} {
+        // Strictly customer-facing messages ONLY (0 legacy `internalOnly`/`internal_note`
+        // docs verified live; `isValidSupportTicketMessage` enforces `internalOnly != true`
+        // and `senderRole != 'internal_note'` on all writes). Staff-only internal notes
+        // live exclusively in `internal_notes/{noteId}`.
+        allow read: if (
+          isStaff() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId))
+        ) || isParentServiceRequestOwner(reqId);
+        allow create: if isValidSupportTicketMessage(request.resource.data) && (
+          (
+            isStaff() &&
+            exists(/databases/$(database)/documents/service_requests/$(reqId))
+          ) || (
+            isParentServiceRequestOwner(reqId) &&
+            request.resource.data.get('senderUid', '') == request.auth.uid &&
+            (!('senderRole' in request.resource.data) || request.resource.data.senderRole == 'customer') &&
+            !('staffName' in request.resource.data) &&
+            !('staffLastName' in request.resource.data) &&
+            (!('internalOnly' in request.resource.data) || request.resource.data.internalOnly == false) &&
+            (!('isSystemMessage' in request.resource.data) || request.resource.data.isSystemMessage == false)
+          )
+        );
+        allow update: if isStaff() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId)) &&
+          isValidSupportTicketMessage(request.resource.data) &&
+          areImmutableFieldsUnchanged(['senderUid', 'timestamp']);
+        allow delete: if isAdmin() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId));
+      }
+
+      // Dedicated staff-only internal notes (NEVER readable or writable by customers)
+      match /internal_notes/{noteId} {
+        allow read: if isStaff() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId));
+        allow create: if isStaff() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId)) &&
+          isValidInternalNote(request.resource.data) &&
+          request.resource.data.authorUid == request.auth.uid;
+        allow update: if isStaff() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId)) &&
+          isValidInternalNote(request.resource.data) &&
+          areImmutableFieldsUnchanged(['authorUid', 'timestamp', 'createdAt']) &&
+          (resource.data.authorUid == request.auth.uid || hasAdminClaimOrDoc());
+        allow delete: if isAdmin() &&
+          exists(/databases/$(database)/documents/service_requests/$(reqId));
+      }
+    }
+
+    // Sequential UID Counter Metadata — Staff/Admin Only (strictly blocks member/unauth tampering)
+    match /metadata/{docId} {
+      allow read: if isStaff();
+      allow create: if isAdmin() && isValidMetadataCounterDoc(request.resource.data);
+      allow update: if isStaff() &&
+        isValidMetadataCounterDoc(request.resource.data) && (
+          isAdmin() || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentMax', 'updatedAt', 'updatedBy']) &&
+            request.resource.data.currentMax == resource.data.currentMax + 1
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Sequential UID Reservation Registry — Staff Reserve, Admin Manage (strictly blocks member/unauth tampering)
+    match /uid_registry/{uid} {
+      allow read: if isStaff();
+      allow create: if isStaff() &&
+        isValidUidRegistryDoc(request.resource.data) &&
+        request.resource.data.status in ['reserved', 'assigned'];
+      allow update: if isAdmin() &&
+        isValidUidRegistryDoc(request.resource.data) &&
+        areImmutableFieldsUnchanged(['assignedAt']);
+      allow delete: if isAdmin();
     }
 
     // ========================================================================

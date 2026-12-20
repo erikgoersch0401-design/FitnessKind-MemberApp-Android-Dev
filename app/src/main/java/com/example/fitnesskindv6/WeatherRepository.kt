@@ -42,13 +42,11 @@ class WeatherRepository {
     }
 
     /**
-     * Kompatibel mit StudioWeatherManager: nutzt den zentral in der Cloud hinterlegten
-     * API-Key (kein fest einprogrammierter Key mehr im Quellcode).
+     * Kompatibel mit StudioWeatherManager: API-Keys liegen nicht mehr in für Standard-Nutzer
+     * lesbaren Firestore-Dokumenten. Nutzt nur einen optional explizit übergebenen Key oder null.
      */
     suspend fun getWeatherData(lat: Double, lon: Double, apiKeyOverride: String = ""): WeatherResponse? {
-        val cloudKey = apiKeyOverride.ifBlank {
-            CloudContentSyncManager.dashboardConfig.value.widgetApiConfig.weatherApiKey
-        }.trim()
+        val cloudKey = apiKeyOverride.trim()
         if (cloudKey.isEmpty()) return null
         return try {
             api.getForecast(lat, lon, cloudKey)
@@ -60,7 +58,8 @@ class WeatherRepository {
 
     /**
      * Einheitliche Live-Wetterabfrage für das Standard-Banner-Widget (Home & WebApp):
-     * nutzt OpenWeatherMap bei hinterlegtem Cloud-API-Key, sonst automatischen Open-Meteo-Fallback.
+     * nutzt bei serverseitig hinterlegtem OpenWeatherMap-Key den authentifizierten Worker-Proxy
+     * (kein API-Key im Client), sonst automatischen Open-Meteo-Fallback ohne Schlüssel.
      */
     suspend fun getLiveStudioWeather(
         lat: Double,
@@ -68,33 +67,44 @@ class WeatherRepository {
         apiConfig: WidgetApiConfig = CloudContentSyncManager.dashboardConfig.value.widgetApiConfig
     ): LiveWeatherSummary? = withContext(Dispatchers.IO) {
         val provider = apiConfig.weatherProvider.ifBlank { "auto" }
-        val apiKey = apiConfig.weatherApiKey.trim()
         val units = if (apiConfig.weatherUnits == "imperial") "imperial" else "metric"
         val unitLabel = if (units == "imperial") "°F" else "°C"
+        val proxyBase = apiConfig.weatherProxyBaseUrl.trim().trimEnd('/')
 
-        if ((provider == "openweathermap" || provider == "auto") && apiKey.isNotEmpty()) {
+        if ((provider == "openweathermap" || provider == "auto") && apiConfig.hasWeatherApiKey && proxyBase.startsWith("https://")) {
             try {
-                val url = "https://api.openweathermap.org/data/2.5/weather?lat=$lat&lon=$lon&appid=$apiKey&units=$units&lang=de"
-                val req = Request.Builder().url(url).build()
-                httpClient.newCall(req).execute().use { res ->
-                    if (res.isSuccessful) {
-                        val raw = res.body?.string().orEmpty()
-                        val json = JSONObject(raw)
-                        val main = json.optJSONObject("main")
-                        val temp = main?.optDouble("temp") ?: Double.NaN
-                        if (!temp.isNaN()) {
-                            val weatherArr = json.optJSONArray("weather")
-                            val cond = weatherArr?.optJSONObject(0)?.optString("description")
-                                ?.replaceFirstChar { it.uppercase() }
-                                ?: "Wetter aktiv"
-                            val weatherId = weatherArr?.optJSONObject(0)?.optInt("id", 800) ?: 800
-                            return@withContext LiveWeatherSummary(
-                                temperature = temp,
-                                tempDisplay = "${temp.roundToInt()} $unitLabel",
-                                condition = cond,
-                                fitnessHint = buildFitnessHint(temp, units, isRain = weatherId < 700),
-                                source = "OpenWeatherMap"
-                            )
+                val idToken = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                    ?.getIdToken(false)
+                    ?.let { task -> com.google.android.gms.tasks.Tasks.await(task).token }
+                    .orEmpty()
+                if (idToken.isNotBlank()) {
+                    val url = "$proxyBase/api/widget/weather?lat=$lat&lon=$lon&units=$units"
+                    val req = Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer $idToken")
+                        .build()
+                    httpClient.newCall(req).execute().use { res ->
+                        if (res.isSuccessful) {
+                            val raw = res.body?.string().orEmpty()
+                            val json = JSONObject(raw)
+                            if (json.optBoolean("ok", false)) {
+                                val temp = json.optDouble("temp", Double.NaN)
+                                if (!temp.isNaN()) {
+                                    val weatherId = json.optInt("weatherId", 800)
+                                    val weatherCode = json.optInt("weatherCode", -1)
+                                    val cond = json.optString("condition").ifBlank {
+                                        if (weatherCode >= 0) describeOpenMeteoCode(weatherCode) else "Wetter aktiv"
+                                    }
+                                    val isRain = if (weatherCode >= 0) weatherCode >= 51 else weatherId < 700
+                                    return@withContext LiveWeatherSummary(
+                                        temperature = temp,
+                                        tempDisplay = json.optString("tempLabel").ifBlank { "${temp.roundToInt()} $unitLabel" },
+                                        condition = cond,
+                                        fitnessHint = buildFitnessHint(temp, units, isRain = isRain),
+                                        source = json.optString("provider").ifBlank { "Server-Proxy" }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -102,7 +112,7 @@ class WeatherRepository {
             }
         }
 
-        if (provider == "open-meteo" || apiConfig.weatherFallbackToOpenMeteo) {
+        if (provider == "open-meteo" || provider == "open_meteo" || apiConfig.weatherFallbackToOpenMeteo) {
             try {
                 val tempUnitParam = if (units == "imperial") "&temperature_unit=fahrenheit" else ""
                 val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,weather_code$tempUnitParam"

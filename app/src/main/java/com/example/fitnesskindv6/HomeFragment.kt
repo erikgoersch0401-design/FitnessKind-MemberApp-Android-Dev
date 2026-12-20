@@ -304,7 +304,7 @@ class HomeFragment : Fragment() {
                     val studio = favoriteStudio
                     if (studio != null) {
                         val apiCfg = config.widgetApiConfig
-                        val wKey = "${studio.name}|${studio.latitude}|${studio.longitude}|${apiCfg.weatherProvider}|${apiCfg.weatherApiKey}|${apiCfg.weatherUnits}"
+                        val wKey = "${studio.name}|${studio.latitude}|${studio.longitude}|${apiCfg.weatherProvider}|${apiCfg.hasWeatherApiKey}|${apiCfg.weatherUnits}"
                         val isFresh = !forceWeatherRefresh && wKey == liveWeatherCacheKey && (now - liveWeatherFetchedAt < 300_000L) && liveWeatherSummary != null
                         val summary = if (isFresh) {
                             liveWeatherSummary

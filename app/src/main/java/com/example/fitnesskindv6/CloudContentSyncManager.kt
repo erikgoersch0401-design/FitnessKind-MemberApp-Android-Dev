@@ -15,11 +15,12 @@ import kotlinx.coroutines.launch
 
 data class WidgetApiConfig(
     val weatherProvider: String = "auto",
-    val weatherApiKey: String = "",
+    val hasWeatherApiKey: Boolean = false,
     val weatherUnits: String = "metric",
     val weatherFallbackToOpenMeteo: Boolean = true,
     val customFeedUrl: String = "",
-    val customFeedApiKey: String = ""
+    val hasCustomFeedApiKey: Boolean = false,
+    val weatherProxyBaseUrl: String = "https://fitnesskind-bitme-3d-worker-528142173067.europe-west3.run.app"
 )
 
 data class BannerWidgetConfig(
@@ -354,13 +355,28 @@ object CloudContentSyncManager {
                         is String -> !f.equals("false", ignoreCase = true)
                         else -> true
                     }
+                    val hasWeatherKey = when (val h = rawApiMap["hasWeatherApiKey"]) {
+                        is Boolean -> h
+                        is Number -> h.toInt() != 0
+                        is String -> h.equals("true", ignoreCase = true)
+                        else -> false
+                    }
+                    val hasFeedKey = when (val h = rawApiMap["hasCustomFeedApiKey"]) {
+                        is Boolean -> h
+                        is Number -> h.toInt() != 0
+                        is String -> h.equals("true", ignoreCase = true)
+                        else -> false
+                    }
+                    val proxyBase = rawApiMap["weatherProxyBaseUrl"]?.toString()?.trim().orEmpty()
+                        .ifBlank { "https://fitnesskind-bitme-3d-worker-528142173067.europe-west3.run.app" }
                     WidgetApiConfig(
                         weatherProvider = prov,
-                        weatherApiKey = rawApiMap["weatherApiKey"]?.toString()?.trim().orEmpty(),
+                        hasWeatherApiKey = hasWeatherKey,
                         weatherUnits = units,
                         weatherFallbackToOpenMeteo = fallback,
                         customFeedUrl = rawApiMap["customFeedUrl"]?.toString()?.trim().orEmpty(),
-                        customFeedApiKey = rawApiMap["customFeedApiKey"]?.toString()?.trim().orEmpty()
+                        hasCustomFeedApiKey = hasFeedKey,
+                        weatherProxyBaseUrl = proxyBase
                     )
                 } else {
                     WidgetApiConfig()
@@ -471,7 +487,8 @@ object CloudContentSyncManager {
                     .putLong("startupDurationMs", startupDuration)
                     .putString("bannerWidgetDesignModel", rawDesignModel)
                     .putString("bannerWidgetAccentColor", rawWidgetAccent)
-                    .putString("weatherApiKey", parsedApiConfig.weatherApiKey)
+                    .remove("weatherApiKey")
+                    .putBoolean("hasWeatherApiKey", parsedApiConfig.hasWeatherApiKey)
                     .apply()
 
                 CloudMediaLoader.prefetch(appContext, topHotbarUrl)

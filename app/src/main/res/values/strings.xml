@@ -530,4 +530,9 @@
     <string name="health_connect_privacy_url">https://fitnesskind-bitme-3d-worker-528142173067.europe-west3.run.app/legal/privacy</string>
     <string name="health_connect_rationale_description">FitnessKind benötigt Zugriff auf deine Gesundheitsdaten, um deine Vitalwerte und Fortschritte automatisch zu synchronisieren.</string>
     <string name="media_badge_format">%1$s • %2$s</string>
+
+    <!-- Passwort-Rettung (Planung 3) -->
+    <string name="password_forgot_label">Passwort vergessen?</string>
+    <string name="password_rescue_title">Passwort-Rettung</string>
+    <string name="password_rescue_sent_generic">Wenn zu dieser E-Mail-Adresse ein Konto hinterlegt ist, wurde ein zeitlich begrenzter Einmal-Rücksetzlink gesendet. Nach Änderung werden alte Sitzungen beendet.</string>
 </resources>

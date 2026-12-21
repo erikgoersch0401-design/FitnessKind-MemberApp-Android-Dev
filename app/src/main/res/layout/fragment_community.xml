@@ -147,14 +147,87 @@
             app:layout_constraintTop_toBottomOf="@id/llCommunitySearchBar" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Mittelbereich: Optionaler Cloud-Hinweis, Story-Liste unter Suchleiste, „Mein Bereich“-Kopf & Feed/Moments -->
-    <LinearLayout
+    <!-- Mittelbereich: Horizontales Wischen zwischen Feed, Moments & Mein Bereich + synchronisierte Navigation -->
+    <com.example.fitnesskindv6.CommunitySwipeLayout
         android:id="@+id/llExperienceContent"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader">
+
+        <!-- Kompakte Wisch-Ansichts-Leiste (Feed | Moments | Mein Bereich) – passt sich live beim Swipen & Tippen an -->
+        <LinearLayout
+            android:id="@+id/llCommunitySwipeTabsWrap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="?attr/hotbar_bg"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/llCommunitySwipeTabs"
+                android:layout_width="match_parent"
+                android:layout_height="34dp"
+                android:orientation="horizontal"
+                android:weightSum="3">
+
+                <TextView
+                    android:id="@+id/btnCommunitySwipeFeed"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:contentDescription="Ansicht Feed"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Feed"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnCommunitySwipeMoments"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:contentDescription="Ansicht Moments"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Moments"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/btnCommunitySwipeMine"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:contentDescription="Ansicht Mein Bereich"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:text="Mein Bereich"
+                    android:textColor="?attr/text_secondary"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:id="@+id/flCommunitySwipeIndicatorTrack"
+                android:layout_width="match_parent"
+                android:layout_height="2.5dp"
+                android:background="#22888888">
+
+                <View
+                    android:id="@+id/vCommunitySwipeIndicator"
+                    android:layout_width="80dp"
+                    android:layout_height="match_parent"
+                    android:background="?attr/selected_red" />
+            </FrameLayout>
+        </LinearLayout>
 
         <!-- Optionaler Cloud Community-Hinweis (gesteuert via WebTool FK) -->
         <com.google.android.material.card.MaterialCardView
@@ -771,7 +844,7 @@
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>
         </FrameLayout>
-    </LinearLayout>
+    </com.example.fitnesskindv6.CommunitySwipeLayout>
 
     <!-- Host für die schwebende Experience Left Bar + kleines Ein-/Ausblend-Auge oben links -->
     <FrameLayout

@@ -663,7 +663,7 @@ class MemberAppWalkthroughTest {
                 capture("02_Training", "Training", "Training-Uebersicht", "Geladen", "Mitglied", "Unten -> Training", act)
             }
 
-            // Tab 2: Community (Kopf, Suche, Plus-Menue mit Iron Soul oben, Moments, Mein Bereich)
+            // Tab 2: Community (Kopf, Suche, Wisch-Ansichten Feed <-> Moments <-> Mein Bereich, Plus-Menue mit Iron Soul oben)
             if (clickViewById(act, R.id.navCommunity)) {
                 pause(900L)
                 capture("03_Community", "Community", "Community-Feed", "Geladen", "Mitglied", "Unten -> Community", act)
@@ -673,14 +673,24 @@ class MemberAppWalkthroughTest {
                     device.pressBack()
                     pause(400L)
                 }
-                if (clickUiByRes("navExpClips")) {
-                    capture("03_Community", "Community", "Moments-Ansicht", "Geladen", "Mitglied", "Community -> Moments", act)
-                }
-                if (clickUiByRes("navExpMine")) {
-                    pause(700L)
-                    capture("07_Mein-Bereich", "Mein-Bereich", "Mein-Bereich-Profil", "Geladen", "Mitglied", "Community -> Mein Bereich", act)
-                }
-                clickUiByRes("navExpFeed")
+
+                // Echtes horizontales Swipen: Feed -> Moments -> Mein Bereich + Navigations-Sync
+                val swipeY = (device.displayHeight * 0.68f).toInt()
+                val swipeStartX = (device.displayWidth * 0.84f).toInt()
+                val swipeEndX = (device.displayWidth * 0.18f).toInt()
+                device.swipe(swipeStartX, swipeY, swipeEndX, swipeY, 18)
+                pause(650L)
+                capture("03_Community", "Community", "Moments-Ansicht", "Per-Swipe-Geladen", "Mitglied", "Community -> Wisch links -> Moments", act)
+
+                device.swipe(swipeStartX, swipeY, swipeEndX, swipeY, 18)
+                pause(750L)
+                capture("07_Mein-Bereich", "Mein-Bereich", "Mein-Bereich-Profil", "Per-Swipe-Geladen", "Mitglied", "Community -> Wisch links -> Mein Bereich", act)
+
+                // Zurueck-Swipen Mein Bereich -> Moments -> Feed
+                device.swipe(swipeEndX, swipeY, swipeStartX, swipeY, 18)
+                pause(500L)
+                device.swipe(swipeEndX, swipeY, swipeStartX, swipeY, 18)
+                pause(500L)
             }
 
             // Tab 3: CrownBot (leerer Willkommens-Screen + Einstellungen, KEIN echter Chat-Verlauf!)

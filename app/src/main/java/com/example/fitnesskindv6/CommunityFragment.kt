@@ -138,6 +138,13 @@ class CommunityFragment : Fragment() {
     private lateinit var ivNavExpProfilePic: ImageView
     private lateinit var tvNavExpMine: TextView
     private lateinit var navExpMine: View
+    private lateinit var swipeContentLayout: CommunitySwipeLayout
+    private lateinit var btnCommunitySwipeFeed: TextView
+    private lateinit var btnCommunitySwipeMoments: TextView
+    private lateinit var btnCommunitySwipeMine: TextView
+    private lateinit var flCommunitySwipeIndicatorTrack: View
+    private lateinit var vCommunitySwipeIndicator: View
+    private val communityTabsOrder = listOf("feed", "moments", "mine")
 
     // Community-Kopf: Eigenes Profilbild + Suchleiste + nach oben oeffnendes Plus-Menue (Iron Soul)
     private lateinit var cvCommunityHeaderProfile: MaterialCardView
@@ -455,6 +462,83 @@ class CommunityFragment : Fragment() {
         navExpMine.setOnClickListener {
             closePlusUpMenu()
             switchTab("mine")
+        }
+
+        swipeContentLayout = view.findViewById(R.id.llExperienceContent)
+        btnCommunitySwipeFeed = view.findViewById(R.id.btnCommunitySwipeFeed)
+        btnCommunitySwipeMoments = view.findViewById(R.id.btnCommunitySwipeMoments)
+        btnCommunitySwipeMine = view.findViewById(R.id.btnCommunitySwipeMine)
+        flCommunitySwipeIndicatorTrack = view.findViewById(R.id.flCommunitySwipeIndicatorTrack)
+        vCommunitySwipeIndicator = view.findViewById(R.id.vCommunitySwipeIndicator)
+
+        btnCommunitySwipeFeed.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("feed")
+        }
+        btnCommunitySwipeMoments.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("moments")
+        }
+        btnCommunitySwipeMine.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("mine")
+        }
+
+        flCommunitySwipeIndicatorTrack.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if ((right - left) != (oldRight - oldLeft)) {
+                syncSwipeIndicatorPosition(animated = false)
+            }
+        }
+
+        swipeContentLayout.swipeCallbacks = object : CommunitySwipeLayout.SwipeCallbacks {
+            override fun canSwipeNext(): Boolean {
+                val idx = communityTabsOrder.indexOf(activeTab)
+                return idx in 0 until communityTabsOrder.lastIndex
+            }
+
+            override fun canSwipePrev(): Boolean {
+                val idx = communityTabsOrder.indexOf(activeTab)
+                return idx > 0
+            }
+
+            override fun onSwipeDrag(deltaX: Float, widthPx: Int) {
+                if (!isUiAlive()) return
+                if (isPlusUpMenuOpen) closePlusUpMenu()
+                val idx = communityTabsOrder.indexOf(activeTab).coerceAtLeast(0)
+                val atStart = idx == 0 && deltaX > 0f
+                val atEnd = idx == communityTabsOrder.lastIndex && deltaX < 0f
+                val dampedShift = if (atStart || atEnd) deltaX * 0.18f else deltaX * 0.35f
+                rvFeed.animate().cancel()
+                rvFeed.translationX = dampedShift
+                if (cardMyAreaHeader.visibility == View.VISIBLE) {
+                    cardMyAreaHeader.animate().cancel()
+                    cardMyAreaHeader.translationX = dampedShift
+                }
+                val trackW = flCommunitySwipeIndicatorTrack.width
+                if (trackW > 0) {
+                    val segW = trackW / communityTabsOrder.size.toFloat()
+                    val dragFraction = (-deltaX / widthPx.toFloat()).coerceIn(-1f, 1f)
+                    val targetPos = (idx + dragFraction).coerceIn(0f, communityTabsOrder.lastIndex.toFloat())
+                    vCommunitySwipeIndicator.animate().cancel()
+                    vCommunitySwipeIndicator.translationX = targetPos * segW
+                }
+            }
+
+            override fun onSwipeRelease(commitDir: Int) {
+                if (!isUiAlive()) return
+                val idx = communityTabsOrder.indexOf(activeTab).coerceAtLeast(0)
+                val targetIdx = (idx + commitDir).coerceIn(0, communityTabsOrder.lastIndex)
+                if (commitDir != 0 && targetIdx != idx) {
+                    switchTab(communityTabsOrder[targetIdx], animateFromDir = commitDir)
+                } else {
+                    val dur = if (isReducedMotionEnabled()) 0L else 160L
+                    rvFeed.animate().translationX(0f).setDuration(dur).setInterpolator(DecelerateInterpolator()).start()
+                    if (cardMyAreaHeader.visibility == View.VISIBLE) {
+                        cardMyAreaHeader.animate().translationX(0f).setDuration(dur).setInterpolator(DecelerateInterpolator()).start()
+                    }
+                    syncSwipeIndicatorPosition(animated = true)
+                }
+            }
         }
 
         myGridAdapter = ExperienceProfileHelper.ExperienceProfileGridAdapter(
@@ -1092,16 +1176,113 @@ class CommunityFragment : Fragment() {
         }
     }
 
-    private fun switchTab(tab: String) {
-        if (activeTab == tab || !isUiAlive()) return
+    private fun isReducedMotionEnabled(): Boolean {
+        val ctx = context ?: return false
+        return try {
+            android.provider.Settings.Global.getFloat(
+                ctx.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun switchTab(tab: String, animateFromDir: Int = 0) {
+        if (activeTab == tab || !isUiAlive()) {
+            rvFeed.translationX = 0f
+            cardMyAreaHeader.translationX = 0f
+            syncSwipeIndicatorPosition(animated = true)
+            return
+        }
+        val oldIdx = communityTabsOrder.indexOf(activeTab).coerceAtLeast(0)
+        val newIdx = communityTabsOrder.indexOf(tab).coerceAtLeast(0)
+        val dir = if (animateFromDir != 0) animateFromDir else (newIdx - oldIdx).coerceIn(-1, 1)
+
         hideMomentsIdleOverlays(cancelTimer = true)
         activeTab = tab
         applyLayoutModeForTab()
-        updateLeftBarUi()
+        updateLeftBarUi(pulseActiveNav = true)
         renderFilteredPosts()
+
+        if (!isReducedMotionEnabled() && dir != 0) {
+            val offsetPx = (resources.displayMetrics.widthPixels * 0.18f) * dir
+            rvFeed.animate().cancel()
+            rvFeed.translationX = offsetPx
+            rvFeed.alpha = 0.72f
+            rvFeed.animate()
+                .translationX(0f)
+                .alpha(1f)
+                .setDuration(190L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+            if (cardMyAreaHeader.visibility == View.VISIBLE) {
+                cardMyAreaHeader.animate().cancel()
+                cardMyAreaHeader.translationX = offsetPx
+                cardMyAreaHeader.alpha = 0.72f
+                cardMyAreaHeader.animate()
+                    .translationX(0f)
+                    .alpha(1f)
+                    .setDuration(190L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            } else {
+                cardMyAreaHeader.translationX = 0f
+                cardMyAreaHeader.alpha = 1f
+            }
+        } else {
+            rvFeed.translationX = 0f
+            rvFeed.alpha = 1f
+            cardMyAreaHeader.translationX = 0f
+            cardMyAreaHeader.alpha = 1f
+        }
+
         if (activeTab == "moments") {
             scheduleMomentsIdleOverlay()
         }
+    }
+
+    private fun syncSwipeIndicatorPosition(animated: Boolean) {
+        if (!isUiAlive() || !::flCommunitySwipeIndicatorTrack.isInitialized) return
+        val trackW = flCommunitySwipeIndicatorTrack.width
+        if (trackW <= 0) {
+            flCommunitySwipeIndicatorTrack.post { syncSwipeIndicatorPosition(animated = false) }
+            return
+        }
+        val segW = trackW / communityTabsOrder.size
+        val lp = vCommunitySwipeIndicator.layoutParams
+        if (lp.width != segW) {
+            lp.width = segW
+            vCommunitySwipeIndicator.layoutParams = lp
+        }
+        val idx = communityTabsOrder.indexOf(activeTab).coerceAtLeast(0)
+        val targetX = idx * segW.toFloat()
+        vCommunitySwipeIndicator.animate().cancel()
+        if (animated && !isReducedMotionEnabled()) {
+            vCommunitySwipeIndicator.animate()
+                .translationX(targetX)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        } else {
+            vCommunitySwipeIndicator.translationX = targetX
+        }
+    }
+
+    private fun pulseNavItem(target: View) {
+        if (isReducedMotionEnabled()) return
+        target.animate().cancel()
+        target.animate()
+            .scaleX(1.12f)
+            .scaleY(1.12f)
+            .setDuration(90L)
+            .withEndAction {
+                if (isUiAlive()) {
+                    target.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+                }
+            }
+            .start()
     }
 
     private fun applyLayoutModeForTab() {
@@ -1187,17 +1368,20 @@ class CommunityFragment : Fragment() {
         }
     }
 
-    private fun updateLeftBarUi() {
+    private fun updateLeftBarUi(pulseActiveNav: Boolean = false) {
         if (!isUiAlive()) return
         val selectedColor = resolveAttrColor(R.attr.selected_red, Color.parseColor("#CC0000"))
+        val primaryColor = resolveAttrColor(R.attr.text_primary, Color.WHITE)
         val unselectedColor = resolveAttrColor(R.attr.text_secondary, Color.GRAY)
         val density = resources.displayMetrics.density
 
-        val feedColor = if (activeTab == "feed") selectedColor else unselectedColor
+        val feedActive = (activeTab == "feed")
+        val feedColor = if (feedActive) selectedColor else unselectedColor
         ivNavExpFeed.setColorFilter(feedColor)
         tvNavExpFeed.setTextColor(feedColor)
 
-        val momentsColor = if (activeTab == "moments") selectedColor else unselectedColor
+        val momentsActive = (activeTab == "moments")
+        val momentsColor = if (momentsActive) selectedColor else unselectedColor
         ivNavExpClips.setColorFilter(momentsColor)
         tvNavExpClips.setTextColor(momentsColor)
 
@@ -1205,6 +1389,31 @@ class CommunityFragment : Fragment() {
         tvNavExpMine.setTextColor(if (mineActive) selectedColor else unselectedColor)
         cvNavExpProfileRing.strokeColor = if (mineActive) selectedColor else unselectedColor
         cvNavExpProfileRing.strokeWidth = ((if (mineActive) 2f else 1.5f) * density).toInt().coerceAtLeast(1)
+
+        if (::btnCommunitySwipeFeed.isInitialized) {
+            btnCommunitySwipeFeed.setTextColor(if (feedActive) primaryColor else unselectedColor)
+            btnCommunitySwipeFeed.setTypeface(null, if (feedActive) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            btnCommunitySwipeFeed.isSelected = feedActive
+
+            btnCommunitySwipeMoments.setTextColor(if (momentsActive) primaryColor else unselectedColor)
+            btnCommunitySwipeMoments.setTypeface(null, if (momentsActive) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            btnCommunitySwipeMoments.isSelected = momentsActive
+
+            btnCommunitySwipeMine.setTextColor(if (mineActive) primaryColor else unselectedColor)
+            btnCommunitySwipeMine.setTypeface(null, if (mineActive) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            btnCommunitySwipeMine.isSelected = mineActive
+
+            syncSwipeIndicatorPosition(animated = pulseActiveNav)
+        }
+
+        if (pulseActiveNav && !isLeftBarHidden) {
+            val activeNavView = when (activeTab) {
+                "feed" -> navExpFeed
+                "moments" -> navExpClips
+                else -> navExpMine
+            }
+            pulseNavItem(activeNavView)
+        }
 
         // Mittelbereich umschalten: Feed & Moments zeigen Stories (eigener Story-Kreis auf Community-Höhe + Liste darunter), Mein Bereich zeigt persönlichen Kopfbereich
         val showStories = (activeTab == "feed" || activeTab == "moments")

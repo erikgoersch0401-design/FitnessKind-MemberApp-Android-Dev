@@ -52,7 +52,7 @@ class LoginActivity : AppCompatActivity() {
 
         val loginRoot = findViewById<View>(R.id.loginRoot)
         ViewCompat.setOnApplyWindowInsetsListener(loginRoot) { view, windowInsets ->
-            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             view.setPadding(insets.left, insets.top, insets.right, insets.bottom)
             windowInsets
         }

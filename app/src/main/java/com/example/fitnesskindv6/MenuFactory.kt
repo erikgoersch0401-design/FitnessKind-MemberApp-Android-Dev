@@ -35,15 +35,15 @@ object MenuFactory {
 
         dialog.setContentView(view)
 
-        // Regel 2: Die Höhen-Prüfung und Erzwingung
+        // Regel 2: Die Höhen-Prüfung und Erzwingung (mit sicherem Abstand zu Statusleiste, Kamera & Android-Navigation)
         dialog.setOnShowListener {
             val bottomSheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             bottomSheet?.let {
                 val behavior = BottomSheetBehavior.from(it)
                 val displayHeight = context.resources.displayMetrics.heightPixels
 
-                // Erzwinge 95% Bildschirmhöhe für maximale Lesbarkeit
-                val targetHeight = (displayHeight * 0.95).toInt()
+                // Initiale Höhe konservativ unter Statusleiste, wird per echtem WindowInsets exakt begrenzt
+                val targetHeight = (displayHeight * 0.90).toInt()
                 it.layoutParams.height = targetHeight
                 
                 behavior.isFitToContents = false
@@ -53,12 +53,27 @@ object MenuFactory {
                 // Verhindert das "Zusammenfalten" auf eine zu kleine Größe
                 behavior.skipCollapsed = true
 
-                // --- NEU: WindowInsets für System Bar Kompatibilität ---
+                // Echte Android-Systemleisten, Kamera-Aussparung & Tastatur beachten
                 ViewCompat.setOnApplyWindowInsetsListener(it) { v, insets ->
-                    val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-                    v.updatePadding(bottom = systemBars.bottom)
+                    val safeBars = insets.getInsets(
+                        WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+                    )
+                    val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+                    val maxSafeHeight = (displayHeight - safeBars.top).coerceAtLeast((displayHeight * 0.65).toInt())
+                    val desiredHeight = kotlin.math.min((displayHeight * 0.92).toInt(), maxSafeHeight)
+                    if (v.layoutParams.height != desiredHeight) {
+                        v.layoutParams.height = desiredHeight
+                        behavior.peekHeight = desiredHeight
+                        v.requestLayout()
+                    }
+                    v.updatePadding(
+                        left = safeBars.left,
+                        right = safeBars.right,
+                        bottom = kotlin.math.max(safeBars.bottom, ime.bottom)
+                    )
                     insets
                 }
+                ViewCompat.requestApplyInsets(it)
 
                 // Optional: Validierung im Log, falls etwas schief läuft
                 if (it.background == null) {

@@ -116,7 +116,7 @@ class VitalwerteActivity : AppCompatActivity() {
 
         val topHotbar = findViewById<View>(R.id.topHotbar)
         ViewCompat.setOnApplyWindowInsetsListener(topHotbar) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(v.paddingLeft, systemBars.top, v.paddingRight, v.paddingBottom)
             val lp = v.layoutParams
             lp.height = (64 * resources.displayMetrics.density).toInt() + systemBars.top

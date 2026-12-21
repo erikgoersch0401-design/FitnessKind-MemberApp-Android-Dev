@@ -30,7 +30,7 @@ class AdminSettingsActivity : AppCompatActivity() {
 
         val root = findViewById<android.view.View>(R.id.adminSettingsRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
-            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             findViewById<android.view.View>(R.id.adminSettingsHeader).setPadding(0, systemBars.top, 0, 0)
             view.setPadding(systemBars.left, 0, systemBars.right, 0) // Padding bottom removed to avoid double padding if activity uses it
             windowInsets

@@ -53,7 +53,9 @@ class FitnessKindApp : Application() {
     private fun registerUpdaterLifecycleCallbacks() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
-            override fun onActivityStarted(activity: android.app.Activity) {}
+            override fun onActivityStarted(activity: android.app.Activity) {
+                SystemBarInsetsHelper.applySafeSystemInsetsIfNeeded(activity)
+            }
             override fun onActivityResumed(activity: android.app.Activity) {
                 if (activity is androidx.appcompat.app.AppCompatActivity) {
                     AppUpdateHelper.handleActivityResumed(activity)

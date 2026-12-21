@@ -88,7 +88,7 @@ class TrainingsplaeneActivity : AppCompatActivity() {
         
         val topHotbar = findViewById<View>(R.id.topHotbar)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             topHotbar.setPadding(topHotbar.paddingLeft, systemBars.top, topHotbar.paddingRight, topHotbar.paddingBottom)
             val baseHeight = (64 * resources.displayMetrics.density).toInt()
             val lp = topHotbar.layoutParams

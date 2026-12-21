@@ -1082,25 +1082,39 @@
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardExpPlusUpMenu"
-        android:layout_width="256dp"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginStart="76dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
         android:layout_marginBottom="40dp"
         android:elevation="14dp"
         android:visibility="gone"
         app:cardBackgroundColor="?attr/surface_bg"
         app:cardCornerRadius="18dp"
         app:cardElevation="14dp"
+        app:layout_constrainedHeight="true"
+        app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toBottomOf="@id/flExpLeftBarHost"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_bias="1.0"
+        app:layout_constraintWidth_max="264dp"
         app:strokeColor="?attr/selected_red"
         app:strokeWidth="1.5dp">
 
-        <LinearLayout
+        <ScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="10dp">
+            android:overScrollMode="ifContentScrolls">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="10dp">
 
             <!-- Oberster Eintrag: Iron Soul (exakter Name, klares Vektor-Icon, kein Emoji) -->
             <LinearLayout
@@ -1213,7 +1227,8 @@
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
-        </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Guest Restriction Overlay -->

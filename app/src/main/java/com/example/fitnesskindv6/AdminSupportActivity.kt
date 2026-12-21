@@ -45,7 +45,7 @@ class AdminSupportActivity : AppCompatActivity() {
 
         val root = findViewById<View>(R.id.adminSupportRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
-            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             findViewById<View>(R.id.adminSupportHeader).setPadding(0, systemBars.top, 0, 0)
             view.setPadding(systemBars.left, 0, systemBars.right, 0)
             windowInsets

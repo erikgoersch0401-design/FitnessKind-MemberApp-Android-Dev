@@ -59,7 +59,7 @@ class EditMembershipActivity : AppCompatActivity() {
 
         val root = findViewById<View>(R.id.editMembershipRoot)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, windowInsets ->
-            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
 
             findViewById<View>(R.id.editMembershipHeader).setPadding(0, systemBars.top, 0, 0)

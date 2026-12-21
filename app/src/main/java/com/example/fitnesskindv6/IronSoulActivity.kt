@@ -1,17 +1,23 @@
 package com.example.fitnesskindv6
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -38,15 +44,35 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * FitnessKind "Iron Soul" – Freiwilliges Kennenlernen fuer Trainingspartner und Community-Mitglieder.
  *
  * Exklusiv aus der Community erreichbar (oberster Eintrag im nach oben oeffnenden Plus-Menue).
- * Nutzt das bestehende Profil (Foto/BitMe-Anzeige, Biografie live aus Steckbrief),
- * das bestehende Chat-System (DirectChatActivity) und das serverseitige Tageslimit fuer Superlikes.
+ * - Volle Systemleisten-, Kamera-Cutout-, Gesten-, 3-Knopf- & Tastatur-Absicherung (SystemBarInsetsHelper)
+ * - Grosses Tinder-Karten-Gefuehl mit 2-Karten-Stapel, Neigung, Richtungs-Stempeln, Ausflug-Animation
+ *   und drei runden Aktions-Knoepfen (X, Stern, Herz) ohne UI-Emojis
+ * - Ehrliche wischbare Leer-Karte bei 0 echten Profilen (ohne Fake-Profile, ohne Server-Aktionen)
+ * - Bisheriger Leerzustand-Text bewusst im Code hinter SHOW_LEGACY_EMPTY_STATE_TEXT gespeichert
+ * - Keine Streaks, keine Punkte, keine Kauf-/Gold-/Boost-Banner
  */
 class IronSoulActivity : AppCompatActivity() {
+
+    companion object {
+        /**
+         * Gespeicherter bisheriger Leerzustand (Aufgabe 3, 21.12.2026):
+         * Text & Ansicht bleiben vollstaendig im Code erhalten und koennen ueber diesen Schalter
+         * bei Bedarf wieder eingeblendet werden. Standard ist false (wischbare ehrliche Leer-Karte).
+         */
+        const val SHOW_LEGACY_EMPTY_STATE_TEXT: Boolean = false
+        const val LEGACY_EMPTY_STATE_TITLE: String = "Aktuell keine weiteren Profile verfügbar"
+        const val LEGACY_EMPTY_STATE_BODY: String =
+            "Es gibt derzeit keine weiteren passenden, freiwillig aktivierten Profile für deine Filter. Wir zeigen niemals erfundene Beispiel-Karten."
+        const val LEGACY_EMPTY_STATE_BUTTON: String = "Aktualisieren"
+    }
 
     private var currentState: IronSoulApiClient.IronSoulStateResponse? = null
     private val deckCards = mutableListOf<IronSoulApiClient.IronSoulCard>()
@@ -55,14 +81,26 @@ class IronSoulActivity : AppCompatActivity() {
     private var selectedInterest: String = ""
     private var canUndoPass: Boolean = false
     private var isBusy: Boolean = false
+    private var isAnimatingCard: Boolean = false
+    private var filtersExpanded: Boolean = false
     private var activeTab: String = "discover" // "discover" | "matches"
+    private var emptyCardCycleIndex: Int = 0
     private var flipJob: Job? = null
 
     private lateinit var rootContainer: LinearLayout
+    private lateinit var topBar: LinearLayout
     private lateinit var bodyContainer: FrameLayout
-    private lateinit var tvMatchCountBadge: TextView
     private lateinit var btnTabDiscover: Button
     private lateinit var btnTabMatches: Button
+    private lateinit var btnFilterToggle: ImageButton
+    private lateinit var filterActiveDot: View
+
+    // Aktive Referenzen auf den 2-Karten-Stapel fuer einheitliche Swipe- und Knopf-Animation
+    private var activeTopCard: MaterialCardView? = null
+    private var activeUnderCard: MaterialCardView? = null
+    private var activeStampPass: TextView? = null
+    private var activeStampLike: TextView? = null
+    private var activeStampSuper: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemeHelper.applyTheme(this)
@@ -73,7 +111,7 @@ class IronSoulActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (currentState != null && !isBusy) {
+        if (currentState != null && !isBusy && !isAnimatingCard) {
             loadStateAndDeck(silent = true)
         }
     }
@@ -85,6 +123,14 @@ class IronSoulActivity : AppCompatActivity() {
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    private fun isReducedMotionEnabled(): Boolean {
+        return try {
+            Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     private fun cardBg(fillHex: String = "#17171D", strokeHex: String = "#2E2E38", radiusDp: Int = 18): GradientDrawable {
         return GradientDrawable().apply {
@@ -99,31 +145,88 @@ class IronSoulActivity : AppCompatActivity() {
             this.text = text
             isAllCaps = false
             setTextColor(Color.parseColor(textHex))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            minimumHeight = dp(42)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            minimumHeight = dp(36)
+            minHeight = dp(36)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(fillHex))
-                cornerRadius = dp(22).toFloat()
+                cornerRadius = dp(20).toFloat()
                 if (strokeHex != null) setStroke(dp(1), Color.parseColor(strokeHex))
             }
         }
     }
 
+    private fun roundActionButton(
+        iconRes: Int,
+        iconTintHex: String,
+        fillHex: String,
+        ringHex: String,
+        sizeDp: Int,
+        iconSizeDp: Int,
+        description: String,
+        onClick: () -> Unit
+    ): FrameLayout {
+        val sizePx = dp(sizeDp)
+        val iconPx = dp(iconSizeDp)
+        val circleBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor(fillHex))
+            setStroke(dp(2), Color.parseColor(ringHex))
+        }
+        val wrap = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+            background = circleBg
+            elevation = dp(6).toFloat()
+            isClickable = true
+            isFocusable = true
+            contentDescription = description
+        }
+        val iv = ImageView(this).apply {
+            setImageResource(iconRes)
+            setColorFilter(Color.parseColor(iconTintHex))
+            layoutParams = FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER)
+            contentDescription = null
+        }
+        wrap.addView(iv)
+        wrap.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (!isReducedMotionEnabled()) {
+                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(90).start()
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!isReducedMotionEnabled()) {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                    }
+                }
+            }
+            false
+        }
+        wrap.setOnClickListener { onClick() }
+        return wrap
+    }
+
     private fun buildRootShell() {
         rootContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0C0C10"))
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.parseColor("#0B0B10"))
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         }
 
-        // Top Bar
-        val topBar = LinearLayout(this).apply {
+        // Schlanke Kopfzeile (erhaelt echte Statusleisten- & Kamera-Cutout-Insets!)
+        topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(12), dp(10), dp(10))
-            setBackgroundColor(Color.parseColor("#121218"))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setBackgroundColor(Color.parseColor("#111118"))
         }
 
         val btnBack = ImageButton(this).apply {
@@ -131,117 +234,155 @@ class IronSoulActivity : AppCompatActivity() {
             setColorFilter(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT)
             contentDescription = "Zurück zur Community"
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             setOnClickListener { finish() }
         }
         topBar.addView(btnBack)
 
-        val titleWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
         val titleRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val ivEmblem = ImageView(this).apply {
+        titleRow.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_iron_soul)
             setColorFilter(Color.parseColor("#FF0000"))
             layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(6) }
             contentDescription = null
-        }
-        val tvTitle = TextView(this).apply {
+        })
+        titleRow.addView(TextView(this).apply {
             text = "Iron Soul"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        topBar.addView(titleRow)
+
+        // Filter-Schalter mit Aktiv-Punkt (klappt Filter auf/zu, damit die Karte gross bleibt)
+        val filterBtnHost = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
-        titleRow.addView(ivEmblem)
-        titleRow.addView(tvTitle)
-        val tvSub = TextView(this).apply {
-            text = "Trainingspartner & Community kennenlernen"
-            setTextColor(Color.parseColor("#A5A5B4"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        btnFilterToggle = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_iron_soul_filter)
+            setColorFilter(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Filter und Superlike-Limit ein- oder ausblenden"
+            layoutParams = FrameLayout.LayoutParams(dp(44), dp(44))
+            setOnClickListener {
+                filtersExpanded = !filtersExpanded
+                renderCurrentView()
+            }
         }
-        titleWrap.addView(titleRow)
-        titleWrap.addView(tvSub)
-        topBar.addView(titleWrap)
+        filterActiveDot = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#FF0000"))
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(8), dp(8), Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(8), dp(8), 0)
+            }
+            visibility = View.GONE
+        }
+        filterBtnHost.addView(btnFilterToggle)
+        filterBtnHost.addView(filterActiveDot)
+        topBar.addView(filterBtnHost)
 
         val btnSettings = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_preferences)
+            setImageResource(R.drawable.ic_settings_white)
             setColorFilter(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT)
             contentDescription = "Iron Soul Einstellungen"
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
             setOnClickListener { showSettingsDialog() }
         }
         topBar.addView(btnSettings)
         rootContainer.addView(topBar)
 
-        // Red divider
+        // Rote FitnessKind-Akzentlinie
         rootContainer.addView(View(this).apply {
             setBackgroundColor(Color.parseColor("#FF0000"))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(2))
         })
 
-        // Sub-Tabs: Entdecken | Matches (X)
+        // Kompakte Sub-Tabs: Entdecken | Matches (X)
         val tabRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(14), dp(8), dp(14), dp(6))
+            setPadding(dp(12), dp(6), dp(12), dp(4))
             gravity = Gravity.CENTER_VERTICAL
         }
         btnTabDiscover = pillBtn("Entdecken", "#FF0000", "#FFFFFF").apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(6) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(6) }
             setOnClickListener {
-                activeTab = "discover"
-                renderCurrentView()
+                if (activeTab != "discover") {
+                    activeTab = "discover"
+                    renderCurrentView()
+                }
             }
         }
-        btnTabMatches = pillBtn("Matches (0)", "#1D1D25", "#D0D0DC", "#323240").apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(6) }
+        btnTabMatches = pillBtn("Matches (0)", "#1B1B24", "#D0D0DC", "#2F2F3E").apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginStart = dp(6) }
             setOnClickListener {
-                activeTab = "matches"
-                renderCurrentView()
+                if (activeTab != "matches") {
+                    activeTab = "matches"
+                    renderCurrentView()
+                }
             }
         }
-        tvMatchCountBadge = TextView(this).apply { visibility = View.GONE }
         tabRow.addView(btnTabDiscover)
         tabRow.addView(btnTabMatches)
         rootContainer.addView(tabRow)
 
         bodyContainer = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         rootContainer.addView(bodyContainer)
         setContentView(rootContainer)
+
+        // Echte Android Systemleisten-, Kamera-Cutout-, Navigationsleisten- & Tastatur-Insets
+        SystemBarInsetsHelper.applyEdgeToEdgePadding(
+            activity = this,
+            rootView = rootContainer,
+            topTarget = topBar,
+            bottomTarget = bodyContainer,
+            includeIme = true
+        )
     }
 
     private fun updateTabButtons() {
         val mCount = currentState?.matches?.size ?: 0
         btnTabMatches.text = "Matches ($mCount)"
+        val hasCustomFilter = selectedStudioScope != "all" || selectedInterest.isNotBlank()
+        filterActiveDot.visibility = if (hasCustomFilter) View.VISIBLE else View.GONE
+        btnFilterToggle.setColorFilter(
+            if (filtersExpanded || hasCustomFilter) Color.parseColor("#FF4757") else Color.WHITE
+        )
+
         if (activeTab == "discover") {
             btnTabDiscover.background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FF0000"))
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(18).toFloat()
             }
             btnTabDiscover.setTextColor(Color.WHITE)
             btnTabMatches.background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1D1D25"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#323240"))
+                setColor(Color.parseColor("#1B1B24"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#2F2F3E"))
             }
             btnTabMatches.setTextColor(Color.parseColor("#D0D0DC"))
         } else {
             btnTabMatches.background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FF0000"))
-                cornerRadius = dp(20).toFloat()
+                cornerRadius = dp(18).toFloat()
             }
             btnTabMatches.setTextColor(Color.WHITE)
             btnTabDiscover.background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1D1D25"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#323240"))
+                setColor(Color.parseColor("#1B1B24"))
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#2F2F3E"))
             }
             btnTabDiscover.setTextColor(Color.parseColor("#D0D0DC"))
         }
@@ -249,6 +390,7 @@ class IronSoulActivity : AppCompatActivity() {
 
     private fun showLoading(msg: String = "Iron Soul wird geladen...") {
         flipJob?.cancel()
+        clearActiveCardRefs()
         bodyContainer.removeAllViews()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -267,16 +409,17 @@ class IronSoulActivity : AppCompatActivity() {
 
     private fun showErrorView(message: String, nextStep: String = "Bitte erneut versuchen.") {
         flipJob?.cancel()
+        clearActiveCardRefs()
         bodyContainer.removeAllViews()
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setPadding(dp(22), dp(22), dp(22), dp(22))
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(18), dp(18), dp(18))
-            background = cardBg("#1B1216", "#FF3B30", 16)
+            background = cardBg("#1B1216", "#FF3B30", 18)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         card.addView(TextView(this).apply {
@@ -306,6 +449,14 @@ class IronSoulActivity : AppCompatActivity() {
         bodyContainer.addView(box)
     }
 
+    private fun clearActiveCardRefs() {
+        activeTopCard = null
+        activeUnderCard = null
+        activeStampPass = null
+        activeStampLike = null
+        activeStampSuper = null
+    }
+
     private fun loadStateAndDeck(silent: Boolean = false) {
         if (!silent) showLoading()
         isBusy = true
@@ -325,18 +476,27 @@ class IronSoulActivity : AppCompatActivity() {
                 }
                 if (st.enabled && st.eligible && prof?.active == true && !prof.paused && !prof.suspended) {
                     val deck = IronSoulApiClient.fetchDeck(selectedStudioScope, selectedInterest)
-                    if (deck.ok) {
-                        deckCards.clear()
-                        deckCards.addAll(deck.cards)
-                        availableInterests = deck.availableInterests
-                        canUndoPass = deck.canUndoPass
+                    if (!deck.ok) {
+                        isBusy = false
+                        showErrorView(
+                            deck.errorGerman.ifBlank { "Profile konnten aktuell nicht geladen werden." },
+                            "Bitte Internetverbindung prüfen und erneut laden."
+                        )
+                        return@launch
                     }
+                    deckCards.clear()
+                    deckCards.addAll(deck.cards)
+                    availableInterests = deck.availableInterests
+                    canUndoPass = deck.canUndoPass
                 }
                 isBusy = false
                 renderCurrentView()
             } catch (e: Exception) {
                 isBusy = false
-                showErrorView("Verbindungsfehler beim Laden von Iron Soul: ${e.localizedMessage ?: "Unbekannter Fehler"}")
+                showErrorView(
+                    "Verbindungsfehler beim Laden von Iron Soul: ${e.localizedMessage ?: "Unbekannter Fehler"}",
+                    "Bitte Internetverbindung prüfen und erneut laden."
+                )
             }
         }
     }
@@ -349,7 +509,10 @@ class IronSoulActivity : AppCompatActivity() {
                 val deck = IronSoulApiClient.fetchDeck(selectedStudioScope, selectedInterest)
                 isBusy = false
                 if (!deck.ok) {
-                    showErrorView(deck.errorGerman)
+                    showErrorView(
+                        deck.errorGerman.ifBlank { "Karten konnten nicht geladen werden." },
+                        "Bitte Internetverbindung prüfen und erneut laden."
+                    )
                     return@launch
                 }
                 deckCards.clear()
@@ -359,7 +522,10 @@ class IronSoulActivity : AppCompatActivity() {
                 renderCurrentView()
             } catch (e: Exception) {
                 isBusy = false
-                showErrorView("Karten konnten nicht geladen werden: ${e.localizedMessage ?: "Fehler"}")
+                showErrorView(
+                    "Karten konnten nicht geladen werden: ${e.localizedMessage ?: "Fehler"}",
+                    "Bitte Internetverbindung prüfen und erneut laden."
+                )
             }
         }
     }
@@ -405,11 +571,12 @@ class IronSoulActivity : AppCompatActivity() {
     }
 
     private fun renderOptInScreen(st: IronSoulApiClient.IronSoulStateResponse) {
+        clearActiveCardRefs()
         bodyContainer.removeAllViews()
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(28))
+            setPadding(dp(16), dp(10), dp(16), dp(24))
         }
 
         val infoCard = LinearLayout(this).apply {
@@ -491,7 +658,7 @@ class IronSoulActivity : AppCompatActivity() {
         }
 
         val btnActivate = pillBtn("Iron Soul freiwillig aktivieren", "#FF0000").apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply { topMargin = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(10) }
             isEnabled = st.hasValidBio
             alpha = if (st.hasValidBio) 1f else 0.45f
             setOnClickListener {
@@ -531,99 +698,173 @@ class IronSoulActivity : AppCompatActivity() {
         bodyContainer.addView(scroll)
     }
 
+    /**
+     * Gespeicherter bisheriger Leerzustand (Aufgabe 3):
+     * Wird angezeigt, wenn SHOW_LEGACY_EMPTY_STATE_TEXT auf true gestellt wird.
+     */
+    private fun buildLegacyEmptyStateView(): View {
+        val emptyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(26), dp(22), dp(26))
+            background = cardBg("#15151C", "#2C2C38", 22)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        emptyCard.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_iron_soul)
+            setColorFilter(Color.parseColor("#FF0000"))
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
+            contentDescription = null
+        })
+        emptyCard.addView(TextView(this).apply {
+            text = LEGACY_EMPTY_STATE_TITLE
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(6))
+        })
+        emptyCard.addView(TextView(this).apply {
+            text = LEGACY_EMPTY_STATE_BODY
+            setTextColor(Color.parseColor("#B6B6C6"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(16))
+        })
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        if (canUndoPass) {
+            btnRow.addView(pillBtn("Letztes Rückgängig", "#262634", "#FFFFFF", "#444458").apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply { marginEnd = dp(8) }
+                setOnClickListener { performUndoPass() }
+            })
+        }
+        btnRow.addView(pillBtn(LEGACY_EMPTY_STATE_BUTTON, "#FF0000").apply {
+            setOnClickListener { reloadDeckOnly() }
+        })
+        emptyCard.addView(btnRow)
+        return emptyCard
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun renderDiscoverScreen(st: IronSoulApiClient.IronSoulStateResponse) {
+        clearActiveCardRefs()
         bodyContainer.removeAllViews()
         val prof = st.profile!!
 
         val wrap = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(4), dp(14), dp(12))
+            clipChildren = false
+            clipToPadding = false
+            setPadding(dp(12), dp(2), dp(12), dp(10))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
-        // Filter & Superlike-Status-Zeile
-        val filterScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        }
-        val filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(6))
-        }
-        val btnAllStudios = pillBtn(
-            "Alle Studios",
-            if (selectedStudioScope == "all") "#FF0000" else "#1D1D26",
-            "#FFFFFF",
-            if (selectedStudioScope == "all") null else "#323240"
-        ).apply {
-            minimumHeight = dp(34)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
-            setOnClickListener {
-                if (selectedStudioScope != "all") {
-                    selectedStudioScope = "all"
-                    lifecycleScope.launch { IronSoulApiClient.updateSettings(studioScope = "all") }
-                    reloadDeckOnly()
-                }
-            }
-        }
-        val btnOwnStudio = pillBtn(
-            "Mein Studio",
-            if (selectedStudioScope == "own") "#FF0000" else "#1D1D26",
-            "#FFFFFF",
-            if (selectedStudioScope == "own") null else "#323240"
-        ).apply {
-            minimumHeight = dp(34)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
-            setOnClickListener {
-                if (selectedStudioScope != "own") {
-                    selectedStudioScope = "own"
-                    lifecycleScope.launch { IronSoulApiClient.updateSettings(studioScope = "own") }
-                    reloadDeckOnly()
-                }
-            }
-        }
-        filterRow.addView(btnAllStudios)
-        filterRow.addView(btnOwnStudio)
-
-        if (availableInterests.isNotEmpty()) {
-            val btnInterestFilter = pillBtn(
-                if (selectedInterest.isBlank()) "Interesse: Alle" else "Interesse: $selectedInterest",
-                if (selectedInterest.isBlank()) "#1D1D26" else "#2A161A",
-                "#FFFFFF",
-                if (selectedInterest.isBlank()) "#323240" else "#FF0000"
-            ).apply {
-                minimumHeight = dp(34)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
-                setOnClickListener { showInterestPicker() }
-            }
-            filterRow.addView(btnInterestFilter)
-        }
-        filterScroll.addView(filterRow)
-        wrap.addView(filterScroll)
-
-        // Superlike Quota Info mit Quelle + Zeitpunkt (Europe/Berlin)
+        // Sehr schlanke Superlike-Status-Zeile (Tippen oeffnet/schliesst Filter, verkleinert Karte nicht)
         val q = st.quota
-        val quotaLine = TextView(this).apply {
-            text = if (q != null) {
-                "Superlikes heute: ${q.remaining} von ${q.limit} frei · Quelle: ${q.source} · Stand: ${q.checkedAtBerlin}"
-            } else {
-                "Superlike-Tageslimit wird serverseitig geprüft."
-            }
-            setTextColor(Color.parseColor("#A8A8B8"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            setPadding(dp(2), 0, dp(2), dp(6))
+        val scopeLabel = if (selectedStudioScope == "own") "Mein Studio" else "Alle Studios"
+        val interestSuffix = if (selectedInterest.isNotBlank()) " · $selectedInterest" else ""
+        val compactStatusText = if (q != null) {
+            "Superlikes: ${q.remaining}/${q.limit} (${q.source}, ${q.checkedAtBerlin}) · $scopeLabel$interestSuffix"
+        } else {
+            "Superlike-Limit serverseitig · $scopeLabel$interestSuffix"
         }
-        wrap.addView(quotaLine)
+        val tvCompactStatus = TextView(this).apply {
+            text = compactStatusText
+            setTextColor(Color.parseColor("#9C9CAE"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(4), dp(2), dp(4), dp(5))
+            setOnClickListener {
+                filtersExpanded = !filtersExpanded
+                renderCurrentView()
+            }
+        }
+        wrap.addView(tvCompactStatus)
+
+        // Einklappbares Filter-Panel (nur bei Bedarf geoeffnet -> grosse Tinder-Karte!)
+        if (filtersExpanded) {
+            val filterPanel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = cardBg("#15151E", "#2C2C3A", 14)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+            }
+            val filterScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+            val filterRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            filterRow.addView(pillBtn(
+                "Alle Studios",
+                if (selectedStudioScope == "all") "#FF0000" else "#20202C",
+                "#FFFFFF",
+                if (selectedStudioScope == "all") null else "#363646"
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    if (selectedStudioScope != "all") {
+                        selectedStudioScope = "all"
+                        lifecycleScope.launch { IronSoulApiClient.updateSettings(studioScope = "all") }
+                        reloadDeckOnly()
+                    }
+                }
+            })
+            filterRow.addView(pillBtn(
+                "Mein Studio",
+                if (selectedStudioScope == "own") "#FF0000" else "#20202C",
+                "#FFFFFF",
+                if (selectedStudioScope == "own") null else "#363646"
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
+                setOnClickListener {
+                    if (selectedStudioScope != "own") {
+                        selectedStudioScope = "own"
+                        lifecycleScope.launch { IronSoulApiClient.updateSettings(studioScope = "own") }
+                        reloadDeckOnly()
+                    }
+                }
+            })
+            if (availableInterests.isNotEmpty()) {
+                filterRow.addView(pillBtn(
+                    if (selectedInterest.isBlank()) "Interesse: Alle" else "Interesse: $selectedInterest",
+                    if (selectedInterest.isBlank()) "#20202C" else "#2D161A",
+                    "#FFFFFF",
+                    if (selectedInterest.isBlank()) "#363646" else "#FF0000"
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(6) }
+                    setOnClickListener { showInterestPicker() }
+                })
+            }
+            filterRow.addView(pillBtn("Neu laden", "#20202C", "#D8D8E6", "#363646").apply {
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34))
+                setOnClickListener { reloadDeckOnly() }
+            })
+            filterScroll.addView(filterRow)
+            filterPanel.addView(filterScroll)
+            if (q != null) {
+                filterPanel.addView(TextView(this).apply {
+                    text = "Superlikes heute: ${q.remaining} von ${q.limit} frei · Quelle: ${q.source} · Stand: ${q.checkedAtBerlin}"
+                    setTextColor(Color.parseColor("#B4B4C6"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    setPadding(dp(2), dp(6), dp(2), 0)
+                })
+            }
+            wrap.addView(filterPanel)
+        }
 
         // Pausiert-Zustand
         if (prof.paused) {
             val pauseCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(20), dp(24), dp(20), dp(24))
-                background = cardBg("#181822", "#3A3A4A", 18)
+                setPadding(dp(22), dp(24), dp(22), dp(24))
+                background = cardBg("#181822", "#3A3A4A", 22)
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             }
             pauseCard.addView(TextView(this).apply {
@@ -647,291 +888,112 @@ class IronSoulActivity : AppCompatActivity() {
             return
         }
 
-        // Ehrlicher Leerzustand (KEINE Fake-Profile!)
-        if (deckCards.isEmpty()) {
-            val emptyCard = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(22), dp(26), dp(22), dp(26))
-                background = cardBg("#15151C", "#2C2C38", 18)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-            }
-            emptyCard.addView(ImageView(this).apply {
-                setImageResource(R.drawable.ic_iron_soul)
-                setColorFilter(Color.parseColor("#FF0000"))
-                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42))
-                contentDescription = null
-            })
-            emptyCard.addView(TextView(this).apply {
-                text = "Aktuell keine weiteren Profile verfügbar"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(6))
-            })
-            emptyCard.addView(TextView(this).apply {
-                text = "Es gibt derzeit keine weiteren passenden, freiwillig aktivierten Profile für deine Filter. Wir zeigen niemals erfundene Beispiel-Karten."
-                setTextColor(Color.parseColor("#B6B6C6"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-                gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(16))
-            })
-            val btnRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            if (canUndoPass) {
-                btnRow.addView(pillBtn("Letztes Rückgängig", "#262634", "#FFFFFF", "#444458").apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)).apply { marginEnd = dp(8) }
-                    setOnClickListener { performUndoPass() }
-                })
-            }
-            btnRow.addView(pillBtn("Aktualisieren", "#FF0000").apply {
-                setOnClickListener { reloadDeckOnly() }
-            })
-            emptyCard.addView(btnRow)
-            wrap.addView(emptyCard)
+        // Optionaler Rueckfall auf gespeicherten bisherigen Leerzustand (nur wenn Schalter aktiv)
+        if (deckCards.isEmpty() && SHOW_LEGACY_EMPTY_STATE_TEXT) {
+            wrap.addView(buildLegacyEmptyStateView())
             bodyContainer.addView(wrap)
             return
         }
 
-        // Aktive Karte (oberste Karte im Stapel)
-        val cardData = deckCards.first()
-        val cardFrame = FrameLayout(this).apply {
+        // 2-Karten-Stapel (echte Profile ODER ehrliche wischbare Leer-Karten!)
+        val isEmptyDeck = deckCards.isEmpty()
+        val topCardData = deckCards.firstOrNull()
+        val nextCardData = if (deckCards.size > 1) deckCards[1] else null
+
+        val cardStack = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
                 bottomMargin = dp(10)
             }
         }
 
-        val swipeCard = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
-            cardElevation = dp(6).toFloat()
-            setCardBackgroundColor(Color.parseColor("#16161E"))
-            strokeColor = Color.parseColor("#323242")
-            strokeWidth = dp(1)
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // Naechste Karte dahinter (waechst beim Wischen sichtbar nach vorne!)
+        val underCard: MaterialCardView? = when {
+            isEmptyDeck -> buildEmptySwipeCard(isUnderCard = true)
+            nextCardData != null -> buildRealProfileCard(nextCardData, isTopCard = false)
+            else -> buildEmptySwipeCard(isUnderCard = true)
+        }
+        if (underCard != null) {
+            underCard.scaleX = 0.94f
+            underCard.scaleY = 0.94f
+            underCard.translationY = dp(10).toFloat()
+            underCard.alpha = 0.86f
+            cardStack.addView(underCard)
+            activeUnderCard = underCard
         }
 
-        val cardInner = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        // Oberste aktive Karte (echtes Profil oder ehrliche Leer-Karte)
+        val topCard: MaterialCardView = if (topCardData != null) {
+            buildRealProfileCard(topCardData, isTopCard = true)
+        } else {
+            buildEmptySwipeCard(isUnderCard = false)
         }
+        attachSwipeTouchHandler(topCard, topCardData)
+        cardStack.addView(topCard)
+        activeTopCard = topCard
 
-        // Bildbereich (Foto / BitMe / Abwechselnd) + Sicherheits-Menue oben rechts + Swipe-Badge
-        val mediaWrap = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f)
-            setBackgroundColor(Color.parseColor("#101016"))
-        }
+        wrap.addView(cardStack)
 
-        val ivCardMedia = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Profilbild von ${cardData.displayName}"
-        }
-        val tvInitialsFallback = TextView(this).apply {
-            text = cardData.displayName.take(2).uppercase()
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 44f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#2A1216"), Color.parseColor("#14141D"))
-            )
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            visibility = View.GONE
-        }
-        mediaWrap.addView(tvInitialsFallback)
-        mediaWrap.addView(ivCardMedia)
-        bindCardMedia(cardData, ivCardMedia, tvInitialsFallback)
-
-        // Swipe-Richtungs-Indikator (live beim Ziehen)
-        val tvSwipeBadge = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(14), dp(6), dp(14), dp(6))
-            visibility = View.GONE
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                gravity = Gravity.TOP or Gravity.START
-                setMargins(dp(14), dp(14), 0, 0)
-            }
-        }
-        mediaWrap.addView(tvSwipeBadge)
-
-        // Sicherheits-Knopf (Melden / Blockieren direkt an der Karte!)
-        val btnCardMore = Button(this).apply {
-            text = "Melden / Blockieren"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            minimumHeight = dp(32)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#B8000000"))
-                cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.parseColor("#55FFFFFF"))
-            }
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply {
-                gravity = Gravity.TOP or Gravity.END
-                setMargins(0, dp(12), dp(12), 0)
-            }
-            setOnClickListener { showCardSafetyDialog(cardData) }
-        }
-        mediaWrap.addView(btnCardMore)
-        cardInner.addView(mediaWrap)
-
-        // Text- & Live-Bio-Bereich (scrollbar, niemals abgeschnitten!)
-        val infoScroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.85f)
-        }
-        val infoCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-        }
-        val nameWithAge = if (cardData.age != null) "${cardData.displayName}, ${cardData.age}" else cardData.displayName
-        infoCol.addView(TextView(this).apply {
-            text = nameWithAge
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        if (cardData.studio.isNotBlank()) {
-            infoCol.addView(TextView(this).apply {
-                text = "Studio: ${cardData.studio}"
-                setTextColor(Color.parseColor("#FF6B6B"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                typeface = Typeface.DEFAULT_BOLD
-                setPadding(0, dp(2), 0, dp(6))
-            })
-        }
-        if (cardData.interests.isNotEmpty()) {
-            val chipsScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-            val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            cardData.interests.forEach { tag ->
-                chipsRow.addView(TextView(this).apply {
-                    text = tag
-                    setTextColor(Color.parseColor("#ECECF5"))
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    setPadding(dp(10), dp(4), dp(10), dp(4))
-                    background = cardBg("#252532", "#3A3A4D", 14)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = dp(6)
-                    }
-                })
-            }
-            chipsScroll.addView(chipsRow)
-            infoCol.addView(chipsScroll)
-        }
-        infoCol.addView(TextView(this).apply {
-            text = "Biografie (Steckbrief)"
-            setTextColor(Color.parseColor("#9A9AAA"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, dp(8), 0, dp(3))
-        })
-        infoCol.addView(TextView(this).apply {
-            text = cardData.bio
-            setTextColor(Color.parseColor("#F0F0F5"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setLineSpacing(dp(2).toFloat(), 1.12f)
-        })
-        infoScroll.addView(infoCol)
-        cardInner.addView(infoScroll)
-        swipeCard.addView(cardInner)
-
-        // Touch-Drag-Geste: Links (Passt nicht), Rechts (Passt), Hoch (Superlike)
-        var startX = 0f
-        var startY = 0f
-        mediaWrap.setOnTouchListener { _, ev ->
-            when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = ev.rawX
-                    startY = ev.rawY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = ev.rawX - startX
-                    val dy = ev.rawY - startY
-                    swipeCard.translationX = dx
-                    swipeCard.translationY = dy * 0.65f
-                    swipeCard.rotation = (dx / 28f).coerceIn(-16f, 16f)
-                    when {
-                        dy < -dp(65) && abs(dy) > abs(dx) -> {
-                            tvSwipeBadge.visibility = View.VISIBLE
-                            tvSwipeBadge.text = "SUPERLIKE"
-                            tvSwipeBadge.setTextColor(Color.WHITE)
-                            tvSwipeBadge.background = cardBg("#CC1D6FE2", "#63A4FF", 12)
-                        }
-                        dx > dp(55) -> {
-                            tvSwipeBadge.visibility = View.VISIBLE
-                            tvSwipeBadge.text = "PASST"
-                            tvSwipeBadge.setTextColor(Color.WHITE)
-                            tvSwipeBadge.background = cardBg("#CC1E8E3E", "#52D17A", 12)
-                        }
-                        dx < -dp(55) -> {
-                            tvSwipeBadge.visibility = View.VISIBLE
-                            tvSwipeBadge.text = "PASST NICHT"
-                            tvSwipeBadge.setTextColor(Color.WHITE)
-                            tvSwipeBadge.background = cardBg("#CCC62828", "#FF6B6B", 12)
-                        }
-                        else -> tvSwipeBadge.visibility = View.GONE
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val dx = ev.rawX - startX
-                    val dy = ev.rawY - startY
-                    val threshX = dp(95).toFloat()
-                    val threshY = dp(95).toFloat()
-                    when {
-                        dy < -threshY && abs(dy) > abs(dx) -> performSwipe(cardData, "superlike")
-                        dx > threshX -> performSwipe(cardData, "like")
-                        dx < -threshX -> performSwipe(cardData, "pass")
-                        else -> {
-                            tvSwipeBadge.visibility = View.GONE
-                            swipeCard.animate().translationX(0f).translationY(0f).rotation(0f).setDuration(180).start()
-                        }
-                    }
-                    true
-                }
-                else -> false
-            }
-        }
-
-        cardFrame.addView(swipeCard)
-        wrap.addView(cardFrame)
-
-        // Barrierefreie, klar beschriftete Aktions-Knoepfe (Links / Rueckgaengig / Superlike / Rechts)
+        // 3 grosse runde Aktions-Knoepfe (X rot, Stern blau, Herz gruen) + optionales kleines Zurueck
         val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            clipChildren = false
+            clipToPadding = false
+            setPadding(0, dp(2), 0, dp(2))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
-        val btnUndo = pillBtn("Zurück", "#22222C", "#FFFFFF", "#3B3B4C").apply {
-            contentDescription = "Letzten Links-Swipe rückgängig machen"
-            isEnabled = canUndoPass
-            alpha = if (canUndoPass) 1f else 0.35f
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 0.8f).apply { marginEnd = dp(5) }
-            setOnClickListener { performUndoPass() }
+
+        if (canUndoPass) {
+            val btnUndo = roundActionButton(
+                iconRes = R.drawable.ic_iron_soul_undo,
+                iconTintHex = "#F5C542",
+                fillHex = "#1B1A22",
+                ringHex = "#4A4430",
+                sizeDp = 46,
+                iconSizeDp = 22,
+                description = "Letzten Links-Swipe rückgängig machen"
+            ) { performUndoPass() }.apply {
+                (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(14)
+            }
+            actionRow.addView(btnUndo)
         }
-        val btnPass = pillBtn("Passt nicht", "#2E1518", "#FF8A80", "#C62828").apply {
-            contentDescription = "Passt nicht (Links)"
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.05f).apply { marginEnd = dp(5) }
-            setOnClickListener { performSwipe(cardData, "pass") }
+
+        val btnPass = roundActionButton(
+            iconRes = R.drawable.ic_close,
+            iconTintHex = "#FF4757",
+            fillHex = "#1D1317",
+            ringHex = "#FF4757",
+            sizeDp = 62,
+            iconSizeDp = 30,
+            description = "Passt nicht (Links wischen)"
+        ) { triggerSwipeAction(topCardData, "pass") }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(18)
         }
-        val btnSuper = pillBtn("Superlike", "#14294A", "#90CAF9", "#2979FF").apply {
-            contentDescription = "Superlike senden (Wischen nach oben)"
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 1.0f).apply { marginEnd = dp(5) }
-            setOnClickListener { performSwipe(cardData, "superlike") }
+
+        val btnSuper = roundActionButton(
+            iconRes = R.drawable.ic_iron_soul_star,
+            iconTintHex = "#3898FF",
+            fillHex = "#111A29",
+            ringHex = "#3898FF",
+            sizeDp = 54,
+            iconSizeDp = 26,
+            description = "Superlike (Nach oben wischen)"
+        ) { triggerSwipeAction(topCardData, "superlike") }.apply {
+            (layoutParams as LinearLayout.LayoutParams).marginEnd = dp(18)
         }
-        val btnLike = pillBtn("Passt", "#14301E", "#A5D6A7", "#2E7D32").apply {
-            contentDescription = "Passt (Rechts)"
-            layoutParams = LinearLayout.LayoutParams(0, dp(46), 0.95f)
-            setOnClickListener { performSwipe(cardData, "like") }
-        }
-        actionRow.addView(btnUndo)
+
+        val btnLike = roundActionButton(
+            iconRes = R.drawable.ic_iron_soul_heart,
+            iconTintHex = "#26DE81",
+            fillHex = "#112219",
+            ringHex = "#26DE81",
+            sizeDp = 62,
+            iconSizeDp = 30,
+            description = "Passt (Rechts wischen)"
+        ) { triggerSwipeAction(topCardData, "like") }
+
         actionRow.addView(btnPass)
         actionRow.addView(btnSuper)
         actionRow.addView(btnLike)
@@ -940,8 +1002,529 @@ class IronSoulActivity : AppCompatActivity() {
         bodyContainer.addView(wrap)
     }
 
-    private fun bindCardMedia(card: IronSoulApiClient.IronSoulCard, iv: ImageView, fallback: TextView) {
-        flipJob?.cancel()
+    /**
+     * Erzeugt die ehrliche wischbare Leer-Karte (Aufgabe 3):
+     * Kein erfundener Name, kein Alter, kein Menschenfoto, keine Beispiel-Bio.
+     * Laesst sich mit demselben Tinder-Gefuehl wischen und loest keinerlei Server-Aktionen aus.
+     */
+    private fun buildEmptySwipeCard(isUnderCard: Boolean): MaterialCardView {
+        val card = MaterialCardView(this).apply {
+            radius = dp(24).toFloat()
+            cardElevation = if (isUnderCard) dp(4).toFloat() else dp(10).toFloat()
+            setCardBackgroundColor(Color.parseColor("#13131B"))
+            strokeColor = Color.parseColor(if (isUnderCard) "#242432" else "#353548")
+            strokeWidth = dp(1)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+
+        val root = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#1C1419"),
+                    Color.parseColor("#13131B"),
+                    Color.parseColor("#0D0D13")
+                )
+            )
+        }
+
+        // Ruhige neutrale Silhouette im Hintergrund (kein echtes/erfundenes Personenfoto)
+        root.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_person)
+            setColorFilter(Color.parseColor("#1EFFFFFF"))
+            layoutParams = FrameLayout.LayoutParams(dp(190), dp(190), Gravity.CENTER).apply {
+                bottomMargin = dp(42)
+            }
+            contentDescription = null
+        })
+
+        // Zentraler FitnessKind-Kreis + ehrlicher kurzer Text
+        val centerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(28))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+        }
+
+        val emblemRing = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(84), dp(84))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#1F1216"))
+                setStroke(dp(2), Color.parseColor("#AAFF0000"))
+            }
+        }
+        emblemRing.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_iron_soul)
+            setColorFilter(Color.parseColor("#FF2A2A"))
+            layoutParams = FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER)
+            contentDescription = null
+        })
+        centerCol.addView(emblemRing)
+
+        centerCol.addView(TextView(this).apply {
+            text = "Noch leer – hier erscheint später ein Profil"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 21f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1.12f)
+            setPadding(0, dp(22), 0, dp(10))
+        })
+
+        centerCol.addView(TextView(this).apply {
+            text = "Du kannst diese Karte nach links, rechts oder oben wischen – dabei wird nichts gespeichert und kein Superlike verbraucht."
+            setTextColor(Color.parseColor("#A4A4B6"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setLineSpacing(dp(2).toFloat(), 1.15f)
+        })
+
+        root.addView(centerCol)
+
+        // Subtile FitnessKind-Markierung unten links
+        root.addView(TextView(this).apply {
+            text = "IRON SOUL · LEERE KARTE"
+            setTextColor(Color.parseColor("#66FFFFFF"))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.12f
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(18)
+            }
+        })
+
+        if (!isUnderCard) {
+            attachDirectionalStamps(root)
+        }
+        card.addView(root)
+        return card
+    }
+
+    /**
+     * Vollflaechige Profilkarte im Tinder-Stil mit weichem dunklen Verlauf unten,
+     * klaren Daten (Name, Studio, Interessen, gekuerzte Live-Bio mit Tippen fuer Volltext),
+     * ohne Social-Media-Handles vor dem Match und ohne Entfernung.
+     */
+    private fun buildRealProfileCard(cardData: IronSoulApiClient.IronSoulCard, isTopCard: Boolean): MaterialCardView {
+        val card = MaterialCardView(this).apply {
+            radius = dp(24).toFloat()
+            cardElevation = if (isTopCard) dp(10).toFloat() else dp(4).toFloat()
+            setCardBackgroundColor(Color.parseColor("#14141C"))
+            strokeColor = Color.parseColor(if (isTopCard) "#343446" else "#242432")
+            strokeWidth = dp(1)
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+
+        val frame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(Color.parseColor("#101016"))
+        }
+
+        // Vollflaechiges Foto / BitMe / Abwechselnd
+        val tvInitialsFallback = TextView(this).apply {
+            text = cardData.displayName.take(2).uppercase()
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 52f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#2B1318"), Color.parseColor("#12121B"))
+            )
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            visibility = View.GONE
+        }
+        val ivCardMedia = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Profilbild von ${cardData.displayName}"
+        }
+        frame.addView(tvInitialsFallback)
+        frame.addView(ivCardMedia)
+        bindCardMedia(cardData, ivCardMedia, tvInitialsFallback, enableFlip = isTopCard)
+
+        // Weicher dunkler Verlauf unten fuer optimale Lesbarkeit ueber jedem Bild
+        frame.addView(View(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#00000000"),
+                    Color.parseColor("#3308080C"),
+                    Color.parseColor("#C808080C"),
+                    Color.parseColor("#F508080C")
+                )
+            )
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250), Gravity.BOTTOM)
+        })
+
+        // Sicherheits-Knopf oben rechts (nur auf aktiver Karte klickbar)
+        if (isTopCard) {
+            val btnCardMore = Button(this).apply {
+                text = "Melden / Blockieren"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(11), dp(4), dp(11), dp(4))
+                minimumHeight = dp(32)
+                minHeight = dp(32)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#AD000000"))
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), Color.parseColor("#55FFFFFF"))
+                }
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32), Gravity.TOP or Gravity.END).apply {
+                    setMargins(0, dp(12), dp(12), 0)
+                }
+                setOnClickListener { showCardSafetyDialog(cardData) }
+            }
+            frame.addView(btnCardMore)
+        }
+
+        // Info-Overlay unten ueber dem dunklen Verlauf
+        val infoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(16))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
+        }
+
+        val nameWithAge = if (cardData.age != null) "${cardData.displayName}, ${cardData.age}" else cardData.displayName
+        infoCol.addView(TextView(this).apply {
+            text = nameWithAge
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        })
+
+        if (cardData.studio.isNotBlank()) {
+            infoCol.addView(TextView(this).apply {
+                text = cardData.studio
+                setTextColor(Color.parseColor("#FF6B6B"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(2), 0, dp(6))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+        }
+
+        if (cardData.interests.isNotEmpty()) {
+            val chipsScroll = HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(6)
+                }
+            }
+            val chipsRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            cardData.interests.take(6).forEach { tag ->
+                chipsRow.addView(TextView(this).apply {
+                    text = tag
+                    setTextColor(Color.WHITE)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = cardBg("#99181822", "#55FFFFFF", 14)
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        marginEnd = dp(6)
+                    }
+                })
+            }
+            chipsScroll.addView(chipsRow)
+            infoCol.addView(chipsScroll)
+        }
+
+        if (cardData.bio.isNotBlank()) {
+            infoCol.addView(TextView(this).apply {
+                text = cardData.bio
+                setTextColor(Color.parseColor("#ECECF4"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+                maxLines = 3
+                ellipsize = TextUtils.TruncateAt.END
+                setLineSpacing(dp(2).toFloat(), 1.12f)
+            })
+            if (isTopCard && cardData.bio.length > 110) {
+                infoCol.addView(TextView(this).apply {
+                    text = "Vollständige Biografie lesen"
+                    setTextColor(Color.parseColor("#FF8A80"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(5), 0, 0)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@IronSoulActivity)
+                            .setTitle(nameWithAge)
+                            .setMessage(cardData.bio)
+                            .setPositiveButton("Schließen", null)
+                            .show()
+                    }
+                })
+            }
+        }
+
+        frame.addView(infoCol)
+        if (isTopCard) {
+            attachDirectionalStamps(frame)
+        }
+        card.addView(frame)
+        return card
+    }
+
+    private fun makeStampView(label: String, strokeHex: String, fillHex: String, tiltDeg: Float): TextView {
+        return TextView(this).apply {
+            text = label
+            setTextColor(Color.parseColor(strokeHex))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+            rotation = tiltDeg
+            alpha = 0f
+            visibility = View.INVISIBLE
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(fillHex))
+                cornerRadius = dp(10).toFloat()
+                setStroke(dp(3), Color.parseColor(strokeHex))
+            }
+        }
+    }
+
+    private fun attachDirectionalStamps(parent: FrameLayout) {
+        val stampLike = makeStampView("PASST", "#26DE81", "#B00B2216", -14f).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START).apply {
+                setMargins(dp(18), dp(28), 0, 0)
+            }
+        }
+        val stampPass = makeStampView("PASST NICHT", "#FF4757", "#B02A0D12", 14f).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+                setMargins(0, dp(28), dp(18), 0)
+            }
+        }
+        val stampSuper = makeStampView("SUPERLIKE", "#3898FF", "#B00B1C30", 0f).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                setMargins(0, dp(56), 0, 0)
+            }
+        }
+        parent.addView(stampLike)
+        parent.addView(stampPass)
+        parent.addView(stampSuper)
+        activeStampLike = stampLike
+        activeStampPass = stampPass
+        activeStampSuper = stampSuper
+    }
+
+    private fun updateDragFeedback(dx: Float, dy: Float, cardWidth: Float, cardHeight: Float) {
+        val threshX = max(dp(92).toFloat(), cardWidth * 0.27f)
+        val threshY = max(dp(92).toFloat(), cardHeight * 0.22f)
+
+        val progress = min(1f, hypot(dx.toDouble(), dy.toDouble()).toFloat() / max(threshX, 1f))
+        activeUnderCard?.let { under ->
+            val sc = 0.94f + 0.06f * progress
+            under.scaleX = sc
+            under.scaleY = sc
+            under.translationY = dp(10).toFloat() * (1f - progress)
+            under.alpha = 0.86f + 0.14f * progress
+        }
+
+        val superRatio = if (dy < -dp(24) && abs(dy) > abs(dx) * 1.05f) min(1f, (-dy - dp(24)) / threshY) else 0f
+        val likeRatio = if (superRatio == 0f && dx > dp(20)) min(1f, (dx - dp(20)) / threshX) else 0f
+        val passRatio = if (superRatio == 0f && dx < -dp(20)) min(1f, (-dx - dp(20)) / threshX) else 0f
+
+        activeStampSuper?.apply {
+            visibility = if (superRatio > 0.02f) View.VISIBLE else View.INVISIBLE
+            alpha = superRatio
+        }
+        activeStampLike?.apply {
+            visibility = if (likeRatio > 0.02f) View.VISIBLE else View.INVISIBLE
+            alpha = likeRatio
+        }
+        activeStampPass?.apply {
+            visibility = if (passRatio > 0.02f) View.VISIBLE else View.INVISIBLE
+            alpha = passRatio
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachSwipeTouchHandler(cardView: MaterialCardView, cardData: IronSoulApiClient.IronSoulCard?) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        var dragging = false
+
+        cardView.setOnTouchListener { v, ev ->
+            if (isAnimatingCard || isBusy) return@setOnTouchListener false
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    dragging = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                        dragging = true
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                    }
+                    if (dragging) {
+                        val w = max(v.width.toFloat(), dp(300).toFloat())
+                        val h = max(v.height.toFloat(), dp(420).toFloat())
+                        v.translationX = dx
+                        v.translationY = dy * 0.72f
+                        v.rotation = ((dx / w) * 18f).coerceIn(-16f, 16f)
+                        updateDragFeedback(dx, dy, w, h)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!dragging) {
+                        return@setOnTouchListener false
+                    }
+                    dragging = false
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    val w = max(v.width.toFloat(), dp(300).toFloat())
+                    val h = max(v.height.toFloat(), dp(420).toFloat())
+                    val threshX = max(dp(92).toFloat(), w * 0.27f)
+                    val threshY = max(dp(92).toFloat(), h * 0.22f)
+
+                    when {
+                        dy < -threshY && abs(dy) > abs(dx) -> triggerSwipeAction(cardData, "superlike")
+                        dx > threshX -> triggerSwipeAction(cardData, "like")
+                        dx < -threshX -> triggerSwipeAction(cardData, "pass")
+                        else -> snapCardBack(v)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun snapCardBack(cardView: View) {
+        val duration = if (isReducedMotionEnabled()) 0L else 220L
+        activeStampLike?.apply { alpha = 0f; visibility = View.INVISIBLE }
+        activeStampPass?.apply { alpha = 0f; visibility = View.INVISIBLE }
+        activeStampSuper?.apply { alpha = 0f; visibility = View.INVISIBLE }
+
+        cardView.animate()
+            .translationX(0f)
+            .translationY(0f)
+            .rotation(0f)
+            .setDuration(duration)
+            .setInterpolator(OvershootInterpolator(1.05f))
+            .start()
+
+        activeUnderCard?.animate()
+            ?.scaleX(0.94f)
+            ?.scaleY(0.94f)
+            ?.translationY(dp(10).toFloat())
+            ?.alpha(0.86f)
+            ?.setDuration(duration)
+            ?.setInterpolator(DecelerateInterpolator())
+            ?.start()
+    }
+
+    /**
+     * Einheitliche Ausflug-Animation fuer Wisch-Geste UND die 3 runden Knoepfe.
+     * - Bei echter Karte: Karte fliegt raus, naechste Karte kommt hoch, dann Server-Swipe.
+     * - Bei ehrlicher Leer-Karte (cardData == null): exakt dasselbe Wischgefuehl,
+     *   aber NULL Server-Anfragen, NULL Likes/Matches, NULL Superlike-Verbrauch!
+     */
+    private fun triggerSwipeAction(cardData: IronSoulApiClient.IronSoulCard?, action: String) {
+        if (isAnimatingCard || isBusy) return
+        val topCard = activeTopCard ?: run {
+            if (cardData != null) performSwipe(cardData, action)
+            return
+        }
+        isAnimatingCard = true
+
+        // Passenden Richtungs-Stempel sichtbar einblenden (wichtig beim Knopf-Klick)
+        activeStampLike?.apply {
+            visibility = if (action == "like") View.VISIBLE else View.INVISIBLE
+            alpha = if (action == "like") 1f else 0f
+        }
+        activeStampPass?.apply {
+            visibility = if (action == "pass") View.VISIBLE else View.INVISIBLE
+            alpha = if (action == "pass") 1f else 0f
+        }
+        activeStampSuper?.apply {
+            visibility = if (action == "superlike") View.VISIBLE else View.INVISIBLE
+            alpha = if (action == "superlike") 1f else 0f
+        }
+
+        val screenW = resources.displayMetrics.widthPixels.toFloat()
+        val screenH = resources.displayMetrics.heightPixels.toFloat()
+        val targetX = when (action) {
+            "like" -> screenW * 1.35f
+            "pass" -> -screenW * 1.35f
+            else -> topCard.translationX * 0.4f
+        }
+        val targetY = when (action) {
+            "superlike" -> -screenH * 1.15f
+            else -> topCard.translationY + dp(24)
+        }
+        val targetRot = when (action) {
+            "like" -> 18f
+            "pass" -> -18f
+            else -> 0f
+        }
+
+        val reduced = isReducedMotionEnabled()
+        val duration = if (reduced) 0L else 260L
+
+        // Naechste Karte dahinter sanft nach vorne holen
+        activeUnderCard?.animate()
+            ?.scaleX(1f)
+            ?.scaleY(1f)
+            ?.translationY(0f)
+            ?.alpha(1f)
+            ?.setDuration(duration)
+            ?.setInterpolator(DecelerateInterpolator())
+            ?.start()
+
+        if (reduced) {
+            isAnimatingCard = false
+            onCardFlyOutFinished(cardData, action)
+            return
+        }
+
+        topCard.animate()
+            .translationX(targetX)
+            .translationY(targetY)
+            .rotation(targetRot)
+            .alpha(0.25f)
+            .setDuration(duration)
+            .setInterpolator(DecelerateInterpolator(1.3f))
+            .setListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    topCard.animate().setListener(null)
+                    isAnimatingCard = false
+                    onCardFlyOutFinished(cardData, action)
+                }
+            })
+            .start()
+    }
+
+    private fun onCardFlyOutFinished(cardData: IronSoulApiClient.IronSoulCard?, action: String) {
+        if (cardData == null) {
+            // Ehrliche wischbare Leer-Karte: keinerlei API-Aufruf, kein Superlike-Verbrauch!
+            emptyCardCycleIndex++
+            renderCurrentView()
+            return
+        }
+        performSwipe(cardData, action)
+    }
+
+    private fun bindCardMedia(
+        card: IronSoulApiClient.IronSoulCard,
+        iv: ImageView,
+        fallback: TextView,
+        enableFlip: Boolean
+    ) {
+        if (enableFlip) flipJob?.cancel()
         val hasPhoto = card.profilePicUrl.isNotBlank() && card.profilePicUrl != "default"
         val hasBitMe = card.bitMeImageUrl.isNotBlank()
 
@@ -954,12 +1537,14 @@ class IronSoulActivity : AppCompatActivity() {
         when {
             card.profileDisplayMode == "flip" && hasPhoto && hasBitMe -> {
                 showUrl(card.profilePicUrl)
-                flipJob = lifecycleScope.launch {
-                    var showingBitMe = false
-                    while (isActive) {
-                        delay(3600L)
-                        showingBitMe = !showingBitMe
-                        showUrl(if (showingBitMe) card.bitMeImageUrl else card.profilePicUrl)
+                if (enableFlip) {
+                    flipJob = lifecycleScope.launch {
+                        var showingBitMe = false
+                        while (isActive) {
+                            delay(3600L)
+                            showingBitMe = !showingBitMe
+                            showUrl(if (showingBitMe) card.bitMeImageUrl else card.profilePicUrl)
+                        }
                     }
                 }
             }
@@ -1015,7 +1600,7 @@ class IronSoulActivity : AppCompatActivity() {
     }
 
     private fun performUndoPass() {
-        if (isBusy) return
+        if (isBusy || isAnimatingCard) return
         isBusy = true
         lifecycleScope.launch {
             try {
@@ -1054,6 +1639,7 @@ class IronSoulActivity : AppCompatActivity() {
     }
 
     private fun renderMatchesScreen(st: IronSoulApiClient.IronSoulStateResponse) {
+        clearActiveCardRefs()
         bodyContainer.removeAllViews()
         val scroll = ScrollView(this)
         val col = LinearLayout(this).apply {

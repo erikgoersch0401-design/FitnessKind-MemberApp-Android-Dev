@@ -45,7 +45,7 @@ class OtherUserStudiosActivity : AppCompatActivity(), OnMapReadyCallback {
         findViewById<TextView>(R.id.tvTitle).text = "Studios von @$viewUsername"
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.topHotbar)) { v, insets ->
-            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             v.setPadding(0, systemBars.top, 0, 0)
             insets
         }

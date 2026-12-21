@@ -44,7 +44,6 @@ class MainActivity : AppCompatActivity() {
         val notificationType = intent.getStringExtra("NOTIFICATION_TYPE")
         val targetUsername = intent.getStringExtra("TARGET_USERNAME")
 
-        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN
         supportActionBar?.hide()
         setContentView(R.layout.activity_main)
 

@@ -123,7 +123,9 @@ class ProfileActivity : AppCompatActivity() {
 
         val profileRoot = findViewById<View>(R.id.profileRoot)
         ViewCompat.setOnApplyWindowInsetsListener(profileRoot) { view, windowInsets ->
-            val systemBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val systemBars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
             
             view.setPadding(

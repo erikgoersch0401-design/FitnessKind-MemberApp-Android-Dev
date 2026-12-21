@@ -139,6 +139,27 @@ class CommunityFragment : Fragment() {
     private lateinit var tvNavExpMine: TextView
     private lateinit var navExpMine: View
 
+    // Community-Kopf: Eigenes Profilbild + Suchleiste + nach oben oeffnendes Plus-Menue (Iron Soul)
+    private lateinit var cvCommunityHeaderProfile: MaterialCardView
+    private lateinit var ivCommunityHeaderProfile: ImageView
+    private lateinit var tvCommunityHeaderInitials: TextView
+    private lateinit var etCommunitySearch: EditText
+    private lateinit var btnCommunitySearchClear: ImageButton
+    private lateinit var plusMenuBackdrop: View
+    private lateinit var cardExpPlusUpMenu: MaterialCardView
+    private lateinit var btnPlusMenuIronSoul: View
+    private lateinit var vPlusMenuIronSoulDivider: View
+    private lateinit var btnPlusMenuPost: View
+    private lateinit var btnPlusMenuStory: View
+    private var isPlusUpMenuOpen: Boolean = false
+    private var currentUserIsStaffOrAdmin: Boolean = false
+    private var headerCloudPhotoUrl: String = ""
+    private var headerCloudBitMeUrl: String = ""
+    private var headerCloudUseBitMe: Boolean = false
+    private var headerCloudDisplayMode: String = ""
+    private var myHeaderAvatarListener: ListenerRegistration? = null
+    private var headerAvatarFlipJob: kotlinx.coroutines.Job? = null
+
     private var snapHelper: PagerSnapHelper? = null
     private var postsListener: ListenerRegistration? = null
     private var storiesListener: ListenerRegistration? = null
@@ -347,24 +368,94 @@ class CommunityFragment : Fragment() {
         ivNavExpProfilePic = view.findViewById(R.id.ivNavExpProfilePic)
         tvNavExpMine = view.findViewById(R.id.tvNavExpMine)
 
+        cvCommunityHeaderProfile = view.findViewById(R.id.cvCommunityHeaderProfile)
+        ivCommunityHeaderProfile = view.findViewById(R.id.ivCommunityHeaderProfile)
+        tvCommunityHeaderInitials = view.findViewById(R.id.tvCommunityHeaderInitials)
+        etCommunitySearch = view.findViewById(R.id.etCommunitySearch)
+        btnCommunitySearchClear = view.findViewById(R.id.btnCommunitySearchClear)
+        plusMenuBackdrop = view.findViewById(R.id.plusMenuBackdrop)
+        cardExpPlusUpMenu = view.findViewById(R.id.cardExpPlusUpMenu)
+        btnPlusMenuIronSoul = view.findViewById(R.id.btnPlusMenuIronSoul)
+        vPlusMenuIronSoulDivider = view.findViewById(R.id.vPlusMenuIronSoulDivider)
+        btnPlusMenuPost = view.findViewById(R.id.btnPlusMenuPost)
+        btnPlusMenuStory = view.findViewById(R.id.btnPlusMenuStory)
+
+        cvCommunityHeaderProfile.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("mine")
+        }
+
+        etCommunitySearch.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                btnCommunitySearchClear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        etCommunitySearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                openCommunitySearch(etCommunitySearch.text?.toString().orEmpty().trim())
+                true
+            } else false
+        }
+        btnCommunitySearchClear.setOnClickListener {
+            etCommunitySearch.setText("")
+            btnCommunitySearchClear.visibility = View.GONE
+        }
+
         view.findViewById<View>(R.id.navExpMap).setOnClickListener {
+            closePlusUpMenu()
             startActivity(Intent(requireContext(), CommunityMapActivity::class.java))
         }
         view.findViewById<ImageButton>(R.id.btnExperienceSearch).setOnClickListener {
-            openCommunitySearch()
+            closePlusUpMenu()
+            openCommunitySearch(etCommunitySearch.text?.toString().orEmpty().trim())
         }
-        llOwnStory.setOnClickListener { showStoryCreateBottomSheet() }
+        llOwnStory.setOnClickListener {
+            closePlusUpMenu()
+            showStoryCreateBottomSheet()
+        }
         llExpMyHighlightsToggle.setOnClickListener { toggleMyHighlightsExpanded() }
         llExpFirstPostBellToggle.setOnClickListener { toggleFirstPostBell() }
 
-        btnExpLeftBarToggleEye.setOnClickListener { toggleLeftBarVisibility() }
-        navExpFeed.setOnClickListener { switchTab("feed") }
-        navExpClips.setOnClickListener { switchTab("moments") }
-        navExpCreate.setOnClickListener { showCreateDialog() }
+        btnExpLeftBarToggleEye.setOnClickListener {
+            closePlusUpMenu()
+            toggleLeftBarVisibility()
+        }
+        navExpFeed.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("feed")
+        }
+        navExpClips.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("moments")
+        }
+        navExpCreate.setOnClickListener { togglePlusUpMenu() }
+        plusMenuBackdrop.setOnClickListener { closePlusUpMenu() }
+        btnPlusMenuIronSoul.setOnClickListener {
+            closePlusUpMenu()
+            if (currentUserIsStaffOrAdmin) {
+                Toast.makeText(requireContext(), "Iron Soul ist nur für Mitglieder und Interessenten verfügbar.", Toast.LENGTH_SHORT).show()
+            } else {
+                startActivity(Intent(requireContext(), IronSoulActivity::class.java))
+            }
+        }
+        btnPlusMenuPost.setOnClickListener {
+            closePlusUpMenu()
+            showCreateDialog(false)
+        }
+        btnPlusMenuStory.setOnClickListener {
+            closePlusUpMenu()
+            showStoryCreateBottomSheet()
+        }
         navExpChats.setOnClickListener {
+            closePlusUpMenu()
             startActivity(Intent(requireContext(), MessagesActivity::class.java))
         }
-        navExpMine.setOnClickListener { switchTab("mine") }
+        navExpMine.setOnClickListener {
+            closePlusUpMenu()
+            switchTab("mine")
+        }
 
         myGridAdapter = ExperienceProfileHelper.ExperienceProfileGridAdapter(
             onPostClick = { post -> showMomentEnlargedPreview(post, "Mein Bereich") },
@@ -475,13 +566,103 @@ class CommunityFragment : Fragment() {
         return isAdded && view != null && !act.isFinishing && !act.isDestroyed
     }
 
-    private fun openCommunitySearch() {
+    private fun openCommunitySearch(initialQuery: String = "") {
         hideMomentsIdleOverlays(cancelTimer = true)
+        val frag = CommunitySearchFragment().apply {
+            if (initialQuery.isNotBlank()) {
+                arguments = Bundle().apply { putString("INITIAL_QUERY", initialQuery) }
+            }
+        }
         parentFragmentManager.beginTransaction()
             .setCustomAnimations(R.anim.slide_in_up, R.anim.no_animation, R.anim.no_animation, R.anim.slide_out_down)
-            .add(R.id.fragment_container, CommunitySearchFragment())
+            .add(R.id.fragment_container, frag)
             .addToBackStack("community_search")
             .commit()
+    }
+
+    private fun togglePlusUpMenu() {
+        if (isPlusUpMenuOpen) closePlusUpMenu() else openPlusUpMenu()
+    }
+
+    private fun openPlusUpMenu() {
+        isPlusUpMenuOpen = true
+        val showIronSoul = !currentUserIsStaffOrAdmin
+        btnPlusMenuIronSoul.visibility = if (showIronSoul) View.VISIBLE else View.GONE
+        vPlusMenuIronSoulDivider.visibility = if (showIronSoul) View.VISIBLE else View.GONE
+        plusMenuBackdrop.visibility = View.VISIBLE
+        cardExpPlusUpMenu.visibility = View.VISIBLE
+        cardExpPlusUpMenu.alpha = 0f
+        cardExpPlusUpMenu.translationY = 18f
+        cardExpPlusUpMenu.animate().alpha(1f).translationY(0f).setDuration(160).start()
+    }
+
+    private fun closePlusUpMenu() {
+        if (!isPlusUpMenuOpen) return
+        isPlusUpMenuOpen = false
+        plusMenuBackdrop.visibility = View.GONE
+        cardExpPlusUpMenu.visibility = View.GONE
+    }
+
+    private fun renderCommunityHeaderAvatar() {
+        if (!isUiAlive() || !::ivCommunityHeaderProfile.isInitialized) return
+        headerAvatarFlipJob?.cancel()
+        val photoUrl = headerCloudPhotoUrl.ifBlank { currentUserPicUrl }.trim()
+        val hasPhoto = photoUrl.isNotBlank() && photoUrl != "default"
+        val bitMeUrl = headerCloudBitMeUrl.trim()
+        val hasBitMe = bitMeUrl.isNotBlank()
+        val mode = headerCloudDisplayMode.ifBlank { if (headerCloudUseBitMe && hasBitMe) "bitme" else "photo" }
+
+        fun loadImg(url: String) {
+            if (!isUiAlive()) return
+            tvCommunityHeaderInitials.visibility = View.GONE
+            ivCommunityHeaderProfile.visibility = View.VISIBLE
+            Glide.with(this@CommunityFragment).load(url).circleCrop().into(ivCommunityHeaderProfile)
+        }
+
+        when {
+            mode == "flip" && hasPhoto && hasBitMe -> {
+                loadImg(photoUrl)
+                headerAvatarFlipJob = viewLifecycleOwner.lifecycleScope.launch {
+                    var showBitMe = false
+                    while (true) {
+                        kotlinx.coroutines.delay(4000L)
+                        if (!isUiAlive()) break
+                        showBitMe = !showBitMe
+                        loadImg(if (showBitMe) bitMeUrl else photoUrl)
+                    }
+                }
+            }
+            mode == "bitme" && hasBitMe -> loadImg(bitMeUrl)
+            hasPhoto -> loadImg(photoUrl)
+            hasBitMe -> loadImg(bitMeUrl)
+            else -> {
+                ivCommunityHeaderProfile.visibility = View.GONE
+                val initials = currentUserName.trim().split(" ").filter { it.isNotBlank() }
+                    .take(2).joinToString("") { it.first().uppercase() }.ifBlank { "FK" }
+                tvCommunityHeaderInitials.text = initials
+                tvCommunityHeaderInitials.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    private fun attachHeaderProfileSyncListener(uid: String) {
+        myHeaderAvatarListener?.remove()
+        if (uid.isBlank()) return
+        myHeaderAvatarListener = firestore.collection("users").document(uid)
+            .addSnapshotListener { snap, _ ->
+                if (!isUiAlive() || snap == null || !snap.exists()) return@addSnapshotListener
+                headerCloudPhotoUrl = snap.getString("profilePicUrl").orEmpty().trim()
+                headerCloudBitMeUrl = snap.getString("bitMeImageUrl").orEmpty().trim()
+                headerCloudUseBitMe = snap.getBoolean("useBitMeAvatar") == true
+                headerCloudDisplayMode = snap.getString("profileDisplayMode").orEmpty().trim().lowercase(Locale.ROOT)
+                val isSvc = snap.getBoolean("isServiceAccount") == true || uid.equals("kundenservice", ignoreCase = true)
+                val isAdm = snap.getBoolean("isAdmin") == true
+                val roles = (snap.get("rolesList") as? List<*>)?.map { it.toString().lowercase(Locale.ROOT) }.orEmpty()
+                val roleStr = snap.getString("role").orEmpty().lowercase(Locale.ROOT)
+                val staffRoles = setOf("admin", "super_admin", "studio_admin", "staff", "support", "trainer", "studioleitung", "empfang", "service", "mitarbeiter", "system")
+                currentUserIsStaffOrAdmin = isSvc || isAdm || roleStr in staffRoles || roles.any { it in staffRoles }
+                renderCommunityHeaderAvatar()
+            }
     }
 
     private fun observeCurrentUserProfile(guestOverlay: View) {
@@ -533,8 +714,11 @@ class CommunityFragment : Fragment() {
                     UserUIHelper.loadProfileAvatarUrl(ivNavExpProfilePic, currentUserPicUrl, defaultPaddingDp = 4)
                     UserUIHelper.loadProfileAvatarUrl(ivMyAvatar, currentUserPicUrl, defaultPaddingDp = 14)
                     UserUIHelper.loadProfileAvatarUrl(ivOwnStoryAvatar, currentUserPicUrl, defaultPaddingDp = 10)
+                    currentUserIsStaffOrAdmin = it.isAdmin || currentUserUid.equals("kundenservice", ignoreCase = true)
+                    renderCommunityHeaderAvatar()
                     updateMyAreaStats()
                     if (uidChanged && currentUserUid.isNotBlank()) {
+                        attachHeaderProfileSyncListener(currentUserUid)
                         attachFriendshipsListener(currentUserUid)
                         attachMessengerCounter(currentUserUid)
                         attachFollowListeners(currentUserUid)
@@ -2686,6 +2870,10 @@ class CommunityFragment : Fragment() {
         myHighlightsListener?.remove()
         myPostsListener?.remove()
         firstPostAlertListener?.remove()
+        myHeaderAvatarListener?.remove()
+        myHeaderAvatarListener = null
+        headerAvatarFlipJob?.cancel()
+        headerAvatarFlipJob = null
         if (::rvFeed.isInitialized) {
             rvFeed.adapter = null
         }

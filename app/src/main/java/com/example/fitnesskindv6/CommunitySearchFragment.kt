@@ -109,6 +109,14 @@ class CommunitySearchFragment : Fragment() {
             }
         }
 
+        val initialQuery = arguments?.getString("INITIAL_QUERY")?.trim().orEmpty()
+        if (initialQuery.isNotEmpty()) {
+            etSearch.setText(initialQuery)
+            etSearch.setSelection(initialQuery.length)
+            tvTitle.text = "Freunde finden"
+            searchUsers(initialQuery)
+        }
+
         btnClose.setOnClickListener {
             parentFragmentManager.popBackStack()
         }

@@ -135,6 +135,7 @@
         <activity android:name=".MediaPreviewActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ChatImageViewerActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".CommunityMapActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".IronSoulActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ExperienceActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".ExperiencePostComposeActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".StudioMapActivity" android:exported="false" android:screenOrientation="portrait" />

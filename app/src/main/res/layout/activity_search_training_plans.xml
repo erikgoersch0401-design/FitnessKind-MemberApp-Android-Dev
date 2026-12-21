@@ -138,6 +138,7 @@
                     android:paddingHorizontal="16dp"
                     android:minWidth="0dp"
                     android:minHeight="0dp"
+                    android:backgroundTint="@null"
                     app:backgroundTint="@null" />
 
                 <Button
@@ -152,6 +153,7 @@
                     android:paddingHorizontal="16dp"
                     android:minWidth="0dp"
                     android:minHeight="0dp"
+                    android:backgroundTint="@null"
                     app:backgroundTint="@null" />
 
                 <Button
@@ -166,6 +168,7 @@
                     android:paddingHorizontal="16dp"
                     android:minWidth="0dp"
                     android:minHeight="0dp"
+                    android:backgroundTint="@null"
                     app:backgroundTint="@null" />
 
                 <Button
@@ -180,6 +183,7 @@
                     android:paddingHorizontal="16dp"
                     android:minWidth="0dp"
                     android:minHeight="0dp"
+                    android:backgroundTint="@null"
                     app:backgroundTint="@null" />
 
                 <Button
@@ -194,6 +198,7 @@
                     android:paddingHorizontal="16dp"
                     android:minWidth="0dp"
                     android:minHeight="0dp"
+                    android:backgroundTint="@null"
                     app:backgroundTint="@null" />
 
             </LinearLayout>

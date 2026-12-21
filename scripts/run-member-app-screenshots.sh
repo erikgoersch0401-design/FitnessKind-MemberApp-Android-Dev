@@ -34,10 +34,13 @@ adb shell pm grant "$PKG" android.permission.ACCESS_FINE_LOCATION 2>/dev/null ||
 adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
 adb shell pm grant "$PKG" android.permission.CAMERA 2>/dev/null || true
 
-# Animationen fuer reproduzierbare Screenshots ausschalten
+# Animationen & stoerende Emulator-System-ANR-Dialoge (z. B. Pixel Launcher) ausschalten
 adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
+adb shell settings put secure anr_show_background 0 || true
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am force-stop com.google.android.apps.nexuslauncher 2>/dev/null || true
 
 run_pass() {
   local TAG="$1"
@@ -47,6 +50,8 @@ run_pass() {
   local MAX_SEC="$5"
   echo "=== Starte Durchlauf: $TAG (mode=$MODE, nav=$NAV_LABEL, font=$FONT_SCALE, max=${MAX_SEC}s) ==="
   adb logcat -c || true
+  adb shell settings put secure anr_show_background 0 || true
+  adb shell settings put global hide_error_dialogs 1 || true
   adb shell settings put system font_scale "$FONT_SCALE" || true
   timeout "$MAX_SEC" adb shell am instrument -w \
     -e class "$TEST_CLASS" \

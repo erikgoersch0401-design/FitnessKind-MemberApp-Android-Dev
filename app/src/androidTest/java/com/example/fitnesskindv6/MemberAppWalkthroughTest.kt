@@ -294,6 +294,22 @@ class MemberAppWalkthroughTest {
         return result
     }
 
+    private fun dismissSystemAnrIfPresent() {
+        try {
+            val anr = device.findObject(By.textContains("isn't responding"))
+                ?: device.findObject(By.textContains("reagiert nicht"))
+            if (anr != null) {
+                val closeBtn = device.findObject(By.text("Close app"))
+                    ?: device.findObject(By.text("App schließen"))
+                    ?: device.findObject(By.text("Wait"))
+                    ?: device.findObject(By.text("Warten"))
+                closeBtn?.click()
+                pause(450L)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     private fun capture(
         folder: String,
         functionName: String,
@@ -305,6 +321,7 @@ class MemberAppWalkthroughTest {
         status: String = "reached",
         errorMsg: String = ""
     ) {
+        dismissSystemAnrIfPresent()
         seqCounter += 1
         val numStr = String.format(Locale.US, "%03d", seqCounter)
         val fileName = "${numStr}_${sanitizeFileToken(functionName)}_${sanitizeFileToken(screenName)}_${sanitizeFileToken(stateName)}_${sanitizeFileToken(roleName)}_${sanitizeFileToken(buildLabel)}.png"

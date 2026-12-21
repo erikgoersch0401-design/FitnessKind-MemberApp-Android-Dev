@@ -65,6 +65,7 @@
             android:textAllCaps="false"
             android:textColor="?attr/text_primary"
             android:textStyle="bold"
+            android:backgroundTint="@null"
             app:backgroundTint="@null" />
 
         <Button
@@ -77,6 +78,7 @@
             android:text="Kurse"
             android:textAllCaps="false"
             android:textColor="?attr/text_secondary"
+            android:backgroundTint="@null"
             app:backgroundTint="@null" />
     </LinearLayout>
 

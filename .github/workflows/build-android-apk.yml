@@ -18,7 +18,7 @@ jobs:
   build-release-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout FitnessKindV6 (Full History)
+      - name: Checkout FitnessKind - MemberApp (Android-Dev) (Full History)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -74,7 +74,7 @@ jobs:
                   headers={
                       "Accept": "application/vnd.github+json",
                       "Authorization": f"Bearer {token}",
-                      "User-Agent": "FitnessKindV6-Release-CI"
+                      "User-Agent": "FitnessKind-MemberApp-Android-Dev-Release-CI"
                   }
               )
               try:
@@ -344,7 +344,7 @@ jobs:
           VC: ${{ steps.meta.outputs.version_code }}
           VN: ${{ steps.meta.outputs.version_name }}
           TAG: ${{ steps.meta.outputs.tag_name }}
-          APK_NAME: FitnessKindV6-release-b${{ steps.meta.outputs.version_code }}.apk
+          APK_NAME: FitnessKind-MemberApp-Android-Dev-release-b${{ steps.meta.outputs.version_code }}.apk
           AAB_NAME: FitnessKind-PlayStore-de.fitnesskind.app-b${{ steps.meta.outputs.version_code }}.aab
           APK_SIZE: ${{ steps.verify.outputs.apk_size }}
           APK_SHA256: ${{ steps.verify.outputs.apk_sha256 }}

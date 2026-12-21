@@ -67,7 +67,7 @@ data class AndroidUpdateState(
     val apkSizeBytes: Long = 0L,
     val apkSha256: String = "",
     val releaseCertSha256: String = "",
-    val releasePageUrl: String = "https://github.com/erikgoersch0401-design/FitnessKindV6/releases/latest",
+    val releasePageUrl: String = "https://github.com/erikgoersch0401-design/FitnessKind-MemberApp-Android-Dev/releases/latest",
     val releaseNotes: String = "",
     val statusMessage: String = "Tippe auf „Auf Updates prüfen“, um sofort ohne Cache nach dem neuesten Release zu suchen.",
     val errorMessage: String = "",
@@ -106,7 +106,7 @@ private sealed class ApkDownloadResult {
 
 object AppUpdateHelper {
 
-    private const val GITHUB_REPO = "erikgoersch0401-design/FitnessKindV6"
+    private const val GITHUB_REPO = "erikgoersch0401-design/FitnessKind-MemberApp-Android-Dev"
     private const val GITHUB_RELEASES_LIST_API = "https://api.github.com/repos/$GITHUB_REPO/releases?per_page=8"
     private const val GITHUB_RELEASES_API = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
     private const val GITHUB_RELEASES_PAGE = "https://github.com/$GITHUB_REPO/releases/latest"
@@ -811,7 +811,7 @@ object AppUpdateHelper {
                 setRequestProperty("Accept", acceptHeader)
                 setRequestProperty("Cache-Control", "no-cache, no-store, max-age=0")
                 setRequestProperty("Pragma", "no-cache")
-                setRequestProperty("User-Agent", "FitnessKindV6-Updater/${BuildConfig.VERSION_CODE}")
+                setRequestProperty("User-Agent", "FitnessKind-MemberApp-Android-Dev-Updater/${BuildConfig.VERSION_CODE}")
             }
             val code = conn.responseCode
             if (code in listOf(301, 302, 303, 307, 308)) {

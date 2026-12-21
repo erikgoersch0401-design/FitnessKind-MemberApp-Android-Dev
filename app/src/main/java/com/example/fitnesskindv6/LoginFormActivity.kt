@@ -73,6 +73,10 @@ class LoginFormActivity : AppCompatActivity() {
             finish()
         }
 
+        findViewById<TextView>(R.id.tvForgotPassword)?.setOnClickListener {
+            showPasswordRescueDialog()
+        }
+
         btnSubmit.setOnClickListener {
             val inputUser = etUsername.text.toString().replace(" ", "").lowercase()
             val inputPass = etPassword.text.toString().trim()
@@ -104,6 +108,61 @@ class LoginFormActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun showPasswordRescueDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val infoTv = TextView(this).apply {
+            text = "Gib deine hinterlegte E-Mail-Adresse ein. Du erhältst einen zeitlich begrenzten Einmal-Link zum Zurücksetzen (mind. 6 Zeichen, Groß-/Kleinbuchstabe, Zahl oder Sonderzeichen). Aus Sicherheitsgründen wird nie verraten, ob ein Konto existiert."
+            textSize = 13f
+            setPadding(0, 0, 0, (12 * resources.displayMetrics.density).toInt())
+        }
+        val emailEt = EditText(this).apply {
+            hint = "Hinterlegte E-Mail-Adresse"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        container.addView(infoTv)
+        container.addView(emailEt)
+
+        AlertDialog.Builder(this)
+            .setTitle("Passwort-Rettung")
+            .setView(container)
+            .setNegativeButton("Abbrechen", null)
+            .setPositiveButton("Einmal-Link anfordern") { _, _ ->
+                val email = emailEt.text.toString().trim()
+                if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    Toast.makeText(this, "Bitte eine gültige E-Mail-Adresse eingeben.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val prefs = getSharedPreferences("fk_pw_rescue_rate", Context.MODE_PRIVATE)
+                val now = System.currentTimeMillis()
+                val windowStart = prefs.getLong("win_start", 0L)
+                val count = if (now - windowStart > 600_000L) 0 else prefs.getInt("win_count", 0)
+                if (count >= 5) {
+                    Toast.makeText(this, "Zu viele Versuche. Bitte warte kurz (Schutz vor Missbrauch).", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                prefs.edit()
+                    .putLong("win_start", if (count == 0) now else windowStart)
+                    .putInt("win_count", count + 1)
+                    .apply()
+
+                try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().sendPasswordResetEmail(email)
+                } catch (_: Exception) {
+                    // Bewusst still: nie verraten ob E-Mail im System existiert
+                }
+                Toast.makeText(
+                    this,
+                    "Wenn zu dieser E-Mail ein Konto hinterlegt ist, wurde ein zeitlich begrenzter Einmal-Rücksetzlink gesendet. Alte Sitzungen werden nach Änderung beendet.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            .show()
     }
 
     private fun performManualLogin(

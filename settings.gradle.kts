@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FitnessKindV6"
+rootProject.name = "FitnessKind - MemberApp (Android-Dev)"
 include(":app")
  

@@ -5,18 +5,19 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
@@ -29,20 +30,25 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
- * Wiederholbarer, fehlertoleranter automatischer Klick- & Screenshot-Durchlauf
+ * Wiederholbarer, fehlertoleranter & blockierfreier automatischer Klick- & Screenshot-Durchlauf
  * fuer die komplette Member App (Android).
  *
+ * - Nutzt bewusst startActivity + ActivityLifecycleMonitorRegistry statt blockierendem waitForIdleSync(),
+ *   damit endlose Animationen (ProgressBar, ValueAnimator, Live-Banner) den Durchlauf niemals aufhalten.
  * - Nutzt ausschliesslich synthetische Testkonten (keine echten Nutzerdaten, keine privaten Chats,
  *   kein echter CrownBot-Verlauf, keine echte Zahlung, keine echte Nachricht, keine echte Loeschung).
- * - Bricht bei einem einzelnen Fehler NICHT ab: protokolliert Fehler, erstellt Fehler-Screenshot,
- *   kehrt sicher zurueck und laeuft weiter.
  * - Prueft automatisch Systemleisten-/Cutout-Ueberlappungen ueber echte WindowInsetsCompat-Werte.
- * - Startbar lokal oder per GitHub Actions (scripts/run-member-app-screenshots.sh).
  */
 @RunWith(AndroidJUnit4::class)
 class MemberAppWalkthroughTest {
+
+    companion object {
+        private const val TAG = "FKWalkthrough"
+    }
 
     private lateinit var device: UiDevice
     private lateinit var appContext: Context
@@ -76,11 +82,13 @@ class MemberAppWalkthroughTest {
         if (outDir.exists()) outDir.deleteRecursively()
         outDir.mkdirs()
         logFile = File(outDir, "walkthrough_log.jsonl")
+        Log.i(TAG, "START profile=$profileTag mode=$runMode build=$buildLabel out=${outDir.absolutePath}")
     }
 
     @After
     fun tearDown() {
         clearSyntheticUser()
+        Log.i(TAG, "DONE profile=$profileTag captured=$seqCounter")
     }
 
     private fun nowBerlin(): String {
@@ -106,6 +114,35 @@ class MemberAppWalkthroughTest {
             .ifBlank { "Screen" }
     }
 
+    private fun runOnMainTimed(timeoutMs: Long = 3500L, action: () -> Unit): Boolean {
+        val latch = CountDownLatch(1)
+        try {
+            val handler = android.os.Handler(android.os.Looper.getMainLooper())
+            handler.post {
+                try {
+                    action()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Main action error: ${t.message}")
+                } finally {
+                    latch.countDown()
+                }
+            }
+            return latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+            return false
+        }
+    }
+
+    private fun currentResumedActivity(): Activity? {
+        var found: Activity? = null
+        runOnMainTimed(2500L) {
+            found = ActivityLifecycleMonitorRegistry.getInstance()
+                .getActivitiesInStage(Stage.RESUMED)
+                .firstOrNull()
+        }
+        return found
+    }
+
     private fun seedSyntheticUser(
         roleStatus: String,
         displayName: String,
@@ -114,7 +151,7 @@ class MemberAppWalkthroughTest {
         isGuest: Boolean
     ) {
         val db = AppDatabase.getDatabase(appContext)
-        runBlocking {
+        runBlocking<Unit> {
             db.userDao().resetCurrentUsers()
             val uid = "test_walkthrough_${roleStatus}"
             val existing = db.userDao().getUserByUid(uid)
@@ -141,14 +178,9 @@ class MemberAppWalkthroughTest {
                 account_since_date = 1735689600000L,
                 referralCode = "TEST-FK-00"
             )
-            if (existing != null) {
-                db.userDao().updateUser(testUser)
-            } else {
-                db.userDao().insertUser(testUser)
-            }
+            if (existing != null) db.userDao().updateUser(testUser) else db.userDao().insertUser(testUser)
         }
-        val prefs = appContext.getSharedPreferences("user_data", Context.MODE_PRIVATE)
-        prefs.edit()
+        appContext.getSharedPreferences("user_data", Context.MODE_PRIVATE).edit()
             .putString("save_username", username)
             .putString("view_username", displayName)
             .putString("uid", "test_walkthrough_${roleStatus}")
@@ -169,63 +201,62 @@ class MemberAppWalkthroughTest {
         }
     }
 
-    private fun settle(ms: Long = 900L) {
-        device.waitForIdle(1500L)
+    private fun pause(ms: Long = 750L) {
         Thread.sleep(ms)
     }
 
     /**
-     * Prueft automatisch echte WindowInsetsCompat-Abstaende gegen sichtbare oberste/unterste Views.
+     * Prueft echte WindowInsetsCompat-Abstaende gegen sichtbare oberste/unterste Views (non-blocking).
      */
     private fun inspectSystemBarOverlap(activity: Activity?): Pair<String, String> {
-        if (activity == null) return "geprueft_extern" to "Screenshot via UiDevice (kein direkter Activity-Zugriff)"
+        val act = activity ?: currentResumedActivity()
+            ?: return "geprueft_extern" to "Screenshot via UiDevice (kein aktiver Activity-Fokus)"
         var result = "ok" to "Keine Ueberlappung durch Statusleiste/Cutout/Navigationsleiste gemessen"
-        try {
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                val decor = activity.window?.decorView ?: return@runOnMainSync
-                val rootInsets = ViewCompat.getRootWindowInsets(decor)
-                val safe = rootInsets?.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-                )
-                val topSafe = safe?.top ?: 0
-                val bottomSafe = safe?.bottom ?: 0
-                val screenH = decor.height
-                val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnMainSync
+        val finished = runOnMainTimed(3000L) {
+            val decor = act.window?.decorView ?: return@runOnMainTimed
+            val rootInsets = ViewCompat.getRootWindowInsets(decor)
+            val safe = rootInsets?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val topSafe = safe?.top ?: 0
+            val bottomSafe = safe?.bottom ?: 0
+            val screenH = decor.height
+            val content = act.findViewById<ViewGroup>(android.R.id.content) ?: return@runOnMainTimed
 
-                val issues = mutableListOf<String>()
-                fun walk(v: View) {
-                    if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) return
-                    val isInteractiveOrText = v.isClickable || v is TextView || v is EditText
-                    if (isInteractiveOrText && v !is ViewGroup) {
-                        val r = Rect()
-                        if (v.getGlobalVisibleRect(r) && r.height() >= 12) {
-                            if (topSafe > 0 && r.top < topSafe - 4 && r.bottom > 0) {
-                                val label = (v as? TextView)?.text?.toString()?.take(24)
-                                    ?: v.contentDescription?.toString()?.take(24)
-                                    ?: v.javaClass.simpleName
-                                issues.add("Oben unter Statusleiste (${r.top} < $topSafe): $label")
-                            }
-                            if (bottomSafe > 0 && screenH > 0 && r.bottom > (screenH - bottomSafe + 4) && r.top < screenH) {
-                                val label = (v as? TextView)?.text?.toString()?.take(24)
-                                    ?: v.contentDescription?.toString()?.take(24)
-                                    ?: v.javaClass.simpleName
-                                issues.add("Unten unter Navigationsleiste (${r.bottom} > ${screenH - bottomSafe}): $label")
-                            }
+            val issues = mutableListOf<String>()
+            fun walk(v: View) {
+                if (v.visibility != View.VISIBLE || v.width <= 0 || v.height <= 0) return
+                val isInteractiveOrText = v.isClickable || v is TextView || v is EditText
+                if (isInteractiveOrText && v !is ViewGroup) {
+                    val r = Rect()
+                    if (v.getGlobalVisibleRect(r) && r.height() >= 12) {
+                        if (topSafe > 0 && r.top < topSafe - 4 && r.bottom > 0) {
+                            val label = (v as? TextView)?.text?.toString()?.take(24)
+                                ?: v.contentDescription?.toString()?.take(24)
+                                ?: v.javaClass.simpleName
+                            issues.add("Oben unter Statusleiste (${r.top} < $topSafe): $label")
+                        }
+                        if (bottomSafe > 0 && screenH > 0 && r.bottom > (screenH - bottomSafe + 4) && r.top < screenH) {
+                            val label = (v as? TextView)?.text?.toString()?.take(24)
+                                ?: v.contentDescription?.toString()?.take(24)
+                                ?: v.javaClass.simpleName
+                            issues.add("Unten unter Navigationsleiste (${r.bottom} > ${screenH - bottomSafe}): $label")
                         }
                     }
-                    if (v is ViewGroup) {
-                        for (i in 0 until v.childCount) walk(v.getChildAt(i))
-                    }
                 }
-                walk(content)
-                if (issues.isNotEmpty()) {
-                    result = "ueberlappung" to issues.take(3).joinToString(" | ")
-                } else {
-                    result = "ok" to "Top-Inset=${topSafe}px, Bottom-Inset=${bottomSafe}px, 0 Ueberlappungen gemessen"
+                if (v is ViewGroup) {
+                    for (i in 0 until v.childCount) walk(v.getChildAt(i))
                 }
             }
-        } catch (t: Throwable) {
-            result = "pruefung_hinweis" to "Insets-Check uebersprungen: ${t.javaClass.simpleName}"
+            walk(content)
+            result = if (issues.isNotEmpty()) {
+                "ueberlappung" to issues.take(3).joinToString(" | ")
+            } else {
+                "ok" to "Top-Inset=${topSafe}px, Bottom-Inset=${bottomSafe}px, 0 Ueberlappungen gemessen"
+            }
+        }
+        if (!finished) {
+            return "pruefung_hinweis" to "Insets-Check Timeout (UI-Thread beschaeftigt)"
         }
         return result
     }
@@ -250,7 +281,6 @@ class MemberAppWalkthroughTest {
 
         var shotOk = false
         try {
-            device.waitForIdle(1000L)
             shotOk = device.takeScreenshot(pngFile)
         } catch (_: Throwable) {
             shotOk = false
@@ -290,46 +320,55 @@ class MemberAppWalkthroughTest {
             fw.write(entry.toString())
             fw.write("\n")
         }
+        Log.i(TAG, "#$numStr [$status|$overlapStatus] $folder/$fileName saved=$shotOk")
     }
 
     private fun dismissSystemPopupsIfAny() {
-        val allowTexts = listOf("While using the app", "Allow", "Beim Nutzen der App", "Zulassen", "OK", "Später", "Schließen")
+        val allowTexts = listOf("While using the app", "Allow", "Beim Nutzen der App", "Zulassen")
         for (txt in allowTexts) {
             val btn = device.findObject(By.text(txt))
             if (btn != null) {
                 try {
                     btn.click()
-                    Thread.sleep(300)
+                    pause(300L)
                 } catch (_: Throwable) {
                 }
             }
         }
     }
 
-    private fun clickViewById(activity: Activity, viewId: Int): Boolean {
+    private fun clickViewById(activity: Activity?, viewId: Int): Boolean {
+        val act = activity ?: currentResumedActivity() ?: return false
         var clicked = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val v = activity.findViewById<View>(viewId)
+        runOnMainTimed(2500L) {
+            val v = act.findViewById<View>(viewId)
             if (v != null && v.visibility == View.VISIBLE) {
                 v.performClick()
                 clicked = true
             }
         }
-        if (clicked) settle(700L)
+        if (clicked) pause(650L)
         return clicked
     }
 
     private fun clickUiByRes(resName: String): Boolean {
-        val obj = device.wait(Until.findObject(By.res(appContext.packageName, resName)), 2200L) ?: return false
+        val obj = device.findObject(By.res(appContext.packageName, resName)) ?: return false
         obj.click()
-        settle(700L)
+        pause(650L)
         return true
     }
 
     private fun clickUiByText(text: String): Boolean {
-        val obj = device.wait(Until.findObject(By.textContains(text)), 1800L) ?: return false
+        val obj = device.findObject(By.textContains(text)) ?: return false
         obj.click()
-        settle(700L)
+        pause(650L)
+        return true
+    }
+
+    private fun clickUiByDesc(desc: String): Boolean {
+        val obj = device.findObject(By.descContains(desc)) ?: return false
+        obj.click()
+        pause(650L)
         return true
     }
 
@@ -344,6 +383,7 @@ class MemberAppWalkthroughTest {
         try {
             block()
         } catch (t: Throwable) {
+            Log.e(TAG, "Step error ($screenName): ${t.message}")
             capture(
                 folder = folder,
                 functionName = functionName,
@@ -357,7 +397,7 @@ class MemberAppWalkthroughTest {
             )
             try {
                 device.pressBack()
-                settle(400L)
+                pause(350L)
             } catch (_: Throwable) {
             }
         }
@@ -370,22 +410,21 @@ class MemberAppWalkthroughTest {
         stateName: String,
         roleName: String,
         clickPath: String,
+        waitMs: Long = 1300L,
         crossinline intentBuilder: (Intent) -> Unit = {},
-        crossinline afterLaunch: (ActivityScenario<T>, T) -> Unit = { _, _ -> }
+        crossinline afterLaunch: (Activity?) -> Unit = {}
     ) {
         runSafe(folder, functionName, screenName, roleName, clickPath) {
-            val intent = Intent(appContext, T::class.java).apply(intentBuilder)
-            ActivityScenario.launch<T>(intent).use { scenario ->
-                settle(1100L)
-                dismissSystemPopupsIfAny()
-                var actRef: T? = null
-                scenario.onActivity { actRef = it }
-                capture(folder, functionName, screenName, stateName, roleName, clickPath, actRef)
-                val ref = actRef
-                if (ref != null) {
-                    afterLaunch(scenario, ref)
-                }
+            val intent = Intent(appContext, T::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                intentBuilder(this)
             }
+            appContext.startActivity(intent)
+            pause(waitMs)
+            dismissSystemPopupsIfAny()
+            val act = currentResumedActivity()
+            capture(folder, functionName, screenName, stateName, roleName, clickPath, act)
+            afterLaunch(act)
         }
     }
 
@@ -408,8 +447,7 @@ class MemberAppWalkthroughTest {
             stateName = "Geladen",
             roleName = "Gast",
             clickPath = "App-Start -> Startbildschirm"
-        ) { _, act ->
-            // Hilfe & Rechtstexte (AGB, Datenschutz, Hausordnung, Impressum, Kontakt)
+        ) { act ->
             if (clickViewById(act, R.id.tvHilfe)) {
                 capture("13_Hilfe_Rechtstexte", "Hilfe", "Hilfe-und-Rechtliches", "Geoeffnet", "Gast", "Start -> Hilfe & Informationen", act)
                 clickUiByRes("headerImprint")
@@ -419,19 +457,18 @@ class MemberAppWalkthroughTest {
                 clickUiByRes("headerAgb")
                 capture("13_Hilfe_Rechtstexte", "AGB", "AGB-Aufgeklappt", "Geladen", "Gast", "Start -> Hilfe -> AGB", act)
                 device.pressBack()
-                settle(500L)
+                pause(450L)
             }
-            // Globales Menue am Startbildschirm
             if (clickViewById(act, R.id.btnMenu)) {
                 capture("00_Start_Anmeldung", "Einstellungen", "Start-Menue", "Geoeffnet", "Gast", "Start -> Menue", act)
                 if (clickUiByRes("btnMainMenuUpdater")) {
-                    settle(900L)
+                    pause(900L)
                     capture("09_Einstellungen", "App-Updater", "Updater-Dialog", "Geladen", "Gast", "Start -> Menue -> App-Updater", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
         }
 
@@ -442,47 +479,37 @@ class MemberAppWalkthroughTest {
             stateName = "Leer",
             roleName = "Gast",
             clickPath = "Start -> Anmelden"
-        ) { _, act ->
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                val edits = mutableListOf<EditText>()
-                fun findEdits(v: View) {
-                    if (v is EditText) edits.add(v)
-                    else if (v is ViewGroup) for (i in 0 until v.childCount) findEdits(v.getChildAt(i))
+        ) { act ->
+            if (act != null) {
+                runOnMainTimed {
+                    val edits = mutableListOf<EditText>()
+                    fun findEdits(v: View) {
+                        if (v is EditText) edits.add(v)
+                        else if (v is ViewGroup) for (i in 0 until v.childCount) findEdits(v.getChildAt(i))
+                    }
+                    findEdits(act.findViewById(android.R.id.content))
+                    edits.getOrNull(0)?.setText("test_mitglied_demo")
+                    edits.getOrNull(1)?.setText("TestPasswort123!")
+                    edits.getOrNull(0)?.requestFocus()
                 }
-                findEdits(act.findViewById(android.R.id.content))
-                edits.getOrNull(0)?.setText("test_mitglied_demo")
-                edits.getOrNull(1)?.setText("TestPasswort123!")
-                edits.getOrNull(0)?.requestFocus()
+                pause(600L)
+                capture("00_Start_Anmeldung", "Anmeldung", "Anmeldeformular", "Ausgefuellt-Ohne-Absenden", "Gast", "Start -> Anmelden -> Testdaten", act)
             }
-            settle(700L)
-            capture("00_Start_Anmeldung", "Anmeldung", "Anmeldeformular", "Ausgefuellt-Ohne-Absenden", "Gast", "Start -> Anmelden -> Testdaten", act)
         }
 
         launchAndCapture<RegisterActivity>(
-            folder = "00_Start_Anmeldung",
-            functionName = "Registrierung",
-            screenName = "Registrierungsformular",
-            stateName = "Leer",
-            roleName = "Gast",
-            clickPath = "Start -> Registrieren"
+            "00_Start_Anmeldung", "Registrierung", "Registrierungsformular", "Leer", "Gast",
+            "Start -> Registrieren"
         )
 
         launchAndCapture<JoinActivity>(
-            folder = "00_Start_Anmeldung",
-            functionName = "Beitreten",
-            screenName = "Mitglied-werden",
-            stateName = "Geladen",
-            roleName = "Gast",
-            clickPath = "Start -> Mitglied werden"
+            "00_Start_Anmeldung", "Beitreten", "Mitglied-werden", "Geladen", "Gast",
+            "Start -> Mitglied werden"
         )
 
         launchAndCapture<ContestActivity>(
-            folder = "10_Kurse_Challenges",
-            functionName = "Challenges",
-            screenName = "Gewinnspiel",
-            stateName = "Geladen",
-            roleName = "Gast",
-            clickPath = "Start -> Gewinnspiel"
+            "10_Kurse_Challenges", "Challenges", "Gewinnspiel", "Geladen", "Gast",
+            "Start -> Gewinnspiel"
         )
 
         // =========================================================================
@@ -502,66 +529,65 @@ class MemberAppWalkthroughTest {
             screenName = "Home-Uebersicht",
             stateName = "Geladen",
             roleName = "Mitglied",
-            clickPath = "Anmeldung -> Tab Home"
-        ) { _, act ->
-            // Home Popups: Profilbild-Anzeige, Check-In QR, Benachrichtigungen, Steckbrief, Profil-Dialog
+            clickPath = "Anmeldung -> Tab Home",
+            waitMs = 1500L
+        ) { act ->
             if (clickUiByRes("ivProfilePicContainer")) {
                 capture("12_Profil_BitMe", "Profilbild-und-BitMe", "Anzeige-Dialog", "Geoeffnet", "Mitglied", "Home -> Profilbild", act)
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
             if (clickUiByRes("btnCheckIn")) {
                 capture("11_Studios_CheckIn", "Studios", "QR-Check-In-Popup", "Geoeffnet", "Mitglied", "Home -> Check-In", act)
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
             if (clickUiByRes("btnNotifications")) {
                 capture("09_Einstellungen", "Benachrichtigungen", "Benachrichtigungen-Liste", "Leer", "Mitglied", "Home -> Benachrichtigungen", act)
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
             if (clickUiByRes("btnSteckbrief")) {
                 capture("12_Profil_BitMe", "Profil", "Steckbrief-Bearbeiten", "Geoeffnet", "Mitglied", "Home -> Steckbrief", act)
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
             if (clickViewById(act, R.id.btnProfileUser)) {
                 capture("12_Profil_BitMe", "Profil", "Profil-Einstellungen", "Geoeffnet", "Mitglied", "Topbar -> Profil-Symbol", act)
                 device.pressBack()
-                settle(400L)
+                pause(400L)
             }
 
-            // Hauptmenue & alle Unter-BottomSheets (inkl. Konto loeschen nur bis Bestaetigung -> Abbrechen!)
             if (clickViewById(act, R.id.btnMenu)) {
                 capture("09_Einstellungen", "Einstellungen", "Hauptmenue", "Geoeffnet", "Mitglied", "Topbar -> Menue", act)
 
                 if (clickUiByRes("menu_appearance")) {
                     capture("09_Einstellungen", "Einstellungen", "Erscheinungsbild", "Geoeffnet", "Mitglied", "Menue -> Erscheinungsbild", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 if (clickUiByRes("menu_communication")) {
                     capture("09_Einstellungen", "Benachrichtigungen", "Benachrichtigungen-Einstellungen", "Geoeffnet", "Mitglied", "Menue -> Benachrichtigungen", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 if (clickUiByRes("menu_system_data")) {
                     capture("09_Einstellungen", "Einstellungen", "System-und-Daten", "Geoeffnet", "Mitglied", "Menue -> System & Daten", act)
                     if (clickUiByRes("btnDeleteOwnAccount")) {
                         capture("09_Einstellungen", "Einstellungen", "Konto-Loeschen-Bestaetigung", "Abgebrochen-Sicher", "Mitglied", "Menue -> System & Daten -> Konto loeschen (Abbrechen)", act)
                         clickUiByText("Abbrechen")
-                        settle(300L)
+                        pause(350L)
                     }
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 if (clickUiByRes("menu_map_settings")) {
                     capture("04_Community-Map", "Community-Map", "Map-Einstellungen", "Geoeffnet", "Mitglied", "Menue -> Community Map (C.Map)", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 device.pressBack()
-                settle(500L)
+                pause(450L)
             }
 
             // Tab 1: Training
@@ -571,34 +597,32 @@ class MemberAppWalkthroughTest {
 
             // Tab 2: Community (Kopf, Suche, Plus-Menue mit Iron Soul oben, Moments, Mein Bereich)
             if (clickViewById(act, R.id.navCommunity)) {
-                settle(900L)
+                pause(900L)
                 capture("03_Community", "Community", "Community-Feed", "Geladen", "Mitglied", "Unten -> Community", act)
 
                 if (clickUiByRes("navExpCreate")) {
                     capture("03_Community", "Community", "Plus-Menue-Iron-Soul-Oben", "Geoeffnet", "Mitglied", "Community -> Plus-Knopf", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
                 if (clickUiByRes("navExpClips")) {
                     capture("03_Community", "Community", "Moments-Ansicht", "Geladen", "Mitglied", "Community -> Moments", act)
                 }
                 if (clickUiByRes("navExpMine")) {
-                    settle(700L)
+                    pause(700L)
                     capture("07_Mein-Bereich", "Mein-Bereich", "Mein-Bereich-Profil", "Geladen", "Mitglied", "Community -> Mein Bereich", act)
                 }
-                if (clickUiByRes("navExpFeed")) {
-                    settle(400L)
-                }
+                clickUiByRes("navExpFeed")
             }
 
-            // Tab 3: CrownBot (nur leerer Willkommens-Screen + Einstellungen, KEIN echter Chat-Verlauf!)
+            // Tab 3: CrownBot (leerer Willkommens-Screen + Einstellungen, KEIN echter Chat-Verlauf!)
             if (clickViewById(act, R.id.navKiCoach)) {
-                settle(800L)
+                pause(800L)
                 capture("06_CrownBot", "CrownBot", "CrownBot-Start", "Leer", "Mitglied", "Unten -> CrownBot", act)
                 if (clickUiByRes("btnKiSettings")) {
                     capture("06_CrownBot", "CrownBot", "CrownBot-Einstellungen", "Geoeffnet", "Mitglied", "CrownBot -> Einstellungen", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
             }
         }
@@ -607,12 +631,9 @@ class MemberAppWalkthroughTest {
         // 3. IRON SOUL (FEHLERZUSTAND + EHRLICHE WISCHBARE LEER-KARTE + FILTER + MATCHES)
         // =========================================================================
         launchAndCapture<IronSoulActivity>(
-            folder = "05_Iron-Soul",
-            functionName = "Iron-Soul",
-            screenName = "Iron-Soul-Ohne-Auth-Fehler",
-            stateName = "Fehler-Sichtbar",
-            roleName = "Mitglied",
-            clickPath = "Community -> Plus -> Iron Soul (ohne Live-Token)"
+            "05_Iron-Soul", "Iron-Soul", "Iron-Soul-Ohne-Auth-Fehler", "Fehler-Sichtbar", "Mitglied",
+            "Community -> Plus -> Iron Soul (ohne Live-Token)",
+            waitMs = 1500L
         )
 
         launchAndCapture<IronSoulActivity>(
@@ -622,118 +643,66 @@ class MemberAppWalkthroughTest {
             stateName = "Leerzustand-Wischbar",
             roleName = "Mitglied",
             clickPath = "Community -> Plus -> Iron Soul",
+            waitMs = 1200L,
             intentBuilder = { it.putExtra(IronSoulActivity.EXTRA_TEST_PREVIEW_EMPTY, true) }
-        ) { _, act ->
-            // Filter-Leiste aufklappen (Superlike-Quelle + MEZ-Zeitstempel sichtbar!)
-            val filterBtn = device.findObject(By.descContains("Filter"))
-            if (filterBtn != null) {
-                filterBtn.click()
-                settle(600L)
+        ) { act ->
+            if (clickUiByDesc("Filter")) {
                 capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Filter-Superlike", "Geoeffnet", "Mitglied", "Iron Soul -> Filter-Symbol", act)
-                filterBtn.click()
-                settle(400L)
+                clickUiByDesc("Filter")
             }
-            // Runde Aktionsknoepfe (Passt nicht, Superlike, Passt) auf der Leer-Karte testen -> 0 Fehler!
-            device.findObject(By.descContains("Passt (Rechts"))?.click()
-            settle(500L)
-            device.findObject(By.descContains("Superlike"))?.click()
-            settle(500L)
-            device.findObject(By.descContains("Passt nicht"))?.click()
-            settle(500L)
+            clickUiByDesc("Passt (Rechts")
+            clickUiByDesc("Superlike")
+            clickUiByDesc("Passt nicht")
             capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Nach-3-Swipes", "Leerzustand-Wischbar", "Mitglied", "Iron Soul -> Herz, Stern, X", act)
 
-            // Matches-Tab
-            clickUiByText("Matches (0)")
-            settle(500L)
-            capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Matches", "Leer", "Mitglied", "Iron Soul -> Matches", act)
-
-            // Einstellungen-Dialog (Pausieren / Steckbrief / Austreten)
-            device.findObject(By.descContains("Einstellungen"))?.click()
-            settle(500L)
-            capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Einstellungen", "Geoeffnet", "Mitglied", "Iron Soul -> Einstellungen", act)
-            device.pressBack()
-            settle(300L)
+            if (clickUiByText("Matches (0)")) {
+                capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Matches", "Leer", "Mitglied", "Iron Soul -> Matches", act)
+            }
+            if (clickUiByDesc("Einstellungen")) {
+                capture("05_Iron-Soul", "Iron-Soul", "Iron-Soul-Einstellungen", "Geoeffnet", "Mitglied", "Iron Soul -> Einstellungen", act)
+                device.pressBack()
+                pause(300L)
+            }
         }
 
         // =========================================================================
         // 4. ALLE DETAIL-ACTIVITIES (TRAINING, KURSE, COMMUNITY MAP, CHAT, STUDIOS, BITME)
         // =========================================================================
-        launchAndCapture<TrainingsplaeneActivity>(
-            "02_Training", "Trainingsplaene", "Trainingsplaene-Liste", "Geladen", "Mitglied",
-            "Training -> Trainingsplaene"
-        )
-        launchAndCapture<SearchTrainingPlansActivity>(
-            "02_Training", "Trainingsplaene", "Trainingsplaene-Suche", "Geladen", "Mitglied",
-            "Training -> Trainingsplaene -> Suchen"
-        )
-        launchAndCapture<CreateTrainingPlanActivity>(
-            "02_Training", "Trainingsplaene", "Trainingsplan-Erstellen", "Leer", "Mitglied",
-            "Training -> Trainingsplaene -> Erstellen"
-        )
-        launchAndCapture<TrainingPlanAssistantActivity>(
-            "02_Training", "Trainingsplaene", "Trainingsplan-Assistent", "Geladen", "Mitglied",
-            "Training -> Trainingsplaene -> Assistent"
-        )
-        launchAndCapture<WettkampfActivity>(
-            "10_Kurse_Challenges", "Kurse", "Kurse-und-Challenges", "Geladen", "Mitglied",
-            "Training -> Kurse & Challenges"
-        )
-        launchAndCapture<WettkampfSearchActivity>(
-            "10_Kurse_Challenges", "Challenges", "Challenges-Suche", "Geladen", "Mitglied",
-            "Training -> Kurse & Challenges -> Suche"
-        )
-        launchAndCapture<WorkoutHistoryActivity>(
-            "02_Training", "Training", "Workout-Historie", "Leer", "Mitglied",
-            "Training -> Historie"
-        )
-        launchAndCapture<TrainingCalendarActivity>(
-            "02_Training", "Training", "Trainingskalender", "Geladen", "Mitglied",
-            "Training -> Historie -> Kalender"
-        )
-        launchAndCapture<VitalwerteActivity>(
-            "02_Training", "Training", "Vitalwerte", "Geladen", "Mitglied",
-            "Training -> Vitalwerte"
-        )
-        launchAndCapture<CommunityMapActivity>(
-            "04_Community-Map", "Community-Map", "Community-Map-Ansicht", "Geladen", "Mitglied",
-            "Community -> Community Map (C.Map)"
-        )
-        launchAndCapture<ExperiencePostComposeActivity>(
-            "03_Community", "Community", "Beitrag-Erstellen", "Leer", "Mitglied",
-            "Community -> Plus -> Beitrag / Moment erstellen"
-        )
-        launchAndCapture<MessagesActivity>(
-            "08_Nachrichten", "Nachrichten", "Nachrichten-und-Freunde", "Geladen", "Mitglied",
-            "Community -> Nachrichten"
-        )
+        launchAndCapture<TrainingsplaeneActivity>("02_Training", "Trainingsplaene", "Trainingsplaene-Liste", "Geladen", "Mitglied", "Training -> Trainingsplaene")
+        launchAndCapture<SearchTrainingPlansActivity>("02_Training", "Trainingsplaene", "Trainingsplaene-Suche", "Geladen", "Mitglied", "Training -> Trainingsplaene -> Suchen")
+        launchAndCapture<CreateTrainingPlanActivity>("02_Training", "Trainingsplaene", "Trainingsplan-Erstellen", "Leer", "Mitglied", "Training -> Trainingsplaene -> Erstellen")
+        launchAndCapture<TrainingPlanAssistantActivity>("02_Training", "Trainingsplaene", "Trainingsplan-Assistent", "Geladen", "Mitglied", "Training -> Trainingsplaene -> Assistent")
+        launchAndCapture<WettkampfActivity>("10_Kurse_Challenges", "Kurse", "Kurse-und-Challenges", "Geladen", "Mitglied", "Training -> Kurse & Challenges")
+        launchAndCapture<WettkampfSearchActivity>("10_Kurse_Challenges", "Challenges", "Challenges-Suche", "Geladen", "Mitglied", "Training -> Kurse & Challenges -> Suche")
+        launchAndCapture<WorkoutHistoryActivity>("02_Training", "Training", "Workout-Historie", "Leer", "Mitglied", "Training -> Historie")
+        launchAndCapture<TrainingCalendarActivity>("02_Training", "Training", "Trainingskalender", "Geladen", "Mitglied", "Training -> Historie -> Kalender")
+        launchAndCapture<VitalwerteActivity>("02_Training", "Training", "Vitalwerte", "Geladen", "Mitglied", "Training -> Vitalwerte")
+        launchAndCapture<CommunityMapActivity>("04_Community-Map", "Community-Map", "Community-Map-Ansicht", "Geladen", "Mitglied", "Community -> Community Map (C.Map)", waitMs = 1500L)
+        launchAndCapture<ExperiencePostComposeActivity>("03_Community", "Community", "Beitrag-Erstellen", "Leer", "Mitglied", "Community -> Plus -> Beitrag / Moment erstellen")
+        launchAndCapture<MessagesActivity>("08_Nachrichten", "Nachrichten", "Nachrichten-und-Freunde", "Geladen", "Mitglied", "Community -> Nachrichten")
         launchAndCapture<DirectChatActivity>(
             "08_Nachrichten", "Nachrichten", "Direkt-Chat-Test", "Leer-Mit-Tastatur", "Mitglied",
             "Nachrichten -> Test-Chat (keine echten Nachrichten)",
             intentBuilder = {
-                it.putExtra(
-                    "TARGET_USER",
-                    UserProfile(
-                        uid = "test_partner_walkthrough",
-                        view_username = "Test Partner",
-                        save_username = "test_partner"
-                    )
-                )
+                it.putExtra("TARGET_USER", UserProfile(uid = "test_partner_walkthrough", view_username = "Test Partner", save_username = "test_partner"))
             }
-        ) { _, act ->
-            InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                val edits = mutableListOf<EditText>()
-                fun findEdits(v: View) {
-                    if (v is EditText) edits.add(v)
-                    else if (v is ViewGroup) for (i in 0 until v.childCount) findEdits(v.getChildAt(i))
+        ) { act ->
+            if (act != null) {
+                runOnMainTimed {
+                    val edits = mutableListOf<EditText>()
+                    fun findEdits(v: View) {
+                        if (v is EditText) edits.add(v)
+                        else if (v is ViewGroup) for (i in 0 until v.childCount) findEdits(v.getChildAt(i))
+                    }
+                    findEdits(act.findViewById(android.R.id.content))
+                    edits.firstOrNull()?.apply {
+                        setText("Test-Nachricht (nicht gesendet)")
+                        requestFocus()
+                    }
                 }
-                findEdits(act.findViewById(android.R.id.content))
-                edits.firstOrNull()?.apply {
-                    setText("Test-Nachricht (nicht gesendet)")
-                    requestFocus()
-                }
+                pause(600L)
+                capture("08_Nachrichten", "Nachrichten", "Direkt-Chat-Eingabe", "Ausgefuellt-Nicht-Gesendet", "Mitglied", "Nachrichten -> Direkt-Chat -> Eingabe", act)
             }
-            settle(600L)
-            capture("08_Nachrichten", "Nachrichten", "Direkt-Chat-Eingabe", "Ausgefuellt-Nicht-Gesendet", "Mitglied", "Nachrichten -> Direkt-Chat -> Eingabe", act)
         }
         launchAndCapture<GroupChatActivity>(
             "08_Nachrichten", "Gruppen", "Gruppen-Chat-Test", "Leer", "Mitglied",
@@ -751,40 +720,18 @@ class MemberAppWalkthroughTest {
                 it.putExtra("target_name", "Test Partner")
             }
         )
-        launchAndCapture<StudiosActivity>(
-            "11_Studios_CheckIn", "Studios", "Studios-Liste", "Geladen", "Mitglied",
-            "Home -> Studios"
-        )
-        launchAndCapture<StudioMapActivity>(
-            "11_Studios_CheckIn", "Studios", "Studio-Karte", "Geladen", "Mitglied",
-            "Studios -> Karte"
-        )
-        launchAndCapture<CheckInHistoryActivity>(
-            "11_Studios_CheckIn", "Studios", "Check-In-Verlauf", "Leer", "Mitglied",
-            "Home -> Check-In -> Verlauf"
-        )
-        launchAndCapture<OwnMembershipDetailsActivity>(
-            "12_Profil_BitMe", "Profil", "Mitgliedschaft-Details", "Geladen", "Mitglied",
-            "Profil -> Mitgliedschaft"
-        )
-        launchAndCapture<BitMeEditorActivity>(
-            "12_Profil_BitMe", "Profilbild-und-BitMe", "BitMe-Editor", "Geladen", "Mitglied",
-            "Home -> Profilbild -> BitMe bearbeiten"
-        )
-        launchAndCapture<VoucherActivity>(
-            "09_Einstellungen", "Einstellungen", "Mein-Gutschein", "Leer", "Mitglied",
-            "Menue -> Mein Gutschein"
-        )
+        launchAndCapture<StudiosActivity>("11_Studios_CheckIn", "Studios", "Studios-Liste", "Geladen", "Mitglied", "Home -> Studios")
+        launchAndCapture<StudioMapActivity>("11_Studios_CheckIn", "Studios", "Studio-Karte", "Geladen", "Mitglied", "Studios -> Karte")
+        launchAndCapture<CheckInHistoryActivity>("11_Studios_CheckIn", "Studios", "Check-In-Verlauf", "Leer", "Mitglied", "Home -> Check-In -> Verlauf")
+        launchAndCapture<OwnMembershipDetailsActivity>("12_Profil_BitMe", "Profil", "Mitgliedschaft-Details", "Geladen", "Mitglied", "Profil -> Mitgliedschaft")
+        launchAndCapture<BitMeEditorActivity>("12_Profil_BitMe", "Profilbild-und-BitMe", "BitMe-Editor", "Geladen", "Mitglied", "Home -> Profilbild -> BitMe bearbeiten")
+        launchAndCapture<VoucherActivity>("09_Einstellungen", "Einstellungen", "Mein-Gutschein", "Leer", "Mitglied", "Menue -> Mein Gutschein")
 
         // =========================================================================
         // 5. ROLLEN-DURCHLAUF (GAST, INTERESSENT, EHEMALIGES MITGLIED)
         // =========================================================================
-        // Rolle: Gast
         seedSyntheticUser(AccountStatus.GUEST, "Test Gast", "test_gast", isMember = false, isGuest = true)
-        launchAndCapture<ProfileActivity>(
-            "14_Rollen_Zustaende", "Home", "Home-Rolle-Gast", "Geladen", "Gast",
-            "Als Gast fortfahren -> Home"
-        ) { _, act ->
+        launchAndCapture<ProfileActivity>("14_Rollen_Zustaende", "Home", "Home-Rolle-Gast", "Geladen", "Gast", "Als Gast fortfahren -> Home") { act ->
             if (clickViewById(act, R.id.navTraining)) {
                 capture("14_Rollen_Zustaende", "Training", "Training-Gast-Sperre", "Gesperrt", "Gast", "Gast -> Training", act)
             }
@@ -793,32 +740,21 @@ class MemberAppWalkthroughTest {
             }
         }
 
-        // Rolle: Interessent
         seedSyntheticUser(AccountStatus.PROSPECT, "Test Interessent", "test_interessent", isMember = false, isGuest = false)
-        launchAndCapture<ProfileActivity>(
-            "14_Rollen_Zustaende", "Home", "Home-Rolle-Interessent", "Geladen", "Interessent",
-            "Interessent -> Home"
-        ) { _, act ->
+        launchAndCapture<ProfileActivity>("14_Rollen_Zustaende", "Home", "Home-Rolle-Interessent", "Geladen", "Interessent", "Interessent -> Home") { act ->
             if (clickViewById(act, R.id.navCommunity)) {
                 capture("14_Rollen_Zustaende", "Community", "Community-Rolle-Interessent", "Geladen", "Interessent", "Interessent -> Community", act)
             }
         }
 
-        // Rolle: Ehemaliges Mitglied
         seedSyntheticUser(AccountStatus.FORMER_MEMBER, "Test Ehemalig", "test_ehemalig", isMember = false, isGuest = false)
-        launchAndCapture<ProfileActivity>(
-            "14_Rollen_Zustaende", "Home", "Home-Rolle-Ehemalig", "Geladen", "Ehemaliges-Mitglied",
-            "Ehemaliges Mitglied -> Home"
-        ) { _, act ->
+        launchAndCapture<ProfileActivity>("14_Rollen_Zustaende", "Home", "Home-Rolle-Ehemalig", "Geladen", "Ehemaliges-Mitglied", "Ehemaliges Mitglied -> Home") { act ->
             if (clickViewById(act, R.id.navCommunity)) {
                 capture("14_Rollen_Zustaende", "Community", "Community-Rolle-Ehemalig", "Geladen", "Ehemaliges-Mitglied", "Ehemaliges Mitglied -> Community", act)
             }
         }
     }
 
-    /**
-     * Aufgabe 5: Kompakter Matrix-Durchlauf fuer weitere Geraetegroessen, 3-Knopf-Navigation & grosse Schrift.
-     */
     private fun runMatrixScreensOnly() {
         val folder = "15_Systemleisten_Groessen"
         clearSyntheticUser()
@@ -831,18 +767,18 @@ class MemberAppWalkthroughTest {
         launchAndCapture<ProfileActivity>(
             folder, "Home", "Home-$profileTag", "Matrix-$navModeLabel-$fontScaleLabel", "Mitglied",
             "Matrix ($profileTag) -> Home"
-        ) { _, act ->
+        ) { act ->
             if (clickViewById(act, R.id.navCommunity)) {
-                settle(700L)
+                pause(700L)
                 capture(folder, "Community", "Community-$profileTag", "Matrix-$navModeLabel-$fontScaleLabel", "Mitglied", "Matrix ($profileTag) -> Community", act)
                 if (clickUiByRes("navExpCreate")) {
                     capture(folder, "Community", "Plus-Menue-$profileTag", "Matrix-$navModeLabel-$fontScaleLabel", "Mitglied", "Matrix ($profileTag) -> Community Plus-Menue", act)
                     device.pressBack()
-                    settle(400L)
+                    pause(400L)
                 }
             }
             if (clickViewById(act, R.id.navKiCoach)) {
-                settle(600L)
+                pause(600L)
                 capture(folder, "CrownBot", "CrownBot-$profileTag", "Matrix-$navModeLabel-$fontScaleLabel", "Mitglied", "Matrix ($profileTag) -> CrownBot", act)
             }
         }
@@ -857,10 +793,7 @@ class MemberAppWalkthroughTest {
             folder, "Nachrichten", "Direkt-Chat-$profileTag", "Matrix-$navModeLabel-$fontScaleLabel", "Mitglied",
             "Matrix ($profileTag) -> Direkt-Chat",
             intentBuilder = {
-                it.putExtra(
-                    "TARGET_USER",
-                    UserProfile(uid = "test_partner_walkthrough", view_username = "Test Partner", save_username = "test_partner")
-                )
+                it.putExtra("TARGET_USER", UserProfile(uid = "test_partner_walkthrough", view_username = "Test Partner", save_username = "test_partner"))
             }
         )
     }

@@ -70,7 +70,7 @@ jobs:
           disk-size: 4096M
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          disable-animations: false
+          disable-animations: true
           script: bash scripts/run-member-app-screenshots.sh build/member-app-screenshots "${{ steps.meta.outputs.build_label }}"
 
       - name: Summary of Captured Screenshots

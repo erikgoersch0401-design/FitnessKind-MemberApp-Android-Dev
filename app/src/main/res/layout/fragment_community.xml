@@ -80,7 +80,8 @@
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/llCommunitySearchBar"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
             android:layout_marginTop="10dp"
             app:cardBackgroundColor="?attr/surface_bg"
             app:cardCornerRadius="22dp"
@@ -93,7 +94,8 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="44dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="12dp"
@@ -112,7 +114,8 @@
                 <EditText
                     android:id="@+id/etCommunitySearch"
                     android:layout_width="0dp"
-                    android:layout_height="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="40dp"
                     android:layout_weight="1"
                     android:background="@android:color/transparent"
                     android:hint="Mitglieder &amp; Community suchen..."
@@ -120,6 +123,7 @@
                     android:inputType="text"
                     android:maxLines="1"
                     android:paddingHorizontal="6dp"
+                    android:paddingVertical="8dp"
                     android:singleLine="true"
                     android:textColor="?attr/text_primary"
                     android:textColorHint="?attr/text_secondary"
@@ -852,11 +856,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="6dp"
+        android:layout_marginTop="48dp"
+        android:layout_marginBottom="12dp"
         android:clipChildren="false"
         android:clipToPadding="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent">
+        app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader"
+        app:layout_constraintVertical_bias="0.52">
 
         <!-- Schwebende Experience Bar links mittig am Bildschirmrand: [Feed | Moments | Map | (+) | Nachrichten | Mein Bereich] -->
         <com.google.android.material.card.MaterialCardView

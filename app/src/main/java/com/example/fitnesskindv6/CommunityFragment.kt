@@ -159,6 +159,11 @@ class CommunityFragment : Fragment() {
     private lateinit var btnPlusMenuPost: View
     private lateinit var btnPlusMenuStory: View
     private var isPlusUpMenuOpen: Boolean = false
+    private val plusMenuBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            closePlusUpMenu()
+        }
+    }
     private var currentUserIsStaffOrAdmin: Boolean = false
     private var headerCloudPhotoUrl: String = ""
     private var headerCloudBitMeUrl: String = ""
@@ -439,6 +444,7 @@ class CommunityFragment : Fragment() {
         }
         navExpCreate.setOnClickListener { togglePlusUpMenu() }
         plusMenuBackdrop.setOnClickListener { closePlusUpMenu() }
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, plusMenuBackCallback)
         btnPlusMenuIronSoul.setOnClickListener {
             closePlusUpMenu()
             if (currentUserIsStaffOrAdmin) {
@@ -670,6 +676,7 @@ class CommunityFragment : Fragment() {
 
     private fun openPlusUpMenu() {
         isPlusUpMenuOpen = true
+        plusMenuBackCallback.isEnabled = true
         val showIronSoul = !currentUserIsStaffOrAdmin
         btnPlusMenuIronSoul.visibility = if (showIronSoul) View.VISIBLE else View.GONE
         vPlusMenuIronSoulDivider.visibility = if (showIronSoul) View.VISIBLE else View.GONE
@@ -683,6 +690,7 @@ class CommunityFragment : Fragment() {
     private fun closePlusUpMenu() {
         if (!isPlusUpMenuOpen) return
         isPlusUpMenuOpen = false
+        plusMenuBackCallback.isEnabled = false
         plusMenuBackdrop.visibility = View.GONE
         cardExpPlusUpMenu.visibility = View.GONE
     }

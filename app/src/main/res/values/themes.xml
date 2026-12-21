@@ -7,6 +7,7 @@
         <item name="android:statusBarColor">?attr/hotbar_bg</item>
         <item name="android:navigationBarColor">?attr/hotbar_bg</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
 
         <!-- Standard Material 3 Colors -->
         <item name="colorPrimary">?attr/accent_color</item>

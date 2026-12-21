@@ -119,13 +119,13 @@ class VoucherActivity : AppCompatActivity() {
         btnTabValid.isSelected = !showExpired
         btnTabExpired.isSelected = showExpired
 
-        val activeColor = android.graphics.Color.WHITE
-        val inactiveColor = android.graphics.Color.WHITE
+        val activeColor = ThemeHelper.getColorFromAttr(this, R.attr.text_primary)
+        val inactiveColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
 
-        btnTabValid.setTextColor(activeColor)
+        btnTabValid.setTextColor(if (!showExpired) activeColor else inactiveColor)
         btnTabValid.setTypeface(null, if (!showExpired) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-        
-        btnTabExpired.setTextColor(activeColor)
+
+        btnTabExpired.setTextColor(if (showExpired) activeColor else inactiveColor)
         btnTabExpired.setTypeface(null, if (showExpired) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
     }
 

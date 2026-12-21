@@ -77,12 +77,45 @@ class MemberAppWalkthroughTest {
         navModeLabel = args.getString("navMode") ?: "Gestensteuerung"
         fontScaleLabel = args.getString("fontScale") ?: "1.0x"
 
+        // Standard-Design (FitnessKind Dark Mode) sauber fuer frischen Erststart pruefen
+        appContext.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
         val baseDir = appContext.getExternalFilesDir(null) ?: appContext.filesDir
         outDir = File(baseDir, "walkthrough_screenshots/$profileTag")
         if (outDir.exists()) outDir.deleteRecursively()
         outDir.mkdirs()
         logFile = File(outDir, "walkthrough_log.jsonl")
         Log.i(TAG, "START profile=$profileTag mode=$runMode build=$buildLabel out=${outDir.absolutePath}")
+    }
+
+    private fun ensureSyntheticPlaceholderImageUri(): String {
+        val file = File(appContext.cacheDir, "fk_test_post_placeholder.png")
+        if (!file.exists() || file.length() == 0L) {
+            val bmp = android.graphics.Bitmap.createBitmap(320, 320, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.drawColor(android.graphics.Color.parseColor("#16181E"))
+            val borderPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.parseColor("#C8102E")
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = 10f
+            }
+            canvas.drawRect(12f, 12f, 308f, 308f, borderPaint)
+            val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+                textSize = 26f
+                textAlign = android.graphics.Paint.Align.CENTER
+                isFakeBoldText = true
+            }
+            canvas.drawText("TEST-BILD", 160f, 152f, textPaint)
+            textPaint.textSize = 18f
+            textPaint.color = android.graphics.Color.parseColor("#B0B5C0")
+            canvas.drawText("Synthetischer Platzhalter", 160f, 186f, textPaint)
+            file.outputStream().use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, out)
+            }
+            bmp.recycle()
+        }
+        return android.net.Uri.fromFile(file).toString()
     }
 
     @After
@@ -463,7 +496,8 @@ class MemberAppWalkthroughTest {
             screenName = "Startbildschirm",
             stateName = "Geladen",
             roleName = "Gast",
-            clickPath = "App-Start -> Startbildschirm"
+            clickPath = "App-Start -> Startbildschirm",
+            waitMs = 2000L
         ) { act ->
             if (clickViewById(act, R.id.tvHilfe)) {
                 capture("13_Hilfe_Rechtstexte", "Hilfe", "Hilfe-und-Rechtliches", "Geoeffnet", "Gast", "Start -> Hilfe & Informationen", act)
@@ -705,7 +739,18 @@ class MemberAppWalkthroughTest {
         launchAndCapture<TrainingCalendarActivity>("02_Training", "Training", "Trainingskalender", "Geladen", "Mitglied", "Training -> Historie -> Kalender")
         launchAndCapture<VitalwerteActivity>("02_Training", "Training", "Vitalwerte", "Geladen", "Mitglied", "Training -> Vitalwerte")
         launchAndCapture<CommunityMapActivity>("04_Community-Map", "Community-Map", "Community-Map-Ansicht", "Geladen", "Mitglied", "Community -> Community Map (C.Map)", waitMs = 1500L)
-        launchAndCapture<ExperiencePostComposeActivity>("03_Community", "Community", "Beitrag-Erstellen", "Leer", "Mitglied", "Community -> Plus -> Beitrag / Moment erstellen")
+        launchAndCapture<ExperiencePostComposeActivity>(
+            "03_Community", "Community", "Beitrag-Erstellen", "Geladen-Testbild", "Mitglied",
+            "Community -> Plus -> Beitrag / Moment erstellen",
+            intentBuilder = {
+                it.putExtra("MEDIA_URI", ensureSyntheticPlaceholderImageUri())
+                it.putExtra("MEDIA_MIME", "image/png")
+                it.putExtra("EXPERIENCE_MEDIA_KIND", "image")
+                it.putExtra("AUTHOR_UID", "test_member_uid")
+                it.putExtra("AUTHOR_NAME", "Test Mitglied")
+                it.putExtra("DEFAULT_STUDIO", "Test-Studio")
+            }
+        )
         launchAndCapture<MessagesActivity>("08_Nachrichten", "Nachrichten", "Nachrichten-und-Freunde", "Geladen", "Mitglied", "Community -> Nachrichten")
         launchAndCapture<DirectChatActivity>(
             "08_Nachrichten", "Nachrichten", "Direkt-Chat-Test", "Leer-Mit-Tastatur", "Mitglied",

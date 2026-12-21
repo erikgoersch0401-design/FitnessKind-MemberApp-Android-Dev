@@ -68,7 +68,26 @@ object SystemBarInsetsHelper {
         val bottom: Int
     )
 
+    private val ALWAYS_DARK_HEADER_ACTIVITIES = setOf(
+        "IronSoulActivity",
+        "BitMeEditorActivity",
+        "CommunityMapActivity",
+        "ExperiencePostComposeActivity",
+        "ChatImageViewerActivity",
+        "MediaPreviewActivity"
+    )
+
+    fun syncSystemBarAppearance(activity: Activity) {
+        val window = activity.window ?: return
+        val decor = window.decorView ?: return
+        val isDark = ThemeHelper.isDarkMode(activity) || activity.javaClass.simpleName in ALWAYS_DARK_HEADER_ACTIVITIES
+        val controller = WindowCompat.getInsetsController(window, decor)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+    }
+
     fun applySafeSystemInsetsIfNeeded(activity: Activity) {
+        syncSystemBarAppearance(activity)
         val simpleName = activity.javaClass.simpleName
         if (simpleName in CUSTOM_INSET_ACTIVITIES) return
         applySafeSystemInsets(activity, includeIme = simpleName != "MainActivity")

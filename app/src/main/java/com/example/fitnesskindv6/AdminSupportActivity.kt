@@ -87,8 +87,10 @@ class AdminSupportActivity : AppCompatActivity() {
         btnTabMembers.isSelected = !isInteressenten
         btnTabInteressenten.isSelected = isInteressenten
 
-        btnTabMembers.setTextColor(android.graphics.Color.WHITE)
-        btnTabInteressenten.setTextColor(android.graphics.Color.WHITE)
+        val activeColor = ThemeHelper.getColorFromAttr(this, R.attr.text_primary)
+        val inactiveColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+        btnTabMembers.setTextColor(if (!isInteressenten) activeColor else inactiveColor)
+        btnTabInteressenten.setTextColor(if (isInteressenten) activeColor else inactiveColor)
         btnTabMembers.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
         btnTabInteressenten.setBackgroundResource(R.drawable.bg_tab_bubble_grey)
 

@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Dark Theme (Schatten-Modus) -->
+    <!-- Dark Theme (Schatten-Modus – FitnessKind Standard) -->
     <style name="Theme.FitnessKindV6" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:statusBarColor">?attr/hotbar_bg</item>
         <item name="android:navigationBarColor">?attr/hotbar_bg</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
 
         <!-- Standard Material 3 Colors mapped to our custom attributes -->
+        <item name="colorPrimary">?attr/accent_color</item>
+        <item name="colorSecondary">?attr/text_secondary</item>
+        <item name="colorTertiary">?attr/selected_red</item>
         <item name="android:windowBackground">?attr/app_bg</item>
         <item name="colorSurface">?attr/surface_bg</item>
         <item name="colorOnSurface">?attr/text_primary</item>
+        <item name="colorSurfaceContainer">?attr/hotbar_bg</item>
 
         <!-- Custom Attributes Mapping (Dark Mode values) -->
         <item name="app_bg">@color/black</item>
@@ -18,7 +23,7 @@
         <item name="hotbar_bg">@color/black</item>
         <item name="card_bg">#252525</item>
         <item name="text_primary">@color/white</item>
-        <item name="text_secondary">@color/button_grey</item>
+        <item name="text_secondary">#B0B5C0</item>
         <item name="divider_color">#333333</item>
         <item name="icon_tint">@color/white</item>
         <item name="accent_color">@color/active_green</item>
@@ -42,8 +47,9 @@
 
         <!-- Component Styles -->
         <item name="materialButtonStyle">@style/AppButton.Standard</item>
-        <item name="switchStyle">@style/AppSwitch</item>
+        <item name="materialSwitchStyle">@style/AppSwitch</item>
         <item name="bottomSheetDialogTheme">@style/CustomBottomSheetDialogTheme</item>
+        <item name="editTextStyle">@style/AppEditText</item>
 
         <!-- Regel: Textfelder in Dark Mode -->
         <item name="edit_text_bg">#252525</item>
@@ -56,8 +62,16 @@
         <item name="bottomSheetStyle">@style/CustomBottomSheetStyle</item>
 
         <!-- Custom Attributes for BottomSheet in Dark Mode -->
+        <item name="app_bg">@color/black</item>
+        <item name="surface_bg">#1A1A1A</item>
+        <item name="hotbar_bg">@color/black</item>
+        <item name="card_bg">#252525</item>
         <item name="text_primary">@color/white</item>
-        <item name="text_secondary">@color/button_grey</item>
+        <item name="text_secondary">#B0B5C0</item>
+        <item name="icon_tint">@color/white</item>
+        <item name="selected_red">@color/selected_red</item>
+        <item name="active_green">@color/active_green</item>
+        <item name="button_grey">@color/button_grey</item>
         <item name="edit_text_bg">#252525</item>
         <item name="edit_text_color">@color/white</item>
         <item name="divider_color">#333333</item>

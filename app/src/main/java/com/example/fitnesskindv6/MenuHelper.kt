@@ -1510,8 +1510,7 @@ object MenuHelper {
             val btnSave = view.findViewById<Button>(R.id.btn_save_theme)
             val btnClose = view.findViewById<ImageButton>(R.id.btn_close_appearance)
 
-            val sharedPrefs = activity.getSharedPreferences("theme_prefs", Context.MODE_PRIVATE)
-            val currentTheme = sharedPrefs.getString("selected_theme", ThemeHelper.MODE_SYSTEM)
+            val currentTheme = ThemeHelper.getSelectedTheme(activity)
 
             when (currentTheme) {
                 ThemeHelper.MODE_LIGHT -> rgTheme.check(R.id.rb_light)

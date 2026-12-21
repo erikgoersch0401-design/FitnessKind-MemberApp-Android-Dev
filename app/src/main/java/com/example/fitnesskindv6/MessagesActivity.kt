@@ -137,11 +137,13 @@ class MessagesActivity : AppCompatActivity() {
                 val isGroups = tab == "Gruppen"
                 isGroupsTab = isGroups
                 
+                val activeTabColor = ThemeHelper.getColorFromAttr(this@MessagesActivity, R.attr.text_primary)
+                val inactiveTabColor = ThemeHelper.getColorFromAttr(this@MessagesActivity, R.attr.text_secondary)
                 val tabs = listOf(btnTabChats, btnTabGroups)
                 tabs.forEach { btn ->
                     val isSelected = btn.text.toString() == tab
                     btn.isSelected = isSelected
-                    btn.setTextColor(android.graphics.Color.WHITE)
+                    btn.setTextColor(if (isSelected) activeTabColor else inactiveTabColor)
                     btn.setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
                 }
 

@@ -86,7 +86,7 @@
                 android:background="@drawable/bg_tab_bubble_grey"
                 android:text="Chats"
                 android:textAllCaps="false"
-                android:textColor="@android:color/white"
+                android:textColor="?attr/text_primary"
                 android:textStyle="bold"
                 app:backgroundTint="@null" />
 
@@ -99,7 +99,7 @@
                 android:background="@drawable/bg_tab_bubble_grey"
                 android:text="Gruppen"
                 android:textAllCaps="false"
-                android:textColor="@android:color/white"
+                android:textColor="?attr/text_secondary"
                 app:backgroundTint="@null" />
 
         </LinearLayout>

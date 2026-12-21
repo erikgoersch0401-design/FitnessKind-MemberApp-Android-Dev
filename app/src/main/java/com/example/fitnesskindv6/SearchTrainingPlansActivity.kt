@@ -79,10 +79,12 @@ class SearchTrainingPlansActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             selectedCategory.collect { selected ->
+                val activeColor = ThemeHelper.getColorFromAttr(this@SearchTrainingPlansActivity, R.attr.text_primary)
+                val inactiveColor = ThemeHelper.getColorFromAttr(this@SearchTrainingPlansActivity, R.attr.text_secondary)
                 categoryButtons.forEach { btn ->
                     val isSelected = btn.text.toString() == selected
                     btn.isSelected = isSelected
-                    btn.setTextColor(android.graphics.Color.WHITE)
+                    btn.setTextColor(if (isSelected) activeColor else inactiveColor)
                     if (isSelected) {
                         btn.setTypeface(null, android.graphics.Typeface.BOLD)
                     } else {

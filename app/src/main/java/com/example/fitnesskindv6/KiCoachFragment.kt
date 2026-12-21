@@ -639,7 +639,7 @@ class KiCoachFragment : Fragment() {
         )
         val checkedIdx = keys.indexOf(currentResponseStyle).coerceAtLeast(0)
         AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
-            .setTitle("Crownbot Antwortstil")
+            .setTitle("CrownBot Antwortstil")
             .setSingleChoiceItems(labels, checkedIdx) { dlg, which ->
                 currentResponseStyle = keys[which]
                 prefs.edit().putString("response_style", currentResponseStyle).apply()
@@ -654,7 +654,7 @@ class KiCoachFragment : Fragment() {
     private fun showClearAllHistoryDialog() {
         AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
             .setTitle("Gesamten Verlauf löschen?")
-            .setMessage("Alle gespeicherten Crownbot-Chats auf diesem Gerät werden unwiderruflich entfernt.")
+            .setMessage("Alle gespeicherten CrownBot-Chats auf diesem Gerät werden unwiderruflich entfernt.")
             .setPositiveButton("Alle löschen") { _, _ ->
                 lifecycleScope.launch {
                     val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
@@ -856,11 +856,11 @@ class KiCoachFragment : Fragment() {
             if (activeSessionId == -1L) {
                 val rawTitle = when {
                     msg.text.isNotBlank() -> msg.text.trim()
-                    msg.audioUrl.isNotBlank() -> "🎤 Sprachnachricht"
-                    msg.mediaMime == "application/pdf" -> "📄 PDF-Analyse"
-                    msg.mediaMime.startsWith("video/") -> "🎬 Video-Analyse"
-                    msg.imageUris.isNotEmpty() -> "📷 Bild-Analyse"
-                    else -> "Crownbot Chat"
+                    msg.audioUrl.isNotBlank() -> "Sprachnachricht"
+                    msg.mediaMime == "application/pdf" -> "PDF-Analyse"
+                    msg.mediaMime.startsWith("video/") -> "Video-Analyse"
+                    msg.imageUris.isNotEmpty() -> "Bild-Analyse"
+                    else -> "CrownBot Chat"
                 }
                 val title = if (rawTitle.length > 36) rawTitle.take(36) + "…" else rawTitle
                 activeSessionId = db.chatDao().insertSession(ChatSessionEntity(userId = user.id, title = title))

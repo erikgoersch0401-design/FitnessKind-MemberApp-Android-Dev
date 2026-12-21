@@ -11,15 +11,19 @@ object ThemeHelper {
     const val MODE_LIGHT = "light"
     const val MODE_DARK = "dark"
     const val MODE_SYSTEM = "system"
+    const val DEFAULT_MODE = MODE_DARK
+
+    fun getSelectedTheme(context: Context): String {
+        val sharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return sharedPreferences.getString(KEY_THEME, DEFAULT_MODE) ?: DEFAULT_MODE
+    }
 
     /**
      * Wendet den gespeicherten Theme-Modus global an.
      * Sollte in Application.onCreate() und vor setContentView() in Activities aufgerufen werden.
      */
     fun applyTheme(context: Context) {
-        val sharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val themeMode = sharedPreferences.getString(KEY_THEME, MODE_SYSTEM) ?: MODE_SYSTEM
-        applyThemeLogic(themeMode)
+        applyThemeLogic(getSelectedTheme(context))
     }
 
     /**
@@ -43,8 +47,7 @@ object ThemeHelper {
      * Gibt zurück, ob der Dark Mode aktuell aktiv ist (auch bei System-Einstellung).
      */
     fun isDarkMode(context: Context): Boolean {
-        val sharedPreferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val themeMode = sharedPreferences.getString(KEY_THEME, MODE_SYSTEM)
+        val themeMode = getSelectedTheme(context)
         return when (themeMode) {
             MODE_DARK -> true
             MODE_LIGHT -> false

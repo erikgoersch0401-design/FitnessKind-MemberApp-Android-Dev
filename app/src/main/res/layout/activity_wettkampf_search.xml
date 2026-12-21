@@ -61,9 +61,9 @@
             android:layout_weight="1"
             android:layout_marginEnd="6dp"
             android:background="@drawable/bg_tab_bubble_grey"
-            android:text="Wettkämpfe"
+            android:text="Challenges"
             android:textAllCaps="false"
-            android:textColor="@android:color/white"
+            android:textColor="?attr/text_primary"
             android:textStyle="bold"
             app:backgroundTint="@null" />
 

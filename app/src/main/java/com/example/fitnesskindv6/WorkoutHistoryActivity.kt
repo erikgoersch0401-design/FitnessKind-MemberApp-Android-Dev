@@ -105,8 +105,10 @@ class WorkoutHistoryActivity : AppCompatActivity() {
         btnTabCheckIn.isSelected = isCheckIn
         btnTabTraining.isSelected = !isCheckIn
 
-        btnTabCheckIn.setTextColor(android.graphics.Color.WHITE)
-        btnTabTraining.setTextColor(android.graphics.Color.WHITE)
+        val activeColor = ThemeHelper.getColorFromAttr(this, R.attr.text_primary)
+        val inactiveColor = ThemeHelper.getColorFromAttr(this, R.attr.text_secondary)
+        btnTabCheckIn.setTextColor(if (isCheckIn) activeColor else inactiveColor)
+        btnTabTraining.setTextColor(if (!isCheckIn) activeColor else inactiveColor)
 
         btnTabCheckIn.setTypeface(null, if (isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         btnTabTraining.setTypeface(null, if (!isCheckIn) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)

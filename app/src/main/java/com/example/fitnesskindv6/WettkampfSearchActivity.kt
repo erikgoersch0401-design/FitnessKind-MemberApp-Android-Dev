@@ -70,8 +70,8 @@ class WettkampfSearchActivity : AppCompatActivity() {
         active.setTypeface(null, Typeface.BOLD)
         inactive.setTypeface(null, Typeface.NORMAL)
 
-        active.setTextColor(Color.WHITE)
-        inactive.setTextColor(Color.WHITE)
+        active.setTextColor(ThemeHelper.getColorFromAttr(this, R.attr.text_primary))
+        inactive.setTextColor(ThemeHelper.getColorFromAttr(this, R.attr.text_secondary))
 
         active.alpha = 1.0f
         inactive.alpha = 1.0f

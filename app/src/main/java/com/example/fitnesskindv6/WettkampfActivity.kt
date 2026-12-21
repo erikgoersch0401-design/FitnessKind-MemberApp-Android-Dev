@@ -42,7 +42,7 @@ class WettkampfActivity : AppCompatActivity() {
         val btnKurse = findViewById<Button>(R.id.btnTabKurse)
 
         // Initialer Zustand
-        btnWettkaempfe.isSelected = true
+        updateTabUI(btnWettkaempfe, btnKurse)
 
         btnWettkaempfe.setOnClickListener {
             isChallengeMode = true
@@ -71,8 +71,8 @@ class WettkampfActivity : AppCompatActivity() {
         active.setTypeface(null, android.graphics.Typeface.BOLD)
         inactive.setTypeface(null, android.graphics.Typeface.NORMAL)
 
-        active.setTextColor(android.graphics.Color.WHITE)
-        inactive.setTextColor(android.graphics.Color.WHITE)
+        active.setTextColor(ThemeHelper.getColorFromAttr(this, R.attr.text_primary))
+        inactive.setTextColor(ThemeHelper.getColorFromAttr(this, R.attr.text_secondary))
     }
 
     private fun observeSubscribedData() {

@@ -1,0 +1,84 @@
+name: Member App (Android) Automated Click & Screenshot Walkthrough
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_label:
+        description: 'Build-Bezeichnung fuer Dateinamen (z. B. Build-20)'
+        required: false
+        default: ''
+
+jobs:
+  android-screenshot-walkthrough:
+    name: Automated Android Emulator Click-Through & Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout Member App (Android)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Determine Build Label
+        id: meta
+        run: |
+          if [ -n "${{ github.event.inputs.build_label }}" ]; then
+            BL="${{ github.event.inputs.build_label }}"
+          else
+            LATEST_CODE=$(gh release list --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null | grep -oE '[0-9]+$' || echo "19")
+            BL="Build-${LATEST_CODE}"
+          fi
+          echo "build_label=$BL" >> "$GITHUB_OUTPUT"
+          echo "Using build_label=$BL"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pre-compile Debug APK & AndroidTest APK
+        run: |
+          chmod +x gradlew scripts/run-member-app-screenshots.sh
+          ./gradlew :app:assembleDirectDebug :app:assembleDirectDebugAndroidTest --no-daemon
+
+      - name: Run Complete Walkthrough on Hardware-Accelerated Android Emulator (API 35)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 3072M
+          heap-size: 1024M
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: bash scripts/run-member-app-screenshots.sh build/member-app-screenshots "${{ steps.meta.outputs.build_label }}"
+
+      - name: Summary of Captured Screenshots
+        if: always()
+        run: |
+          echo "=== Captured PNGs ==="
+          find build/member-app-screenshots -name "*.png" | sort
+          echo "=== Total PNG count ==="
+          find build/member-app-screenshots -name "*.png" | wc -l
+          echo "=== Log lines ==="
+          cat build/member-app-screenshots/*/walkthrough_log.jsonl 2>/dev/null | wc -l || true
+
+      - name: Upload Member App (Android) Screenshots Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: member-app-android-screenshots
+          path: build/member-app-screenshots
+          retention-days: 30

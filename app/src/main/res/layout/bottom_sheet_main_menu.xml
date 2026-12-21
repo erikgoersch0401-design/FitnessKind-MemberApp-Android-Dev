@@ -145,7 +145,7 @@
         android:focusable="true"
         android:paddingVertical="14dp"
         android:paddingHorizontal="4dp"
-        android:text="Map"
+        android:text="Community Map (C.Map)"
         android:textColor="?attr/text_primary"
         android:textSize="18sp" />
 

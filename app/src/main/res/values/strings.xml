@@ -90,7 +90,7 @@
     <string name="notification_friend_checkin_body">%1$s hat soeben in %2$s das Studio betreten.</string>
 
     <string name="notification_crownbot_title">Status-Meldung</string>
-    <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die Crownbot Status-Meldung.</string>
+    <string name="notification_crownbot_desc">Steuert Benachrichtigungen für die CrownBot Status-Meldung.</string>
     <string name="notification_app_updates_title">App-Updates</string>
     <string name="notification_app_updates_desc">Benachrichtigt dich automatisch, sobald ein neues FitnessKind-App-Update verfügbar ist.</string>
 
@@ -105,7 +105,7 @@
     <string name="security_training_data_title">Trainings-Daten</string>
     <string name="security_training_data_desc">Steuert ob Trainings-Daten gesendet werden dürfen.</string>
     <string name="security_ai_safety_title">Sicherheits-Meldung</string>
-    <string name="security_ai_safety_desc">Steuert ob Crownbot Sicherheits-Meldungen gesendet werden dürfen.</string>
+    <string name="security_ai_safety_desc">Steuert ob CrownBot Sicherheits-Meldungen gesendet werden dürfen.</string>
 
     <string name="info_agb_title">Allgemeine Geschäftsbedingungen</string>
     <string name="info_agb_content">Allgemeine Geschäftsbedingungen (AGB) liegen noch nicht vor – bitte an das Studio wenden.</string>
@@ -332,7 +332,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_training">Training</string>
     <string name="nav_community">Community</string>
-    <string name="nav_ki_coach">Crownbot</string>
+    <string name="nav_ki_coach">CrownBot</string>
 
     <!-- Register Activity -->
     <string name="register_step_format">Schritt %1$d / %2$d</string>

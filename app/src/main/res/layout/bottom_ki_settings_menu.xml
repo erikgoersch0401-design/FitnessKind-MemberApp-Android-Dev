@@ -20,7 +20,7 @@
             android:layout_marginStart="40dp"
             android:layout_marginEnd="40dp"
             android:gravity="center"
-            android:text="Crownbot Einstellungen"
+            android:text="CrownBot Einstellungen"
             android:textColor="?attr/text_primary"
             android:textSize="20sp"
             android:textStyle="bold"

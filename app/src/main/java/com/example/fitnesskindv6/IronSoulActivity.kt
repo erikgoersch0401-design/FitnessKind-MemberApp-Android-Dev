@@ -72,6 +72,7 @@ class IronSoulActivity : AppCompatActivity() {
         const val LEGACY_EMPTY_STATE_BODY: String =
             "Es gibt derzeit keine weiteren passenden, freiwillig aktivierten Profile für deine Filter. Wir zeigen niemals erfundene Beispiel-Karten."
         const val LEGACY_EMPTY_STATE_BUTTON: String = "Aktualisieren"
+        const val EXTRA_TEST_PREVIEW_EMPTY: String = "EXTRA_TEST_PREVIEW_EMPTY"
     }
 
     private var currentState: IronSoulApiClient.IronSoulStateResponse? = null
@@ -106,11 +107,53 @@ class IronSoulActivity : AppCompatActivity() {
         ThemeHelper.applyTheme(this)
         super.onCreate(savedInstanceState)
         buildRootShell()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TEST_PREVIEW_EMPTY, false)) {
+            currentState = IronSoulApiClient.IronSoulStateResponse(
+                ok = true,
+                enabled = true,
+                dailySuperlikeLimit = 1,
+                eligible = true,
+                eligibilityCode = "eligible",
+                eligibilityReasonGerman = "",
+                ageVerificationMode = "dob_verified",
+                hasValidBio = true,
+                liveBio = "Test-Biografie fuer den automatisierten UI-Durchlauf.",
+                profile = IronSoulApiClient.IronSoulProfileState(
+                    active = true,
+                    paused = false,
+                    suspended = false,
+                    suspendedReason = "",
+                    age18Confirmed = true,
+                    ageVerificationMode = "dob_verified",
+                    filterStudioScope = "all",
+                    filterInterests = emptyList(),
+                    canUndoPass = false,
+                    updatedAtBerlin = "21.12.2026 06:20 MEZ"
+                ),
+                quota = IronSoulApiClient.SuperlikeQuota(
+                    dayKey = "2026-12-21",
+                    used = 0,
+                    limit = 1,
+                    remaining = 1,
+                    resetLabelBerlin = "Morgen 00:00 Uhr MEZ",
+                    source = "Firestore Server-Tageslimit (Test-Vorschau)",
+                    checkedAtBerlin = "21.12.2026 06:20 MEZ"
+                ),
+                matches = emptyList(),
+                checkedAtBerlin = "21.12.2026 06:20 MEZ",
+                source = "Debug UI-Durchlauf"
+            )
+            availableInterests = listOf("Krafttraining", "Laufen", "Hyrox")
+            deckCards.clear()
+            renderCurrentView()
+            return
+        }
         loadStateAndDeck()
     }
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_TEST_PREVIEW_EMPTY, false)) return
         if (currentState != null && !isBusy && !isAnimatingCard) {
             loadStateAndDeck(silent = true)
         }

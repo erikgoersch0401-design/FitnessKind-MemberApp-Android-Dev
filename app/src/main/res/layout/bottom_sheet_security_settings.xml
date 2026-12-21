@@ -321,7 +321,7 @@
                 android:layout_height="wrap_content"
                 android:paddingTop="8dp"
                 android:paddingBottom="4dp"
-                android:text="Crownbot"
+                android:text="CrownBot"
                 android:textColor="?attr/text_secondary"
                 android:textSize="14sp"
                 android:textStyle="bold" />

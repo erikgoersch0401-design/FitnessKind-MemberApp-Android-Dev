@@ -430,10 +430,27 @@ class MemberAppWalkthroughTest {
 
     @Test
     fun runCompleteMemberAppWalkthrough() {
-        if (runMode == "matrix") {
-            runMatrixScreensOnly()
-            return
+        when (runMode) {
+            "matrix" -> {
+                runMatrixScreensOnly()
+                return
+            }
+            "part2" -> {
+                runPart2DetailActivitiesAndRoles()
+                return
+            }
+            "part1" -> {
+                runPart1StartAndMainTabs()
+                return
+            }
+            else -> {
+                runPart1StartAndMainTabs()
+                runPart2DetailActivitiesAndRoles()
+            }
         }
+    }
+
+    private fun runPart1StartAndMainTabs() {
 
         // =========================================================================
         // 1. START, ANMELDUNG, REGISTRIERUNG, BEITRETEN, HILFE & RECHTSTEXTE (GAST)
@@ -626,6 +643,16 @@ class MemberAppWalkthroughTest {
                 }
             }
         }
+    }
+
+    private fun runPart2DetailActivitiesAndRoles() {
+        seedSyntheticUser(
+            roleStatus = AccountStatus.MEMBER,
+            displayName = "Test Mitglied",
+            username = "test_mitglied",
+            isMember = true,
+            isGuest = false
+        )
 
         // =========================================================================
         // 3. IRON SOUL (FEHLERZUSTAND + EHRLICHE WISCHBARE LEER-KARTE + FILTER + MATCHES)

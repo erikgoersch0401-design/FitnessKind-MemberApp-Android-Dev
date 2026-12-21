@@ -393,6 +393,11 @@ class IronSoulActivity : AppCompatActivity() {
             bottomTarget = bodyContainer,
             includeIme = true
         )
+        // Helle Statusleisten-Symbole ueber dem dunklen Iron-Soul-Kopf (auch im hellen App-Design)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
     }
 
     private fun updateTabButtons() {
@@ -1072,10 +1077,11 @@ class IronSoulActivity : AppCompatActivity() {
             )
         }
 
-        // Ruhige neutrale Silhouette im Hintergrund (kein echtes/erfundenes Personenfoto)
+        // Ruhige neutrale Silhouette im Hintergrund (kein echtes/erfundenes Personenfoto, sauber dezent mit 8% Deckkraft)
         root.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_person)
-            setColorFilter(Color.parseColor("#1EFFFFFF"))
+            setColorFilter(Color.WHITE)
+            alpha = 0.08f
             layoutParams = FrameLayout.LayoutParams(dp(190), dp(190), Gravity.CENTER).apply {
                 bottomMargin = dp(42)
             }

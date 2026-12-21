@@ -60,19 +60,22 @@ run_pass() {
   adb logcat -d -s FKWalkthrough:I | tail -n 35 || true
 }
 
-echo "=== 2/4 Pass 1: Schmaler Bildschirm, Gestensteuerung, normale Schrift (Voll-Durchlauf) ==="
+echo "=== 2/5 Pass 1A: Schmaler Bildschirm, Gestensteuerung, 1.0x (Start, Tabs, Menues & Popups) ==="
 adb shell wm size reset || true
 adb shell wm density reset || true
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural 2>/dev/null || true
 sleep 2
-run_pass "narrow_gesture_font10" "full" "Gestensteuerung" "1.0" 300
+run_pass "narrow_gesture_font10_part1" "part1" "Gestensteuerung" "1.0" 240
 
-echo "=== 3/4 Pass 2: Schmaler Bildschirm, 3-Knopf-Navigation, grosse Schrift 1.3x ==="
+echo "=== 3/5 Pass 1B: Schmaler Bildschirm, Gestensteuerung, 1.0x (Iron Soul, Detail-Screens & Rollen) ==="
+run_pass "narrow_gesture_font10_part2" "part2" "Gestensteuerung" "1.0" 360
+
+echo "=== 4/5 Pass 2: Schmaler Bildschirm, 3-Knopf-Navigation, grosse Schrift 1.3x ==="
 adb shell cmd overlay enable com.android.internal.systemui.navbar.threebutton 2>/dev/null || true
 sleep 2
 run_pass "narrow_3btn_font13" "matrix" "3-Knopf-Navigation" "1.3" 150
 
-echo "=== 4/4 Pass 3: Breiter Bildschirm (720dp), Gestensteuerung, normale Schrift ==="
+echo "=== 5/5 Pass 3: Breiter Bildschirm (720dp), Gestensteuerung, normale Schrift ==="
 adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural 2>/dev/null || true
 adb shell wm size 1440x2560 || true
 adb shell wm density 320 || true

@@ -360,6 +360,7 @@ jobs:
           BUILT_BERLIN: ${{ steps.meta.outputs.built_at_berlin }}
 
       - name: Upload Release APK & Play Store AAB Artifacts
+        if: false # Drive-Regel (22.12.2026): Artifact-Upload abgeschaltet (500-MB-Speicher/Kosten vermeiden)
         uses: actions/upload-artifact@v4
         with:
           name: FitnessKind-Release-b${{ steps.meta.outputs.version_code }}

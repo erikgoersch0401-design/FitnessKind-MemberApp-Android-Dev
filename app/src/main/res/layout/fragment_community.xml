@@ -76,70 +76,239 @@
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- 3. Direkt darunter: Vollständige Suchleiste (Eingabe, Löschen, Suchen) -->
+        <!-- 3. Direkt darunter: Horizontale Community-Navigationsleiste [Feed | Moments | Map | (+) | Nachrichten | Suche] -->
         <com.google.android.material.card.MaterialCardView
-            android:id="@+id/llCommunitySearchBar"
+            android:id="@+id/experienceLeftBar"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:minHeight="44dp"
-            android:layout_marginStart="58dp"
             android:layout_marginTop="10dp"
-            app:cardBackgroundColor="?attr/surface_bg"
-            app:cardCornerRadius="22dp"
-            app:cardElevation="0dp"
+            app:cardBackgroundColor="?attr/hotbar_bg"
+            app:cardCornerRadius="26dp"
+            app:cardElevation="4dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@id/cvCommunityHeaderProfile"
-            app:strokeColor="#33888888"
-            app:strokeWidth="1dp">
+            app:strokeColor="?attr/selected_red"
+            app:strokeWidth="1.5dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="44dp"
+                android:layout_height="52dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="12dp"
-                android:paddingEnd="6dp">
+                android:paddingHorizontal="6dp">
 
-                <ImageButton
-                    android:id="@+id/btnExperienceSearch"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Community durchsuchen"
-                    android:padding="6dp"
-                    android:src="@drawable/ic_search_white"
-                    app:tint="?attr/text_secondary" />
-
-                <EditText
-                    android:id="@+id/etCommunitySearch"
+                <!-- 1: Feed -->
+                <LinearLayout
+                    android:id="@+id/navExpFeed"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:minHeight="40dp"
+                    android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
-                    android:hint="Mitglieder &amp; Community suchen..."
-                    android:imeOptions="actionSearch"
-                    android:inputType="text"
-                    android:maxLines="1"
-                    android:paddingHorizontal="6dp"
-                    android:paddingVertical="8dp"
-                    android:singleLine="true"
-                    android:textColor="?attr/text_primary"
-                    android:textColorHint="?attr/text_secondary"
-                    android:textSize="13.5sp" />
-
-                <ImageButton
-                    android:id="@+id/btnCommunitySearchClear"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
                     android:background="?attr/selectableItemBackgroundBorderless"
-                    android:contentDescription="Suche leeren"
-                    android:padding="7dp"
-                    android:src="@drawable/ic_close"
-                    android:visibility="gone"
-                    app:tint="?attr/text_secondary" />
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivNavExpFeed"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:src="@drawable/ic_exp_feed"
+                        app:tint="?attr/selected_red" />
+
+                    <TextView
+                        android:id="@+id/tvNavExpFeed"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Feed"
+                        android:textColor="?attr/selected_red"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <!-- 2: Moments -->
+                <LinearLayout
+                    android:id="@+id/navExpClips"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivNavExpClips"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:src="@drawable/ic_experience"
+                        app:tint="?attr/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tvNavExpClips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Moments"
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <!-- 3: Map -->
+                <LinearLayout
+                    android:id="@+id/navExpMap"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="Community Map öffnen"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivNavExpMap"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_map_pin"
+                        app:tint="?attr/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tvNavExpMap"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Map"
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <!-- 4: Plus-Button zum Erstellen -->
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/navExpCreate"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:layout_gravity="center"
+                        android:clickable="true"
+                        android:contentDescription="Beitrag erstellen"
+                        android:focusable="true"
+                        android:foreground="?attr/selectableItemBackground"
+                        app:cardBackgroundColor="?attr/surface_bg"
+                        app:cardCornerRadius="19dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="?attr/selected_red"
+                        app:strokeWidth="1.5dp">
+
+                        <ImageView
+                            android:id="@+id/ivNavExpCreate"
+                            android:layout_width="19dp"
+                            android:layout_height="19dp"
+                            android:layout_gravity="center"
+                            android:src="@drawable/ic_exp_add"
+                            app:tint="?attr/text_primary" />
+                    </com.google.android.material.card.MaterialCardView>
+                </FrameLayout>
+
+                <!-- 5: Nachrichten -->
+                <LinearLayout
+                    android:id="@+id/navExpChats"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="Nachrichten öffnen"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <FrameLayout
+                        android:layout_width="32dp"
+                        android:layout_height="20dp">
+
+                        <ImageView
+                            android:id="@+id/ivNavExpChats"
+                            android:layout_width="19dp"
+                            android:layout_height="19dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_send"
+                            app:tint="?attr/text_secondary" />
+
+                        <TextView
+                            android:id="@+id/tvMessageCounter"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_gravity="top|end"
+                            android:background="@drawable/bg_circle_red"
+                            android:gravity="center"
+                            android:text="1"
+                            android:textColor="@android:color/white"
+                            android:textSize="8sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            tools:visibility="visible" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/tvNavExpChats"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Chat"
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="9sp" />
+                </LinearLayout>
+
+                <!-- 6: Mitglieder suchen (Lupe statt Mein Bereich – Profilbild oben führt zu Mein Bereich) -->
+                <LinearLayout
+                    android:id="@+id/navExpSearch"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:contentDescription="Mitglieder &amp; Community suchen"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="vertical">
+
+                    <ImageView
+                        android:id="@+id/ivNavExpSearch"
+                        android:layout_width="19dp"
+                        android:layout_height="19dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search_white"
+                        app:tint="?attr/text_secondary" />
+
+                    <TextView
+                        android:id="@+id/tvNavExpSearch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Suchen"
+                        android:textColor="?attr/text_secondary"
+                        android:textSize="9sp" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
@@ -149,28 +318,28 @@
             android:layout_marginTop="8dp"
             android:background="#22888888"
             app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/llCommunitySearchBar" />
+            app:layout_constraintTop_toBottomOf="@id/experienceLeftBar" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 
-    <!-- Mittelbereich: Horizontales Wischen zwischen Feed, Moments & Mein Bereich + synchronisierte Navigation -->
+    <!-- Mittelbereich: Volle Breite (wie früher mit zugeklapptem Auge), horizontales Wischen bleibt aktiv -->
     <com.example.fitnesskindv6.CommunitySwipeLayout
         android:id="@+id/llExperienceContent"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginStart="68dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader">
 
-        <!-- Kompakte Wisch-Ansichts-Leiste (Feed | Moments | Mein Bereich) – passt sich live beim Swipen & Tippen an -->
+        <!-- Frühere 3er-Tap-Leiste unterhalb der Suche entfernt (Navigation liegt jetzt kompakt oben) -->
         <LinearLayout
             android:id="@+id/llCommunitySwipeTabsWrap"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="?attr/hotbar_bg"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:visibility="gone">
 
             <LinearLayout
                 android:id="@+id/llCommunitySwipeTabs"
@@ -854,307 +1023,7 @@
         </FrameLayout>
     </com.example.fitnesskindv6.CommunitySwipeLayout>
 
-    <!-- Host für die schwebende Experience Left Bar oben links + kleines Ein-/Ausblend-Auge -->
-    <FrameLayout
-        android:id="@+id/flExpLeftBarHost"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="12dp"
-        android:clipChildren="false"
-        android:clipToPadding="false"
-        android:elevation="8dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.0">
-
-        <!-- Schwebende Experience Bar oben links: [Feed | Moments | Map | (+) | Nachrichten | Mein Bereich] -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/experienceLeftBar"
-            android:layout_width="58dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_marginTop="6dp"
-            app:cardBackgroundColor="?attr/hotbar_bg"
-            app:cardCornerRadius="29dp"
-            app:cardElevation="8dp"
-            app:strokeColor="?attr/selected_red"
-            app:strokeWidth="1.5dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:paddingHorizontal="2dp"
-                android:paddingTop="14dp"
-                android:paddingBottom="8dp">
-
-            <!-- Tab 1: Feed (Einzelansicht + Stories) -->
-            <LinearLayout
-                android:id="@+id/navExpFeed"
-                android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:id="@+id/ivNavExpFeed"
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:src="@drawable/ic_exp_feed"
-                    app:tint="?attr/selected_red" />
-
-                <TextView
-                    android:id="@+id/tvNavExpFeed"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Feed"
-                    android:textColor="?attr/selected_red"
-                    android:textSize="8sp" />
-            </LinearLayout>
-
-            <!-- Tab 2: Moments (15er-Mosaik + Stories + 3s-Overlays) -->
-            <LinearLayout
-                android:id="@+id/navExpClips"
-                android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginTop="2dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:id="@+id/ivNavExpClips"
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:src="@drawable/ic_experience"
-                    app:tint="?attr/text_secondary" />
-
-                <TextView
-                    android:id="@+id/tvNavExpClips"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Moments"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="8sp" />
-            </LinearLayout>
-
-            <!-- Stecknadel: Verlinkung zur Community Map unter Moments (oberer Teil) -->
-            <LinearLayout
-                android:id="@+id/navExpMap"
-                android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginTop="2dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="Community Map öffnen"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <ImageView
-                    android:id="@+id/ivNavExpMap"
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:contentDescription="@null"
-                    android:src="@drawable/ic_map_pin"
-                    app:tint="?attr/text_secondary" />
-
-                <TextView
-                    android:id="@+id/tvNavExpMap"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Map"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="8sp" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="30dp"
-                android:layout_height="1dp"
-                android:layout_marginVertical="4dp"
-                android:background="#33888888" />
-
-            <!-- Plus-Button zum Erstellen -->
-            <com.google.android.material.card.MaterialCardView
-                android:id="@+id/navExpCreate"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:clickable="true"
-                android:contentDescription="Beitrag erstellen"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                app:cardBackgroundColor="?attr/surface_bg"
-                app:cardCornerRadius="19dp"
-                app:cardElevation="0dp"
-                app:strokeColor="?attr/selected_red"
-                app:strokeWidth="1.5dp">
-
-                <ImageView
-                    android:id="@+id/ivNavExpCreate"
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_exp_add"
-                    app:tint="?attr/text_primary" />
-            </com.google.android.material.card.MaterialCardView>
-
-            <View
-                android:layout_width="30dp"
-                android:layout_height="1dp"
-                android:layout_marginVertical="4dp"
-                android:background="#33888888" />
-
-            <!-- Papierflieger für Nachrichten zwischen + und Mein Bereich -->
-            <LinearLayout
-                android:id="@+id/navExpChats"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:contentDescription="Nachrichten öffnen"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="22dp">
-
-                    <ImageView
-                        android:id="@+id/ivNavExpChats"
-                        android:layout_width="19dp"
-                        android:layout_height="19dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@null"
-                        android:src="@drawable/ic_send"
-                        app:tint="?attr/text_secondary" />
-
-                    <TextView
-                        android:id="@+id/tvMessageCounter"
-                        android:layout_width="15dp"
-                        android:layout_height="15dp"
-                        android:layout_gravity="top|end"
-                        android:background="@drawable/bg_circle_red"
-                        android:gravity="center"
-                        android:text="1"
-                        android:textColor="@android:color/white"
-                        android:textSize="8sp"
-                        android:textStyle="bold"
-                        android:visibility="gone"
-                        tools:visibility="visible" />
-                </FrameLayout>
-
-                <TextView
-                    android:id="@+id/tvNavExpChats"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:text="Nachrichten"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="7.5sp" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="30dp"
-                android:layout_height="1dp"
-                android:layout_marginVertical="4dp"
-                android:background="#33888888" />
-
-            <!-- Mein Bereich -->
-            <LinearLayout
-                android:id="@+id/navExpMine"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="vertical">
-
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cvNavExpProfileRing"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    app:cardBackgroundColor="?attr/surface_bg"
-                    app:cardCornerRadius="12dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="?attr/text_secondary"
-                    app:strokeWidth="1.5dp">
-
-                    <ImageView
-                        android:id="@+id/ivNavExpProfilePic"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:padding="4dp"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_person"
-                        app:tint="?attr/text_secondary" />
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    android:id="@+id/tvNavExpMine"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:gravity="center"
-                    android:lineSpacingExtra="-1dp"
-                    android:maxLines="2"
-                    android:text="Mein\nBereich"
-                    android:textColor="?attr/text_secondary"
-                    android:textSize="8sp" />
-            </LinearLayout>
-
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-
-        <!-- Ganz kleiner runder Augen-Button oben in der linken Ecke: Bar ein-/ausblenden -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/btnExpLeftBarToggleEye"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_gravity="top|start"
-            android:clickable="true"
-            android:contentDescription="Experience Bar ein- oder ausblenden"
-            android:focusable="true"
-            android:foreground="?attr/selectableItemBackground"
-            app:cardBackgroundColor="?attr/surface_bg"
-            app:cardCornerRadius="11dp"
-            app:cardElevation="10dp"
-            app:strokeColor="?attr/selected_red"
-            app:strokeWidth="1.2dp">
-
-            <ImageView
-                android:id="@+id/ivExpLeftBarEyeIcon"
-                android:layout_width="13dp"
-                android:layout_height="13dp"
-                android:layout_gravity="center"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_eye_visible"
-                app:tint="?attr/text_primary" />
-        </com.google.android.material.card.MaterialCardView>
-    </FrameLayout>
-
-    <!-- Nach oben öffnendes Plus-Menü exklusiv in der Community (Iron Soul ganz oben) -->
+    <!-- Plus-Menü exklusiv in der Community (öffnet sauber zentriert unter der horizontalen Navigationsleiste) -->
     <View
         android:id="@+id/plusMenuBackdrop"
         android:layout_width="match_parent"
@@ -1169,9 +1038,8 @@
         android:id="@+id/cardExpPlusUpMenu"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="70dp"
-        android:layout_marginTop="24dp"
-        android:layout_marginEnd="12dp"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
         android:layout_marginBottom="24dp"
         android:elevation="14dp"
         android:visibility="gone"
@@ -1182,11 +1050,10 @@
         app:layout_constrainedWidth="true"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@id/flExpLeftBarHost"
-        app:layout_constraintVertical_bias="0.22"
-        app:layout_constraintWidth_max="264dp"
+        app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader"
+        app:layout_constraintVertical_bias="0.0"
+        app:layout_constraintWidth_max="280dp"
         app:strokeColor="?attr/selected_red"
         app:strokeWidth="1.5dp">
 

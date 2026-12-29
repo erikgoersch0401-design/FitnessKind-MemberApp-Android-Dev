@@ -329,7 +329,11 @@ class CommunityMapActivity : AppCompatActivity() {
         lifecycleScope.launch {
             CloudContentSyncManager.mapConfig.collectLatest { cfg ->
                 mapCanvas.setMapApiKey(cfg.apiKey)
-                apiKeyError = if (cfg.apiKey.isBlank()) "Karten-API-Key fehlt (CARTO Basemaps)." else ""
+                apiKeyError = when {
+                    !cfg.isLoadedFromCloud -> ""
+                    cfg.apiKey.isBlank() -> "Kein CARTO-Schlüssel in Cloud (OSM-Fallback aktiv)."
+                    else -> ""
+                }
                 updateErrorBanner()
             }
         }
@@ -1429,13 +1433,24 @@ class CommunityMapActivity : AppCompatActivity() {
 
     private fun updateErrorBanner() {
         val nowStr = formatBerlinTime(System.currentTimeMillis())
-        if (apiKeyError.isNotBlank()) {
-            llMapErrorBanner.visibility = View.VISIBLE
-            btnMapRetry.text = "Erneut prüfen"
+        val mapCfg = CloudContentSyncManager.mapConfig.value
+        if (apiKeyError.isNotBlank() && mapCfg.isLoadedFromCloud) {
+            if (mapCfg.apiKey.isBlank()) {
+                llMapErrorBanner.visibility = View.VISIBLE
+                btnMapRetry.text = "Erneut prüfen"
+                tvMapListenerError.text =
+                    "Hinweis: In der Cloud ist noch kein CARTO-Karten-Key hinterlegt — freie OpenStreetMap-Kartenansicht ist aktiv. ($apiKeyError · Stand: $nowStr Uhr)"
+                return
+            }
+            // Ein Cloud-Key ist bereits hinterlegt: niemals behaupten, ein Admin müsse erst einen Schlüssel hinterlegen!
             val extra = listOf(studiosError, presenceError, heatmapError).filter { it.isNotBlank() }
-            val extraSuffix = if (extra.isNotEmpty()) "\nWeitere Hinweise: ${extra.joinToString(" · ")}" else ""
-            tvMapListenerError.text =
-                "Karte kann nicht laden: Karten-API-Key fehlt/ist ungültig. Admin richtet ihn im Studio Manager unter Mein Fitnessstudio → Karten & API ein. ($apiKeyError · Stand: $nowStr Uhr)\nHinweis: Kein Standort-Berechtigungsfehler — BitMes, Wetter & Studios bleiben bedienbar.$extraSuffix"
+            if (extra.isNotEmpty()) {
+                llMapErrorBanner.visibility = View.VISIBLE
+                btnMapRetry.text = "Wiederholen"
+                tvMapListenerError.text = "${extra.joinToString(" · ")} · Stand: $nowStr Uhr"
+            } else {
+                llMapErrorBanner.visibility = View.GONE
+            }
             return
         }
         val parts = listOf(studiosError, presenceError, heatmapError, tileError).filter { it.isNotBlank() }
@@ -2046,10 +2061,11 @@ class CommunityMapActivity : AppCompatActivity() {
                     root,
                     "Karten-API Status (${mapCfg.providerLabel})",
                     listOf(
-                        if (mapApiOk) {
-                            "Aktiv — Kartenkacheln werden live geladen (© CARTO · © OpenStreetMap)."
-                        } else {
-                            "Nicht eingerichtet / ungültig — Admin richtet den Schlüssel im Studio Manager unter Einstellungen → Karten & API ein."
+                        when {
+                            mapApiOk -> "Aktiv — Cloud-Karten-Key hinterlegt, Kartenkacheln werden live geladen (© CARTO · © OpenStreetMap)."
+                            mapCfg.apiKey.isNotBlank() -> "Cloud-Karten-Key hinterlegt (${mapCfg.apiKeyMasked.ifBlank { "aktiv" }}) — OpenStreetMap-Fallback aktiv, falls CARTO gerade blockiert."
+                            !mapCfg.isLoadedFromCloud -> "Cloud-Konfiguration wird geladen…"
+                            else -> "Kein CARTO-Key hinterlegt — freie OpenStreetMap-Kartenansicht aktiv."
                         }
                     ),
                     "Quelle: ${mapCfg.source} · Stand: ${formatBerlinTime(if (mapCfg.lastTestedAt > 0L) mapCfg.lastTestedAt else mapCfg.updatedAt)} Uhr"

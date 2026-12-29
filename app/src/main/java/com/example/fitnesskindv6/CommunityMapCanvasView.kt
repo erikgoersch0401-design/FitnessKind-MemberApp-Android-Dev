@@ -214,7 +214,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     var onApiKeyErrorChanged: ((errorMsg: String) -> Unit)? = null
 
     // Tile-Cache & HTTP
-    private val tileMemCache = object : LruCache<String, Bitmap>(110) {}
+    private val tileMemCache = object : LruCache<String, Bitmap>(180) {}
     private val bitMeBmpCache = object : LruCache<String, Bitmap>(48) {}
     private val inFlightTiles: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val tileDiskDir: File by lazy {
@@ -395,7 +395,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
         val wasGlobe = isGlobeMode()
         centerLat = lat.coerceIn(-84.0, 84.0)
         centerLng = wrapLng(lng)
-        zoom = newZoom.coerceIn(1.2, 17.0)
+        zoom = newZoom.coerceIn(1.2, 18.5)
         if (!wasGlobe && isGlobeMode()) {
             preGlobeZoom = max(8.0, newZoom)
         }
@@ -515,92 +515,188 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     }
 
     // =========================================================================
-    // KACHEL-LADER (CARTO Basemaps mit live API-Key + Wasserzeichen-Erkennung)
+    // KACHEL-LADER (CARTO Basemaps + automatischer OpenStreetMap Dark-Fallback)
     // =========================================================================
+    private val osmDarkPaint: Paint by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            // Sanftes Invert + dunkler Kontrast für FitnessKind Dark-Map Look auf OSM-Fallback-Kacheln
+            val matrix = android.graphics.ColorMatrix(
+                floatArrayOf(
+                    -0.84f, 0f, 0f, 0f, 224f,
+                    0f, -0.84f, 0f, 0f, 224f,
+                    0f, 0f, -0.78f, 0f, 228f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+        }
+    }
+
+    private fun drawTileOrParentFallback(canvas: Canvas, zInt: Int, tx: Int, ty: Int, maxIdx: Int, tilePx: Float, leftWorld: Double, topWorld: Double, dstRect: Rect) {
+        val wrapTx = ((tx % maxIdx) + maxIdx) % maxIdx
+        val left = (tx * tilePx - leftWorld).roundToInt()
+        val top = (ty * tilePx - topWorld).roundToInt()
+        val sz = ceil(tilePx.toDouble()).toInt() + 1
+        dstRect.set(left, top, left + sz, top + sz)
+
+        val exactKey = "${zInt}_${wrapTx}_${ty}"
+        val exactBmp = tileMemCache.get(exactKey)
+        if (exactBmp != null) {
+            val isOsm = tileMemCacheIsOsm.contains(exactKey)
+            canvas.drawBitmap(exactBmp, null, dstRect, if (isOsm) osmDarkPaint else paintBmp)
+            return
+        }
+
+        // Nahtloser Overzoom-Fallback: nächstgelegene bereits geladene Eltern-Kachel skalieren,
+        // damit die Karte beim starken Reinzoomen NIEMALS verschwindet!
+        for (parentZ in (zInt - 1) downTo 4) {
+            val shift = zInt - parentZ
+            val pMax = 1 shl parentZ
+            val ptx = ((wrapTx shr shift) % pMax + pMax) % pMax
+            val pty = ty shr shift
+            val pKey = "${parentZ}_${ptx}_${pty}"
+            val pBmp = tileMemCache.get(pKey)
+            if (pBmp != null) {
+                val span = 1 shl shift
+                val subX = wrapTx and (span - 1)
+                val subY = ty and (span - 1)
+                val pw = pBmp.width.toFloat() / span
+                val ph = pBmp.height.toFloat() / span
+                val src = Rect(
+                    (subX * pw).toInt(),
+                    (subY * ph).toInt(),
+                    ((subX + 1) * pw).toInt(),
+                    ((subY + 1) * ph).toInt()
+                )
+                val isOsm = tileMemCacheIsOsm.contains(pKey)
+                canvas.drawBitmap(pBmp, src, dstRect, if (isOsm) osmDarkPaint else paintBmp)
+                break
+            }
+        }
+
+        // Echte Ziel-Kachel asynchron nachladen
+        requestTile(zInt, wrapTx, ty)
+    }
+
+    private val tileMemCacheIsOsm: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
     private fun requestTile(z: Int, x: Int, y: Int): Bitmap? {
         val currentKey = mapApiKey
-        if (currentKey.isBlank() || apiKeyRejected) {
-            return null
-        }
+        val useCarto = currentKey.isNotBlank() && !apiKeyRejected
         val key = "${z}_${x}_${y}"
         tileMemCache.get(key)?.let { return it }
         if (!inFlightTiles.add(key)) return null
 
         tileExecutor.execute {
             try {
-                val cacheFile = File(tileDiskDir, "$key.png")
+                val cachePrefix = if (useCarto) "carto" else "osm"
+                val cacheFile = File(tileDiskDir, "${cachePrefix}_$key.png")
                 if (cacheFile.exists() && cacheFile.length() > 100L) {
                     val bmp = BitmapFactory.decodeFile(cacheFile.absolutePath)
                     if (bmp != null) {
+                        if (!useCarto) tileMemCacheIsOsm.add(key) else tileMemCacheIsOsm.remove(key)
                         tileMemCache.put(key, bmp)
                         loadedTileCount++
                         failedTileCount = 0
                         inFlightTiles.remove(key)
                         mainHandler.post {
                             onTileErrorChanged?.invoke("")
-                            onApiKeyErrorChanged?.invoke("")
                             invalidate()
                         }
                         return@execute
                     }
                 }
 
-                val sub = listOf("a", "b", "c", "d")[((x + y) and 3)]
-                val encodedKey = android.net.Uri.encode(currentKey)
-                val url = "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png?key=$encodedKey"
                 var decoded: Bitmap? = null
+                var loadedFromOsm = false
                 var rejectedMsg = ""
-                try {
-                    val req = Request.Builder()
-                        .url(url)
-                        .header("User-Agent", "FitnessKindV6-Android/4.1 (CommunityMap)")
-                        .header("X-Android-Package", context.packageName)
-                        .build()
-                    httpClient.newCall(req).execute().use { resp ->
-                        val code = resp.code
-                        val etag = resp.header("ETag").orEmpty().lowercase(java.util.Locale.ROOT)
-                        when {
-                            code == 401 || code == 403 -> {
-                                rejectedMsg = "Karten-API-Key ungültig oder App-Einschränkung blockiert (HTTP $code)."
-                            }
-                            code == 429 -> {
-                                rejectedMsg = "Karten-API-Kontingent erschöpft (HTTP 429)."
-                            }
-                            etag.contains("wm-") -> {
-                                rejectedMsg = "CARTO liefert Wasserzeichen „API KEY REQUIRED“ – Schlüssel ungültig."
-                            }
-                            resp.isSuccessful -> {
-                                val bytes = resp.body?.bytes()
-                                if (bytes != null && bytes.size > 100) {
-                                    decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    if (decoded != null) {
-                                        try {
-                                            FileOutputStream(cacheFile).use { fos -> fos.write(bytes) }
-                                        } catch (_: Exception) {}
+
+                // 1. Primär: CARTO Basemaps (falls Cloud-Key vorhanden und nicht abgelehnt)
+                if (useCarto) {
+                    val sub = listOf("a", "b", "c", "d")[((x + y) and 3)]
+                    val encodedKey = android.net.Uri.encode(currentKey)
+                    val cartoUrl = "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png?key=$encodedKey"
+                    try {
+                        val req = Request.Builder()
+                            .url(cartoUrl)
+                            .header("User-Agent", "FitnessKindV6-Android/4.1 (CommunityMap)")
+                            .header("X-Android-Package", context.packageName)
+                            .build()
+                        httpClient.newCall(req).execute().use { resp ->
+                            val code = resp.code
+                            val etag = resp.header("ETag").orEmpty().lowercase(java.util.Locale.ROOT)
+                            when {
+                                code == 401 || code == 403 -> {
+                                    rejectedMsg = "CARTO HTTP $code (OSM-Fallback aktiv)"
+                                }
+                                code == 429 -> {
+                                    rejectedMsg = "CARTO HTTP 429 (OSM-Fallback aktiv)"
+                                }
+                                etag.contains("wm-") -> {
+                                    rejectedMsg = "CARTO Wasserzeichen erkannt (OSM-Fallback aktiv)"
+                                }
+                                resp.isSuccessful -> {
+                                    val bytes = resp.body?.bytes()
+                                    if (bytes != null && bytes.size > 100) {
+                                        decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        if (decoded != null) {
+                                            try {
+                                                FileOutputStream(cacheFile).use { fos -> fos.write(bytes) }
+                                            } catch (_: Exception) {}
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                } catch (_: Exception) {}
+                    } catch (_: Exception) {}
 
-                inFlightTiles.remove(key)
-                if (rejectedMsg.isNotBlank()) {
-                    apiKeyRejected = true
-                    mainHandler.post {
-                        onApiKeyErrorChanged?.invoke(rejectedMsg)
-                        invalidate()
+                    if (rejectedMsg.isNotBlank()) {
+                        apiKeyRejected = true
+                        mainHandler.post { onApiKeyErrorChanged?.invoke(rejectedMsg) }
                     }
-                    return@execute
                 }
 
+                // 2. Fallback: OpenStreetMap (kostenlos, 0 Key nötig, funktioniert bis Zoom 18+)
+                if (decoded == null) {
+                    val osmUrl = "https://tile.openstreetmap.org/$z/$x/$y.png"
+                    val osmFile = File(tileDiskDir, "osm_$key.png")
+                    try {
+                        if (osmFile.exists() && osmFile.length() > 100L) {
+                            decoded = BitmapFactory.decodeFile(osmFile.absolutePath)
+                            loadedFromOsm = decoded != null
+                        }
+                        if (decoded == null) {
+                            val req = Request.Builder()
+                                .url(osmUrl)
+                                .header("User-Agent", "FitnessKindV6-Android/4.1 (CommunityMap)")
+                                .build()
+                            httpClient.newCall(req).execute().use { resp ->
+                                if (resp.isSuccessful) {
+                                    val bytes = resp.body?.bytes()
+                                    if (bytes != null && bytes.size > 100) {
+                                        decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                        if (decoded != null) {
+                                            loadedFromOsm = true
+                                            try {
+                                                FileOutputStream(osmFile).use { fos -> fos.write(bytes) }
+                                            } catch (_: Exception) {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                inFlightTiles.remove(key)
                 if (decoded != null) {
+                    if (loadedFromOsm) tileMemCacheIsOsm.add(key) else tileMemCacheIsOsm.remove(key)
                     tileMemCache.put(key, decoded!!)
                     loadedTileCount++
                     failedTileCount = 0
                     mainHandler.post {
                         onTileErrorChanged?.invoke("")
-                        onApiKeyErrorChanged?.invoke("")
+                        if (!loadedFromOsm) onApiKeyErrorChanged?.invoke("")
                         invalidate()
                     }
                 } else {
@@ -656,8 +752,8 @@ class CommunityMapCanvasView @JvmOverloads constructor(
         var gy = 0f
         while (gy < h) { canvas.drawLine(0f, gy, w, gy, paintGrid); gy += gridStep }
 
-        // 2. Echte Kartenkacheln (Web Mercator)
-        val zInt = zoom.roundToInt().coerceIn(4, 17)
+        // 2. Echte Kartenkacheln (Web Mercator bis Zoom 18 + nahtloser Overzoom-Fallback)
+        val zInt = zoom.roundToInt().coerceIn(4, 18)
         val scaleFactor = 2.0.pow(zoom - zInt)
         val tilePx = (256.0 * scaleFactor).toFloat()
         val cx = lngToWorldX(centerLng, zoom)
@@ -675,15 +771,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
         for (tx in minTx..maxTx) {
             for (ty in minTy..maxTy) {
                 if (ty < 0 || ty >= maxIdx) continue
-                val wrapTx = ((tx % maxIdx) + maxIdx) % maxIdx
-                val bmp = requestTile(zInt, wrapTx, ty)
-                if (bmp != null) {
-                    val left = (tx * tilePx - leftWorld).roundToInt()
-                    val top = (ty * tilePx - topWorld).roundToInt()
-                    val sz = ceil(tilePx.toDouble()).toInt() + 1
-                    dstRect.set(left, top, left + sz, top + sz)
-                    canvas.drawBitmap(bmp, null, dstRect, paintBmp)
-                }
+                drawTileOrParentFallback(canvas, zInt, tx, ty, maxIdx, tilePx, leftWorld, topWorld, dstRect)
             }
         }
 

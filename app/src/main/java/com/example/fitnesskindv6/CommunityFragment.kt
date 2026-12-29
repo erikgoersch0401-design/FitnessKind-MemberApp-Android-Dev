@@ -120,10 +120,8 @@ class CommunityFragment : Fragment() {
     private lateinit var ivExpFirstPostBellIcon: ImageView
     private lateinit var tvExpFirstPostBellLabel: TextView
 
-    // Schwebende linke Experience-Taskleiste: [Feed | Moments | (+) | Chats | Mein Bereich]
+    // Horizontale Community-Navigationsleiste: [Feed | Moments | Map | (+) | Chat | Suchen]
     private lateinit var experienceLeftBar: View
-    private lateinit var btnExpLeftBarToggleEye: View
-    private lateinit var ivExpLeftBarEyeIcon: ImageView
     private var isLeftBarHidden: Boolean = false
     private lateinit var navExpFeed: View
     private lateinit var ivNavExpFeed: ImageView
@@ -134,10 +132,7 @@ class CommunityFragment : Fragment() {
     private lateinit var navExpCreate: View
     private lateinit var navExpChats: View
     private lateinit var tvMessageCounter: TextView
-    private lateinit var cvNavExpProfileRing: MaterialCardView
-    private lateinit var ivNavExpProfilePic: ImageView
-    private lateinit var tvNavExpMine: TextView
-    private lateinit var navExpMine: View
+    private lateinit var navExpSearch: View
     private lateinit var swipeContentLayout: CommunitySwipeLayout
     private lateinit var btnCommunitySwipeFeed: TextView
     private lateinit var btnCommunitySwipeMoments: TextView
@@ -150,8 +145,6 @@ class CommunityFragment : Fragment() {
     private lateinit var cvCommunityHeaderProfile: MaterialCardView
     private lateinit var ivCommunityHeaderProfile: ImageView
     private lateinit var tvCommunityHeaderInitials: TextView
-    private lateinit var etCommunitySearch: EditText
-    private lateinit var btnCommunitySearchClear: ImageButton
     private lateinit var plusMenuBackdrop: View
     private lateinit var cardExpPlusUpMenu: MaterialCardView
     private lateinit var btnPlusMenuIronSoul: View
@@ -363,8 +356,6 @@ class CommunityFragment : Fragment() {
         tvExpFirstPostBellLabel = view.findViewById(R.id.tvExpFirstPostBellLabel)
 
         experienceLeftBar = view.findViewById(R.id.experienceLeftBar)
-        btnExpLeftBarToggleEye = view.findViewById(R.id.btnExpLeftBarToggleEye)
-        ivExpLeftBarEyeIcon = view.findViewById(R.id.ivExpLeftBarEyeIcon)
         isLeftBarHidden = false
         navExpFeed = view.findViewById(R.id.navExpFeed)
         ivNavExpFeed = view.findViewById(R.id.ivNavExpFeed)
@@ -375,16 +366,11 @@ class CommunityFragment : Fragment() {
         navExpCreate = view.findViewById(R.id.navExpCreate)
         navExpChats = view.findViewById(R.id.navExpChats)
         tvMessageCounter = view.findViewById(R.id.tvMessageCounter)
-        navExpMine = view.findViewById(R.id.navExpMine)
-        cvNavExpProfileRing = view.findViewById(R.id.cvNavExpProfileRing)
-        ivNavExpProfilePic = view.findViewById(R.id.ivNavExpProfilePic)
-        tvNavExpMine = view.findViewById(R.id.tvNavExpMine)
+        navExpSearch = view.findViewById(R.id.navExpSearch)
 
         cvCommunityHeaderProfile = view.findViewById(R.id.cvCommunityHeaderProfile)
         ivCommunityHeaderProfile = view.findViewById(R.id.ivCommunityHeaderProfile)
         tvCommunityHeaderInitials = view.findViewById(R.id.tvCommunityHeaderInitials)
-        etCommunitySearch = view.findViewById(R.id.etCommunitySearch)
-        btnCommunitySearchClear = view.findViewById(R.id.btnCommunitySearchClear)
         plusMenuBackdrop = view.findViewById(R.id.plusMenuBackdrop)
         cardExpPlusUpMenu = view.findViewById(R.id.cardExpPlusUpMenu)
         btnPlusMenuIronSoul = view.findViewById(R.id.btnPlusMenuIronSoul)
@@ -397,31 +383,9 @@ class CommunityFragment : Fragment() {
             switchTab("mine")
         }
 
-        etCommunitySearch.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                btnCommunitySearchClear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-            }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-        etCommunitySearch.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
-                openCommunitySearch(etCommunitySearch.text?.toString().orEmpty().trim())
-                true
-            } else false
-        }
-        btnCommunitySearchClear.setOnClickListener {
-            etCommunitySearch.setText("")
-            btnCommunitySearchClear.visibility = View.GONE
-        }
-
         view.findViewById<View>(R.id.navExpMap).setOnClickListener {
             closePlusUpMenu()
             startActivity(Intent(requireContext(), CommunityMapActivity::class.java))
-        }
-        view.findViewById<ImageButton>(R.id.btnExperienceSearch).setOnClickListener {
-            closePlusUpMenu()
-            openCommunitySearch(etCommunitySearch.text?.toString().orEmpty().trim())
         }
         llOwnStory.setOnClickListener {
             closePlusUpMenu()
@@ -430,10 +394,6 @@ class CommunityFragment : Fragment() {
         llExpMyHighlightsToggle.setOnClickListener { toggleMyHighlightsExpanded() }
         llExpFirstPostBellToggle.setOnClickListener { toggleFirstPostBell() }
 
-        btnExpLeftBarToggleEye.setOnClickListener {
-            closePlusUpMenu()
-            toggleLeftBarVisibility()
-        }
         navExpFeed.setOnClickListener {
             closePlusUpMenu()
             switchTab("feed")
@@ -465,9 +425,9 @@ class CommunityFragment : Fragment() {
             closePlusUpMenu()
             startActivity(Intent(requireContext(), MessagesActivity::class.java))
         }
-        navExpMine.setOnClickListener {
+        navExpSearch.setOnClickListener {
             closePlusUpMenu()
-            switchTab("mine")
+            openCommunitySearch("")
         }
 
         swipeContentLayout = view.findViewById(R.id.llExperienceContent)
@@ -803,7 +763,6 @@ class CommunityFragment : Fragment() {
                         xPlatform = it.xPlatform
                     )
 
-                    UserUIHelper.loadProfileAvatarUrl(ivNavExpProfilePic, currentUserPicUrl, defaultPaddingDp = 4)
                     UserUIHelper.loadProfileAvatarUrl(ivMyAvatar, currentUserPicUrl, defaultPaddingDp = 14)
                     UserUIHelper.loadProfileAvatarUrl(ivOwnStoryAvatar, currentUserPicUrl, defaultPaddingDp = 10)
                     currentUserIsStaffOrAdmin = it.isAdmin || currentUserUid.equals("kundenservice", ignoreCase = true)
@@ -1342,64 +1301,6 @@ class CommunityFragment : Fragment() {
         return ExperienceProfileHelper.resolveAttrColor(ctx, attrRes, fallback)
     }
 
-    private fun animateStartMargin(target: View?, toDp: Float, durationMs: Long = 200L) {
-        val v = target ?: return
-        val lp = v.layoutParams as? ViewGroup.MarginLayoutParams ?: return
-        val targetPx = (toDp * resources.displayMetrics.density).toInt()
-        val startPx = lp.marginStart
-        if (startPx == targetPx) return
-        android.animation.ValueAnimator.ofInt(startPx, targetPx).apply {
-            duration = durationMs
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                val curLp = v.layoutParams as? ViewGroup.MarginLayoutParams ?: return@addUpdateListener
-                curLp.marginStart = anim.animatedValue as Int
-                v.layoutParams = curLp
-            }
-            start()
-        }
-    }
-
-    private fun toggleLeftBarVisibility() {
-        if (!isUiAlive()) return
-        val density = resources.displayMetrics.density
-        val searchBar = view?.findViewById<View>(R.id.llCommunitySearchBar)
-        val contentArea = view?.findViewById<View>(R.id.llExperienceContent)
-        isLeftBarHidden = !isLeftBarHidden
-        experienceLeftBar.animate().cancel()
-        if (isLeftBarHidden) {
-            experienceLeftBar.isClickable = false
-            ivExpLeftBarEyeIcon.setImageResource(R.drawable.ic_eye_hidden)
-            animateStartMargin(searchBar, 0f, 180L)
-            animateStartMargin(contentArea, 0f, 180L)
-            experienceLeftBar.animate()
-                .translationX(-24f * density)
-                .alpha(0f)
-                .setDuration(180L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    if (isUiAlive() && isLeftBarHidden) {
-                        experienceLeftBar.visibility = View.INVISIBLE
-                    }
-                }
-                .start()
-        } else {
-            experienceLeftBar.visibility = View.VISIBLE
-            experienceLeftBar.isClickable = true
-            ivExpLeftBarEyeIcon.setImageResource(R.drawable.ic_eye_visible)
-            animateStartMargin(searchBar, 58f, 200L)
-            animateStartMargin(contentArea, 68f, 200L)
-            experienceLeftBar.translationX = -24f * density
-            experienceLeftBar.alpha = 0f
-            experienceLeftBar.animate()
-                .translationX(0f)
-                .alpha(1f)
-                .setDuration(200L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-        }
-    }
-
     private fun updateLeftBarUi(pulseActiveNav: Boolean = false) {
         if (!isUiAlive()) return
         val selectedColor = resolveAttrColor(R.attr.selected_red, Color.parseColor("#CC0000"))
@@ -1418,9 +1319,10 @@ class CommunityFragment : Fragment() {
         tvNavExpClips.setTextColor(momentsColor)
 
         val mineActive = (activeTab == "mine")
-        tvNavExpMine.setTextColor(if (mineActive) selectedColor else unselectedColor)
-        cvNavExpProfileRing.strokeColor = if (mineActive) selectedColor else unselectedColor
-        cvNavExpProfileRing.strokeWidth = ((if (mineActive) 2f else 1.5f) * density).toInt().coerceAtLeast(1)
+        if (::cvCommunityHeaderProfile.isInitialized) {
+            cvCommunityHeaderProfile.strokeColor = if (mineActive) selectedColor else unselectedColor
+            cvCommunityHeaderProfile.strokeWidth = ((if (mineActive) 2.5f else 1.5f) * density).toInt().coerceAtLeast(1)
+        }
 
         if (::btnCommunitySwipeFeed.isInitialized) {
             btnCommunitySwipeFeed.setTextColor(if (feedActive) primaryColor else unselectedColor)
@@ -1438,11 +1340,11 @@ class CommunityFragment : Fragment() {
             syncSwipeIndicatorPosition(animated = pulseActiveNav)
         }
 
-        if (pulseActiveNav && !isLeftBarHidden) {
+        if (pulseActiveNav) {
             val activeNavView = when (activeTab) {
                 "feed" -> navExpFeed
                 "moments" -> navExpClips
-                else -> navExpMine
+                else -> cvCommunityHeaderProfile
             }
             pulseNavItem(activeNavView)
         }

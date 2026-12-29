@@ -329,6 +329,20 @@ service cloud.firestore {
       );
     }
 
+    function isActiveAdminDocWithKundenserviceRole(d) {
+      return isActiveAdminDoc(d) && (
+        (
+          'categories' in d &&
+          d.categories is list &&
+          'kundenservice' in d.categories
+        ) || (
+          'permissions' in d &&
+          d.permissions is map &&
+          d.permissions.get('chat', false) == true
+        )
+      );
+    }
+
     function isActiveAdminDocWithFinanceRole(d) {
       return isActiveAdminDoc(d) && (
         d.get('isAdmin', false) == true ||
@@ -395,6 +409,20 @@ service cloud.firestore {
     // Studio Staff / Support Employee (includes Admins)
     function isStaff() {
       return isStandardUser() && hasStaffClaimOrDoc();
+    }
+
+    // Customer Service Staff (active `kundenservice` category or `permissions.chat == true`
+    // in `webtool_admins`) plus Studio Staff/Admins as backup.
+    // Scoped strictly to `support_tickets` and shared `'kundenservice'` `direct_chats`.
+    function hasKundenserviceOrStaffClaimOrDoc() {
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return hasStaffClaimOrDoc() || (
+        exists(p) && isActiveAdminDocWithKundenserviceRole(get(p).data)
+      );
+    }
+
+    function isKundenserviceOrStaff() {
+      return isStandardUser() && hasKundenserviceOrStaffClaimOrDoc();
     }
 
     // Finance-Authorized Administrator (matches `hasFinanceRight` in cloud-sync.js + custom claims)
@@ -2670,7 +2698,7 @@ service cloud.firestore {
       return (
         isStandardUser() && hasDirectChatUid(chatData, request.auth.uid)
       ) || (
-        isStaff() && hasDirectChatUid(chatData, 'kundenservice')
+        isKundenserviceOrStaff() && hasDirectChatUid(chatData, 'kundenservice')
       );
     }
 
@@ -2678,7 +2706,7 @@ service cloud.firestore {
       return 'senderUid' in msgData && (
         msgData.senderUid == request.auth.uid ||
         (
-          isStaff() &&
+          isKundenserviceOrStaff() &&
           msgData.senderUid == 'kundenservice' &&
           hasDirectChatUid(chatData, 'kundenservice')
         )
@@ -2688,12 +2716,14 @@ service cloud.firestore {
     function isValidDirectChatMessageUpdate(chatData) {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       let isKundenserviceChat = hasDirectChatUid(chatData, 'kundenservice');
-      let staffActor = isKundenserviceChat && hasStaffClaimOrDoc();
-      return (hasDirectChatUid(chatData, request.auth.uid) || staffActor) && (
+      return (
+        hasDirectChatUid(chatData, request.auth.uid) ||
+        (isKundenserviceChat && hasKundenserviceOrStaffClaimOrDoc())
+      ) && (
         (
           (
             resource.data.get('senderUid', '') == request.auth.uid ||
-            (staffActor && resource.data.get('senderUid', '') == 'kundenservice')
+            (isKundenserviceChat && resource.data.get('senderUid', '') == 'kundenservice' && hasKundenserviceOrStaffClaimOrDoc())
           ) &&
           !changed.hasAny(['senderUid', 'timestamp', 'createdAt'])
         ) || (
@@ -2952,17 +2982,17 @@ service cloud.firestore {
     // ========================================================================
 
     match /support_tickets/{ticketId} {
-      allow read: if isStaff() || isTicketCustomerOwner(resource.data);
+      allow read: if isKundenserviceOrStaff() || isTicketCustomerOwner(resource.data);
 
       allow create: if isStandardUser() && (
-        hasStaffClaimOrDoc() ||
+        hasKundenserviceOrStaffClaimOrDoc() ||
         isValidCustomerSupportTicketCreate(request.resource.data)
       ) && isValidSupportTicket(request.resource.data);
 
       allow update: if isStandardUser() && (
         (
-          hasStaffClaimOrDoc() &&
-          areImmutableFieldsUnchanged(['ticketId', 'ticketNumber', 'createdAt'])
+          hasKundenserviceOrStaffClaimOrDoc() &&
+          areImmutableFieldsUnchanged(['ticketId', 'ticketNumber', 'createdAt', 'customerUid', 'uid'])
         ) || (
           (
             ('customerUid' in resource.data && resource.data.customerUid == request.auth.uid) ||
@@ -3015,12 +3045,16 @@ service cloud.firestore {
         // and `senderRole != 'internal_note'` on all writes). Staff-only internal notes
         // live exclusively in `internal_notes/{noteId}`.
         allow read: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) && (
-          isStaff() || isParentTicketCustomerOwner(ticketId)
+          isKundenserviceOrStaff() || isParentTicketCustomerOwner(ticketId)
         );
 
         allow create: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
-          isValidSupportTicketMessage(request.resource.data) && (
-            isStaff() || (
+          isValidSupportTicketMessage(request.resource.data) &&
+          (!('ticketId' in request.resource.data) || request.resource.data.ticketId == ticketId) && (
+            (
+              isKundenserviceOrStaff() &&
+              (!('senderUid' in request.resource.data) || request.resource.data.senderUid in [request.auth.uid, 'kundenservice', 'bot', 'system'])
+            ) || (
               isParentTicketCustomerOwner(ticketId) &&
               'senderUid' in request.resource.data &&
               request.resource.data.senderUid == request.auth.uid &&
@@ -3028,29 +3062,33 @@ service cloud.firestore {
               request.resource.data.senderRole == 'customer' &&
               !('staffName' in request.resource.data) &&
               !('staffLastName' in request.resource.data) &&
-              (!('ticketId' in request.resource.data) || request.resource.data.ticketId == ticketId) &&
               (!('internalOnly' in request.resource.data) || request.resource.data.internalOnly == false) &&
               (!('isSystemMessage' in request.resource.data) || request.resource.data.isSystemMessage == false)
             )
           );
 
         allow update: if exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
-          isStaff() &&
+          isKundenserviceOrStaff() &&
           isValidSupportTicketMessage(request.resource.data) &&
-          areImmutableFieldsUnchanged(['timestamp', 'senderUid', 'ticketId']);
+          areImmutableFieldsUnchanged(['timestamp', 'senderUid', 'senderRole', 'ticketId']) &&
+          (
+            resource.data.get('senderUid', '') == request.auth.uid ||
+            resource.data.get('senderRole', '') in ['staff', 'kundenservice', 'bot', 'system'] ||
+            hasAdminClaimOrDoc()
+          );
 
         allow delete: if isAdmin();
       }
 
       // Dedicated staff-only internal notes (NEVER readable or writable by customers)
       match /internal_notes/{noteId} {
-        allow read: if isStaff() &&
+        allow read: if isKundenserviceOrStaff() &&
           exists(/databases/$(database)/documents/support_tickets/$(ticketId));
-        allow create: if isStaff() &&
+        allow create: if isKundenserviceOrStaff() &&
           exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
           isValidInternalNote(request.resource.data) &&
           request.resource.data.authorUid == request.auth.uid;
-        allow update: if isStaff() &&
+        allow update: if isKundenserviceOrStaff() &&
           exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
           isValidInternalNote(request.resource.data) &&
           areImmutableFieldsUnchanged(['authorUid', 'timestamp', 'createdAt']) &&
@@ -3373,7 +3411,7 @@ service cloud.firestore {
           request.auth.uid in resource.data.participants
         )
       ) || (
-        isStaff() && (
+        isKundenserviceOrStaff() && (
           'kundenservice' in resource.data.uids ||
           'kundenservice' in resource.data.participants
         )
@@ -3400,7 +3438,16 @@ service cloud.firestore {
         );
       allow update: if isValidGenericContentDoc(request.resource.data) &&
         isDirectChatParticipant(resource.data) &&
-        areImmutableFieldsUnchanged(['participants', 'uids', 'createdAt']);
+        areImmutableFieldsUnchanged(['participants', 'uids', 'createdAt']) &&
+        (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastMessageSenderUid']) ||
+          request.resource.data.get('lastMessageSenderUid', '') == request.auth.uid ||
+          (
+            request.resource.data.get('lastMessageSenderUid', '') == 'kundenservice' &&
+            hasDirectChatUid(resource.data, 'kundenservice') &&
+            isKundenserviceOrStaff()
+          )
+        );
       allow delete: if false;
 
       match /messages/{msgId} {

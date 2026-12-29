@@ -91,14 +91,15 @@ class MessagesActivity : AppCompatActivity() {
         btnBack.setOnClickListener { finish() }
 
         adapter = DirectMessagesAdapter(chatSummaries) { summary ->
-            if (summary.isDeletedAccount) {
+            val isKs = summary.targetUser.uid == "kundenservice" ||
+                summary.targetUser.save_username.equals("kundenservice", ignoreCase = true) ||
+                summary.chatId.contains("kundenservice")
+            if (summary.isDeletedAccount && !isKs) {
                 // Remove chat from list and Firestore
                 lifecycleScope.launch {
                     try {
                         if (summary.chatId.isNotEmpty()) {
                             db.collection("direct_chats").document(summary.chatId).delete().await()
-                            // Also delete messages subcollection (optional, but good for cleanup)
-                            // Firestore doesn't delete subcollections automatically, but for simplicity we just delete the doc
                         }
                         chatSummaries.remove(summary)
                         adapter.notifyDataSetChanged()
@@ -112,8 +113,20 @@ class MessagesActivity : AppCompatActivity() {
                 return@DirectMessagesAdapter
             }
 
+            val openTarget = if (isKs) {
+                summary.targetUser.copy(
+                    uid = "kundenservice",
+                    view_username = "Kundenservice",
+                    save_username = "kundenservice",
+                    isVerified = true,
+                    isOnline = true,
+                    showStatus = true
+                )
+            } else {
+                summary.targetUser
+            }
             val intent = Intent(this@MessagesActivity, DirectChatActivity::class.java).apply {
-                putExtra("TARGET_USER", summary.targetUser)
+                putExtra("TARGET_USER", openTarget)
             }
             startActivity(intent)
         }
@@ -338,14 +351,32 @@ class MessagesActivity : AppCompatActivity() {
                         for (doc in snapshot.documents) {
                             val uids = doc.get("uids") as? List<String> ?: continue
                             val otherUid = uids.firstOrNull { it != myUid } ?: continue
-                            
+                            val isKsDoc = otherUid == "kundenservice" || doc.getBoolean("isKundenservice") == true
+
                             val foundProfile = profileMap[otherUid]
-                            val isDeleted = foundProfile == null
-                            
-                            val otherProfile = foundProfile ?: UserProfile(
-                                uid = otherUid,
-                                view_username = "Konto gelöscht"
-                            )
+                            val isDeleted = !isKsDoc && foundProfile == null
+
+                            val otherProfile = when {
+                                isKsDoc -> (foundProfile ?: UserProfile(
+                                    uid = "kundenservice",
+                                    view_username = "Kundenservice",
+                                    save_username = "kundenservice",
+                                    profilePicUrl = (doc.get("userAvatars") as? Map<*, *>)?.get("kundenservice")?.toString().orEmpty().ifBlank { "default" },
+                                    bio = "Dein Kundenservice. Schreib uns, wir helfen dir."
+                                )).copy(
+                                    uid = "kundenservice",
+                                    view_username = "Kundenservice",
+                                    save_username = "kundenservice",
+                                    isVerified = true,
+                                    isOnline = true,
+                                    showStatus = true
+                                )
+                                foundProfile != null -> foundProfile
+                                else -> UserProfile(
+                                    uid = otherUid,
+                                    view_username = "Konto gelöscht"
+                                )
+                            }
 
                             val friendshipTimestamp = friendshipMap[otherUid] ?: 0L
                             val chatId = doc.id
@@ -391,12 +422,17 @@ class MessagesActivity : AppCompatActivity() {
                                 }
                             }
                             
-                            if (!hasMessages && friendshipTimestamp == 0L) continue
+                            if (!isKsDoc && !hasMessages && friendshipTimestamp == 0L) continue
 
-                            val finalLastMsgText = if (isDeleted) "Dieser Account wurde gelöscht." else if (!hasMessages && friendshipTimestamp > 0) "Jetzt Chat beginnen" else content
+                            val finalLastMsgText = when {
+                                isDeleted -> "Dieser Account wurde gelöscht."
+                                isKsDoc && !hasMessages -> "Schreib uns, wir helfen dir."
+                                !hasMessages && friendshipTimestamp > 0 -> "Jetzt Chat beginnen"
+                                else -> content
+                            }
                             val displayTimestamp = if (isDeleted || !hasMessages) 0L else timestamp
 
-                            finalSummariesMap[otherUid] = DirectMessagesAdapter.DirectChatSummary(
+                            finalSummariesMap[if (isKsDoc) "kundenservice" else otherUid] = DirectMessagesAdapter.DirectChatSummary(
                                 chatId, otherProfile, finalLastMsgText, displayTimestamp, isDeleted, friendshipTimestamp, sender, isReadByMe, unreadCount
                             )
                         }
@@ -404,17 +440,63 @@ class MessagesActivity : AppCompatActivity() {
                         // Freunde ohne Chat-Dokument hinzufügen
                         for ((friendUid, fTimestamp) in friendshipMap) {
                             if (!finalSummariesMap.containsKey(friendUid)) {
-                                val otherProfile = profileMap[friendUid] ?: UserProfile(
-                                    uid = friendUid,
-                                    view_username = "Nutzer"
-                                )
+                                val isKsFriend = friendUid == "kundenservice"
+                                val otherProfile = if (isKsFriend) {
+                                    (profileMap[friendUid] ?: UserProfile(
+                                        uid = "kundenservice",
+                                        view_username = "Kundenservice",
+                                        save_username = "kundenservice",
+                                        bio = "Dein Kundenservice. Schreib uns, wir helfen dir."
+                                    )).copy(
+                                        uid = "kundenservice",
+                                        view_username = "Kundenservice",
+                                        save_username = "kundenservice",
+                                        isVerified = true,
+                                        isOnline = true,
+                                        showStatus = true
+                                    )
+                                } else {
+                                    profileMap[friendUid] ?: UserProfile(
+                                        uid = friendUid,
+                                        view_username = "Nutzer"
+                                    )
+                                }
                                 val sortedUids = listOf(myUid, friendUid).sorted()
                                 val chatId = "${sortedUids[0]}_${sortedUids[1]}"
 
                                 finalSummariesMap[friendUid] = DirectMessagesAdapter.DirectChatSummary(
-                                    chatId, otherProfile, "Jetzt Chat beginnen", 0L, false, fTimestamp, "", true
+                                    chatId,
+                                    otherProfile,
+                                    if (isKsFriend) "Schreib uns, wir helfen dir." else "Jetzt Chat beginnen",
+                                    0L,
+                                    false,
+                                    fTimestamp,
+                                    "",
+                                    true
                                 )
                             }
+                        }
+
+                        // Kundenservice ist ein virtuelles Team-Postfach (alle Mitarbeiter mit Kategorie Kundenservice + Admin als Backup):
+                        // Immer oben in der Chatliste erreichbar, auch ohne eigenes users/kundenservice Konto.
+                        if (myUid.isNotEmpty() && myUid != "kundenservice" && !myUid.startsWith("WT-") && !finalSummariesMap.containsKey("kundenservice")) {
+                            val ksProfile = (profileMap["kundenservice"] ?: UserProfile(
+                                uid = "kundenservice",
+                                view_username = "Kundenservice",
+                                save_username = "kundenservice",
+                                bio = "Dein Kundenservice. Schreib uns, wir helfen dir."
+                            )).copy(
+                                uid = "kundenservice",
+                                view_username = "Kundenservice",
+                                save_username = "kundenservice",
+                                isVerified = true,
+                                isOnline = true,
+                                showStatus = true
+                            )
+                            val ksChatId = listOf(myUid, "kundenservice").sorted().joinToString("_")
+                            finalSummariesMap["kundenservice"] = DirectMessagesAdapter.DirectChatSummary(
+                                ksChatId, ksProfile, "Schreib uns, wir helfen dir.", 0L, false, 0L, "", true
+                            )
                         }
 
                         chatSummaries.clear()
@@ -432,50 +514,19 @@ class MessagesActivity : AppCompatActivity() {
         }
     }
 
-    // Kundenservice fest als Freund + Chatpartner (Mitarbeiter ausgenommen)
+    // Kundenservice als virtuelles Team-Postfach sicherstellen (kein Schreibversuch auf users/kundenservice für normale Mitglieder)
     private suspend fun ensureKundenservice(myUid: String) {
         if (myUid.isEmpty() || myUid == "kundenservice" || myUid.startsWith("WT-")) return
         try {
-            val ksRef = db.collection("users").document("kundenservice")
-            val ksSnap = ksRef.get().await()
-            if (!ksSnap.exists()) ksRef.set(
-                mapOf(
-                    "uid" to "kundenservice", "view_username" to "Kundenservice",
-                    "profileName" to "Kundenservice", "save_username" to "kundenservice",
-                    "firstName" to "Kundenservice", "lastName" to "",
-                    "accountStatus" to "member", "isMember" to true, "isGuest" to false,
-                    "isServiceAccount" to true, "profilePicUrl" to "default",
-                    "bio" to "Dein Kundenservice. Schreib uns, wir helfen dir.",
-                    "email" to "", "isOnline" to true, "showStatus" to true,
-                    "isDiscoverable" to false, "isAdmin" to false,
-                    "accountStatusConflict" to false, "accountStatusConflictReason" to "",
-                    "favoriteStudio" to "", "currentStudio" to "",
-                    "studios" to emptyList<String>(), "membershipTier" to "",
-                    "ownTrainingPlans" to emptyList<String>(), "savedTrainingPlans" to emptyList<String>(),
-                    "subscribedTrainingPlans" to emptyList<String>(),
-                    "friendCount" to 0, "friendRequestsReceivedCount" to 0,
-                    "friendRequestsPendingCount" to 0, "friendRequestsRejectedCount" to 0,
-                    "checkInsTotal" to 0, "checkOutsTotal" to 0,
-                    "createdAt" to System.currentTimeMillis(),
-                    "account_since_date" to System.currentTimeMillis(),
-                    "contractAcceptedAt" to 0,
-                    "favStudio" to "FitnessKing"
-                ),
-                com.google.firebase.firestore.SetOptions.merge()
-            ).await()
-            val docId = listOf(myUid, "kundenservice").sorted().joinToString("_")
-            db.collection("friendships").document(docId).set(
-                mapOf(
-                    "uids" to listOf(myUid, "kundenservice"), "status" to "accepted",
-                    "fromUid" to "kundenservice", "toUid" to myUid,
-                    "timestamp" to System.currentTimeMillis(), "isKundenservice" to true
-                ),
-                com.google.firebase.firestore.SetOptions.merge()
-            ).await()
+            val ksPic = try {
+                val ksSnap = db.collection("users").document("kundenservice").get().await()
+                ksSnap.getString("profilePicUrl")?.takeIf { it.isNotBlank() } ?: "default"
+            } catch (_: Exception) {
+                "default"
+            }
             val sortedKs = listOf(myUid, "kundenservice").sorted()
             val chatRef = db.collection("direct_chats").document("${sortedKs[0]}_${sortedKs[1]}")
             if (!chatRef.get().await().exists()) {
-                val ksPic = ksSnap.getString("profilePicUrl")?.takeIf { it.isNotBlank() } ?: "default"
                 chatRef.set(
                     mapOf(
                         "uids" to listOf(myUid, "kundenservice"),

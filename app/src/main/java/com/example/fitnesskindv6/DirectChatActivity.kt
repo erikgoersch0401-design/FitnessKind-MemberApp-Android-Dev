@@ -303,14 +303,26 @@ class DirectChatActivity : AppCompatActivity() {
                     statusListener = db.collection("users").document(targetDocId)
                         .addSnapshotListener { doc, error ->
                             if (error != null || doc == null || !doc.exists()) {
-                                tvStatus.visibility = View.GONE
+                                if (isKundenserviceChat || targetDocId == "kundenservice") {
+                                    tvTitle.text = "Kundenservice"
+                                    findViewById<ImageView>(R.id.ivHeaderVerified).visibility = View.VISIBLE
+                                    tvStatus.visibility = View.VISIBLE
+                                    tvStatus.text = "Erreichbar"
+                                    tvStatus.setTextColor(android.graphics.Color.parseColor("#4CAF50"))
+                                    val inClosedHistory = isViewingClosedHistory()
+                                    findViewById<View>(R.id.layoutInput).visibility = if (inClosedHistory) View.GONE else View.VISIBLE
+                                    layoutClosedTicketBar.visibility = if (inClosedHistory) View.VISIBLE else View.GONE
+                                    findViewById<View>(R.id.tvPrivacyNote).visibility = View.GONE
+                                } else {
+                                    tvStatus.visibility = View.GONE
+                                }
                                 return@addSnapshotListener
                             }
 
                             UserUIHelper.parseUserProfileDoc(doc)?.let { updated ->
                                 targetUser = updated
                                 targetKey = updated.uid
-                                tvTitle.text = updated.view_username
+                                tvTitle.text = if (isKundenserviceChat) "Kundenservice" else updated.view_username
                                 findViewById<ImageView>(R.id.ivHeaderVerified).visibility =
                                     if (updated.isVerified || isKundenserviceChat) View.VISIBLE else View.GONE
                                 UserUIHelper.loadProfileAvatar(ivAvatar, updated, 8)

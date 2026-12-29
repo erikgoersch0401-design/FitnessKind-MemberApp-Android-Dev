@@ -5,25 +5,80 @@
     android:layout_height="match_parent"
     android:background="?attr/app_bg">
 
-    <TextView
-        android:id="@+id/tvTrainingTitle"
-        android:layout_width="wrap_content"
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/clTrainingHeader"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="0dp"
-        android:text="Dein Training"
-        android:textColor="?attr/text_primary"
-        android:textSize="24sp"
-        android:textStyle="bold"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:minHeight="48dp"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Support-Icon oben links neben „Dein Training“ (Trainer anklingeln via QR-Scan, nur eingecheckt) -->
+        <FrameLayout
+            android:id="@+id/btnTrainerSupportCall"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:clickable="true"
+            android:contentDescription="Trainer rufen – QR-Code scannen"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackgroundBorderless"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cvTrainerSupportCard"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_gravity="center"
+                app:cardBackgroundColor="?attr/surface_bg"
+                app:cardCornerRadius="20dp"
+                app:cardElevation="2dp"
+                app:strokeColor="#4D888888"
+                app:strokeWidth="1.5dp">
+
+                <ImageView
+                    android:id="@+id/ivTrainerSupportIcon"
+                    android:layout_width="21dp"
+                    android:layout_height="21dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_trainer_support"
+                    app:tint="?attr/text_primary" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <View
+                android:id="@+id/vTrainerSupportStatusDot"
+                android:layout_width="11dp"
+                android:layout_height="11dp"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="2dp"
+                android:layout_marginBottom="2dp"
+                android:background="@drawable/bg_circle_red" />
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tvTrainingTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Dein Training"
+            android:textColor="?attr/text_primary"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:fillViewport="true"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvTrainingTitle">
+        app:layout_constraintTop_toBottomOf="@id/clTrainingHeader">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -251,6 +306,7 @@
         android:layout_height="match_parent"
         android:background="#CC000000"
         android:clickable="true"
+        android:elevation="12dp"
         android:focusable="true"
         android:visibility="gone">
 

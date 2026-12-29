@@ -209,6 +209,9 @@ dependencies {
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
+    // Pure-Java QR-Code decoding (0 native libs, 16-KB-page-size safe)
+    implementation("com.google.zxing:core:3.5.3")
+
     // Hinweis: SceneView 0.10.0 & Filament 1.51.0 wurden komplett entfernt (16-KB-Page-Size-Fix).
     // BitMe laeuft jetzt ueber nativen 2D-Canvas-Editor (BitMeRenderer/BitMeEditorActivity) + Cloud-Bilder.
 

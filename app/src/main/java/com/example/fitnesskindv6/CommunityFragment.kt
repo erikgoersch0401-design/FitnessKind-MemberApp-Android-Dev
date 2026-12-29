@@ -1342,14 +1342,36 @@ class CommunityFragment : Fragment() {
         return ExperienceProfileHelper.resolveAttrColor(ctx, attrRes, fallback)
     }
 
+    private fun animateStartMargin(target: View?, toDp: Float, durationMs: Long = 200L) {
+        val v = target ?: return
+        val lp = v.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+        val targetPx = (toDp * resources.displayMetrics.density).toInt()
+        val startPx = lp.marginStart
+        if (startPx == targetPx) return
+        android.animation.ValueAnimator.ofInt(startPx, targetPx).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val curLp = v.layoutParams as? ViewGroup.MarginLayoutParams ?: return@addUpdateListener
+                curLp.marginStart = anim.animatedValue as Int
+                v.layoutParams = curLp
+            }
+            start()
+        }
+    }
+
     private fun toggleLeftBarVisibility() {
         if (!isUiAlive()) return
         val density = resources.displayMetrics.density
+        val searchBar = view?.findViewById<View>(R.id.llCommunitySearchBar)
+        val contentArea = view?.findViewById<View>(R.id.llExperienceContent)
         isLeftBarHidden = !isLeftBarHidden
         experienceLeftBar.animate().cancel()
         if (isLeftBarHidden) {
             experienceLeftBar.isClickable = false
             ivExpLeftBarEyeIcon.setImageResource(R.drawable.ic_eye_hidden)
+            animateStartMargin(searchBar, 0f, 180L)
+            animateStartMargin(contentArea, 0f, 180L)
             experienceLeftBar.animate()
                 .translationX(-24f * density)
                 .alpha(0f)
@@ -1365,6 +1387,8 @@ class CommunityFragment : Fragment() {
             experienceLeftBar.visibility = View.VISIBLE
             experienceLeftBar.isClickable = true
             ivExpLeftBarEyeIcon.setImageResource(R.drawable.ic_eye_visible)
+            animateStartMargin(searchBar, 58f, 200L)
+            animateStartMargin(contentArea, 68f, 200L)
             experienceLeftBar.translationX = -24f * density
             experienceLeftBar.alpha = 0f
             experienceLeftBar.animate()

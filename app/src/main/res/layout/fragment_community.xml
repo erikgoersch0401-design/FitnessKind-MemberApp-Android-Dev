@@ -82,6 +82,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:minHeight="44dp"
+            android:layout_marginStart="58dp"
             android:layout_marginTop="10dp"
             app:cardBackgroundColor="?attr/surface_bg"
             app:cardCornerRadius="22dp"
@@ -154,10 +155,13 @@
     <!-- Mittelbereich: Horizontales Wischen zwischen Feed, Moments & Mein Bereich + synchronisierte Navigation -->
     <com.example.fitnesskindv6.CommunitySwipeLayout
         android:id="@+id/llExperienceContent"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
+        android:layout_marginStart="68dp"
         android:orientation="vertical"
         app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader">
 
         <!-- Kompakte Wisch-Ansichts-Leiste (Feed | Moments | Mein Bereich) – passt sich live beim Swipen & Tippen an -->
@@ -850,30 +854,31 @@
         </FrameLayout>
     </com.example.fitnesskindv6.CommunitySwipeLayout>
 
-    <!-- Host für die schwebende Experience Left Bar + kleines Ein-/Ausblend-Auge oben links -->
+    <!-- Host für die schwebende Experience Left Bar oben links + kleines Ein-/Ausblend-Auge -->
     <FrameLayout
         android:id="@+id/flExpLeftBarHost"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="6dp"
-        android:layout_marginTop="48dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="4dp"
         android:layout_marginBottom="12dp"
         android:clipChildren="false"
         android:clipToPadding="false"
+        android:elevation="8dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/clCommunityTopHeader"
-        app:layout_constraintVertical_bias="0.52">
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_bias="0.0">
 
-        <!-- Schwebende Experience Bar links mittig am Bildschirmrand: [Feed | Moments | Map | (+) | Nachrichten | Mein Bereich] -->
+        <!-- Schwebende Experience Bar oben links: [Feed | Moments | Map | (+) | Nachrichten | Mein Bereich] -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/experienceLeftBar"
-            android:layout_width="64dp"
+            android:layout_width="58dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="6dp"
             app:cardBackgroundColor="?attr/hotbar_bg"
-            app:cardCornerRadius="32dp"
+            app:cardCornerRadius="29dp"
             app:cardElevation="8dp"
             app:strokeColor="?attr/selected_red"
             app:strokeWidth="1.5dp">
@@ -883,8 +888,8 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:paddingHorizontal="3dp"
-                android:paddingTop="12dp"
+                android:paddingHorizontal="2dp"
+                android:paddingTop="14dp"
                 android:paddingBottom="8dp">
 
             <!-- Tab 1: Feed (Einzelansicht + Stories) -->
@@ -1164,10 +1169,10 @@
         android:id="@+id/cardExpPlusUpMenu"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="76dp"
-        android:layout_marginTop="12dp"
+        android:layout_marginStart="70dp"
+        android:layout_marginTop="24dp"
         android:layout_marginEnd="12dp"
-        android:layout_marginBottom="40dp"
+        android:layout_marginBottom="24dp"
         android:elevation="14dp"
         android:visibility="gone"
         app:cardBackgroundColor="?attr/surface_bg"
@@ -1175,12 +1180,12 @@
         app:cardElevation="14dp"
         app:layout_constrainedHeight="true"
         app:layout_constrainedWidth="true"
-        app:layout_constraintBottom_toBottomOf="@id/flExpLeftBarHost"
+        app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0.0"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="1.0"
+        app:layout_constraintTop_toTopOf="@id/flExpLeftBarHost"
+        app:layout_constraintVertical_bias="0.22"
         app:layout_constraintWidth_max="264dp"
         app:strokeColor="?attr/selected_red"
         app:strokeWidth="1.5dp">

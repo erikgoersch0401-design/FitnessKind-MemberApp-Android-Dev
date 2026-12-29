@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#09090B">
+
+    <TextureView
+        android:id="@+id/tvQrCameraPreview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Dark vignette mask around viewfinder -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#66000000" />
+
+    <!-- Header bar -->
+    <LinearLayout
+        android:id="@+id/llQrScannerHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#CC09090B"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="14dp"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/btnQrScannerClose"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Scanner schließen"
+            android:padding="8dp"
+            android:src="@drawable/ic_close"
+            app:tint="@android:color/white" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Trainer rufen"
+                android:textColor="@android:color/white"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvQrScannerStudio"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Eingecheckt"
+                android:textColor="#22C55E"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnQrScannerTorch"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:backgroundTint="#27272A"
+            android:minWidth="0dp"
+            android:paddingHorizontal="12dp"
+            android:text="Licht"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Viewfinder box -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/cardQrViewfinder"
+        android:layout_width="260dp"
+        android:layout_height="260dp"
+        app:cardBackgroundColor="@android:color/transparent"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="0dp"
+        app:layout_constraintBottom_toTopOf="@id/llQrScannerFooter"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/llQrScannerHeader"
+        app:strokeColor="#DC2626"
+        app:strokeWidth="3dp">
+
+        <View
+            android:id="@+id/vQrScanLine"
+            android:layout_width="match_parent"
+            android:layout_height="3dp"
+            android:layout_gravity="top"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="24dp"
+            android:background="#DC2626" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Footer instruction + status -->
+    <LinearLayout
+        android:id="@+id/llQrScannerFooter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#CC09090B"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingTop="18dp"
+        android:paddingBottom="28dp"
+        app:layout_constraintBottom_toBottomOf="parent">
+
+        <ProgressBar
+            android:id="@+id/pbQrSending"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginBottom="10dp"
+            android:indeterminateTint="#DC2626"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvQrScannerStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:text="Scanne den QR-Code am Gerät oder Bereich, damit unser Trainer sofort weiß, wo du bist."
+            android:textColor="@android:color/white"
+            android:textSize="14.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvQrScannerHint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Beim Scannen wird dein genauer Standort direkt an das Studio-Team gesendet."
+            android:textColor="#A1A1AA"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btnQrPermissionAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="#DC2626"
+            android:text="Kamera-Erlaubnis öffnen"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:visibility="gone" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

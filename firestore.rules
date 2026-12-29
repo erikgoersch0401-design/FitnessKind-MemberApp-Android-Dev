@@ -732,9 +732,11 @@ service cloud.firestore {
           d.get('closedBy', '')
         ].hasOnly(['']) &&
         !d.keys().hasAny([
-          'voicemailTicketId', 'closedReason', 'assignedLastName',
-          'relatedTicketIds', 'assignedAt', 'closedAt'
+          'voicemailTicketId', 'assignedLastName',
+          'relatedTicketIds', 'assignedAt'
         ]) &&
+        d.get('closedAt', 0) == 0 &&
+        d.get('closedReason', '') == '' &&
         [d.get('autoClosed', false), d.get('botPaused', false), d.get('archived', false)].hasOnly([false]) &&
         [
           d.get('messageCount', 0), d.get('unreadCount', 0),
@@ -774,8 +776,8 @@ service cloud.firestore {
         hasOnlyAllowedFields([
           'timestamp', 'medium', 'sender', 'senderUid', 'senderRole', 'senderName',
           'staffName', 'staffLastName', 'text', 'mediaUrl', 'mediaUrls', 'audioUrl',
-          'mediaType', 'mediaMime', 'mediaName', 'mediaSize', 'mediaOverlayJson',
-          'isHd', 'internalOnly', 'isSystemMessage', 'deliveryStatus', 'deliveryError',
+          'audioDurationMs', 'mediaType', 'mediaMime', 'mediaName', 'mediaSize', 'mediaOverlayJson',
+          'isHd', 'isStarred', 'starredBy', 'internalOnly', 'isSystemMessage', 'deliveryStatus', 'deliveryError',
           'externalMessageId', 'ticketId', 'ticketNumber', 'replyToId',
           'replyToSender', 'replyToText', 'reactions', 'status'
         ]) &&
@@ -794,12 +796,15 @@ service cloud.firestore {
         isStrMax(data.get('replyToText', ''), 500) &&
         isUrlOrEmpty(data.get('mediaUrl', '')) &&
         isUrlOrEmpty(data.get('audioUrl', '')) &&
+        isNumRange(data.get('audioDurationMs', 0), 0, 86400000) &&
         isValidList(data.get('mediaUrls', []), 10) &&
+        isValidList(data.get('starredBy', []), 20) &&
         isStrMax(data.get('mediaType', ''), 64) &&
         isStr2(data.get('mediaName', ''), data.get('externalMessageId', ''), 256) &&
         isIntRange(data.get('mediaSize', 0), 0, 26214400) &&
         [
           data.get('isHd', false),
+          data.get('isStarred', false),
           data.get('isSystemMessage', false)
         ].hasOnly([true, false]) &&
         isStrMax(data.get('deliveryError', ''), 1000) &&
@@ -3058,8 +3063,7 @@ service cloud.firestore {
               isParentTicketCustomerOwner(ticketId) &&
               'senderUid' in request.resource.data &&
               request.resource.data.senderUid == request.auth.uid &&
-              'senderRole' in request.resource.data &&
-              request.resource.data.senderRole == 'customer' &&
+              request.resource.data.get('senderRole', 'customer') == 'customer' &&
               !('staffName' in request.resource.data) &&
               !('staffLastName' in request.resource.data) &&
               (!('internalOnly' in request.resource.data) || request.resource.data.internalOnly == false) &&

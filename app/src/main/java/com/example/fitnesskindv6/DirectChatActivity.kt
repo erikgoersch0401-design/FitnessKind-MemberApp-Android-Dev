@@ -1290,6 +1290,7 @@ class DirectChatActivity : AppCompatActivity() {
                 "ticketId" to newId,
                 "ticketNumber" to newNumber,
                 "customerUid" to myUid,
+                "uid" to myUid,
                 "customerName" to newTicket.customerName,
                 "customerUsername" to myUsername,
                 "customerAvatar" to newTicket.customerAvatar,
@@ -1299,19 +1300,19 @@ class DirectChatActivity : AppCompatActivity() {
                 "subject" to newTicket.subject,
                 "lastMessageText" to safePreview,
                 "lastMessageSender" to newTicket.lastMessageSender,
-                "lastMessageSenderUid" to myKey,
+                "lastMessageSenderUid" to myUid,
                 "lastMessageTimestamp" to now,
                 "createdAt" to now,
                 "updatedAt" to now,
                 "lastActivityAt" to now,
-                "closedAt" to 0L,
                 "closedBy" to "",
-                "closedReason" to "",
                 "autoClosed" to false,
                 "messageCount" to 1,
                 "unreadByAdmin" to 1,
                 "unreadByCustomer" to 0,
                 "channel" to "app_chat",
+                "medium" to "app_chat",
+                "lastMedium" to "app_chat",
                 "emailCopyEnabled" to ksEmailCopyEnabled,
                 "customerEmail" to myEmail
             )
@@ -1343,13 +1344,16 @@ class DirectChatActivity : AppCompatActivity() {
     ) {
         val msgPayload = hashMapOf<String, Any>(
             "sender" to msg.sender,
-            "senderUid" to msg.senderUid,
+            "senderUid" to myUid,
+            "senderRole" to "customer",
+            "medium" to "app_chat",
+            "internalOnly" to false,
+            "isSystemMessage" to false,
             "text" to msg.text,
             "timestamp" to now,
             "status" to 1,
             "mediaUrls" to msg.mediaUrls,
             "audioUrl" to msg.audioUrl,
-            "audioDurationMs" to msg.audioDurationMs,
             "mediaMime" to msg.mediaMime,
             "mediaOverlayJson" to msg.mediaOverlayJson,
             "isHd" to msg.isHd,
@@ -1357,8 +1361,6 @@ class DirectChatActivity : AppCompatActivity() {
             "replyToSender" to msg.replyToSender,
             "replyToText" to msg.replyToText,
             "reactions" to msg.reactions,
-            "isStarred" to msg.isStarred,
-            "starredBy" to msg.starredBy,
             "ticketId" to ticketId,
             "ticketNumber" to ticketNumber
         )
@@ -1366,8 +1368,8 @@ class DirectChatActivity : AppCompatActivity() {
         db.collection(SupportTicket.COLLECTION).document(ticketId)
             .collection("messages")
             .add(msgPayload)
-            .addOnFailureListener {
-                Toast.makeText(this, "Fehler beim Senden", Toast.LENGTH_SHORT).show()
+            .addOnFailureListener { e ->
+                Toast.makeText(this, "Fehler beim Senden: ${e.localizedMessage ?: "Unbekannt"}", Toast.LENGTH_LONG).show()
             }
 
         if (!isNewTicket) {

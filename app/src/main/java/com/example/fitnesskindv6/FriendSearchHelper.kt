@@ -86,13 +86,17 @@ object FriendSearchHelper {
         if (query.isEmpty()) return emptyList()
         val queryLower = query.lowercase()
         
-        val snap = getDb().collection("users")
-            .whereGreaterThanOrEqualTo("save_username", queryLower)
-            .whereLessThanOrEqualTo("save_username", queryLower + "\uf8ff")
-            .limit(20)
-            .get().await()
-            
-        return snap.toObjects(UserProfile::class.java)
+        return try {
+            val snap = getDb().collection("public_profiles")
+                .whereEqualTo("isDiscoverable", true)
+                .whereGreaterThanOrEqualTo("save_username", queryLower)
+                .whereLessThanOrEqualTo("save_username", queryLower + "\uf8ff")
+                .limit(20)
+                .get().await()
+            snap.toObjects(UserProfile::class.java)
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     private suspend fun searchOnlyAcceptedFriends(context: Context, query: String): List<UserProfile> {
@@ -109,16 +113,16 @@ object FriendSearchHelper {
         val friendUids = friendships.documents.mapNotNull { doc ->
             val uids = doc.get("uids") as? List<String>
             uids?.firstOrNull { it != myUid }
-        }.toSet()
+        }.distinct()
 
         if (friendUids.isEmpty()) return emptyList()
 
         val profiles = mutableListOf<UserProfile>()
-        for (chunk in friendUids.toList().chunked(10)) {
-            val snap = getDb().collection("users")
-                .whereIn("uid", chunk)
-                .get().await()
-            profiles.addAll(snap.toObjects(UserProfile::class.java))
+        for (fUid in friendUids) {
+            try {
+                val doc = getDb().collection("public_profiles").document(fUid).get().await()
+                doc.toObject(UserProfile::class.java)?.let { profiles.add(it) }
+            } catch (_: Exception) {}
         }
 
         return if (query.isEmpty()) {

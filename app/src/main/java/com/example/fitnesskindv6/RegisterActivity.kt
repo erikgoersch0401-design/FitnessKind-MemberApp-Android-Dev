@@ -594,8 +594,10 @@ class RegisterActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                val nextUid = getNextSequentialUid("SeS UID ", "second_stage_counter")
+                // Auth-Bridge (Admin SDK) übernimmt Registrierung & Custom-Token-Sign-In sicher serverseitig.
+                // Direkte Client-Zugriffe auf staff-only `metadata`/`uid_registry` vermeiden, damit es nie zu PERMISSION_DENIED kommt.
                 val now = System.currentTimeMillis()
+                val nextUid = "SeS UID $now"
                 val profile = UserProfile(
                     uid = nextUid,
                     save_username = technicalUsername.lowercase().replace(" ", ""),
@@ -621,13 +623,9 @@ class RegisterActivity : AppCompatActivity() {
                     showStatus = false
                 )
 
-                if (selectedImageUri != null) {
-                    uploadImageAndFinish(profile)
-                } else {
-                    saveToFirestore(profile)
-                }
+                saveToFirestore(profile)
             } catch (e: Exception) {
-                Log.e("Register", "Fehler bei UID-Generierung", e)
+                Log.e("Register", "Fehler bei Registrierung", e)
                 btnNext.isEnabled = true
                 btnNext.text = getString(R.string.register_btn_finish)
                 Toast.makeText(this@RegisterActivity, getString(R.string.register_error_generic, e.message), Toast.LENGTH_SHORT).show()
@@ -695,7 +693,24 @@ class RegisterActivity : AppCompatActivity() {
                 val finalProfile = if (res.uid.isNotBlank() && res.uid != profile.uid) {
                     profile.copy(uid = res.uid)
                 } else profile
-                saveLocallyAndFinish(finalProfile)
+                if (selectedImageUri != null) {
+                    val uri = selectedImageUri!!
+                    val ref = storage.reference.child("profile_pics/${finalProfile.uid}.jpg")
+                    ref.putFile(uri)
+                        .addOnSuccessListener {
+                            ref.downloadUrl
+                                .addOnSuccessListener { downloadUri ->
+                                    val picUrl = downloadUri.toString()
+                                    db.collection("users").document(finalProfile.uid)
+                                        .update("profilePicUrl", picUrl)
+                                    saveLocallyAndFinish(finalProfile.copy(profilePicUrl = picUrl))
+                                }
+                                .addOnFailureListener { saveLocallyAndFinish(finalProfile) }
+                        }
+                        .addOnFailureListener { saveLocallyAndFinish(finalProfile) }
+                } else {
+                    saveLocallyAndFinish(finalProfile)
+                }
             } catch (e: Exception) {
                 btnNext.isEnabled = true
                 btnNext.text = getString(R.string.register_btn_finish)
@@ -737,6 +752,26 @@ class RegisterActivity : AppCompatActivity() {
                 }
             }
             */
+            try {
+                // Öffentliches, PII-freies Suchprofil für Freundessuche anlegen (kein E-Mail/Telefon/Adresse/Passwort!)
+                val publicProfileData = hashMapOf<String, Any>(
+                    "uid" to profile.uid,
+                    "save_username" to profile.save_username.take(64),
+                    "view_username" to profile.view_username.take(80),
+                    "profileName" to profile.profileName.take(80),
+                    "profilePicUrl" to profile.profilePicUrl.ifBlank { "default" },
+                    "userLabel" to "",
+                    "bio" to profile.bio.take(300),
+                    "favStudio" to profile.favoriteStudio.take(100),
+                    "isVerified" to false,
+                    "isMember" to false,
+                    "isDiscoverable" to true,
+                    "isOnline" to true,
+                    "showStatus" to false,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+                db.collection("public_profiles").document(profile.uid).set(publicProfileData)
+            } catch (_: Exception) {}
             try {
                 PrefsHelper.getEncryptedPrefs(this@RegisterActivity).edit().apply {
                     putBoolean("stay_logged_in", true)

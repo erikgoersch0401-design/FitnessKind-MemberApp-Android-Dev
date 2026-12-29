@@ -1601,6 +1601,7 @@ service cloud.firestore {
           .concat(data.get('subscribedTrainingPlans', [])).size() <= 1400 &&
         data.get('crownBotShareKnowledgeConsent', false) is bool &&
         data.get('useBitMeAvatar', false) is bool &&
+        data.get('isDiscoverable', false) is bool &&
         isTs2(data.get('crownBotShareKnowledgeUpdatedAt', 0), data.get('bitMeUpdatedAt', 0)) &&
         (!('bitMeProfile' in data) || isValidBitMeKeys(data.bitMeProfile.keys())) &&
         isUrlOrEmpty(data.get('bitMeImageUrl', '')) &&
@@ -1735,6 +1736,29 @@ service cloud.firestore {
           canPrivilegedUserUpdate(prev, data, changed)
         ) &&
         isValidUserBaseDoc(data);
+    }
+
+    // 13b. PII-free Public Profiles (`public_profiles/{userId}`) for friend search & discovery
+    function isValidPublicProfile(data, userId) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasOnlyAllowedFields([
+          'uid', 'save_username', 'view_username', 'profileName', 'profilePicUrl',
+          'userLabel', 'bio', 'favStudio', 'isVerified', 'isMember',
+          'isDiscoverable', 'isOnline', 'showStatus', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'isDiscoverable']) &&
+        data.uid is string &&
+        data.uid == userId &&
+        data.isDiscoverable is bool &&
+        isValidOptionalBool(data, 'isVerified') &&
+        isValidOptionalBool(data, 'isMember') &&
+        isValidOptionalBool(data, 'isOnline') &&
+        isValidOptionalBool(data, 'showStatus') &&
+        isValidOptionalTimestampOrMillis(data, 'updatedAt') &&
+        isStr3(data.get('save_username', ''), data.get('view_username', ''), data.get('profileName', ''), 80) &&
+        isStr2(data.get('userLabel', ''), data.get('favStudio', ''), 120) &&
+        isStrMax(data.get('bio', ''), 500) &&
+        isUrlOrEmpty(data.get('profilePicUrl', ''));
     }
 
     // 14. CrownBot Config, Status & Opt-In Anonymized Shared Knowledge Validators
@@ -3575,6 +3599,34 @@ service cloud.firestore {
     }
 
     // Internal WebTool Admins & Staff Accounts (strictly separated from customers & coding users)
+    // PII-free Public Profiles for friend search & discovery (strictly separated from private `users/{userId}`)
+    match /public_profiles/{userId} {
+      allow get: if isStandardUser() && (
+        request.auth.uid == userId ||
+        isStaff() ||
+        (resource != null && resource.data.get('isDiscoverable', false) == true)
+      );
+      allow list: if isStandardUser() && (
+        isStaff() ||
+        resource.data.isDiscoverable == true
+      );
+      allow create: if isStandardUser() && (
+        hasAdminClaimOrDoc() || (
+          request.auth.uid == userId &&
+          request.resource.data.get('isVerified', false) == false &&
+          request.resource.data.get('isMember', false) == false &&
+          request.resource.data.get('userLabel', '') == ''
+        )
+      ) && isValidPublicProfile(request.resource.data, userId);
+      allow update: if isStandardUser() && (
+        hasAdminClaimOrDoc() || (
+          request.auth.uid == userId &&
+          areImmutableFieldsUnchanged(['uid', 'isVerified', 'isMember', 'userLabel'])
+        )
+      ) && isValidPublicProfile(request.resource.data, userId);
+      allow delete: if isAdmin() || (isStandardUser() && request.auth.uid == userId);
+    }
+
     match /webtool_admins/{adminDocId} {
       allow read: if isAdmin() || (isStaff() && isOwner(adminDocId));
       allow create: if isAdmin() && isValidWebtoolAdminDoc(request.resource.data);

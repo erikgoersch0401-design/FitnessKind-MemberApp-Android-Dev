@@ -21,5 +21,7 @@ data class MembershipEntity(
     val isActive: Boolean = true,
     val cloudId: String = "",
     val baseContractName: String? = null,
-    val category: String = "Mitglieder"
+    val category: String = "Mitglieder",
+    val scope: String = "global", // "global" (alle Studios) oder "studio" (nur ein Studio)
+    val studioId: String = ""
 )

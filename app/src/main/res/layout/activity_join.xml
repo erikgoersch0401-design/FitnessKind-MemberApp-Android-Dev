@@ -107,16 +107,29 @@
             android:id="@+id/layoutStep0"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:fillViewport="true"
             android:visibility="visible">
             <LinearLayout
-                android:id="@+id/membershipContainer"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="24dp">
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_membership_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                android:padding="20dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/join_membership_title"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-                <!-- Items will be injected here -->
+                <LinearLayout
+                    android:id="@+id/membershipContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical">
+                    <!-- Items will be injected here -->
+                </LinearLayout>
             </LinearLayout>
         </ScrollView>
 

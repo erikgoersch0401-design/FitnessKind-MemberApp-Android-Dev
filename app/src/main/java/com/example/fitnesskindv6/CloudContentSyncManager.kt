@@ -690,6 +690,14 @@ object CloudContentSyncManager {
                         val promotionName = doc.getStringFlex("promotionName").ifEmpty { null }
                         val baseContractName = doc.getStringFlex("baseContractName").ifEmpty { null }
 
+                        val rawStudioId = doc.getStringFlex("studioId").trim()
+                        val rawStudioIds = (doc.get("studioIds") as? List<*>)
+                            ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                            ?: emptyList()
+                        val resolvedStudioId = rawStudioId.ifEmpty { rawStudioIds.firstOrNull().orEmpty() }
+                        val rawScope = doc.getStringFlex("scope").trim().lowercase()
+                        val resolvedScope = if (rawScope == "studio" && resolvedStudioId.isNotEmpty()) "studio" else "global"
+
                         val entity = MembershipEntity(
                             id = existing?.id ?: 0,
                             name = name,
@@ -707,7 +715,9 @@ object CloudContentSyncManager {
                             isActive = doc.getBoolFlex("isActive", true),
                             cloudId = cloudId,
                             baseContractName = baseContractName,
-                            category = doc.getStringFlex("category", "Mitglieder").ifEmpty { "Mitglieder" }
+                            category = doc.getStringFlex("category", "Mitglieder").ifEmpty { "Mitglieder" },
+                            scope = resolvedScope,
+                            studioId = if (resolvedScope == "studio") resolvedStudioId else ""
                         )
                         membershipDao.insertMembership(entity)
                     }

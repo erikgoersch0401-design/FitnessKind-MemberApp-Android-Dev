@@ -268,40 +268,49 @@ class JoinActivity : AppCompatActivity() {
 
     private fun renderMembershipBanners(list: List<MembershipEntity>) {
         membershipContainer.removeAllViews()
+        if (list.isEmpty()) {
+            renderNoMembershipsFallback()
+            return
+        }
         list.forEach { membership ->
             val card = layoutInflater.inflate(R.layout.item_membership_join_banner, membershipContainer, false)
             val tvName = card.findViewById<TextView>(R.id.tvBannerName)
+            val tvScope = card.findViewById<TextView>(R.id.tvBannerScope)
+            val tvServices = card.findViewById<TextView>(R.id.tvBannerServices)
             val tvDuration = card.findViewById<TextView>(R.id.tvBannerDuration)
             val tvPromotion = card.findViewById<TextView>(R.id.tvBannerPromotion)
-            
-            val root = card.findViewById<RelativeLayout>(R.id.bannerRoot)
-            
+            val root = card.findViewById<LinearLayout>(R.id.bannerRoot)
+
             tvName.text = membership.name
-            tvDuration.text = getString(R.string.join_membership_duration_price, membership.minDuration, String.format(Locale.GERMANY, "%.2f€", membership.price))
-            
-            // Show Services summary if available
-            val tvServicesPreview = TextView(this).apply {
-                text = membership.services.split("\n").take(2).joinToString("\n")
-                setTextColor(Color.LTGRAY)
-                textSize = 10f
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                layoutParams = RelativeLayout.LayoutParams(
-                    RelativeLayout.LayoutParams.WRAP_CONTENT,
-                    RelativeLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    addRule(RelativeLayout.BELOW, R.id.tvBannerName)
-                    topMargin = 4.toPx()
-                }
+            tvDuration.text = getString(
+                R.string.join_membership_duration_price,
+                membership.minDuration,
+                String.format(Locale.GERMANY, "%.2f€", membership.price)
+            )
+            tvScope.text = if (membership.scope == "studio" && membership.studioId.isNotBlank()) {
+                "Nur ${membership.studioId}"
+            } else {
+                "Alle Studios"
             }
-            root.addView(tvServicesPreview)
-            
+
+            val servicesPreview = membership.services.split("\n")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .take(2)
+                .joinToString("\n")
+            if (servicesPreview.isNotEmpty()) {
+                tvServices.text = servicesPreview
+                tvServices.visibility = View.VISIBLE
+            } else {
+                tvServices.visibility = View.GONE
+            }
+
             if (selectedMembership == membership.name) {
                 root.setBackgroundResource(R.drawable.bg_membership_selected)
             } else {
                 root.setBackgroundResource(R.drawable.bg_membership_unselected)
             }
-            
+
             if (!membership.promotionName.isNullOrEmpty()) {
                 tvPromotion.text = membership.promotionName
                 tvPromotion.visibility = View.VISIBLE
@@ -312,6 +321,98 @@ class JoinActivity : AppCompatActivity() {
             card.setOnClickListener { showMembershipDetails(membership) }
             membershipContainer.addView(card)
         }
+    }
+
+    private fun renderNoMembershipsFallback() {
+        membershipContainer.removeAllViews()
+        firestore.collection("studios").get()
+            .addOnSuccessListener { snap ->
+                if (allMemberships.isNotEmpty()) return@addOnSuccessListener
+                val items = snap.documents.mapNotNull { doc ->
+                    val name = (doc.getString("name") ?: doc.id).trim()
+                    val address = (doc.getString("address") ?: "").trim()
+                    val hours = (doc.getString("openingHours") ?: "").trim()
+                    val phone = (doc.getString("phone") ?: "").trim()
+                    val email = (doc.getString("email") ?: "").trim()
+                    if (name.isBlank() && address.isBlank()) null
+                    else Triple(
+                        name,
+                        address,
+                        listOfNotNull(
+                            hours.takeIf { it.isNotBlank() }?.let { "Öffnungszeiten: $it" },
+                            phone.takeIf { it.isNotBlank() }?.let { "Telefon: $it" },
+                            email.takeIf { it.isNotBlank() }?.let { "E-Mail: $it" }
+                        ).joinToString("\n")
+                    )
+                }
+                if (items.isNotEmpty()) {
+                    renderStudioFallbackUi(items)
+                } else {
+                    renderLoadErrorUi()
+                }
+            }
+            .addOnFailureListener {
+                if (allMemberships.isNotEmpty()) return@addOnFailureListener
+                renderLoadErrorUi()
+            }
+    }
+
+    private fun renderStudioFallbackUi(studios: List<Triple<String, String, String>>) {
+        membershipContainer.removeAllViews()
+        membershipContainer.addView(TextView(this).apply {
+            text = "Aktuell keine Verträge verfügbar"
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, 12.toPx(), 0, 10.toPx())
+        })
+        studios.forEach { (name, address, details) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_membership_unselected)
+                val p = 14.toPx()
+                setPadding(p, p, p, p)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 8.toPx() }
+            }
+            card.addView(TextView(this).apply {
+                text = name
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            if (address.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = address
+                    setTextColor(Color.LTGRAY)
+                    textSize = 13f
+                    setPadding(0, 4.toPx(), 0, 0)
+                })
+            }
+            if (details.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = details
+                    setTextColor(Color.LTGRAY)
+                    textSize = 12f
+                    setPadding(0, 4.toPx(), 0, 0)
+                })
+            }
+            membershipContainer.addView(card)
+        }
+    }
+
+    private fun renderLoadErrorUi() {
+        membershipContainer.removeAllViews()
+        membershipContainer.addView(TextView(this).apply {
+            text = "Ladefehler. Versuche es später noch mal bitte."
+            setTextColor(Color.LTGRAY)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setPadding(16.toPx(), 24.toPx(), 16.toPx(), 24.toPx())
+            setBackgroundResource(R.drawable.bg_membership_unselected)
+        })
     }
 
     private fun initViews() {

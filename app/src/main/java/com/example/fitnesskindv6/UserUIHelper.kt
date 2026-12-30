@@ -550,12 +550,13 @@ object UserUIHelper {
         if (distinct.isEmpty()) return result
 
         for (chunk in distinct.chunked(10)) {
+            // 1. Primär aus PII-freien public_profiles laden (erlaubt für alle angemeldeten Mitglieder)
             try {
-                val snapById = db.collection("users")
+                val snapPublic = db.collection("public_profiles")
                     .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
                     .get()
                     .await()
-                for (doc in snapById.documents) {
+                for (doc in snapPublic.documents) {
                     val p = parseUserProfileDoc(doc)
                     if (p != null && p.uid.isNotEmpty()) {
                         result[doc.id] = p
@@ -563,6 +564,23 @@ object UserUIHelper {
                     }
                 }
             } catch (_: Exception) {}
+
+            val stillMissingAfterPublic = chunk.filter { !result.containsKey(it) }
+            if (stillMissingAfterPublic.isNotEmpty()) {
+                try {
+                    val snapById = db.collection("users")
+                        .whereIn(com.google.firebase.firestore.FieldPath.documentId(), stillMissingAfterPublic)
+                        .get()
+                        .await()
+                    for (doc in snapById.documents) {
+                        val p = parseUserProfileDoc(doc)
+                        if (p != null && p.uid.isNotEmpty()) {
+                            result[doc.id] = p
+                            result[p.uid] = p
+                        }
+                    }
+                } catch (_: Exception) {}
+            }
 
             val missing = chunk.filter { !result.containsKey(it) }
             if (missing.isNotEmpty()) {

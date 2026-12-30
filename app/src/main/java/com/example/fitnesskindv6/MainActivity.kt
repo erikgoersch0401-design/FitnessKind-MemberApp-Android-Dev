@@ -218,6 +218,54 @@ class MainActivity : AppCompatActivity() {
                         )
                         .addOnFailureListener { }
 
+                    // Bestehende Konten automatisch in PII-freies public_profiles spiegeln (für Mitgliedersuche)
+                    val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                    if (!authUid.isNullOrBlank() && authUid == activeUser.uid) {
+                        val pubRef = firestore.collection("public_profiles").document(authUid)
+                        pubRef.get()
+                            .addOnSuccessListener { pubSnap ->
+                                if (pubSnap != null && pubSnap.exists()) {
+                                    // Unveränderliche Felder (uid, isVerified, isMember, userLabel) beim Update nicht anfassen
+                                    pubRef.set(
+                                        mapOf(
+                                            "save_username" to activeUser.save_username.take(64),
+                                            "view_username" to activeUser.view_username.take(80),
+                                            "profilePicUrl" to (activeUser.profileImageUri?.takeIf { it.isNotBlank() } ?: "default"),
+                                            "isOnline" to true,
+                                            "updatedAt" to System.currentTimeMillis()
+                                        ),
+                                        com.google.firebase.firestore.SetOptions.merge()
+                                    ).addOnFailureListener { e ->
+                                        Log.w("MainActivity", "public_profiles update failed: ${e.message}")
+                                    }
+                                } else {
+                                    pubRef.set(
+                                        mapOf(
+                                            "uid" to authUid,
+                                            "save_username" to activeUser.save_username.take(64),
+                                            "view_username" to activeUser.view_username.take(80),
+                                            "profileName" to activeUser.view_username.take(80),
+                                            "profilePicUrl" to (activeUser.profileImageUri?.takeIf { it.isNotBlank() } ?: "default"),
+                                            "userLabel" to "",
+                                            "bio" to "",
+                                            "favStudio" to "",
+                                            "isVerified" to false,
+                                            "isMember" to false,
+                                            "isDiscoverable" to true,
+                                            "isOnline" to true,
+                                            "showStatus" to false,
+                                            "updatedAt" to System.currentTimeMillis()
+                                        )
+                                    ).addOnFailureListener { e ->
+                                        Log.w("MainActivity", "public_profiles create failed: ${e.message}")
+                                    }
+                                }
+                            }
+                            .addOnFailureListener { e ->
+                                Log.w("MainActivity", "public_profiles read failed: ${e.message}")
+                            }
+                    }
+
                     FcmHelper.updateToken(activeUser.uid)
                     AccountSessionMonitor.startMonitoring(this@MainActivity)
                 } else {

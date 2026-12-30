@@ -35,55 +35,33 @@ object UserSearchManager {
         return try {
             when (type) {
                 SearchType.GLOBAL -> {
-                    // Suche nach save_username: Wir normalisieren die Query (klein, keine Leerzeichen)
+                    // Single-Field-Query ohne Composite-Index-Abhängigkeit (erfüllt firestore.rules list-Bedingung)
                     val normalizedLower = lowerQuery.replace(" ", "")
-                    
-                    val tasks = mutableListOf(
-                        db.collection("users")
-                            .whereGreaterThanOrEqualTo("save_username", normalizedLower)
-                            .whereLessThanOrEqualTo("save_username", normalizedLower + "\uf8ff")
-                            .limit(30)
-                            .get(),
-                        db.collection("users")
-                            .whereGreaterThanOrEqualTo("view_username", normalizedQuery)
-                            .whereLessThanOrEqualTo("view_username", normalizedQuery + "\uf8ff")
-                            .limit(30)
-                            .get()
-                    )
+                    val snapshot = db.collection("public_profiles")
+                        .whereEqualTo("isDiscoverable", true)
+                        .limit(200)
+                        .get()
+                        .await()
 
-                    // Falls die Query großgeschrieben ist, auch danach suchen im save_username
-                    if (normalizedQuery != lowerQuery) {
-                        tasks.add(
-                            db.collection("users")
-                                .whereGreaterThanOrEqualTo("save_username", normalizedQuery)
-                                .whereLessThanOrEqualTo("save_username", normalizedQuery + "\uf8ff")
-                                .limit(30)
-                                .get()
-                        )
-                    }
-
-                    val snapshots = tasks.map { it.await() }
-                    val allResults = snapshots.flatMap { it.toObjects(UserProfile::class.java) }
+                    val allResults = snapshot.toObjects(UserProfile::class.java)
 
                     allResults.distinctBy { it.uid }
                         .filter { user ->
                             val sName = user.save_username.lowercase().trim()
                             val vName = user.view_username.trim()
-                            
-                            val isNotMe = user.uid != myUid
-                            val isNotSystem = sName != "fitnessking"
-                            // Standardmäßig discoverable, wenn Feld fehlt (durch UserProfile default value)
-                            val isVisible = user.isDiscoverable 
-                            
-                            // 2: Nur echte Profile mit Namen und Username
-                            val isValid = sName.isNotEmpty() && vName.isNotEmpty()
+                            val pName = user.profileName.trim()
 
-                            // Zusätzliche client-seitige Filterung für höhere Genauigkeit
-                            val matches = sName.contains(normalizedLower) || 
-                                         vName.contains(lowerQuery, ignoreCase = true)
+                            val isNotMe = user.uid != myUid
+                            val isNotSystem = sName != "fitnessking" && sName != "kundenservice"
+                            val isVisible = user.isDiscoverable
+                            val isValid = sName.isNotEmpty() || vName.isNotEmpty() || pName.isNotEmpty()
+
+                            val matches = sName.contains(normalizedLower) ||
+                                vName.contains(lowerQuery, ignoreCase = true) ||
+                                pName.contains(lowerQuery, ignoreCase = true)
 
                             isNotMe && isNotSystem && isVisible && matches && isValid
-                        }.sortedBy { it.save_username }
+                        }.sortedBy { it.save_username.ifEmpty { it.view_username.lowercase() } }
                 }
 
                 SearchType.FRIENDS -> {
@@ -100,14 +78,14 @@ object UserSearchManager {
 
                     if (friendUids.isEmpty()) return emptyList()
 
-                    // 2. Profile dieser Freunde laden (sicher ueber Dokument-ID + Fallback auf uid)
+                    // 2. Profile dieser Freunde laden (primär aus public_profiles + Fallback)
                     val profiles = UserUIHelper.fetchUsersByUids(db, friendUids.toList()).values.distinctBy { it.uid }
 
                     // 3. Nach Query filtern und ungültige Profile ausschließen
                     profiles.filter {
                         val sName = it.save_username.lowercase().trim()
                         val vName = it.view_username.trim()
-                        val isValid = sName.isNotEmpty() && vName.isNotEmpty()
+                        val isValid = sName.isNotEmpty() || vName.isNotEmpty()
 
                         isValid && (it.save_username.contains(lowerQuery, ignoreCase = true) ||
                                     it.view_username.contains(lowerQuery, ignoreCase = true))
@@ -115,6 +93,7 @@ object UserSearchManager {
                 }
             }
         } catch (e: Exception) {
+            android.util.Log.e("UserSearchManager", "Search failed ($type): ${e.message}", e)
             emptyList()
         }
     }

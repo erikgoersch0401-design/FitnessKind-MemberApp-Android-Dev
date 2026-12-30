@@ -265,7 +265,8 @@ class DirectChatActivity : AppCompatActivity() {
             try {
                 val currentUser = localDb.userDao().getCurrentUser()
                 myUsername = currentUser?.save_username ?: ""
-                myUid = currentUser?.uid ?: ""
+                val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                myUid = if (!authUid.isNullOrBlank()) authUid else (currentUser?.uid ?: "")
                 myDisplayName = currentUser?.view_username ?: myUsername
                 myAvatarUrl = currentUser?.profileImageUri ?: "default"
                 if (myUid.isNotBlank()) {
@@ -730,7 +731,12 @@ class DirectChatActivity : AppCompatActivity() {
         adapter.notifyItemInserted(messages.size - 1)
         rvMessages.scrollToPosition(messages.size - 1)
 
-        val path = "chat_images/${chatId.ifEmpty { myUid }}/$fileName.$ext"
+        val uploadUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.takeIf { it.isNotBlank() } ?: myUid
+        val path = if (isKundenserviceChat) {
+            "service_media/${uploadUid.ifEmpty { "guest" }}/$fileName.$ext"
+        } else {
+            "chat_images/${chatId.ifEmpty { uploadUid }}/$fileName.$ext"
+        }
         val ref = storage.reference.child(path)
         val metadata = com.google.firebase.storage.StorageMetadata.Builder()
             .setContentType(mime.ifEmpty { "image/jpeg" }).build()
@@ -802,10 +808,11 @@ class DirectChatActivity : AppCompatActivity() {
         adapter.notifyItemInserted(messages.size - 1)
         rvMessages.scrollToPosition(messages.size - 1)
 
+        val uploadUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.takeIf { it.isNotBlank() } ?: myUid
         val path = if (isKundenserviceChat) {
-            "service_media/${myUid.ifEmpty { "guest" }}/$fileName"
+            "service_media/${uploadUid.ifEmpty { "guest" }}/$fileName"
         } else {
-            "chat_images/${chatId.ifEmpty { myUid }}/$fileName"
+            "chat_images/${chatId.ifEmpty { uploadUid }}/$fileName"
         }
         val ref = storage.reference.child(path)
         val metadata = com.google.firebase.storage.StorageMetadata.Builder()
@@ -1369,7 +1376,8 @@ class DirectChatActivity : AppCompatActivity() {
             .collection("messages")
             .add(msgPayload)
             .addOnFailureListener { e ->
-                Toast.makeText(this, "Fehler beim Senden: ${e.localizedMessage ?: "Unbekannt"}", Toast.LENGTH_LONG).show()
+                Log.e("DirectChatActivity", "support_tickets/$ticketId/messages write failed: ${e.message}", e)
+                Toast.makeText(this, "Nachricht fehlgeschlagen (ticket/messages): ${e.localizedMessage ?: "Unbekannt"}", Toast.LENGTH_LONG).show()
             }
 
         if (!isNewTicket) {
@@ -1384,6 +1392,9 @@ class DirectChatActivity : AppCompatActivity() {
                 "unreadByAdmin" to FieldValue.increment(1)
             )
             db.collection(SupportTicket.COLLECTION).document(ticketId).set(ticketUpdate, SetOptions.merge())
+                .addOnFailureListener { e ->
+                    Log.e("DirectChatActivity", "support_tickets/$ticketId update failed: ${e.message}", e)
+                }
             activeOpenTicket = activeOpenTicket?.let { cur ->
                 if (cur.ticketId == ticketId) cur.copy(
                     lastActivityAt = now,
@@ -1395,10 +1406,9 @@ class DirectChatActivity : AppCompatActivity() {
         }
 
         // direct_chats Summary aktualisieren, damit Chat-Liste & Unread-Zähler synchron bleiben
-        val summaryData = mutableMapOf<String, Any>(
+        // Wichtig: uids/users nur beim Anlegen setzen, damit immutable-Regel auf Bestandsdokumenten mit anderer Reihenfolge nicht fehlschlägt!
+        val summaryUpdateData = mutableMapOf<String, Any>(
             "lastUpdate" to FieldValue.serverTimestamp(),
-            "uids" to listOf(myUid, "kundenservice"),
-            "users" to listOf(myUsername, "kundenservice"),
             "isKundenservice" to true,
             "activeTicketId" to ticketId,
             "activeTicketNumber" to ticketNumber,
@@ -1420,9 +1430,32 @@ class DirectChatActivity : AppCompatActivity() {
             )
         )
         if (isNewTicket) {
-            summaryData["activeTicketStatus"] = SupportTicket.STATUS_OPEN
+            summaryUpdateData["activeTicketStatus"] = SupportTicket.STATUS_OPEN
         }
-        db.collection("direct_chats").document(ksChatId).set(summaryData, SetOptions.merge())
+        val ksChatRef = db.collection("direct_chats").document(ksChatId)
+        ksChatRef.get()
+            .addOnSuccessListener { existingSnap ->
+                if (existingSnap != null && existingSnap.exists()) {
+                    ksChatRef.set(summaryUpdateData, SetOptions.merge())
+                        .addOnFailureListener { e ->
+                            Log.e("DirectChatActivity", "direct_chats/$ksChatId update failed: ${e.message}", e)
+                        }
+                } else {
+                    summaryUpdateData["uids"] = listOf(myUid, "kundenservice")
+                    summaryUpdateData["users"] = listOf(myUsername, "kundenservice")
+                    ksChatRef.set(summaryUpdateData, SetOptions.merge())
+                        .addOnFailureListener { e ->
+                            Log.e("DirectChatActivity", "direct_chats/$ksChatId create failed: ${e.message}", e)
+                        }
+                }
+            }
+            .addOnFailureListener {
+                // Fallback: direkt ohne uids-Mutation versuchen
+                ksChatRef.set(summaryUpdateData, SetOptions.merge())
+                    .addOnFailureListener { e ->
+                        Log.e("DirectChatActivity", "direct_chats/$ksChatId fallback failed: ${e.message}", e)
+                    }
+            }
     }
 
     private fun closeCurrentTicket() {

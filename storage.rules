@@ -113,6 +113,26 @@ service firebase.storage {
       );
     }
 
+    function isKundenserviceOrStaff() {
+      return isStaff() || (
+        isStandardUser() && hasActiveWebtoolAdminDoc() && (
+          ('categories' in getAdminDocData() && getAdminDocData().categories is list && 'kundenservice' in getAdminDocData().categories) ||
+          (
+            'permissions' in getAdminDocData() &&
+            getAdminDocData().permissions is map && (
+              ('chat' in getAdminDocData().permissions && getAdminDocData().permissions.chat == true) ||
+              ('kundenservice' in getAdminDocData().permissions && getAdminDocData().permissions.kundenservice == true) ||
+              ('support' in getAdminDocData().permissions && getAdminDocData().permissions.support == true)
+            )
+          )
+        )
+      );
+    }
+
+    function isChatIdParticipantSegment(chatId) {
+      return isStandardUser() && request.auth.uid in chatId.split('_');
+    }
+
     // Teilnehmer-Pruefung fuer private Direct-Chats (1:1 zu firestore.rules: participants + uids mit is-list-Guard; literale Pfade fuer Storage CEL)
     function isDirectChatParticipant(chatId) {
       return isStandardUser()
@@ -125,7 +145,7 @@ service firebase.storage {
             firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', []) is list &&
             request.auth.uid in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('uids', [])
           ) || (
-            isStaff() && (
+            isKundenserviceOrStaff() && (
               (
                 firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', []) is list &&
                 'kundenservice' in firestore.get(/databases/(default)/documents/direct_chats/$(chatId)).data.get('participants', [])
@@ -139,7 +159,7 @@ service firebase.storage {
     }
 
     function isDirectChatStaffAuthorized(chatId) {
-      return isStaff()
+      return isKundenserviceOrStaff()
         && firestore.exists(/databases/(default)/documents/direct_chats/$(chatId))
         && (
           (
@@ -212,12 +232,15 @@ service firebase.storage {
           'audio/mpeg',
           'audio/mp3',
           'audio/mp4',
+          'audio/mp4a-latm',
           'audio/m4a',
+          'audio/x-m4a',
           'audio/aac',
           'audio/ogg',
           'audio/webm',
           'audio/wav',
-          'audio/x-wav'
+          'audio/x-wav',
+          'audio/3gpp'
         ];
     }
 
@@ -361,7 +384,13 @@ service firebase.storage {
     match /chat_images/{chatId}/{fileName} {
       allow get: if isDirectChatParticipant(chatId);
       allow list: if false;
-      allow create: if isDirectChatParticipant(chatId)
+      allow create: if (
+          isDirectChatParticipant(chatId) ||
+          (
+            !firestore.exists(/databases/(default)/documents/direct_chats/$(chatId)) &&
+            isChatIdParticipantSegment(chatId)
+          )
+        )
         && resource == null
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
@@ -372,7 +401,13 @@ service firebase.storage {
     match /chat_media/{chatId}/{fileName} {
       allow get: if isDirectChatParticipant(chatId);
       allow list: if false;
-      allow create: if isDirectChatParticipant(chatId)
+      allow create: if (
+          isDirectChatParticipant(chatId) ||
+          (
+            !firestore.exists(/databases/(default)/documents/direct_chats/$(chatId)) &&
+            isChatIdParticipantSegment(chatId)
+          )
+        )
         && resource == null
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
@@ -392,16 +427,16 @@ service firebase.storage {
     }
 
     match /service_media/{userId}/{fileName} {
-      allow get: if isOwner(userId) || isStaff();
-      allow list: if isOwner(userId) || isStaff();
+      allow get: if isOwner(userId) || isKundenserviceOrStaff();
+      allow list: if isOwner(userId) || isKundenserviceOrStaff();
       allow create, update: if (
           isOwner(userId) ||
-          (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()))
+          (isKundenserviceOrStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()))
         )
         && isNonEmptyUnder(50 * 1024 * 1024)
         && isSafeMediaOrPdf();
       allow delete: if isOwner(userId) ||
-        (isStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()));
+        (isKundenserviceOrStaff() && (!firestore.exists(/databases/(default)/documents/webtool_admins/$(userId)) || isAdmin()));
     }
 
     match /experience_comments/{postId}/{fileName} {

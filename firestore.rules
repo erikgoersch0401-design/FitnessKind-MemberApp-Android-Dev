@@ -637,8 +637,8 @@ service cloud.firestore {
 
     // 1. Support Tickets & Messages
     function isValidSupportTicket(data) {
-      let k = data.keys();
-      return k.hasOnly([
+      let s = data.get('status', '');
+      return data.keys().hasOnly([
           'ticketId', 'ticketNumber', 'customerUid', 'uid', 'customerName',
           'customerUsername', 'customerAvatar', 'customerEmail', 'contactUnknown',
           'senderKey', 'senderAddress', 'senderPhone', 'telegramId',
@@ -652,72 +652,55 @@ service cloud.firestore {
           'emailCopyEnabled', 'isLegacyHistory',
           'voicemailTicketId', 'phoneNumber', 'studio', 'callbackRequested'
         ]) &&
-        'status' in data &&
-        data.status in [
+        s in [
           'offen', 'bearbeitung', 'in_bearbeitung', 'beantwortet',
           'wartet_auf_kunde', 'erledigt', 'closed', 'geschlossen'
         ] &&
-        (
-          !k.hasAny(['medium', 'channel', 'lastMedium']) ||
-          [data.get('medium', 'chat'), data.get('channel', 'chat'), data.get('lastMedium', 'chat')]
-            .hasOnly(['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf'])
-        ) &&
-        (
-          !k.hasAny(['ticketId', 'customerUid', 'uid', 'assignedTo', 'assignedToUid', 'lastMessageSenderUid', 'voicemailTicketId']) || (
-            isStr4(data.get('ticketId', ''), data.get('customerUid', ''), data.get('uid', ''), data.get('assignedTo', ''), 128) &&
-            isStr3(data.get('assignedToUid', ''), data.get('lastMessageSenderUid', ''), data.get('voicemailTicketId', ''), 128)
-          )
-        ) &&
-        (
-          !k.hasAny(['ticketNumber', 'senderPhone', 'telegramId', 'source', 'phoneNumber', 'customerUsername', 'category', 'assignedLastName']) || (
-            isStr4(data.get('ticketNumber', ''), data.get('senderPhone', ''), data.get('telegramId', ''), data.get('source', ''), 64) &&
-            isStrMax(data.get('phoneNumber', ''), 64) &&
-            isStr3(data.get('customerUsername', ''), data.get('category', ''), data.get('assignedLastName', ''), 80)
-          )
-        ) &&
-        (
-          !k.hasAny(['customerName', 'assignedToName', 'assignedAdminName', 'lastMessageSender', 'closedBy', 'studio']) || (
-            isStr4(data.get('customerName', ''), data.get('assignedToName', ''), data.get('assignedAdminName', ''), data.get('lastMessageSender', ''), 140) &&
-            isStr2(data.get('closedBy', ''), data.get('studio', ''), 140)
-          )
-        ) &&
-        (
-          !k.hasAny(['senderKey', 'senderAddress', 'chatId', 'closedReason', 'subject', 'reopenReason', 'lastMessage', 'lastMessageText', 'customerAvatar', 'customerEmail']) || (
-            isStr2(data.get('senderKey', ''), data.get('senderAddress', ''), 256) &&
-            isStr2(data.get('chatId', ''), data.get('closedReason', ''), 160) &&
-            isStr2(data.get('subject', ''), data.get('reopenReason', ''), 240) &&
-            isStr2(data.get('lastMessage', ''), data.get('lastMessageText', ''), 4000) &&
-            isStrMax(data.get('customerAvatar', ''), 2048) &&
-            isEmailOrEmpty(data.get('customerEmail', ''))
-          )
-        ) &&
-        (
-          !k.hasAny(['contactUnknown', 'botPaused', 'archived', 'autoClosed', 'emailCopyEnabled', 'isLegacyHistory', 'callbackRequested', 'relatedTicketIds']) || (
-            [
-              data.get('contactUnknown', false), data.get('botPaused', false),
-              data.get('archived', false), data.get('autoClosed', false),
-              data.get('emailCopyEnabled', false), data.get('isLegacyHistory', false),
-              data.get('callbackRequested', false)
-            ].hasOnly([true, false]) &&
-            isValidList(data.get('relatedTicketIds', []), 20)
-          )
-        ) &&
-        (
-          !k.hasAny(['assignedAt', 'lastMessageTimestamp', 'createdAt', 'updatedAt', 'lastActivityAt', 'closedAt', 'reopenedAt']) || (
-            isTs2(data.get('assignedAt', 0), data.get('lastMessageTimestamp', 0)) &&
-            isTs2(data.get('createdAt', 0), data.get('updatedAt', 0)) &&
-            isTs2(data.get('lastActivityAt', 0), data.get('closedAt', 0)) &&
-            isValidTimestampOrMillis(data.get('reopenedAt', 0))
-          )
-        ) &&
-        (
-          !k.hasAny(['messageCount', 'unreadCount', 'unreadByAdmin', 'unreadByCustomer']) || (
-            isNonNegInt(data.get('messageCount', 0), 100000) &&
-            isNonNegInt(data.get('unreadCount', 0), 10000) &&
-            isNonNegInt(data.get('unreadByAdmin', 0), 10000) &&
-            isNonNegInt(data.get('unreadByCustomer', 0), 10000)
-          )
-        );
+        [data.get('medium', 'chat'), data.get('channel', 'chat'), data.get('lastMedium', 'chat')]
+          .hasOnly(['email', 'chat', 'app_chat', 'whatsapp', 'telegram', 'web', 'phone', 'anruf']) &&
+        // CEL `'' + x` rejects all non-string types and bounds total length in far fewer expressions
+        ('' +
+          data.get('ticketId', '') + data.get('customerUid', '') + data.get('uid', '') +
+          data.get('assignedTo', '') + data.get('assignedToUid', '') +
+          data.get('lastMessageSenderUid', '') + data.get('voicemailTicketId', '')
+        ).size() <= 896 &&
+        ('' +
+          data.get('ticketNumber', '') + data.get('senderPhone', '') +
+          data.get('telegramId', '') + data.get('source', '') + data.get('phoneNumber', '') +
+          data.get('customerUsername', '') + data.get('category', '') + data.get('assignedLastName', '')
+        ).size() <= 560 &&
+        ('' +
+          data.get('customerName', '') + data.get('assignedToName', '') +
+          data.get('assignedAdminName', '') + data.get('lastMessageSender', '') +
+          data.get('closedBy', '') + data.get('studio', '')
+        ).size() <= 840 &&
+        ('' +
+          data.get('senderKey', '') + data.get('senderAddress', '') +
+          data.get('chatId', '') + data.get('closedReason', '') +
+          data.get('subject', '') + data.get('reopenReason', '')
+        ).size() <= 1312 &&
+        ('' + data.get('lastMessage', '') + data.get('lastMessageText', '')).size() <= 8000 &&
+        ('' + data.get('customerAvatar', '')).size() <= 2048 &&
+        isEmailOrEmpty(data.get('customerEmail', '')) &&
+        [
+          data.get('contactUnknown', false), data.get('botPaused', false),
+          data.get('archived', false), data.get('autoClosed', false),
+          data.get('emailCopyEnabled', false), data.get('isLegacyHistory', false),
+          data.get('callbackRequested', false)
+        ].hasOnly([true, false]) &&
+        data.get('relatedTicketIds', []) is list &&
+        data.get('relatedTicketIds', []).size() <= 20 &&
+        isValidTimestampOrMillis(data.get('assignedAt', 0)) &&
+        isValidTimestampOrMillis(data.get('lastMessageTimestamp', 0)) &&
+        isValidTimestampOrMillis(data.get('createdAt', 0)) &&
+        isValidTimestampOrMillis(data.get('updatedAt', 0)) &&
+        isValidTimestampOrMillis(data.get('lastActivityAt', 0)) &&
+        isValidTimestampOrMillis(data.get('closedAt', 0)) &&
+        isValidTimestampOrMillis(data.get('reopenedAt', 0)) &&
+        isNonNegInt(data.get('messageCount', 0), 100000) &&
+        isNonNegInt(data.get('unreadCount', 0), 10000) &&
+        isNonNegInt(data.get('unreadByAdmin', 0), 10000) &&
+        isNonNegInt(data.get('unreadByCustomer', 0), 10000);
     }
 
     function isValidCustomerSupportTicketCreate(d) {
@@ -1758,7 +1741,7 @@ service cloud.firestore {
         isStr3(data.get('save_username', ''), data.get('view_username', ''), data.get('profileName', ''), 80) &&
         isStr2(data.get('userLabel', ''), data.get('favStudio', ''), 120) &&
         isStrMax(data.get('bio', ''), 500) &&
-        isUrlOrEmpty(data.get('profilePicUrl', ''));
+        (data.get('profilePicUrl', '') == 'default' || isUrlOrEmpty(data.get('profilePicUrl', '')));
     }
 
     // 14. CrownBot Config, Status & Opt-In Anonymized Shared Knowledge Validators
@@ -3014,8 +2997,8 @@ service cloud.firestore {
       allow read: if isKundenserviceOrStaff() || isTicketCustomerOwner(resource.data);
 
       allow create: if isStandardUser() && (
-        hasKundenserviceOrStaffClaimOrDoc() ||
-        isValidCustomerSupportTicketCreate(request.resource.data)
+        isValidCustomerSupportTicketCreate(request.resource.data) ||
+        hasKundenserviceOrStaffClaimOrDoc()
       ) && isValidSupportTicket(request.resource.data);
 
       allow update: if isStandardUser() && (

@@ -49,7 +49,7 @@ object CrownBotConnectionDialogHelper {
         }
 
         val tvSubtitle = TextView(context).apply {
-            text = "Waehle, wie CrownBot verbunden ist und wo gelernt wird. API-Keys werden ausschliesslich lokal auf diesem Geraet gespeichert."
+            text = "Wähle, wie CrownBot verbunden ist. Die Cloud-Anbindung und API-Schlüssel werden zentral über den Studio Manager verwaltet — du musst keinen eigenen API-Key anlegen."
             textSize = 13f
             setTextColor(Color.parseColor("#9CA3AF"))
             setPadding(0, 0, 0, dp(12))
@@ -68,9 +68,7 @@ object CrownBotConnectionDialogHelper {
         }
         val rbApiKey = RadioButton(context).apply {
             id = View.generateViewId()
-            text = "${CrownBotConnectionMode.CLOUD_API_KEY.displayName}\n${CrownBotConnectionMode.CLOUD_API_KEY.description}"
-            textSize = 13f
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+            visibility = View.GONE
         }
         val rbLocal = RadioButton(context).apply {
             id = View.generateViewId()
@@ -80,13 +78,13 @@ object CrownBotConnectionDialogHelper {
         }
 
         radioGroup.addView(rbIntern)
-        radioGroup.addView(rbApiKey)
         radioGroup.addView(rbLocal)
         root.addView(radioGroup)
 
-        // Konfigurationsbox fuer Cloud via API-Keys
+        // Konfigurationsbox fuer Cloud via API-Keys (für Endkunden deaktiviert – läuft zentral über Studio Manager)
         val apiKeyBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
             setPadding(dp(12), dp(12), dp(12), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -304,7 +302,6 @@ object CrownBotConnectionDialogHelper {
         root.addView(btnTest)
 
         fun selectedMode(): CrownBotConnectionMode = when (radioGroup.checkedRadioButtonId) {
-            rbApiKey.id -> CrownBotConnectionMode.CLOUD_API_KEY
             rbLocal.id -> CrownBotConnectionMode.LOCAL_DEVICE
             else -> CrownBotConnectionMode.INTERN_CLOUD
         }
@@ -314,31 +311,11 @@ object CrownBotConnectionDialogHelper {
 
         fun syncFieldVisibility() {
             val mode = selectedMode()
-            val prov = selectedProvider()
-            apiKeyBox.visibility = if (mode == CrownBotConnectionMode.CLOUD_API_KEY) View.VISIBLE else View.GONE
-            val showEndpoint = prov == ExternalAiProvider.CUSTOM
-            tvEndpointLbl.visibility = if (showEndpoint) View.VISIBLE else View.GONE
-            etEndpoint.visibility = if (showEndpoint) View.VISIBLE else View.GONE
-            etApiKey.hint = prov.keyHint
-            etModel.hint = prov.defaultModel
-            etEndpoint.hint = prov.defaultEndpoint
-            tvGuideTitle.text = "Wo finde ich den ${prov.displayName} API-Key?"
-            tvGuideSteps.text = prov.setupSteps.joinToString("\n")
-            tvGuideRenewal.text = prov.renewalHint
-            if (prov.keyPortalUrl.isNotBlank()) {
-                btnOpenKeyPortal.visibility = View.VISIBLE
-                btnOpenKeyPortal.text = "Direktlink: ${prov.keyPortalLabel}"
-                btnOpenKeyPortal.setOnClickListener { openUrlSafe(prov.keyPortalUrl) }
-            } else {
-                btnOpenKeyPortal.visibility = View.GONE
-            }
-            if (prov.billingOrRenewalUrl.isNotBlank()) {
-                btnOpenBillingPortal.visibility = View.VISIBLE
-                btnOpenBillingPortal.text = "Verlaengerung / Guthaben: ${prov.billingOrRenewalLabel}"
-                btnOpenBillingPortal.setOnClickListener { openUrlSafe(prov.billingOrRenewalUrl) }
-            } else {
-                btnOpenBillingPortal.visibility = View.GONE
-            }
+            apiKeyBox.visibility = View.GONE
+            btnOpenKeyPortal.visibility = View.GONE
+            btnOpenBillingPortal.visibility = View.GONE
+            btnOpenKeyPortal.setOnClickListener(null)
+            btnOpenBillingPortal.setOnClickListener(null)
             val isLocal = mode == CrownBotConnectionMode.LOCAL_DEVICE
             cbShareKnowledge.isEnabled = !isLocal
             if (isLocal) {
@@ -350,9 +327,8 @@ object CrownBotConnectionDialogHelper {
         }
 
         when (current.mode) {
-            CrownBotConnectionMode.INTERN_CLOUD -> radioGroup.check(rbIntern.id)
-            CrownBotConnectionMode.CLOUD_API_KEY -> radioGroup.check(rbApiKey.id)
             CrownBotConnectionMode.LOCAL_DEVICE -> radioGroup.check(rbLocal.id)
+            else -> radioGroup.check(rbIntern.id)
         }
         syncFieldVisibility()
 

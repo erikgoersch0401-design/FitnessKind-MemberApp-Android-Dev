@@ -115,6 +115,7 @@ class JoinActivity : AppCompatActivity() {
     // Step 9: Sicherheit
     private lateinit var etUsername: EditText
     private var technicalUsername: String = ""
+    private var isProgrammaticUsernameUpdate: Boolean = false
     private lateinit var tvUsernameStatus: TextView
     private lateinit var etDisplayName: EditText
     private lateinit var etPassword: EditText
@@ -710,7 +711,9 @@ class JoinActivity : AppCompatActivity() {
 
         // Step 9: Sicherheit
         val usernameWatcher = object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { validateIdentity() }
+            override fun afterTextChanged(s: Editable?) {
+                if (!isProgrammaticUsernameUpdate) validateIdentity()
+            }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         }
@@ -836,6 +839,10 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun findAvailableUsername(base: String, suffix: Int, onResult: (String) -> Unit) {
+        if (suffix > 10) {
+            onResult("$base${(100..999).random()}")
+            return
+        }
         val candidate = if (suffix == 1) base else "$base$suffix"
         isUsernameAvailable(candidate) { available ->
             if (available) {
@@ -1038,7 +1045,9 @@ class JoinActivity : AppCompatActivity() {
                 // UI zeigt initial den Namen an
                 val firstName = etFirstName.text.toString().trim()
                 val lastName = etLastName.text.toString().trim()
+                isProgrammaticUsernameUpdate = true
                 etUsername.setText("$firstName $lastName")
+                isProgrammaticUsernameUpdate = false
                 etDisplayName.setText("")
                 
                 val technicalBase = "$firstName$lastName".filter { it.isLetter() }
@@ -1052,7 +1061,9 @@ class JoinActivity : AppCompatActivity() {
                         technicalUsername = uniqueName
                         // Wenn eine Zahl angehängt wurde oder der Name angepasst werden musste,
                         // zeigen wir diesen direkt im Feld an, wie gewünscht.
+                        isProgrammaticUsernameUpdate = true
                         etUsername.setText(uniqueName)
+                        isProgrammaticUsernameUpdate = false
                         tvUsernameStatus.text = getString(R.string.join_username_available)
                         tvUsernameStatus.setTextColor(Color.GREEN)
                         validateStep()

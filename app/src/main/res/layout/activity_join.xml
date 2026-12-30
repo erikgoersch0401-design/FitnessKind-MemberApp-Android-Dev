@@ -134,17 +134,22 @@
         </ScrollView>
 
         <!-- Step 2: Name -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep1"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_name_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etFirstName" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_first_name_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:textColorHint="?attr/text_secondary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personGivenName" />
-            <EditText android:id="@+id/etLastName" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_last_name_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:textColorHint="?attr/text_secondary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personFamilyName" />
-        </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_name_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                <EditText android:id="@+id/etFirstName" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_first_name_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:textColorHint="?attr/text_secondary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personGivenName" />
+                <EditText android:id="@+id/etLastName" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_last_name_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:textColorHint="?attr/text_secondary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personFamilyName" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Step 2: Geburtsdatum -->
         <ScrollView
@@ -243,50 +248,65 @@
         </ScrollView>
 
         <!-- Step 6: Kontakt -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep5"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_contact_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etEmail" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_email_hint" android:inputType="textEmailAddress" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="emailAddress" />
-            <TextView android:id="@+id/tvEmailError" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_email_invalid" android:textColor="#FF0000" android:textSize="12sp" android:visibility="gone" />
-            <EditText android:id="@+id/etPhoneMobile" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_phone_mobile_hint" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="phoneNumber" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_contact_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                <EditText android:id="@+id/etEmail" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_email_hint" android:inputType="textEmailAddress" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="emailAddress" />
+                <TextView android:id="@+id/tvEmailError" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_email_invalid" android:textColor="#FF0000" android:textSize="12sp" android:visibility="gone" />
+                <EditText android:id="@+id/etPhoneMobile" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_phone_mobile_hint" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="phoneNumber" />
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/join_optional" android:textColor="?attr/text_secondary" android:textSize="12sp" />
-            <EditText android:id="@+id/etPhoneLandline" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="4dp" android:background="@drawable/bg_status_input" android:hint="@string/join_phone_landline" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="phoneNumber" />
-        </LinearLayout>
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/join_optional" android:textColor="?attr/text_secondary" android:textSize="12sp" />
+                <EditText android:id="@+id/etPhoneLandline" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="4dp" android:background="@drawable/bg_status_input" android:hint="@string/join_phone_landline" android:inputType="phone" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:importantForAutofill="yes" android:autofillHints="phoneNumber" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Step 7: Bankverbindung -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep6"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_bank_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <EditText android:id="@+id/etAccountHolder" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_account_holder_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personName" />
-            <EditText android:id="@+id/etIban" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_iban_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="text" android:textAllCaps="true" />
-            <TextView android:id="@+id/tvIbanStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:visibility="gone" tools:text="IBAN Status" />
-            <EditText android:id="@+id/etBic" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_bic_hint" android:enabled="false" android:alpha="0.5" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="text" android:textAllCaps="true" />
-        </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_bank_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                <EditText android:id="@+id/etAccountHolder" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="24dp" android:background="@drawable/bg_status_input" android:hint="@string/join_account_holder_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="textPersonName|textCapWords" android:importantForAutofill="yes" android:autofillHints="personName" />
+                <EditText android:id="@+id/etIban" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_iban_hint" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="text" android:textAllCaps="true" />
+                <TextView android:id="@+id/tvIbanStatus" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:visibility="gone" tools:text="IBAN Status" />
+                <EditText android:id="@+id/etBic" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="52dp" android:singleLine="true" android:textSize="16sp" android:paddingVertical="12dp" android:gravity="center_vertical" android:layout_marginTop="16dp" android:background="@drawable/bg_status_input" android:hint="@string/join_bic_hint" android:enabled="false" android:alpha="0.5" android:paddingHorizontal="16dp" android:textColor="?attr/text_primary" android:inputType="text" android:textAllCaps="true" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Step 7: Profilbild -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep7"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_profile_pic_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-            <ImageView android:id="@+id/ivProfilePreview" android:layout_width="150dp" android:layout_height="150dp" android:layout_gravity="center_horizontal" android:layout_marginTop="32dp" android:src="@drawable/ic_person" android:contentDescription="@string/bitme_preview_desc" />
-            <Button android:id="@+id/btnSelectImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="32dp" android:text="@string/join_upload_pic" />
-            <Button android:id="@+id/btnDefaultImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="12dp" android:text="@string/join_use_default_pic" />
-        </LinearLayout>
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_profile_pic_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
+                <ImageView android:id="@+id/ivProfilePreview" android:layout_width="150dp" android:layout_height="150dp" android:layout_gravity="center_horizontal" android:layout_marginTop="32dp" android:src="@drawable/ic_person" android:contentDescription="@string/bitme_preview_desc" />
+                <Button android:id="@+id/btnSelectImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="32dp" android:text="@string/join_upload_pic" />
+                <Button android:id="@+id/btnDefaultImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="12dp" android:text="@string/join_use_default_pic" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Step 8: Sicherheit -->
         <ScrollView

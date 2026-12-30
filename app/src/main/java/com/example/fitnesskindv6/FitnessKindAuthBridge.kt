@@ -62,7 +62,12 @@ object FitnessKindAuthBridge {
     suspend fun checkUsernameAvailable(saveUsername: String): Boolean? = withContext(Dispatchers.IO) {
         try {
             val body = JSONObject().apply { put("saveUsername", saveUsername.trim().lowercase()) }
-            val (httpCode, json) = postJson("$BASE_URL/api/auth/check-username", body)
+            val (httpCode, json) = postJson(
+                "$BASE_URL/api/auth/check-username",
+                body,
+                connectTimeoutMs = 6_000,
+                readTimeoutMs = 8_000
+            )
             if (httpCode in 200..299 && json.optBoolean("ok", false)) {
                 json.optBoolean("available", false)
             } else {
@@ -158,12 +163,14 @@ object FitnessKindAuthBridge {
     private fun postJson(
         urlStr: String,
         payload: JSONObject,
-        bearerToken: String = ""
+        bearerToken: String = "",
+        connectTimeoutMs: Int = 15_000,
+        readTimeoutMs: Int = 25_000
     ): Pair<Int, JSONObject> {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 25_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
             doOutput = true
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Content-Type", "application/json; charset=utf-8")

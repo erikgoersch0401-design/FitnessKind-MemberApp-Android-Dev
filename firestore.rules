@@ -1939,7 +1939,7 @@ service cloud.firestore {
           'fullLegalName', 'shortName', 'street', 'houseNumber', 'zipCode', 'city',
           'address', 'phone', 'email', 'website', 'managingDirector',
           'commercialRegister', 'vatId', 'openingHours', 'socialInstagram',
-          'socialTiktok', 'socialFacebook', 'socialYoutube', 'syncToBriefkopf',
+          'socialTiktok', 'socialFacebook', 'socialYoutube', 'socialX', 'syncToBriefkopf',
           'mediaItems', 'primaryMediaId', 'primaryMediaUrl', 'primaryMediaType',
           'updatedAt', 'updatedBy', 'createdAt'
         ]) &&
@@ -1951,7 +1951,7 @@ service cloud.firestore {
         isStrMax(data.get('commercialRegister', ''), 160) &&
         isStr2(data.get('phone', ''), data.get('vatId', ''), 64) &&
         isStr2(data.get('socialInstagram', ''), data.get('socialTiktok', ''), 200) &&
-        isStr2(data.get('socialFacebook', ''), data.get('socialYoutube', ''), 200) &&
+        isStr3(data.get('socialFacebook', ''), data.get('socialYoutube', ''), data.get('socialX', ''), 200) &&
         isStrMax(data.get('fullLegalName', ''), 240) &&
         isStrMax(data.get('houseNumber', ''), 24) &&
         isStrMax(data.get('zipCode', ''), 20) &&

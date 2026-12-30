@@ -65,6 +65,16 @@ object LegalTextsHelper {
         return doc?.title?.ifBlank { defaultTitle } ?: defaultTitle
     }
 
+    private val REQUIRED_LEGAL_KEYS = setOf("datenschutz", "agb", "impressum")
+
+    fun isVisibleInHelpMenu(key: String): Boolean {
+        val canon = canonicalKey(key)
+        if (canon in REQUIRED_LEGAL_KEYS) return true
+        val state = CloudContentSyncManager.legalTexts.value
+        val doc = lookupDoc(state, canon) ?: return false
+        return doc.active && doc.content.trim().isNotEmpty()
+    }
+
     fun formatLegalTextBody(key: String): String {
         val canon = canonicalKey(key)
         val state = CloudContentSyncManager.legalTexts.value
@@ -126,13 +136,31 @@ object LegalTextsHelper {
     fun bindInfoSupportSheet(context: Context, rootView: View) {
         rootView.findViewById<TextView>(R.id.contentAgb)?.text = formatLegalTextBody("agb")
         rootView.findViewById<TextView>(R.id.contentPrivacy)?.text = formatLegalTextBody("datenschutz")
-        rootView.findViewById<TextView>(R.id.contentHouseRules)?.text = formatLegalTextBody("hausordnung")
         rootView.findViewById<TextView>(R.id.contentImprint)?.text = formatLegalTextBody("impressum")
+
+        // Hausordnung (XML-Block) nur anzeigen, wenn in der Cloud aktiv & befüllt
+        val headerHouseRules = rootView.findViewById<View>(R.id.headerHouseRules)
+        val contentHouseRules = rootView.findViewById<TextView>(R.id.contentHouseRules)
+        val showHouseRules = isVisibleInHelpMenu("hausordnung")
+        headerHouseRules?.visibility = if (showHouseRules) View.VISIBLE else View.GONE
+        if (showHouseRules) {
+            contentHouseRules?.text = formatLegalTextBody("hausordnung")
+        } else {
+            contentHouseRules?.visibility = View.GONE
+        }
+        val houseParent = contentHouseRules?.parent as? LinearLayout
+        if (houseParent != null) {
+            val divIdx = houseParent.indexOfChild(contentHouseRules) + 1
+            if (divIdx in 1 until houseParent.childCount) {
+                houseParent.getChildAt(divIdx)?.visibility = if (showHouseRules) View.VISIBLE else View.GONE
+            }
+        }
 
         // Weitere Cloud-Rechtstexte (Widerruf, Teilnahmebedingungen, Preisliste) + Stand-Hinweis ergaenzen
         val imprintView = rootView.findViewById<View>(R.id.contentImprint)
         val parentList = imprintView?.parent as? LinearLayout
-        if (parentList != null && parentList.findViewWithTag<View>("fk_extra_legal_wrap") == null) {
+        if (parentList != null) {
+            parentList.findViewWithTag<View>("fk_extra_legal_wrap")?.let { parentList.removeView(it) }
             val insertIdx = (parentList.indexOfChild(imprintView) + 2).coerceAtMost(parentList.childCount)
             val d = context.resources.displayMetrics.density
             val extraWrap = LinearLayout(context).apply {
@@ -143,36 +171,38 @@ object LegalTextsHelper {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             }
-            listOf("widerruf", "teilnahmebedingungen", "preisliste_hinweise").forEach { key ->
-                val title = titleForKey(key)
-                val body = formatLegalTextBody(key)
-                val bodyTv = TextView(context).apply {
-                    text = body
-                    textSize = 14f
-                    setTextColor(Color.parseColor("#CBD5E1"))
-                    setTextIsSelectable(true)
-                    setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
-                    visibility = View.GONE
-                }
-                val headerTv = TextView(context).apply {
-                    text = "+ $title"
-                    textSize = 18f
-                    setTextColor(Color.WHITE)
-                    setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
-                    setOnClickListener {
-                        val opening = bodyTv.visibility != View.VISIBLE
-                        bodyTv.visibility = if (opening) View.VISIBLE else View.GONE
-                        text = (if (opening) "- " else "+ ") + title
+            listOf("widerruf", "teilnahmebedingungen", "preisliste_hinweise")
+                .filter { isVisibleInHelpMenu(it) }
+                .forEach { key ->
+                    val title = titleForKey(key)
+                    val body = formatLegalTextBody(key)
+                    val bodyTv = TextView(context).apply {
+                        text = body
+                        textSize = 14f
+                        setTextColor(Color.parseColor("#CBD5E1"))
+                        setTextIsSelectable(true)
+                        setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+                        visibility = View.GONE
                     }
+                    val headerTv = TextView(context).apply {
+                        text = "+ $title"
+                        textSize = 18f
+                        setTextColor(Color.WHITE)
+                        setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+                        setOnClickListener {
+                            val opening = bodyTv.visibility != View.VISIBLE
+                            bodyTv.visibility = if (opening) View.VISIBLE else View.GONE
+                            text = (if (opening) "- " else "+ ") + title
+                        }
+                    }
+                    val div = View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt())
+                        setBackgroundColor(Color.parseColor("#334155"))
+                    }
+                    extraWrap.addView(headerTv)
+                    extraWrap.addView(bodyTv)
+                    extraWrap.addView(div)
                 }
-                val div = View(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt())
-                    setBackgroundColor(Color.parseColor("#334155"))
-                }
-                extraWrap.addView(headerTv)
-                extraWrap.addView(bodyTv)
-                extraWrap.addView(div)
-            }
             val legalState = CloudContentSyncManager.legalTexts.value
             val metaTv = TextView(context).apply {
                 text = "Rechtstexte · Quelle: ${legalState.source} · Stand: ${formatBerlinDateTime(legalState.updatedAt)}"
@@ -226,42 +256,45 @@ object LegalTextsHelper {
             rootView.findViewById<View>(R.id.headerContact) to rootView.findViewById<View>(R.id.contentContact)
         )
 
-        // AGB, Widerruf & Hausordnung dynamisch ergaenzen (damit RegisterActivity "AGB lesen" echte Cloud-AGB anzeigt!)
+        // AGB (Pflicht) sowie aktive optionale Rechtstexte dynamisch ergaenzen
         val parentList = contentPrivacy?.parent as? LinearLayout
         var agbBodyRef: TextView? = null
-        if (parentList != null && parentList.findViewWithTag<View>("fk_help_agb_wrap") == null) {
+        if (parentList != null) {
+            parentList.findViewWithTag<View>("fk_help_agb_wrap")?.let { parentList.removeView(it) }
             val d = context.resources.displayMetrics.density
             val insertIdx = parentList.indexOfChild(rootView.findViewById(R.id.headerPrivacy)).coerceAtLeast(0)
             val wrap = LinearLayout(context).apply {
                 tag = "fk_help_agb_wrap"
                 orientation = LinearLayout.VERTICAL
             }
-            listOf("agb", "widerruf", "hausordnung").forEach { key ->
-                val title = titleForKey(key)
-                val bodyTv = TextView(context).apply {
-                    text = formatLegalTextBody(key)
-                    textSize = 14f
-                    setTextColor(Color.parseColor("#CBD5E1"))
-                    setTextIsSelectable(true)
-                    setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
-                    visibility = View.GONE
+            listOf("agb", "widerruf", "hausordnung", "teilnahmebedingungen", "preisliste_hinweise")
+                .filter { isVisibleInHelpMenu(it) }
+                .forEach { key ->
+                    val title = titleForKey(key)
+                    val bodyTv = TextView(context).apply {
+                        text = formatLegalTextBody(key)
+                        textSize = 14f
+                        setTextColor(Color.parseColor("#CBD5E1"))
+                        setTextIsSelectable(true)
+                        setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+                        visibility = View.GONE
+                    }
+                    if (key == "agb") agbBodyRef = bodyTv
+                    val hdr = TextView(context).apply {
+                        text = title
+                        textSize = 18f
+                        setTextColor(Color.WHITE)
+                        setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
+                    }
+                    val div = View(context).apply {
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt())
+                        setBackgroundColor(Color.parseColor("#334155"))
+                    }
+                    pairs.add(hdr to bodyTv)
+                    wrap.addView(hdr)
+                    wrap.addView(bodyTv)
+                    wrap.addView(div)
                 }
-                if (key == "agb") agbBodyRef = bodyTv
-                val hdr = TextView(context).apply {
-                    text = title
-                    textSize = 18f
-                    setTextColor(Color.WHITE)
-                    setPadding((12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
-                }
-                val div = View(context).apply {
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (1 * d).toInt())
-                    setBackgroundColor(Color.parseColor("#334155"))
-                }
-                pairs.add(hdr to bodyTv)
-                wrap.addView(hdr)
-                wrap.addView(bodyTv)
-                wrap.addView(div)
-            }
             parentList.addView(wrap, insertIdx)
         }
 

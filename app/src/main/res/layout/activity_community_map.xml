@@ -531,7 +531,7 @@
                 android:paddingTop="2dp"
                 android:paddingEnd="4dp"
                 android:paddingBottom="2dp"
-                android:text="Studios waehlen"
+                android:text="Studios wählen"
                 android:textColor="#F87171"
                 android:textSize="11.5sp"
                 android:textStyle="bold" />

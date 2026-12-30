@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.content.res.ColorStateList
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -324,7 +325,8 @@ class CommunityMapActivity : AppCompatActivity() {
             findViewById<View>(R.id.tvBitMe3DLabel)?.visibility = View.GONE
             tvDiscoverPill.visibility = View.GONE
             tvHeatmapLegend.visibility = View.GONE
-            findViewById<View>(R.id.btnMenu)?.visibility = View.GONE
+            val menuBtn = findViewById<View>(R.id.btnMenu)
+            (menuBtn?.parent as? View)?.visibility = View.GONE
         } else {
             llSelectedStudiosStripWrap.visibility = View.GONE
             rvFriendAvatars.visibility = View.VISIBLE
@@ -1412,22 +1414,34 @@ class CommunityMapActivity : AppCompatActivity() {
             isStudiosMode -> "Studios-Karte"
             else -> "Community Map"
         }
-        tvMapStatusMeta.text = "$title · $count Studios · $bitMeCount BitMe · Quelle: Cloud · Stand: $timeLbl Uhr"
-        tvStudiosStripHeader.text = "Studios ($count) · Quelle: Cloud (studios) · Stand: $timeLbl Uhr"
-
-        val ci = activeCheckIn
-        if (ci != null) {
-            tvMapCheckInStatus.text = "Eingecheckt: ${ci.studioName}"
-            tvMapTaskbarSub.text = "Aktiv · Tippe auf Check-in zum Auschecken · Stand: $timeLbl Uhr"
-            btnCheckInMap.setBackgroundResource(R.drawable.bg_circle_green_border)
-        } else {
+        if (isStudiosMode) {
             val targetName = displayedSelectedStudios.firstOrNull { it.key == focusedStudioKey }?.shortName
                 ?: displayedSelectedStudios.firstOrNull { it.isFavorite }?.shortName
                 ?: displayedSelectedStudios.firstOrNull()?.shortName
                 ?: "Kein Studio"
-            tvMapCheckInStatus.text = "Nicht eingecheckt ($targetName)"
+            tvMapStatusMeta.text = "$title · $count Studio${if (count == 1) "" else "s"} · Quelle: Cloud · Stand: $timeLbl Uhr"
+            tvStudiosStripHeader.text = "Studios ($count) · Quelle: Cloud · Stand: $timeLbl Uhr"
+            tvMapCheckInStatus.text = "Studios-Übersicht ($targetName)"
             tvMapTaskbarSub.text = "Studios: $count · Quelle: Cloud · Stand: $timeLbl Uhr"
             btnCheckInMap.setBackgroundResource(R.drawable.bg_circle_red_border)
+        } else {
+            tvMapStatusMeta.text = "$title · $count Studios · $bitMeCount BitMe · Quelle: Cloud · Stand: $timeLbl Uhr"
+            tvStudiosStripHeader.text = "Studios ($count) · Quelle: Cloud (studios) · Stand: $timeLbl Uhr"
+
+            val ci = activeCheckIn
+            if (ci != null) {
+                tvMapCheckInStatus.text = "Eingecheckt: ${ci.studioName}"
+                tvMapTaskbarSub.text = "Aktiv · Tippe auf Check-in zum Auschecken · Stand: $timeLbl Uhr"
+                btnCheckInMap.setBackgroundResource(R.drawable.bg_circle_green_border)
+            } else {
+                val targetName = displayedSelectedStudios.firstOrNull { it.key == focusedStudioKey }?.shortName
+                    ?: displayedSelectedStudios.firstOrNull { it.isFavorite }?.shortName
+                    ?: displayedSelectedStudios.firstOrNull()?.shortName
+                    ?: "Kein Studio"
+                tvMapCheckInStatus.text = "Nicht eingecheckt ($targetName)"
+                tvMapTaskbarSub.text = "Studios: $count · Quelle: Cloud · Stand: $timeLbl Uhr"
+                btnCheckInMap.setBackgroundResource(R.drawable.bg_circle_red_border)
+            }
         }
 
         btnBuilding.setBackgroundResource(if (layerStudios) R.drawable.bg_circle_green_border else R.drawable.bg_circle_red_border)
@@ -1480,25 +1494,115 @@ class CommunityMapActivity : AppCompatActivity() {
     // =========================================================================
     // FESTE SCROLLBARE POPUPS (Community-Karte, Cluster, Studio, Datenschutz, Entdeckt, C.Map-Menue)
     // =========================================================================
-    private fun showFixedScrollDialog(title: String, bodyBuilder: (LinearLayout) -> Unit, positiveText: String? = null, onPositive: (() -> Unit)? = null, negativeText: String = "Schliessen"): AlertDialog {
+    private fun showFixedScrollDialog(
+        title: String,
+        bodyBuilder: (LinearLayout) -> Unit,
+        positiveText: String? = null,
+        onPositive: (() -> Unit)? = null,
+        negativeText: String = "Schließen"
+    ): AlertDialog {
         val d = resources.displayMetrics.density
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_bottom_sheet)
+            setPadding((20 * d).toInt(), (14 * d).toInt(), (20 * d).toInt(), (20 * d).toInt())
+        }
+        // Drag Handle
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_bottom_sheet_handle)
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (4 * d).toInt()).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = (14 * d).toInt()
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (12 * d).toInt() }
+        })
+
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding((16 * d).toInt(), (12 * d).toInt(), (16 * d).toInt(), (12 * d).toInt())
         }
         bodyBuilder(container)
         val scroll = ScrollView(this).apply {
             addView(container)
-            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (390 * d).toInt())
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                val maxH = (resources.displayMetrics.heightPixels * 0.50f).toInt()
+                if (container.childCount > 6) height = maxH
+                bottomMargin = (14 * d).toInt()
+            }
         }
-        val b = AlertDialog.Builder(this, R.style.CustomAlertDialog)
-            .setTitle(title)
-            .setView(scroll)
-            .setNegativeButton(negativeText, null)
+        root.addView(scroll)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        val dlg = AlertDialog.Builder(this, R.style.CustomAlertDialog)
+            .setView(root)
+            .create()
+
+        val btnNeg = android.widget.Button(this).apply {
+            text = negativeText
+            isAllCaps = false
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            backgroundTintList = ColorStateList.valueOf(Color.parseColor("#334155"))
+            minHeight = (40 * d).toInt()
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setOnClickListener { dlg.dismiss() }
+        }
+        btnRow.addView(btnNeg)
+
         if (positiveText != null) {
-            b.setPositiveButton(positiveText) { _, _ -> onPositive?.invoke() }
+            val btnPos = android.widget.Button(this).apply {
+                text = positiveText
+                isAllCaps = false
+                textSize = 13.5f
+                paint.isFakeBoldText = true
+                setTextColor(Color.WHITE)
+                backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this@CommunityMapActivity, R.color.selected_red))
+                minHeight = (40 * d).toInt()
+                setPadding((18 * d).toInt(), (8 * d).toInt(), (18 * d).toInt(), (8 * d).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = (10 * d).toInt() }
+                setOnClickListener {
+                    dlg.dismiss()
+                    onPositive?.invoke()
+                }
+            }
+            btnRow.addView(btnPos)
         }
-        return b.show()
+        root.addView(btnRow)
+
+        dlg.show()
+        dlg.window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        return dlg
     }
 
     private fun addInfoCard(parent: LinearLayout, heading: String, lines: List<String>, meta: String = "") {
@@ -1831,6 +1935,7 @@ class CommunityMapActivity : AppCompatActivity() {
     }
 
     private fun showQuickLayersDialog() {
+        val d = resources.displayMetrics.density
         showFixedScrollDialog(
             title = "Karten-Ebenen",
             bodyBuilder = { root ->
@@ -1838,8 +1943,11 @@ class CommunityMapActivity : AppCompatActivity() {
                     root.addView(SwitchCompat(this).apply {
                         text = label
                         setTextColor(Color.WHITE)
+                        textSize = 14f
                         isChecked = checked
-                        setPadding(0, 12, 0, 12)
+                        thumbDrawable = ContextCompat.getDrawable(this@CommunityMapActivity, R.drawable.custom_switch_thumb_red_green)
+                        trackDrawable = ContextCompat.getDrawable(this@CommunityMapActivity, R.drawable.custom_switch_track_gray)
+                        setPadding(0, (10 * d).toInt(), 0, (10 * d).toInt())
                         setOnCheckedChangeListener { _, isChecked ->
                             onChange(isChecked)
                             persistSettings()
@@ -1853,17 +1961,21 @@ class CommunityMapActivity : AppCompatActivity() {
                     mapCanvas.showWeather = it
                     scheduleWeatherFetch(immediate = true)
                 }
-                addSwitch("Heatmap-Ebene (anonymisiert ab $MIN_HEATMAP_GROUP Pers.)", layerHeatmap) {
-                    layerHeatmap = it
-                    mapCanvas.showHeatmap = it
+                if (!isStudiosMode) {
+                    addSwitch("Heatmap-Ebene (anonymisiert ab $MIN_HEATMAP_GROUP Pers.)", layerHeatmap) {
+                        layerHeatmap = it
+                        mapCanvas.showHeatmap = it
+                    }
                 }
-                addSwitch("Studios-Ebene (ueber Heatmap sichtbar)", layerStudios) {
+                addSwitch("Studios-Ebene (über Heatmap sichtbar)", layerStudios) {
                     layerStudios = it
                     mapCanvas.showStudios = it
                 }
-                addSwitch("Freunde-Ebene (freigegebene BitMes)", layerFriends) {
-                    layerFriends = it
-                    mapCanvas.showFriends = it
+                if (!isStudiosMode) {
+                    addSwitch("Freunde-Ebene (freigegebene BitMes)", layerFriends) {
+                        layerFriends = it
+                        mapCanvas.showFriends = it
+                    }
                 }
             }
         )
@@ -2203,19 +2315,27 @@ class CommunityMapActivity : AppCompatActivity() {
         val catalogStudios = getMergedStudioCatalog()
 
         showFixedScrollDialog(
-            title = "Studios auswaehlen",
+            title = "Studios auswählen",
             bodyBuilder = { root ->
                 if (catalogStudios.isEmpty()) {
-                    addInfoCard(root, "Keine Studios in der Cloud", listOf("Sobald ein Standort im Studiomanager hinzugefuegt wird, erscheint er hier automatisch."))
+                    addInfoCard(root, "Keine Studios in der Cloud", listOf("Sobald ein Standort im Studiomanager hinzugefügt wird, erscheint er hier automatisch."))
                 } else {
+                    val cbTint = ColorStateList(
+                        arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                        intArrayOf(
+                            ContextCompat.getColor(this@CommunityMapActivity, R.color.selected_red),
+                            Color.parseColor("#94A3B8")
+                        )
+                    )
                     for (gym in catalogStudios) {
                         val key = normalizeStudioKey(gym.shortName)
                         val cb = CheckBox(this).apply {
                             text = if (gym.address.isNotBlank()) "${gym.name}\n${gym.address}" else gym.name
                             setTextColor(Color.WHITE)
-                            textSize = 13f
+                            textSize = 13.5f
+                            buttonTintList = cbTint
                             isChecked = savedKeys.isEmpty() || key in savedKeys
-                            setPadding((6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt())
+                            setPadding((8 * d).toInt(), (10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt())
                         }
                         checkBoxes.add(gym to cb)
                         root.addView(cb)

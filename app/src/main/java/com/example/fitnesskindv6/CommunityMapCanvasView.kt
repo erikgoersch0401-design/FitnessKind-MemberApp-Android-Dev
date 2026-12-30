@@ -214,7 +214,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
     var onApiKeyErrorChanged: ((errorMsg: String) -> Unit)? = null
 
     // Tile-Cache & HTTP
-    private val tileMemCache = object : LruCache<String, Bitmap>(180) {}
+    private val tileMemCache = object : LruCache<String, Bitmap>(360) {}
     private val bitMeBmpCache = object : LruCache<String, Bitmap>(48) {}
     private val inFlightTiles: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val tileDiskDir: File by lazy {
@@ -395,7 +395,7 @@ class CommunityMapCanvasView @JvmOverloads constructor(
         val wasGlobe = isGlobeMode()
         centerLat = lat.coerceIn(-84.0, 84.0)
         centerLng = wrapLng(lng)
-        zoom = newZoom.coerceIn(1.2, 18.5)
+        zoom = newZoom.coerceIn(1.2, 19.5)
         if (!wasGlobe && isGlobeMode()) {
             preGlobeZoom = max(8.0, newZoom)
         }
@@ -752,8 +752,8 @@ class CommunityMapCanvasView @JvmOverloads constructor(
         var gy = 0f
         while (gy < h) { canvas.drawLine(0f, gy, w, gy, paintGrid); gy += gridStep }
 
-        // 2. Echte Kartenkacheln (Web Mercator bis Zoom 18 + nahtloser Overzoom-Fallback)
-        val zInt = zoom.roundToInt().coerceIn(4, 18)
+        // 2. Echte Kartenkacheln (Web Mercator bis Zoom 17 + nahtloser Overzoom bis 19.5 ohne Verschwinden)
+        val zInt = zoom.roundToInt().coerceIn(4, 17)
         val scaleFactor = 2.0.pow(zoom - zInt)
         val tilePx = (256.0 * scaleFactor).toFloat()
         val cx = lngToWorldX(centerLng, zoom)

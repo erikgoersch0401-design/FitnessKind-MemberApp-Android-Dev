@@ -442,3 +442,11 @@ Offene Punkte: - [ ] Beschreibung
 
 
 
+
+## Update-Log: 30.12.2026, 16:56 Uhr (Europe/Berlin) — CrownBot-Fehlertext, Schieberegler, Bottomsheets, Erscheinungsbild & Community-Plus
+- **Aufgabe 1 (CrownBot-Fehlertext & Modus):** Alle sichtbaren technischen Fehlertexte (inkl. fehlender API-Key, Provider-Fehler, InternCloud-Fehler & Limit/Billing) durch den exakt vorgegebenen Text ersetzt (`CrownbotClient.USER_FRIENDLY_ERROR_TEXT`). Legacy-Einstellung `CLOUD_API_KEY` ohne Key fällt intern sauber auf `INTERN_CLOUD` zurück (Statusanzeige stimmt mit genutztem Modus überein). Technische Details bleiben ausschließlich in `Log.e`.
+- **Aufgabe 2 (CrownBot-Schieberegler):** `switchKiFitnessContext` in `bottom_ki_settings_menu.xml` auf `custom_switch_thumb_red_green` und `custom_switch_track_gray` umgestellt (identisch zu Benachrichtigungen: an = grau/grün, aus = grau/rot, kein Lila). Verbindungslabel bereinigt (`Verbindung: InternCloud / Lokal`).
+- **Aufgabe 3 (Bottomsheet „Chat löschen“):** `showDeleteConfirmationDialog()` und `showClearAllHistoryDialog()` in `KiCoachFragment.kt` als vollständig eingeblendetes `BottomSheetDialog` (`STATE_EXPANDED`, `skipCollapsed`, Navigation-Bar-Insets, feste Button-Zeile `Abbrechen` / `Löschen`) umgesetzt.
+- **Aufgabe 4 (Erscheinungsbild & Doppelpunkt):** `settings_title_notifications` in `strings.xml` von `Benachrichtigungen:` auf `Benachrichtigungen` geändert. `bottom_sheet_appearance.xml`: `btn_save_theme` klar aktiv (`?attr/selected_red`), RadioButtons mit einheitlichem `selector_radio_red_gray` (ausgewählt rot, nicht ausgewählt grau).
+- **Aufgabe 5 (Community-Plus exakt mittig):** Horizontale Leiste in `fragment_community.xml` auf `ConstraintLayout` umgestellt (`navExpCreate` auf exakt 50 % unter dem Profilbild verankert; `Feed | Moments | Map` links, `Chat | Suchen` rechts).
+- **Ehrlicher Status:** Im Code vorhanden & lokal gebaut (`v2.1.39 / Build 39`, `directDebug`). Live-Abnahme mit Hell-/Dunkel-Modus-Screenshots durch Erik auf dem Endgerät steht noch aus.

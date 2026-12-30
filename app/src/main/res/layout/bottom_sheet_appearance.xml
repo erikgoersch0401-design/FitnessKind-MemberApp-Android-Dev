@@ -43,7 +43,7 @@
             android:layout_height="wrap_content"
             android:text="Hell (Licht-Modus)"
             android:textColor="?attr/text_primary"
-            android:buttonTint="?attr/selected_red"
+            android:buttonTint="@color/selector_radio_red_gray"
             android:padding="16dp" />
 
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:text="Dunkel (Schatten-Modus)"
             android:textColor="?attr/text_primary"
-            android:buttonTint="?attr/selected_red"
+            android:buttonTint="@color/selector_radio_red_gray"
             android:padding="16dp" />
 
         <View android:layout_width="match_parent" android:layout_height="1dp" android:background="?attr/divider_color" />
@@ -65,7 +65,7 @@
             android:layout_height="wrap_content"
             android:text="Systemstandard"
             android:textColor="?attr/text_primary"
-            android:buttonTint="?attr/selected_red"
+            android:buttonTint="@color/selector_radio_red_gray"
             android:padding="16dp" />
 
     </RadioGroup>
@@ -74,10 +74,13 @@
         android:id="@+id/btn_save_theme"
         style="@style/AppButton.Standard"
         android:layout_width="match_parent"
-        android:layout_height="60dp"
+        android:layout_height="56dp"
         android:layout_marginTop="24dp"
+        android:backgroundTint="?attr/selected_red"
         android:text="Speichern"
-        android:textAllCaps="false" />
+        android:textAllCaps="false"
+        android:textColor="@android:color/white"
+        android:textStyle="bold" />
 
 
 

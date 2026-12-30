@@ -411,7 +411,7 @@ class CrownbotClient(
             }
             CrownBotConnectionMode.CLOUD_API_KEY -> {
                 if (cfg.apiKey.isBlank()) {
-                    false to "Kein API-Key eingetragen. Bitte hinterlege deinen eigenen ${cfg.provider.displayName} API-Key."
+                    false to USER_FRIENDLY_ERROR_TEXT
                 } else {
                     try {
                         val reply = when (cfg.provider) {
@@ -479,26 +479,23 @@ class CrownbotClient(
         }
 
         val prompt = CrownBotVitalAdvisor.buildChatPrompt(snapshot, targets)
+        val effectiveMode = if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY && cfg.apiKey.isBlank()) {
+            CrownBotConnectionMode.INTERN_CLOUD
+        } else cfg.mode
         return try {
-            val aiText = when (cfg.mode) {
-                CrownBotConnectionMode.CLOUD_API_KEY -> {
-                    if (cfg.apiKey.isBlank()) {
-                        return localReport.summary to "Cloud API-Key Modus aktiv, aber kein API-Key gespeichert. Es wird die lokale Vital-Auswertung angezeigt."
-                    }
-                    sendViaExternalApiKey(cfg, prompt, emptyList())
-                }
-                CrownBotConnectionMode.INTERN_CLOUD -> {
-                    sendViaGeminiInternCloud(prompt, emptyList(), null, null, emptyList())
-                }
+            val aiText = when (effectiveMode) {
+                CrownBotConnectionMode.CLOUD_API_KEY -> sendViaExternalApiKey(cfg, prompt, emptyList())
+                CrownBotConnectionMode.INTERN_CLOUD -> sendViaGeminiInternCloud(prompt, emptyList(), null, null, emptyList())
                 CrownBotConnectionMode.LOCAL_DEVICE -> localReport.summary
             }
             if (aiText.isBlank() || aiText == "LIMIT_REACHED_ERROR" || aiText == "BILLING_DEPLETED_ERROR") {
-                localReport.summary to "Cloud-Kontingent aktuell erreicht – lokale CrownBot-Auswertung fuer deine echten Werte aktiv."
+                localReport.summary to USER_FRIENDLY_ERROR_TEXT
             } else {
                 aiText.trim() to null
             }
         } catch (e: Exception) {
-            localReport.summary to "Cloud-Antwort nicht verfuegbar (${e.localizedMessage ?: e.javaClass.simpleName}) – lokale CrownBot-Auswertung aktiv."
+            Log.e("Crownbot", "analyzeVitals Fehler: ${e.message}", e)
+            localReport.summary to USER_FRIENDLY_ERROR_TEXT
         }
     }
 
@@ -511,6 +508,9 @@ class CrownbotClient(
         vitalSnapshotOverride: RealHealthSnapshot? = null
     ): String {
         val cfg = getConnectionSettings()
+        val effectiveMode = if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY && cfg.apiKey.isBlank()) {
+            CrownBotConnectionMode.INTERN_CLOUD
+        } else cfg.mode
 
         val finalPrompt = if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
             "Begrüße den Nutzer sympathisch als CrownBot. Falls du Infos in deinem Langzeitgedächtnis oder aktuelle echte Vitalwerte hast, gehe kurz darauf ein. Falls nicht, wünsche einen starken Start."
@@ -525,7 +525,7 @@ class CrownbotClient(
         }
 
         if (finalPrompt.isBlank() && mediaAttachments.isEmpty()) {
-            return "Hallo! Ich bin CrownBot (${cfg.mode.shortBadge}). Wie kann ich dir heute bei Training, Vitalwerten oder einem gesunden Lebensstil helfen?"
+            return "Hallo! Ich bin CrownBot. Wie kann ich dir heute bei Training, Vitalwerten oder einem gesunden Lebensstil helfen?"
         }
 
         // Echte Vitalwerte nur auf Wunsch/Kontext anreichern – niemals simulierte Werte
@@ -543,7 +543,7 @@ class CrownbotClient(
         }
 
         // MODUS 3: LOKAL (nur dieses Gerät, 0 Cloud-Aufrufe)
-        if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) {
+        if (effectiveMode == CrownBotConnectionMode.LOCAL_DEVICE) {
             val localMem = appContext?.let { CrownBotConnectionStore.getLocalMemory(it) } ?: ""
             if (prompt == "GREETING_TRIGGER_START_CONVERSATION") {
                 val vitalNote = if (realSnapshot?.hasAnyRealData == true) {
@@ -551,7 +551,7 @@ class CrownbotClient(
                 } else {
                     ""
                 }
-                return "Hallo! Ich bin CrownBot im Modus Lokal (nur dieses Geraet). Alle Daten bleiben auf deinem Geraet.$vitalNote Frag mich jederzeit zu deinen Vitalwerten, Regeneration oder Training."
+                return "Hallo! Ich bin CrownBot im Modus Lokal (nur dieses Gerät). Alle Daten bleiben auf deinem Gerät.$vitalNote Frag mich jederzeit zu deinen Vitalwerten, Regeneration oder Training."
             }
             return CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, localMem)
         }
@@ -567,19 +567,13 @@ class CrownbotClient(
             "\n(Aktuelle Uhrzeit Europe/Berlin: $nowBerlin. Echte Health-Connect-Vitalwerte fuer ${realSnapshot.dateIso}: $list. Erfinde keine fehlenden Werte und ordne Werte zeitlich ein!)"
         } else ""
 
-        // MODUS 2: CLOUD VIA API-KEYS (Externer Herausgeber)
-        if (cfg.mode == CrownBotConnectionMode.CLOUD_API_KEY) {
-            if (cfg.apiKey.isBlank()) {
-                return "CrownBot Cloud API-Key Modus aktiv, aber es wurde noch kein API-Key gespeichert. Oeffne die CrownBot Verbindungseinstellungen, um deinen ${cfg.provider.displayName} API-Key zu hinterlegen oder auf InternCloud / Lokal zu wechseln."
-            }
+        // MODUS 2: CLOUD VIA API-KEYS (nur falls ein Key explizit vorhanden ist)
+        if (effectiveMode == CrownBotConnectionMode.CLOUD_API_KEY) {
             return try {
                 sendViaExternalApiKey(cfg, finalPrompt + vitalContextBlock, history, mediaAttachments)
             } catch (e: Exception) {
-                Log.e("Crownbot", "External API-Key Fehler (${cfg.provider.key}): ${e.message}")
-                val localHelp = if (realSnapshot?.hasAnyRealData == true) {
-                    "\n\nLokale Auswertung deiner echten Werte:\n" + CrownBotVitalAdvisor.answerLocally(finalPrompt, realSnapshot, "")
-                } else ""
-                "Verbindungsfehler bei ${cfg.provider.displayName} (${cfg.effectiveModel}): ${e.localizedMessage ?: e.javaClass.simpleName}. Bitte API-Key, Modell und Kontingent pruefen.$localHelp"
+                Log.e("Crownbot", "External API-Key Fehler (${cfg.provider.key}): ${e.message}", e)
+                USER_FRIENDLY_ERROR_TEXT
             }
         }
 
@@ -907,11 +901,7 @@ class CrownbotClient(
                     fullError.contains("MissingFieldException") ->
                     "LIMIT_REACHED_ERROR"
 
-                fullError.contains("network", ignoreCase = true) || fullError.contains("connection", ignoreCase = true) ->
-                    "Verbindung zur InternCloud aktuell nicht stabil. Du kannst jederzeit in den CrownBot-Verbindungseinstellungen auf 'Lokal' wechseln."
-
-                else ->
-                    "InternCloud meldet einen Fehler (${e.javaClass.simpleName}). Versuche es gleich erneut oder nutze den Modus 'Lokal' bzw. deinen eigenen API-Key."
+                else -> USER_FRIENDLY_ERROR_TEXT
             }
         }
     }
@@ -1044,5 +1034,10 @@ class CrownbotClient(
         } catch (e: Exception) {
             logStatusToCloud("PUSH_ERROR", "Failed to push defaults: ${e.message}")
         }
+    }
+
+    companion object {
+        const val USER_FRIENDLY_ERROR_TEXT =
+            "Ein unerwarteter Fehler ist aufgetreten, bitte versuch es gleich nochmal. Sollte der Fehler weiterhin bestehen, wende dich gerne an den Kundenservice [Community -> Chat -> Kundenservice]"
     }
 }

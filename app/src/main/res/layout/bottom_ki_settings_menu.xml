@@ -93,7 +93,7 @@
         android:focusable="true"
         android:paddingHorizontal="4dp"
         android:paddingVertical="13dp"
-        android:text="Verbindung: InternCloud / API-Key / Lokal"
+        android:text="Verbindung: InternCloud / Lokal"
         android:textColor="?attr/text_primary"
         android:textSize="16sp"
         android:textStyle="bold"
@@ -165,7 +165,9 @@
             android:id="@+id/switchKiFitnessContext"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:checked="true" />
+            android:checked="true"
+            android:thumb="@drawable/custom_switch_thumb_red_green"
+            app:track="@drawable/custom_switch_track_gray" />
     </LinearLayout>
 
     <View

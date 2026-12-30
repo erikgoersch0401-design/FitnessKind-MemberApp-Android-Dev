@@ -64,7 +64,7 @@
     <string name="settings_title_info">Hilfe &amp; Informationen</string>
     <string name="settings_title_system">System &amp; Daten</string>
     <string name="settings_title_generic">Einstellungen</string>
-    <string name="settings_title_notifications">Benachrichtigungen:</string>
+    <string name="settings_title_notifications">Benachrichtigungen</string>
 
     <!-- Notifications Settings -->
     <string name="notification_friend_requests_title">Freundschaftsanfragen</string>

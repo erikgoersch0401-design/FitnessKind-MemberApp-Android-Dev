@@ -562,7 +562,11 @@ class KiCoachFragment : Fragment() {
         val btnClose = view.findViewById<ImageButton>(R.id.btnCloseKiSettings)
 
         val cfg = CrownBotConnectionStore.load(requireContext())
-        optConnectionMode.text = "Verbindung: ${cfg.mode.displayName}"
+        optConnectionMode.text = if (cfg.mode == CrownBotConnectionMode.LOCAL_DEVICE) {
+            "Verbindung: Lokal (nur dieses Gerät)"
+        } else {
+            "Verbindung: InternCloud"
+        }
         val modelDisplay = if (currentAiModel == "gemini-2.0-flash-lite") "Gemini 2.0 Flash Lite" else "Gemini 2.0 Flash"
         optChangeModel.text = "InternCloud Modell ($modelDisplay)"
         optStyle.text = "Antwortstil: ${responseStyleLabel(currentResponseStyle)}"
@@ -651,20 +655,101 @@ class KiCoachFragment : Fragment() {
             .show()
     }
 
-    private fun showClearAllHistoryDialog() {
-        AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
-            .setTitle("Gesamten Verlauf löschen?")
-            .setMessage("Alle gespeicherten CrownBot-Chats auf diesem Gerät werden unwiderruflich entfernt.")
-            .setPositiveButton("Alle löschen") { _, _ ->
-                lifecycleScope.launch {
-                    val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
-                    db.chatDao().deleteAllSessionsForUser(user.id)
-                    startNewChat(showToast = false)
-                    Toast.makeText(requireContext(), "Gesamter Chat-Verlauf gelöscht", Toast.LENGTH_SHORT).show()
-                }
+    private fun showCleanConfirmBottomSheet(
+        title: String,
+        message: String,
+        confirmLabel: String,
+        onConfirm: () -> Unit
+    ) {
+        val ctx = requireContext()
+        val dialog = BottomSheetDialog(ctx)
+        val density = ctx.resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * density).toInt()
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_bottom_sheet)
+            setPadding(dp(20), dp(16), dp(20), dp(24))
+        }
+        val handle = View(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(4)).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
             }
-            .setNegativeButton("Abbrechen", null)
-            .show()
+            setBackgroundColor(android.graphics.Color.parseColor("#52525B"))
+        }
+        val tvTitle = TextView(ctx).apply {
+            text = title
+            textSize = 19f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
+            setPadding(0, 0, 0, dp(8))
+        }
+        val tvMessage = TextView(ctx).apply {
+            text = message
+            textSize = 14f
+            setTextColor(android.graphics.Color.parseColor("#D4D4D8"))
+            setPadding(0, 0, 0, dp(20))
+        }
+        val btnRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val btnCancel = Button(ctx).apply {
+            text = "Abbrechen"
+            isAllCaps = false
+            setTextColor(android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#3F3F46"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) }
+            setOnClickListener { dialog.dismiss() }
+        }
+        val btnConfirm = Button(ctx).apply {
+            text = confirmLabel
+            isAllCaps = false
+            setTextColor(android.graphics.Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#DC2626"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) }
+            setOnClickListener {
+                dialog.dismiss()
+                onConfirm()
+            }
+        }
+        btnRow.addView(btnCancel)
+        btnRow.addView(btnConfirm)
+        root.addView(handle)
+        root.addView(tvTitle)
+        root.addView(tvMessage)
+        root.addView(btnRow)
+
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val nav = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(dp(20), dp(16), dp(20), dp(24) + nav.bottom)
+            insets
+        }
+        dialog.setContentView(root)
+        dialog.setOnShowListener {
+            dialog.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            dialog.behavior.skipCollapsed = true
+        }
+        dialog.show()
+    }
+
+    private fun showClearAllHistoryDialog() {
+        showCleanConfirmBottomSheet(
+            title = "Gesamten Verlauf löschen?",
+            message = "Alle gespeicherten CrownBot-Chats auf diesem Gerät werden unwiderruflich entfernt.",
+            confirmLabel = "Löschen"
+        ) {
+            lifecycleScope.launch {
+                val user = currentUser ?: db.userDao().getCurrentUser() ?: return@launch
+                db.chatDao().deleteAllSessionsForUser(user.id)
+                startNewChat(showToast = false)
+                Toast.makeText(requireContext(), "Gesamter Chat-Verlauf gelöscht", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun showModelSwitcherDialog() {
@@ -695,25 +780,24 @@ class KiCoachFragment : Fragment() {
     }
 
     private fun showDeleteConfirmationDialog() {
-        AlertDialog.Builder(requireContext(), R.style.CustomAlertDialog)
-            .setTitle("Aktuellen Chat löschen?")
-            .setMessage("Möchtest Du den aktuellen Chat tatsächlich löschen?")
-            .setPositiveButton("Löschen") { _, _ ->
-                lifecycleScope.launch {
-                    if (activeSessionId != -1L) {
-                        db.chatDao().deleteSession(activeSessionId)
-                        activeSessionId = -1L
-                    }
-                    messages.clear()
-                    crownBot.clearSession()
-                    chatAdapter.notifyDataSetChanged()
-                    welcomeContainer.isVisible = true
-                    rvChat.isVisible = false
-                    Toast.makeText(requireContext(), "Chat gelöscht", Toast.LENGTH_SHORT).show()
+        showCleanConfirmBottomSheet(
+            title = "Aktuellen Chat löschen?",
+            message = "Möchtest du den aktuellen Chat tatsächlich löschen?",
+            confirmLabel = "Löschen"
+        ) {
+            lifecycleScope.launch {
+                if (activeSessionId != -1L) {
+                    db.chatDao().deleteSession(activeSessionId)
+                    activeSessionId = -1L
                 }
+                messages.clear()
+                crownBot.clearSession()
+                chatAdapter.notifyDataSetChanged()
+                welcomeContainer.isVisible = true
+                rvChat.isVisible = false
+                Toast.makeText(requireContext(), "Chat gelöscht", Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Abbrechen", null)
-            .show()
+        }
     }
 
     private fun setupSuggestions(view: View) {
@@ -943,9 +1027,8 @@ class KiCoachFragment : Fragment() {
                     "LIMIT_REACHED_ERROR", "BILLING_DEPLETED_ERROR" -> {
                         NotificationHelper.showLimitReachedNotification(requireContext(), currentUser?.uid ?: "")
                         ChatMessage(
-                            "Lokaler Hinweis: Das InternCloud-Limit ist aktuell erreicht. Du kannst in den CrownBot-Verbindungseinstellungen direkt auf 'Lokal' oder deinen eigenen API-Key wechseln.",
-                            false,
-                            options = listOf("Muskeln wählen", "Ort festlegen", "Plan speichern")
+                            CrownbotClient.USER_FRIENDLY_ERROR_TEXT,
+                            false
                         )
                     }
                     else -> {

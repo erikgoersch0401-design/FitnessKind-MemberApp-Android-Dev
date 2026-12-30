@@ -657,84 +657,106 @@ object CloudContentSyncManager {
         val reg = firestore.collection("memberships")
             .whereEqualTo("isActive", true)
             .addSnapshotListener { snapshot, error ->
-            if (error != null) {
-                Log.w(TAG, "memberships listener error: ${error.message}")
-                return@addSnapshotListener
+                if (error != null) {
+                    Log.w(TAG, "memberships listener error: ${error.message}")
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+                applyMembershipsSnapshot(snapshot.documents, roomDb)
             }
-            if (snapshot == null) return@addSnapshotListener
-            _hasCloudMemberships.value = true
+        listeners.add(reg)
+    }
 
-            val docs = snapshot.documents
-            syncScope.launch {
-                try {
-                    val membershipDao = roomDb.membershipDao()
-                    val existingList = membershipDao.getAllMembershipsList()
-                    val presentCloudIds = mutableSetOf<String>()
-
-                    for (doc in docs) {
-                        val cloudId = doc.id
-                        val name = doc.getStringFlex("name")
-                            .ifEmpty { doc.getStringFlex("membershipTier") }
-                            .ifEmpty { doc.id }
-                        if (name.isEmpty()) continue
-
-                        presentCloudIds.add(cloudId)
-                        val existing = existingList.firstOrNull { it.cloudId == cloudId }
-                            ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.name.equals(name, ignoreCase = true) }
-
-                        val price = doc.getDoubleFlex("price", doc.getDoubleFlex("membershipPrice", 0.0))
-                        val minDuration = doc.getIntFlex("minDuration", doc.getIntFlex("contractDurationMonths", 12))
-                        val services = doc.getStringFlex("services")
-                            .ifEmpty { doc.getStringFlex("Service") }
-                        val validUntil = doc.getStringFlex("validUntil").ifEmpty { null }
-                        val promotionName = doc.getStringFlex("promotionName").ifEmpty { null }
-                        val baseContractName = doc.getStringFlex("baseContractName").ifEmpty { null }
-
-                        val rawStudioId = doc.getStringFlex("studioId").trim()
-                        val rawStudioIds = (doc.get("studioIds") as? List<*>)
-                            ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
-                            ?: emptyList()
-                        val resolvedStudioId = rawStudioId.ifEmpty { rawStudioIds.firstOrNull().orEmpty() }
-                        val rawScope = doc.getStringFlex("scope").trim().lowercase()
-                        val resolvedScope = if (rawScope == "studio" && resolvedStudioId.isNotEmpty()) "studio" else "global"
-
-                        val entity = MembershipEntity(
-                            id = existing?.id ?: 0,
-                            name = name,
-                            price = price,
-                            starterPackagePrice = doc.getDoubleFlex("starterPackagePrice", 0.0),
-                            discountedMonthsCount = doc.getIntFlex("discountedMonthsCount", 0),
-                            discountedPrice = doc.getDoubleFlex("discountedPrice", 0.0),
-                            isDiscountAtStart = doc.getBoolFlex("isDiscountAtStart", true),
-                            minDuration = minDuration,
-                            services = services,
-                            validFrom = doc.getStringFlex("validFrom"),
-                            validUntil = validUntil,
-                            promotionName = promotionName,
-                            orderIndex = doc.getIntFlex("orderIndex", existing?.orderIndex ?: 0),
-                            isActive = doc.getBoolFlex("isActive", true),
-                            cloudId = cloudId,
-                            baseContractName = baseContractName,
-                            category = doc.getStringFlex("category", "Mitglieder").ifEmpty { "Mitglieder" },
-                            scope = resolvedScope,
-                            studioId = if (resolvedScope == "studio") resolvedStudioId else ""
-                        )
-                        membershipDao.insertMembership(entity)
-                    }
-
-                    // Gelöschte Verträge aus Room entfernen
-                    for (local in existingList) {
-                        if (local.cloudId.isNotEmpty() && local.cloudId !in presentCloudIds) {
-                            membershipDao.deleteMembership(local)
-                        }
-                    }
-                    Log.d(TAG, "Synced ${presentCloudIds.size} memberships from Firestore")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Error syncing memberships to Room: ${e.message}", e)
+    fun refreshMembershipsOnce(context: Context) {
+        val appContext = context.applicationContext
+        val roomDb = AppDatabase.getDatabase(appContext)
+        val firestore = FirebaseFirestore.getInstance()
+        firestore.collection("memberships")
+            .whereEqualTo("isActive", true)
+            .get()
+            .addOnSuccessListener { snapshot ->
+                if (snapshot != null) {
+                    applyMembershipsSnapshot(snapshot.documents, roomDb)
                 }
             }
+            .addOnFailureListener { error ->
+                Log.w(TAG, "memberships one-shot refresh error: ${error.message}")
+            }
+    }
+
+    private fun applyMembershipsSnapshot(
+        docs: List<com.google.firebase.firestore.DocumentSnapshot>,
+        roomDb: AppDatabase
+    ) {
+        _hasCloudMemberships.value = true
+        syncScope.launch {
+            try {
+                val membershipDao = roomDb.membershipDao()
+                val existingList = membershipDao.getAllMembershipsList()
+                val presentCloudIds = mutableSetOf<String>()
+
+                for (doc in docs) {
+                    val cloudId = doc.id
+                    val name = doc.getStringFlex("name")
+                        .ifEmpty { doc.getStringFlex("membershipTier") }
+                        .ifEmpty { doc.id }
+                    if (name.isEmpty()) continue
+
+                    presentCloudIds.add(cloudId)
+                    val existing = existingList.firstOrNull { it.cloudId == cloudId }
+                        ?: existingList.firstOrNull { it.cloudId.isEmpty() && it.name.equals(name, ignoreCase = true) }
+
+                    val price = doc.getDoubleFlex("price", doc.getDoubleFlex("membershipPrice", 0.0))
+                    val minDuration = doc.getIntFlex("minDuration", doc.getIntFlex("contractDurationMonths", 12))
+                    val services = doc.getStringFlex("services")
+                        .ifEmpty { doc.getStringFlex("Service") }
+                    val validUntil = doc.getStringFlex("validUntil").ifEmpty { null }
+                    val promotionName = doc.getStringFlex("promotionName").ifEmpty { null }
+                    val baseContractName = doc.getStringFlex("baseContractName").ifEmpty { null }
+
+                    val rawStudioId = doc.getStringFlex("studioId").trim()
+                    val rawStudioIds = (doc.get("studioIds") as? List<*>)
+                        ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                        ?: emptyList()
+                    val resolvedStudioId = rawStudioId.ifEmpty { rawStudioIds.firstOrNull().orEmpty() }
+                    val rawScope = doc.getStringFlex("scope").trim().lowercase()
+                    val resolvedScope = if (rawScope == "studio" && resolvedStudioId.isNotEmpty()) "studio" else "global"
+
+                    val entity = MembershipEntity(
+                        id = existing?.id ?: 0,
+                        name = name,
+                        price = price,
+                        starterPackagePrice = doc.getDoubleFlex("starterPackagePrice", 0.0),
+                        discountedMonthsCount = doc.getIntFlex("discountedMonthsCount", 0),
+                        discountedPrice = doc.getDoubleFlex("discountedPrice", 0.0),
+                        isDiscountAtStart = doc.getBoolFlex("isDiscountAtStart", true),
+                        minDuration = minDuration,
+                        services = services,
+                        validFrom = doc.getStringFlex("validFrom"),
+                        validUntil = validUntil,
+                        promotionName = promotionName,
+                        orderIndex = doc.getIntFlex("orderIndex", existing?.orderIndex ?: 0),
+                        isActive = doc.getBoolFlex("isActive", true),
+                        cloudId = cloudId,
+                        baseContractName = baseContractName,
+                        category = doc.getStringFlex("category", "Mitglieder").ifEmpty { "Mitglieder" },
+                        scope = resolvedScope,
+                        studioId = if (resolvedScope == "studio") resolvedStudioId else ""
+                    )
+                    membershipDao.insertMembership(entity)
+                }
+
+                // Alle deaktivierten, gelöschten oder lokalen Alt-Verträge ohne cloudId aus Room entfernen
+                for (local in existingList) {
+                    if (local.cloudId.isEmpty() || local.cloudId !in presentCloudIds) {
+                        membershipDao.deleteMembership(local)
+                    }
+                }
+                Log.d(TAG, "Synced ${presentCloudIds.size} active memberships from Firestore")
+            } catch (e: Exception) {
+                Log.e(TAG, "Error syncing memberships to Room: ${e.message}", e)
+            }
         }
-        listeners.add(reg)
     }
 
     // 6. Collection: studios

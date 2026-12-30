@@ -3656,13 +3656,12 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Membership Plans / Contracts Catalog
+    // Membership Plans / Contracts Catalog (active plans publicly readable for JoinActivity storefront; drafts staff-only)
     match /memberships/{membershipId} {
-      allow read: if isStaff() || (
-        isStandardUser() &&
+      allow read: if (
         'isActive' in resource.data &&
         resource.data.isActive == true
-      );
+      ) || isStaff();
       allow create, update: if isAdmin() && isValidGenericContentDoc(request.resource.data);
       allow delete: if isAdmin();
     }

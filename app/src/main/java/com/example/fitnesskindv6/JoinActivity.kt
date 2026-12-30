@@ -255,6 +255,7 @@ class JoinActivity : AppCompatActivity() {
 
     private fun loadDynamicMemberships() {
         CloudContentSyncManager.startRealtimeSync(this)
+        CloudContentSyncManager.refreshMembershipsOnce(this)
 
         // Live-Flow aus Room beobachten (wird durch CloudContentSyncManager in Echtzeit aus Firestore 'memberships' gefüttert)
         // Filtert automatisch auf isActive == true und sortiert nach orderIndex ASC

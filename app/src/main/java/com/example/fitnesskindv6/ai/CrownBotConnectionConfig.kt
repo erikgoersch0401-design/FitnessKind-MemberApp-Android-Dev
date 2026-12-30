@@ -16,19 +16,19 @@ enum class CrownBotConnectionMode(
         key = "intern_cloud",
         displayName = "InternCloud (FitnessKind)",
         shortBadge = "InternCloud",
-        description = "Nutzt die interne FitnessKind-Cloud (Firestore-Wissen, Verlauf & Profilkontext geraeteuebergreifend)."
+        description = "Nutzt die interne FitnessKind-Cloud (Firestore-Wissen, Verlauf & Profilkontext geräteübergreifend)."
     ),
     CLOUD_API_KEY(
         key = "cloud_api_key",
         displayName = "Cloud via API-Keys",
         shortBadge = "Cloud API-Key",
-        description = "Verbindet CrownBot per eigenem API-Key direkt mit dem gewaehlten Anbieter (Gemini, OpenAI, Anthropic oder Custom) und lernt mit dessen Cloud-Datenbank."
+        description = "Verbindet CrownBot per eigenem API-Key direkt mit dem gewählten Anbieter (Gemini, OpenAI, Anthropic oder Custom) und lernt mit dessen Cloud-Datenbank."
     ),
     LOCAL_DEVICE(
         key = "local_device",
-        displayName = "Lokal (nur dieses Geraet)",
+        displayName = "Lokal (nur dieses Gerät)",
         shortBadge = "Lokal",
-        description = "Laeuft vollstaendig auf diesem Geraet ohne Cloud-Uebertragung. Gedaechtnis und Vital-Tipps bleiben lokal gespeichert."
+        description = "Läuft vollständig auf diesem Gerät ohne Cloud-Übertragung. Gedächtnis und Vital-Tipps bleiben lokal gespeichert."
     );
 
     companion object {
@@ -148,9 +148,8 @@ data class CrownBotConnectionSettings(
 
     val headerLabel: String
         get() = when (mode) {
-            CrownBotConnectionMode.INTERN_CLOUD -> "CrownBot · InternCloud"
-            CrownBotConnectionMode.CLOUD_API_KEY -> "CrownBot · Cloud API (${provider.displayName})"
-            CrownBotConnectionMode.LOCAL_DEVICE -> "CrownBot · Lokal (nur Geraet)"
+            CrownBotConnectionMode.LOCAL_DEVICE -> "CrownBot · Lokal (nur Gerät)"
+            else -> "CrownBot · InternCloud"
         }
 }
 

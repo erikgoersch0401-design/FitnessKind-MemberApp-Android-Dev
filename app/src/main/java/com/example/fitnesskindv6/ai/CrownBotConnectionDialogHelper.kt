@@ -246,13 +246,13 @@ object CrownBotConnectionDialogHelper {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         val tvLearningDesc = TextView(context).apply {
-            text = "Dein persoenliches Gedaechtnis (Ziele, Vorlieben) bleibt immer nur bei dir. Wenn du zustimmst, teilt CrownBot zusaetzlich streng anonymisierte Trainings- und Lebensstil-Erkenntnisse (ohne Namen, E-Mail, UID oder persoenliche Einzelmesswerte) mit der FitnessKind-Wissensdatenbank, damit alle Mitglieder bessere Tipps erhalten."
+            text = "Dein persönliches Gedächtnis (Ziele, Vorlieben) bleibt immer nur bei dir. Wenn du zustimmst, teilt CrownBot zusätzlich streng anonymisierte Trainings- und Lebensstil-Erkenntnisse (ohne Namen, E-Mail, UID oder persönliche Einzelmesswerte) mit der FitnessKind-Wissensdatenbank, damit alle Mitglieder bessere Tipps erhalten."
             textSize = 11.5f
             setTextColor(Color.parseColor("#94A3B8"))
             setPadding(0, dp(4), 0, dp(6))
         }
         val cbShareKnowledge = CheckBox(context).apply {
-            text = "Anonymisiertes Wissen fuer die Community freigeben (Opt-in)"
+            text = "Anonymisiertes Wissen für die Community freigeben (Opt-in)"
             textSize = 12.5f
             setTextColor(Color.parseColor("#F8FAFC"))
             isChecked = current.shareCommunityKnowledge && current.mode != CrownBotConnectionMode.LOCAL_DEVICE
@@ -265,9 +265,9 @@ object CrownBotConnectionDialogHelper {
             val dbInfo = if (!sharedErr.isNullOrBlank()) {
                 "Wissensdatenbank-Hinweis: $sharedErr"
             } else if (sharedLoadedAt > 0L) {
-                "Gemeinschaftsdatenbank: $sharedCount Eintraege (Quelle: Firestore · Stand: ${CrownBotConnectionStore.formatBerlinTimestamp(sharedLoadedAt)})"
+                "Gemeinschaftsdatenbank: $sharedCount Einträge (Quelle: Firestore · Stand: ${CrownBotConnectionStore.formatBerlinTimestamp(sharedLoadedAt)})"
             } else {
-                "Gemeinschaftsdatenbank: $sharedCount Eintraege (Quelle: Firestore)"
+                "Gemeinschaftsdatenbank: $sharedCount Einträge (Quelle: Firestore)"
             }
             text = "Freigabe-Stand: $consentTime\n$dbInfo"
             textSize = 11f
@@ -286,7 +286,7 @@ object CrownBotConnectionDialogHelper {
             text = if (current.lastTestStatus.isNotBlank()) {
                 "Letzter Test ($ts): ${current.lastTestStatus}"
             } else {
-                "Status: Noch kein Verbindungstest ausgefuehrt."
+                "Status: Noch kein Verbindungstest ausgeführt."
             }
             textSize = 12f
             setTextColor(Color.parseColor("#93C5FD"))

@@ -151,7 +151,8 @@
                         android:layout_height="match_parent"
                         android:gravity="center"
                         android:orientation="vertical"
-                        android:padding="16dp">
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="16dp">
 
                         <ImageView
                             android:layout_width="36dp"
@@ -160,14 +161,20 @@
                             app:tint="?attr/text_secondary" />
 
                         <TextView
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="12dp"
+                            android:ellipsize="end"
                             android:gravity="center"
+                            android:maxLines="1"
                             android:text="Trainingspläne"
                             android:textColor="?attr/text_secondary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:autoSizeMaxTextSize="15sp"
+                            app:autoSizeMinTextSize="11sp"
+                            app:autoSizeStepGranularity="1sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

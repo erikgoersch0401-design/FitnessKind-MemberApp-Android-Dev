@@ -182,7 +182,8 @@ class QrCheckInBottomSheet : BottomSheetDialogFragment() {
 
     private fun startQrRotation() {
         val sharedPref = requireActivity().getSharedPreferences("user_data", android.content.Context.MODE_PRIVATE)
-        val uid = sharedPref.getString("uid", null) ?: return
+        val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        val uid = if (!authUid.isNullOrBlank()) authUid else (sharedPref.getString("uid", null) ?: return)
 
         pbLoading.visibility = View.VISIBLE
 

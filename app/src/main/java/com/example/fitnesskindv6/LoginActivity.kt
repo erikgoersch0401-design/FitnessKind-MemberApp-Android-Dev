@@ -115,27 +115,79 @@ class LoginActivity : AppCompatActivity() {
 
     private fun observeLoginBanner() {
         val cardLoginBanner = findViewById<View>(R.id.cardLoginBanner) ?: return
-        val ivLoginBanner = findViewById<ImageView>(R.id.ivLoginBanner) ?: return
+        val miniMap = findViewById<CommunityMapCanvasView>(R.id.loginMiniMap) ?: return
+        val tapOverlay = findViewById<View>(R.id.loginMiniMapTapOverlay)
+        val tvTitle = findViewById<TextView>(R.id.tvLoginMiniMapTitle)
+
+        miniMap.showStudios = true
+        miniMap.showFriends = false
+        miniMap.showHeatmap = false
+        miniMap.showWeather = false
+        // Standardansicht auf Deutschland / Studio-Region bis Cloud-Studios geladen sind
+        miniMap.setCamera(50.85, 7.20, 11.0, notify = false)
+
+        val openStudiosMap = View.OnClickListener {
+            val intent = Intent(this, CommunityMapActivity::class.java).apply {
+                putExtra(CommunityMapActivity.EXTRA_MAP_MODE, CommunityMapActivity.MODE_STUDIOS)
+            }
+            startActivity(intent)
+        }
+        cardLoginBanner.setOnClickListener(openStudiosMap)
+        tapOverlay?.setOnClickListener(openStudiosMap)
+
         lifecycleScope.launch {
-            CloudContentSyncManager.dashboardConfig.collectLatest { config ->
-                if (config.loginBannerActive) {
-                    cardLoginBanner.visibility = View.VISIBLE
-                    CloudMediaLoader.loadBanner(
-                        imageView = ivLoginBanner,
-                        rawUrl = config.loginBannerUrl,
-                        centerCrop = true,
-                        isStartupBanner = false
-                    )
-                } else {
-                    cardLoginBanner.visibility = View.GONE
-                }
+            CloudContentSyncManager.mapConfig.collectLatest { cfg ->
+                miniMap.setMapApiKey(cfg.apiKey)
             }
         }
+
+        // Studios live aus Firestore laden (oeffentlich lesbar fuer Login- & Gast-Karte)
+        com.google.firebase.firestore.FirebaseFirestore.getInstance()
+            .collection("studios")
+            .get()
+            .addOnSuccessListener { snap ->
+                val pins = snap.documents.mapNotNull { doc ->
+                    val name = (doc.getString("name") ?: doc.id).trim()
+                    if (name.isBlank()) return@mapNotNull null
+                    val lat = doc.getDouble("latitude") ?: doc.getDouble("lat") ?: 0.0
+                    val lng = doc.getDouble("longitude") ?: doc.getDouble("lng") ?: 0.0
+                    if (lat == 0.0 && lng == 0.0) return@mapNotNull null
+                    CommunityMapCanvasView.MapStudioPin(
+                        key = name.lowercase(java.util.Locale.GERMAN),
+                        displayName = name,
+                        shortName = name.removePrefix("FitnessKind ").removePrefix("FitnessKing ").ifBlank { name },
+                        address = doc.getString("address").orEmpty().trim(),
+                        lat = lat,
+                        lng = lng,
+                        occupancy = doc.getString("occupancy").orEmpty().trim(),
+                        openingHours = doc.getString("openingHours").orEmpty().trim(),
+                        phone = doc.getString("phone").orEmpty().trim(),
+                        googleMapsUrl = doc.getString("googleMapsUrl").orEmpty().trim(),
+                        reviewUrl = doc.getString("reviewUrl").orEmpty().trim(),
+                        bannerImageUrl = doc.getString("bannerImageUrl").orEmpty().trim(),
+                        isFavorite = false,
+                        isSelected = false,
+                        updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                    )
+                }
+                if (pins.isNotEmpty()) {
+                    miniMap.setData(pins, emptyList(), emptyList(), "")
+                    miniMap.setCamera(pins.first().lat, pins.first().lng, 12.0, notify = false)
+                    tvTitle?.text = if (pins.size == 1) {
+                        "${pins.first().displayName} · Karte öffnen"
+                    } else {
+                        "${pins.size} Studios in deiner Nähe · Karte öffnen"
+                    }
+                }
+            }
     }
 
     override fun onResume() {
         super.onResume()
         checkContestParticipation()
+        lifecycleScope.launch {
+            StudioCityProximityNotifier.checkAndNotifyIfNearStudio(this@LoginActivity)
+        }
     }
 
     private fun checkContestParticipation() {

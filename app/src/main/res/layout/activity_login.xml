@@ -92,14 +92,16 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Foto/GIF-Banner im Login-Screen (Cloud-gesteuert via loginBannerUrl) -->
+    <!-- Studios-Karte statt Werbebanner im Login-Screen (gleiche Map wie Community Map, nur Studios) -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/cardLoginBanner"
         android:layout_width="0dp"
-        android:layout_height="140dp"
+        android:layout_height="156dp"
         android:layout_marginStart="16dp"
         android:layout_marginTop="10dp"
         android:layout_marginEnd="16dp"
+        android:clickable="true"
+        android:focusable="true"
         app:cardBackgroundColor="?attr/surface_bg"
         app:cardCornerRadius="16dp"
         app:cardElevation="4dp"
@@ -109,12 +111,57 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/containerAppVersion">
 
-        <ImageView
-            android:id="@+id/ivLoginBanner"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:contentDescription="@null"
-            android:scaleType="centerCrop" />
+            android:layout_height="match_parent">
+
+            <com.example.fitnesskindv6.CommunityMapCanvasView
+                android:id="@+id/loginMiniMap"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="false"
+                android:focusable="false" />
+
+            <!-- Klick-Overlay, damit Tippen direkt die Studios-Karte oeffnet -->
+            <View
+                android:id="@+id/loginMiniMapTapOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#22000000"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:background="#CC090C14"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:id="@+id/tvLoginMiniMapTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Studios in deiner Nähe · Karte öffnen"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Navigation"
+                    android:textColor="#F87171"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
 
     <!-- Grid für die Kacheln -->

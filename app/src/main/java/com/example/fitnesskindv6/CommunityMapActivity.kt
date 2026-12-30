@@ -313,6 +313,18 @@ class CommunityMapActivity : AppCompatActivity() {
             llSelectedStudiosStripWrap.visibility = View.VISIBLE
             rvFriendAvatars.visibility = View.GONE
             llStudiosTaskbarContent.visibility = View.VISIBLE
+            // User- und Community-Buttons auf der reinen Studios-Karte ausblenden
+            layerFriends = false
+            layerHeatmap = false
+            btnGhostMode.visibility = View.GONE
+            findViewById<View>(R.id.tvGhostModeLabel)?.visibility = View.GONE
+            btnCheckInMap.visibility = View.GONE
+            findViewById<View>(R.id.tvCheckInMapLabel)?.visibility = View.GONE
+            findViewById<View>(R.id.btnOpenBitMe3D)?.visibility = View.GONE
+            findViewById<View>(R.id.tvBitMe3DLabel)?.visibility = View.GONE
+            tvDiscoverPill.visibility = View.GONE
+            tvHeatmapLegend.visibility = View.GONE
+            findViewById<View>(R.id.btnMenu)?.visibility = View.GONE
         } else {
             llSelectedStudiosStripWrap.visibility = View.GONE
             rvFriendAvatars.visibility = View.VISIBLE
@@ -775,6 +787,8 @@ class CommunityMapActivity : AppCompatActivity() {
                 pushMapData()
             }
         }
+
+        if (isStudiosMode) return
 
         // 2. Eigenes Nutzerprofil live (damit BitMe-Aenderungen aus BitMeEditorActivity SOFORT live erscheinen!)
         if (myUid.isNotBlank()) {

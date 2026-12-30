@@ -379,6 +379,7 @@
             app:tint="#FFFFFF" />
 
         <TextView
+            android:id="@+id/tvGhostModeLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp"
@@ -402,6 +403,7 @@
             app:tint="#FFFFFF" />
 
         <TextView
+            android:id="@+id/tvCheckInMapLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp"
@@ -426,6 +428,7 @@
             app:tint="#FFFFFF" />
 
         <TextView
+            android:id="@+id/tvBitMe3DLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="1dp"

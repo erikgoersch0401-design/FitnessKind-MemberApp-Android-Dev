@@ -653,23 +653,58 @@ class RegisterActivity : AppCompatActivity() {
         }.await() } ?: (prefix + System.currentTimeMillis())
     }
 
-    private fun uploadImageAndFinish(profile: UserProfile) {
-        val ref = storage.reference.child("profile_pics/${profile.uid}.jpg")
-        selectedImageUri?.let { uri ->
-            ref.putFile(uri).addOnSuccessListener {
-                ref.downloadUrl.addOnSuccessListener { downloadUri ->
-                    saveToFirestore(profile.copy(profilePicUrl = downloadUri.toString()))
-                }.addOnFailureListener { saveToFirestore(profile) }
-            }.addOnFailureListener { saveToFirestore(profile) }
+    private fun compressProfileImage(uri: Uri): ByteArray? {
+        return try {
+            val rawBytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            if (rawBytes.isEmpty()) return null
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            val maxDim = 1024
+            var sampleSize = 1
+            while (bounds.outWidth / sampleSize > maxDim * 2 || bounds.outHeight / sampleSize > maxDim * 2) {
+                sampleSize *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val decoded = android.graphics.BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                ?: return null
+            val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height).toFloat())
+            val scaled = if (scale < 1f) {
+                android.graphics.Bitmap.createScaledBitmap(
+                    decoded,
+                    (decoded.width * scale).toInt().coerceAtLeast(1),
+                    (decoded.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else decoded
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+            if (scaled !== decoded) decoded.recycle()
+            scaled.recycle()
+            out.toByteArray().takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
         }
     }
 
+    private fun uploadImageAndFinish(profile: UserProfile) {
+        saveToFirestore(profile)
+    }
+
     private fun saveToFirestore(profile: UserProfile) {
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            if (!isFinishing) {
-                Toast.makeText(this, "Cloud antwortet nicht. Bitte Internet pruefen und erneut versuchen.", Toast.LENGTH_LONG).show()
+        val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val timeoutRunnable = Runnable {
+            if (!isFinishing && !isDestroyed) {
+                btnNext.isEnabled = true
+                btnNext.text = getString(R.string.register_btn_finish)
+                Toast.makeText(this, "Cloud antwortet nicht. Bitte Internet prüfen und erneut versuchen.", Toast.LENGTH_LONG).show()
             }
-        }, 15000)
+        }
+        timeoutHandler.postDelayed(timeoutRunnable, 30000)
+
+        fun cancelTimeout() {
+            timeoutHandler.removeCallbacks(timeoutRunnable)
+        }
+
         lifecycleScope.launch {
             try {
                 val res = FitnessKindAuthBridge.registerAndSignIn(
@@ -685,6 +720,7 @@ class RegisterActivity : AppCompatActivity() {
                     favoriteStudio = profile.favoriteStudio
                 )
                 if (!res.ok) {
+                    cancelTimeout()
                     btnNext.isEnabled = true
                     btnNext.text = getString(R.string.register_btn_finish)
                     Toast.makeText(this@RegisterActivity, res.errorGerman.ifBlank { "Registrierung fehlgeschlagen." }, Toast.LENGTH_LONG).show()
@@ -693,25 +729,48 @@ class RegisterActivity : AppCompatActivity() {
                 val finalProfile = if (res.uid.isNotBlank() && res.uid != profile.uid) {
                     profile.copy(uid = res.uid)
                 } else profile
-                if (selectedImageUri != null) {
-                    val uri = selectedImageUri!!
-                    val ref = storage.reference.child("profile_pics/${finalProfile.uid}.jpg")
-                    ref.putFile(uri)
+
+                val imgUri = selectedImageUri
+                if (imgUri != null) {
+                    val compressed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        compressProfileImage(imgUri)
+                    }
+                    val ref = storage.reference.child("profile_pics/${finalProfile.uid}/avatar_${System.currentTimeMillis()}.jpg")
+                    val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                        .setContentType("image/jpeg")
+                        .build()
+                    val uploadTask = if (compressed != null) {
+                        ref.putBytes(compressed, metadata)
+                    } else {
+                        ref.putFile(imgUri, metadata)
+                    }
+                    uploadTask
                         .addOnSuccessListener {
                             ref.downloadUrl
                                 .addOnSuccessListener { downloadUri ->
                                     val picUrl = downloadUri.toString()
                                     db.collection("users").document(finalProfile.uid)
                                         .update("profilePicUrl", picUrl)
+                                        .addOnFailureListener { }
+                                    cancelTimeout()
                                     saveLocallyAndFinish(finalProfile.copy(profilePicUrl = picUrl))
                                 }
-                                .addOnFailureListener { saveLocallyAndFinish(finalProfile) }
+                                .addOnFailureListener {
+                                    cancelTimeout()
+                                    saveLocallyAndFinish(finalProfile)
+                                }
                         }
-                        .addOnFailureListener { saveLocallyAndFinish(finalProfile) }
+                        .addOnFailureListener { e ->
+                            cancelTimeout()
+                            Toast.makeText(this@RegisterActivity, "Profilbild konnte nicht hochgeladen werden: ${e.localizedMessage ?: "Fehler"}", Toast.LENGTH_SHORT).show()
+                            saveLocallyAndFinish(finalProfile)
+                        }
                 } else {
+                    cancelTimeout()
                     saveLocallyAndFinish(finalProfile)
                 }
             } catch (e: Exception) {
+                cancelTimeout()
                 btnNext.isEnabled = true
                 btnNext.text = getString(R.string.register_btn_finish)
                 Toast.makeText(this@RegisterActivity, getString(R.string.register_error_firestore, e.message), Toast.LENGTH_SHORT).show()

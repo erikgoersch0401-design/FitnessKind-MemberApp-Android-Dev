@@ -101,201 +101,314 @@
         app:layout_constraintTop_toBottomOf="@id/registerHeader">
 
         <!-- Schritt 1: Name -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep1"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="visible">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/register_name_title"
-                android:textColor="?attr/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:orientation="vertical"
+                android:padding="24dp">
 
-            <EditText
-                android:id="@+id/etFirstName"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/bg_status_input"
-                android:hint="@string/register_first_name_hint"
-                android:inputType="textPersonName|textCapWords"
-                android:paddingHorizontal="16dp"
-                android:textColor="?attr/text_primary"
-                android:textColorHint="?attr/text_secondary" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/register_name_title"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-            <EditText
-                android:id="@+id/etLastName"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/bg_status_input"
-                android:hint="@string/register_last_name_hint"
-                android:inputType="textPersonName|textCapWords"
-                android:paddingHorizontal="16dp"
-                android:textColor="?attr/text_primary"
-                android:textColorHint="?attr/text_secondary" />
-        </LinearLayout>
+                <EditText
+                    android:id="@+id/etFirstName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/bg_status_input"
+                    android:gravity="center_vertical"
+                    android:hint="@string/register_first_name_hint"
+                    android:inputType="textPersonName|textCapWords"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
+
+                <EditText
+                    android:id="@+id/etLastName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_status_input"
+                    android:gravity="center_vertical"
+                    android:hint="@string/register_last_name_hint"
+                    android:inputType="textPersonName|textCapWords"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Schritt 2: Geburtsdatum -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep2"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/register_dob_title"
-                android:textColor="?attr/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
+                android:orientation="vertical"
+                android:padding="24dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/register_dob_desc"
-                android:textColor="?attr/text_secondary"
-                android:layout_marginTop="8dp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/register_dob_title"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/register_year" android:textColor="?attr/text_secondary" android:layout_marginTop="24dp"/>
-            <TextView android:id="@+id/tvSelectedYear" android:layout_width="match_parent" android:layout_height="50dp" android:background="@drawable/bg_status_input" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="@string/register_please_choose" android:textColor="?attr/text_primary" android:textSize="16sp" android:clickable="true" android:focusable="true" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/register_dob_desc"
+                    android:textColor="?attr/text_secondary" />
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/register_month" android:textColor="?attr/text_secondary" android:layout_marginTop="16dp"/>
-            <TextView android:id="@+id/tvSelectedMonth" android:layout_width="match_parent" android:layout_height="50dp" android:background="@drawable/bg_status_input" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="@string/register_please_choose" android:textColor="?attr/text_primary" android:textSize="16sp" android:clickable="true" android:focusable="true" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/register_year"
+                    android:textColor="?attr/text_secondary" />
 
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/register_day" android:textColor="?attr/text_secondary" android:layout_marginTop="16dp"/>
-            <TextView android:id="@+id/tvSelectedDay" android:layout_width="match_parent" android:layout_height="50dp" android:background="@drawable/bg_status_input" android:gravity="center_vertical" android:paddingHorizontal="12dp" android:text="@string/register_please_choose" android:textColor="?attr/text_primary" android:textSize="16sp" android:clickable="true" android:focusable="true" />
+                <TextView
+                    android:id="@+id/tvSelectedYear"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_status_input"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:text="@string/register_please_choose"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp" />
 
-            <TextView
-                android:id="@+id/tvAgePreview"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="32dp"
-                android:text="@string/register_age_placeholder"
-                android:textColor="?attr/active_green"
-                android:textSize="18sp" />
-        </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/register_month"
+                    android:textColor="?attr/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvSelectedMonth"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_status_input"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:text="@string/register_please_choose"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/register_day"
+                    android:textColor="?attr/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tvSelectedDay"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_status_input"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:text="@string/register_please_choose"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tvAgePreview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp"
+                    android:text="@string/register_age_placeholder"
+                    android:textColor="?attr/active_green"
+                    android:textSize="18sp" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Schritt 3: Geschlecht -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep3"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/register_gender_title"
-                android:textColor="?attr/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/rgGender"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="32dp">
+                android:orientation="vertical"
+                android:padding="24dp">
 
-                <RadioButton
-                    android:id="@+id/rbMale"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:background="@drawable/bg_status_input"
-                    android:button="@null"
-                    android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
-                    android:paddingHorizontal="16dp"
-                    android:text="@string/register_gender_male"
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/register_gender_title"
                     android:textColor="?attr/text_primary"
-                    android:textSize="16sp" />
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
 
-                <RadioButton
-                    android:id="@+id/rbFemale"
+                <RadioGroup
+                    android:id="@+id/rgGender"
                     android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_status_input"
-                    android:button="@null"
-                    android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
-                    android:paddingHorizontal="16dp"
-                    android:text="@string/register_gender_female"
-                    android:textColor="?attr/text_primary"
-                    android:textSize="16sp" />
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="32dp">
 
-                <RadioButton
-                    android:id="@+id/rbDiverse"
-                    android:layout_width="match_parent"
-                    android:layout_height="56dp"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_status_input"
-                    android:button="@null"
-                    android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
-                    android:paddingHorizontal="16dp"
-                    android:text="@string/register_gender_diverse"
-                    android:textColor="?attr/text_primary"
-                    android:textSize="16sp" />
-            </RadioGroup>
-        </LinearLayout>
+                    <RadioButton
+                        android:id="@+id/rbMale"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_status_input"
+                        android:button="@null"
+                        android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
+                        android:minHeight="56dp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp"
+                        android:text="@string/register_gender_male"
+                        android:textColor="?attr/text_primary"
+                        android:textSize="16sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbFemale"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_status_input"
+                        android:button="@null"
+                        android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
+                        android:minHeight="56dp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp"
+                        android:text="@string/register_gender_female"
+                        android:textColor="?attr/text_primary"
+                        android:textSize="16sp" />
+
+                    <RadioButton
+                        android:id="@+id/rbDiverse"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/bg_status_input"
+                        android:button="@null"
+                        android:drawableEnd="?android:attr/listChoiceIndicatorSingle"
+                        android:minHeight="56dp"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="12dp"
+                        android:text="@string/register_gender_diverse"
+                        android:textColor="?attr/text_primary"
+                        android:textSize="16sp" />
+                </RadioGroup>
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Schritt 4: Kontakt -->
-        <LinearLayout
+        <ScrollView
             android:id="@+id/layoutStep4"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:padding="24dp"
+            android:fillViewport="true"
             android:visibility="gone">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/register_contact_title"
-                android:textColor="?attr/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etEmail"
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="24dp"
-                android:background="@drawable/bg_status_input"
-                android:hint="@string/register_email_hint"
-                android:inputType="textEmailAddress"
-                android:paddingHorizontal="16dp"
-                android:textColor="?attr/text_primary" />
-
-            <TextView
-                android:id="@+id/tvEmailError"
-                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/register_email_invalid"
-                android:textColor="#FF0000"
-                android:textSize="12sp"
-                android:visibility="gone" />
+                android:orientation="vertical"
+                android:padding="24dp">
 
-            <EditText
-                android:id="@+id/etPhoneMobile"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:layout_marginTop="16dp"
-                android:background="@drawable/bg_status_input"
-                android:hint="@string/register_phone_hint"
-                android:inputType="phone"
-                android:paddingHorizontal="16dp"
-                android:textColor="?attr/text_primary" />
-        </LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/register_contact_title"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/etEmail"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:background="@drawable/bg_status_input"
+                    android:gravity="center_vertical"
+                    android:hint="@string/register_email_hint"
+                    android:inputType="textEmailAddress"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/tvEmailError"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/register_email_invalid"
+                    android:textColor="#FF0000"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <EditText
+                    android:id="@+id/etPhoneMobile"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="@drawable/bg_status_input"
+                    android:gravity="center_vertical"
+                    android:hint="@string/register_phone_hint"
+                    android:inputType="phone"
+                    android:minHeight="52dp"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </ScrollView>
 
         <!-- Schritt 5: Profilbild -->
         <ScrollView
@@ -366,33 +479,46 @@
                 <EditText
                     android:id="@+id/etUsername"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="24dp"
                     android:alpha="0.7"
                     android:background="@drawable/bg_status_input"
                     android:enabled="false"
+                    android:gravity="center_vertical"
                     android:hint="@string/register_username_hint"
                     android:inputType="textNoSuggestions"
+                    android:minHeight="52dp"
                     android:paddingHorizontal="16dp"
-                    android:textColor="?attr/text_primary" />
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
 
                 <TextView
                     android:id="@+id/tvUsernameStatus"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
                     android:textSize="12sp"
                     tools:text="Name verfügbar" />
 
                 <EditText
                     android:id="@+id/etDisplayName"
                     android:layout_width="match_parent"
-                    android:layout_height="50dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
                     android:background="@drawable/bg_status_input"
+                    android:gravity="center_vertical"
                     android:hint="@string/register_display_name_hint"
                     android:inputType="textPersonName|textCapWords"
+                    android:minHeight="52dp"
                     android:paddingHorizontal="16dp"
-                    android:textColor="?attr/text_primary" />
+                    android:paddingVertical="12dp"
+                    android:singleLine="true"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_secondary"
+                    android:textSize="16sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -410,18 +536,26 @@
                     <EditText
                         android:id="@+id/etPassword"
                         android:layout_width="match_parent"
-                        android:layout_height="50dp"
+                        android:layout_height="wrap_content"
                         android:background="@drawable/bg_status_input"
+                        android:gravity="center_vertical"
                         android:hint="@string/register_password_hint"
                         android:inputType="textPassword"
-                        android:paddingHorizontal="16dp"
-                        android:textColor="?attr/text_primary" />
+                        android:minHeight="52dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="52dp"
+                        android:paddingVertical="12dp"
+                        android:singleLine="true"
+                        android:textColor="?attr/text_primary"
+                        android:textColorHint="?attr/text_secondary"
+                        android:textSize="16sp" />
 
                     <ImageButton
                         android:id="@+id/btnTogglePw1"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="4dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/info_description"
                         android:src="@drawable/ic_eye_visible"
@@ -459,18 +593,26 @@
                     <EditText
                         android:id="@+id/etPasswordAgain"
                         android:layout_width="match_parent"
-                        android:layout_height="50dp"
+                        android:layout_height="wrap_content"
                         android:background="@drawable/bg_status_input"
+                        android:gravity="center_vertical"
                         android:hint="@string/register_password_repeat_hint"
                         android:inputType="textPassword"
-                        android:paddingHorizontal="16dp"
-                        android:textColor="?attr/text_primary" />
+                        android:minHeight="52dp"
+                        android:paddingStart="16dp"
+                        android:paddingEnd="52dp"
+                        android:paddingVertical="12dp"
+                        android:singleLine="true"
+                        android:textColor="?attr/text_primary"
+                        android:textColorHint="?attr/text_secondary"
+                        android:textSize="16sp" />
 
                     <ImageButton
                         android:id="@+id/btnTogglePw2"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_gravity="end|center_vertical"
+                        android:layout_marginEnd="4dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
                         android:contentDescription="@string/info_description"
                         android:src="@drawable/ic_eye_visible"

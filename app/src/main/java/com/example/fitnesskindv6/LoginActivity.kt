@@ -118,6 +118,8 @@ class LoginActivity : AppCompatActivity() {
         val miniMap = findViewById<CommunityMapCanvasView>(R.id.loginMiniMap) ?: return
         val tapOverlay = findViewById<View>(R.id.loginMiniMapTapOverlay)
         val tvTitle = findViewById<TextView>(R.id.tvLoginMiniMapTitle)
+        val tvNavigation = findViewById<View>(R.id.tvLoginMiniMapNavigation)
+        var primaryStudioPin: CommunityMapCanvasView.MapStudioPin? = null
 
         miniMap.showStudios = true
         miniMap.showFriends = false
@@ -134,6 +136,11 @@ class LoginActivity : AppCompatActivity() {
         }
         cardLoginBanner.setOnClickListener(openStudiosMap)
         tapOverlay?.setOnClickListener(openStudiosMap)
+        tvNavigation?.setOnClickListener(openStudiosMap)
+        tvNavigation?.setOnLongClickListener {
+            showGoogleMapsRedirectSheet(primaryStudioPin)
+            true
+        }
 
         lifecycleScope.launch {
             CloudContentSyncManager.mapConfig.collectLatest { cfg ->
@@ -171,6 +178,7 @@ class LoginActivity : AppCompatActivity() {
                     )
                 }
                 if (pins.isNotEmpty()) {
+                    primaryStudioPin = pins.first()
                     miniMap.setData(pins, emptyList(), emptyList(), "")
                     miniMap.setCamera(pins.first().lat, pins.first().lng, 12.0, notify = false)
                     tvTitle?.text = if (pins.size == 1) {
@@ -180,6 +188,120 @@ class LoginActivity : AppCompatActivity() {
                     }
                 }
             }
+    }
+
+    private fun showGoogleMapsRedirectSheet(studioPin: CommunityMapCanvasView.MapStudioPin?) {
+        val d = resources.displayMetrics.density
+        val dialog = BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_bottom_sheet)
+            setPadding((20 * d).toInt(), (14 * d).toInt(), (20 * d).toInt(), (22 * d).toInt())
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.bg_bottom_sheet_handle)
+            layoutParams = LinearLayout.LayoutParams((40 * d).toInt(), (4 * d).toInt()).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                bottomMargin = (14 * d).toInt()
+            }
+        })
+        root.addView(TextView(this).apply {
+            text = "Weiterleitung zu Google Maps"
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            paint.isFakeBoldText = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * d).toInt() }
+        })
+        val detailLine = when {
+            studioPin != null && studioPin.address.isNotBlank() ->
+                "Du verlässt FitnessKind und wirst zu Google Maps weitergeleitet.\n\nZiel: ${studioPin.displayName}\n${studioPin.address}"
+            studioPin != null ->
+                "Du verlässt FitnessKind und wirst zu Google Maps weitergeleitet.\n\nZiel: ${studioPin.displayName}"
+            else ->
+                "Du verlässt FitnessKind und wirst zu Google Maps weitergeleitet."
+        }
+        root.addView(TextView(this).apply {
+            text = detailLine
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 14f
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (18 * d).toInt() }
+        })
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        btnRow.addView(Button(this).apply {
+            text = "Abbrechen"
+            isAllCaps = false
+            textSize = 13.5f
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#334155"))
+            minHeight = (40 * d).toInt()
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            setOnClickListener { dialog.dismiss() }
+        })
+        btnRow.addView(Button(this).apply {
+            text = "Zu Google Maps"
+            isAllCaps = false
+            textSize = 13.5f
+            paint.isFakeBoldText = true
+            setTextColor(Color.WHITE)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this@LoginActivity, R.color.selected_red))
+            minHeight = (40 * d).toInt()
+            setPadding((18 * d).toInt(), (8 * d).toInt(), (18 * d).toInt(), (8 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = (10 * d).toInt() }
+            setOnClickListener {
+                dialog.dismiss()
+                val targetUrl = when {
+                    studioPin != null && studioPin.googleMapsUrl.startsWith("https://", ignoreCase = true) ->
+                        studioPin.googleMapsUrl
+                    studioPin != null && studioPin.address.isNotBlank() ->
+                        "https://www.google.com/maps/search/?api=1&query=${Uri.encode(studioPin.address)}"
+                    studioPin != null ->
+                        "https://www.google.com/maps/search/?api=1&query=${studioPin.lat},${studioPin.lng}"
+                    else ->
+                        "https://www.google.com/maps"
+                }
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                } catch (_: Exception) {
+                    Toast.makeText(this@LoginActivity, "Google Maps konnte nicht geöffnet werden.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
+        root.addView(btnRow)
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val navBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.setPadding((20 * d).toInt(), (14 * d).toInt(), (20 * d).toInt(), (22 * d).toInt() + navBars.bottom)
+            insets
+        }
+        dialog.setContentView(root)
+        dialog.setOnShowListener {
+            val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            if (sheet != null) {
+                sheet.setBackgroundColor(Color.TRANSPARENT)
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(sheet).apply {
+                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                    skipCollapsed = true
+                }
+            }
+        }
+        dialog.show()
     }
 
     override fun onResume() {

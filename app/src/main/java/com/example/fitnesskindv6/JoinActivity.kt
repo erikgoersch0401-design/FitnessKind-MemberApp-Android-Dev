@@ -1400,7 +1400,11 @@ class JoinActivity : AppCompatActivity() {
     private fun uploadImageAndFinish(profile: UserProfile, existingLocalUser: User?) {
         val ref = storage.reference.child("profile_pics/${profile.uid}/avatar_${System.currentTimeMillis()}.jpg")
         selectedImageUri?.let { uri ->
-            ref.putFile(uri).addOnSuccessListener {
+            val mimeType = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+            val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                .setContentType(mimeType)
+                .build()
+            ref.putFile(uri, metadata).addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->
                     saveToFirestore(profile.copy(profilePicUrl = downloadUri.toString()), existingLocalUser)
                 }.addOnFailureListener { saveToFirestore(profile, existingLocalUser) }
@@ -1409,64 +1413,29 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun saveToFirestore(profile: UserProfile, existingLocalUser: User?) {
-        val userRef = firestore.collection("users").document(profile.uid)
-        // Vertrag + Statusänderung atomar in derselben Firestore-Transaktion schreiben; bestehende UID bleibt erhalten
-        firestore.runTransaction { transaction ->
-            val existingDoc = transaction.get(userRef)
-            if (existingDoc.exists()) {
-                val contractAndStatusUpdates = hashMapOf<String, Any?>(
-                    "uid" to profile.uid,
-                    "save_username" to profile.save_username,
-                    "view_username" to profile.view_username,
-                    "profileName" to profile.profileName,
-                    "firstName" to profile.firstName,
-                    "lastName" to profile.lastName,
-                    "birthDate" to profile.birthDate,
-                    "isMinor" to profile.isMinor,
-                    "guardianFirstName" to profile.guardianFirstName,
-                    "guardianLastName" to profile.guardianLastName,
-                    "guardianGender" to profile.guardianGender,
-                    "gender" to profile.gender,
-                    "city" to profile.city,
-                    "zipCode" to profile.zipCode,
-                    "street" to profile.street,
-                    "houseNumber" to profile.houseNumber,
-                    "email" to profile.email,
-                    "phoneMobile" to profile.phoneMobile,
-                    "phoneLandline" to profile.phoneLandline,
-                    "accountHolder" to profile.accountHolder,
-                    "iban" to profile.iban,
-                    "bic" to profile.bic,
-                    "accountStatus" to AccountStatus.MEMBER,
-                    "accountStatusUpdatedAt" to profile.accountStatusUpdatedAt,
-                    "accountStatusUpdatedBy" to "app_join",
-                    "isMember" to true,
-                    "isGuest" to false,
-                    "userLabel" to profile.userLabel,
-                    "membershipTier" to profile.membershipTier,
-                    "membershipPrice" to profile.membershipPrice,
-                    "starterPackagePrice" to profile.starterPackagePrice,
-                    "discountedMonthsCount" to profile.discountedMonthsCount,
-                    "discountedPrice" to profile.discountedPrice,
-                    "isDiscountAtStart" to profile.isDiscountAtStart,
-                    "membershipServices" to profile.membershipServices,
-                    "contractDurationMonths" to profile.contractDurationMonths,
-                    "contractAcceptedAt" to profile.contractAcceptedAt,
-                    "password" to profile.password
-                )
-                if (profile.profilePicUrl != "default") {
-                    contractAndStatusUpdates["profilePicUrl"] = profile.profilePicUrl
+        // Serverseitig über Auth Bridge (Admin SDK) abschließen, damit gehärtete firestore.rules (kein Client-Self-Upgrade zu member) gewahrt bleiben.
+        lifecycleScope.launch {
+            try {
+                val res = FitnessKindAuthBridge.completeMembership(profile)
+                if (!res.ok) {
+                    btnNext.isEnabled = true
+                    btnNext.text = getString(R.string.join_btn_finish)
+                    Toast.makeText(
+                        this@JoinActivity,
+                        res.errorGerman.ifBlank { "Mitgliedschaft konnte nicht gespeichert werden." },
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
                 }
-                transaction.set(userRef, contractAndStatusUpdates, SetOptions.merge())
-            } else {
-                transaction.set(userRef, profile)
+                val finalProfile = if (res.uid.isNotBlank() && res.uid != profile.uid) {
+                    profile.copy(uid = res.uid)
+                } else profile
+                saveLocallyAndFinish(finalProfile, existingLocalUser)
+            } catch (e: Exception) {
+                btnNext.isEnabled = true
+                btnNext.text = getString(R.string.join_btn_finish)
+                Toast.makeText(this@JoinActivity, getString(R.string.join_error_save, e.message), Toast.LENGTH_LONG).show()
             }
-        }.addOnSuccessListener {
-            saveLocallyAndFinish(profile, existingLocalUser)
-        }.addOnFailureListener {
-            btnNext.isEnabled = true
-            btnNext.text = getString(R.string.join_btn_finish)
-            Toast.makeText(this, getString(R.string.join_error_save, it.message), Toast.LENGTH_SHORT).show()
         }
     }
 

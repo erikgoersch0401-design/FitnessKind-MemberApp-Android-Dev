@@ -481,15 +481,29 @@ object MenuHelper {
                 return@launch
             }
 
-            val username = user.save_username
-            val storageRef = Firebase.storage.reference.child("profile_pics/$username.jpg")
+            val authUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+                ?.takeIf { it.isNotBlank() } ?: user.uid
+            val mimeType = activity.contentResolver.getType(uri)
+                ?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+            val ext = when {
+                mimeType.contains("png") -> "png"
+                mimeType.contains("webp") -> "webp"
+                else -> "jpg"
+            }
+            val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                .setContentType(mimeType)
+                .build()
+            val storageRef = Firebase.storage.reference.child("profile_pics/$authUid/avatar_${System.currentTimeMillis()}.$ext")
 
             Toast.makeText(activity, "Bild wird hochgeladen...", Toast.LENGTH_SHORT).show()
 
-            storageRef.putFile(uri)
+            storageRef.putFile(uri, metadata)
                 .addOnSuccessListener {
                     storageRef.downloadUrl.addOnSuccessListener { downloadUri ->
-                        updateUserProfiles(activity, db, user, downloadUri.toString())
+                        updateUserProfiles(activity, db, user, authUid, downloadUri.toString())
+                    }.addOnFailureListener { e ->
+                        Log.e("MenuHelper", "Download URL failed", e)
+                        Toast.makeText(activity, "Bild-Link konnte nicht geladen werden: ${e.message}", Toast.LENGTH_SHORT).show()
                     }
                 }
                 .addOnFailureListener { e ->
@@ -499,16 +513,18 @@ object MenuHelper {
         }
     }
 
-    private fun updateUserProfiles(activity: AppCompatActivity, db: AppDatabase, user: User, imageUrl: String) {
+    private fun updateUserProfiles(activity: AppCompatActivity, db: AppDatabase, user: User, authUid: String, imageUrl: String) {
         activity.lifecycleScope.launch {
             val updatedUser = user.copy(profileImageUri = imageUrl)
             db.userDao().updateUser(updatedUser)
 
-            val docId = user.uid
+            val docId = authUid.ifBlank { user.uid }
             val now = System.currentTimeMillis()
             Firebase.firestore.collection("users").document(docId)
                 .update(mapOf("profilePicUrl" to imageUrl, "photoUpdatedAt" to now, "updatedAt" to now))
                 .addOnSuccessListener {
+                    Firebase.firestore.collection("public_profiles").document(docId)
+                        .set(mapOf("profilePicUrl" to imageUrl, "updatedAt" to now), com.google.firebase.firestore.SetOptions.merge())
                     val sharedPref = activity.getSharedPreferences("user_data", 0)
                     sharedPref.edit().putString("profile_image_uri", imageUrl).apply()
                     activity.supportFragmentManager.setFragmentResult("profile_updated", Bundle())

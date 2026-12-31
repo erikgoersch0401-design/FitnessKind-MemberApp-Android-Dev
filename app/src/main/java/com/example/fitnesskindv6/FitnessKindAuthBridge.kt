@@ -160,6 +160,80 @@ object FitnessKindAuthBridge {
         )
     }
 
+    suspend fun completeMembership(profile: UserProfile): AuthBridgeLoginResult = withContext(Dispatchers.IO) {
+        val currentUser = FirebaseAuth.getInstance().currentUser
+            ?: return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "unauthenticated",
+                errorGerman = "Keine aktive Anmeldung gefunden. Bitte erneut versuchen."
+            )
+        val idToken = try {
+            currentUser.getIdToken(false).await()?.token.orEmpty()
+        } catch (_: Exception) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "token_error",
+                errorGerman = "Sitzung konnte nicht bestätigt werden. Bitte kurz neu anmelden."
+            )
+        }
+        if (idToken.isBlank()) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = "token_empty",
+                errorGerman = "Kein gültiges Anmelde-Token vorhanden."
+            )
+        }
+        val body = JSONObject().apply {
+            put("view_username", profile.view_username)
+            put("profileName", profile.profileName)
+            put("firstName", profile.firstName)
+            put("lastName", profile.lastName)
+            put("birthDate", profile.birthDate)
+            put("isMinor", profile.isMinor)
+            put("guardianFirstName", profile.guardianFirstName)
+            put("guardianLastName", profile.guardianLastName)
+            put("guardianGender", profile.guardianGender)
+            put("gender", profile.gender)
+            put("city", profile.city)
+            put("zipCode", profile.zipCode)
+            put("street", profile.street)
+            put("houseNumber", profile.houseNumber)
+            put("email", profile.email)
+            put("phoneMobile", profile.phoneMobile)
+            put("phoneLandline", profile.phoneLandline)
+            put("accountHolder", profile.accountHolder)
+            put("iban", profile.iban)
+            put("bic", profile.bic)
+            put("membershipTier", profile.membershipTier)
+            put("membershipPrice", profile.membershipPrice)
+            put("starterPackagePrice", profile.starterPackagePrice)
+            put("discountedMonthsCount", profile.discountedMonthsCount)
+            put("discountedPrice", profile.discountedPrice)
+            put("isDiscountAtStart", profile.isDiscountAtStart)
+            put("membershipServices", profile.membershipServices)
+            if (profile.contractDurationMonths != null) {
+                put("contractDurationMonths", profile.contractDurationMonths)
+            }
+            if (profile.profilePicUrl.isNotBlank() && profile.profilePicUrl != "default") {
+                put("profilePicUrl", profile.profilePicUrl)
+            }
+        }
+        val (httpCode, json) = postJson("$BASE_URL/api/auth/complete-membership", body, bearerToken = idToken)
+        val ok = httpCode in 200..299 && json.optBoolean("ok", false)
+        if (!ok) {
+            return@withContext AuthBridgeLoginResult(
+                ok = false,
+                reason = json.optString("reason", "membership_failed"),
+                errorGerman = json.optString("errorGerman", "Mitgliedschaft konnte nicht abgeschlossen werden (HTTP $httpCode).")
+            )
+        }
+        AuthBridgeLoginResult(
+            ok = true,
+            uid = json.optString("uid", currentUser.uid).ifBlank { currentUser.uid },
+            docId = json.optString("docId", currentUser.uid).ifBlank { currentUser.uid }
+        )
+    }
+
     private fun postJson(
         urlStr: String,
         payload: JSONObject,

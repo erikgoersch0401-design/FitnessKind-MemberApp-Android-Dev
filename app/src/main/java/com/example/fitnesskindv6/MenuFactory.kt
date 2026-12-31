@@ -42,16 +42,13 @@ object MenuFactory {
                 val behavior = BottomSheetBehavior.from(it)
                 val displayHeight = context.resources.displayMetrics.heightPixels
 
-                // Initiale Höhe konservativ unter Statusleiste, wird per echtem WindowInsets exakt begrenzt
-                val targetHeight = (displayHeight * 0.90).toInt()
+                // Unten bündig am Bildschirmrand halten, oben sicher unter der Statusleiste begrenzen
+                val targetHeight = (displayHeight * 0.88).toInt()
                 it.layoutParams.height = targetHeight
-                
-                behavior.isFitToContents = false
-                behavior.peekHeight = targetHeight
-                behavior.state = BottomSheetBehavior.STATE_EXPANDED
-                
-                // Verhindert das "Zusammenfalten" auf eine zu kleine Größe
+
+                behavior.isFitToContents = true
                 behavior.skipCollapsed = true
+                behavior.state = BottomSheetBehavior.STATE_EXPANDED
 
                 // Echte Android-Systemleisten, Kamera-Aussparung & Tastatur beachten
                 ViewCompat.setOnApplyWindowInsetsListener(it) { v, insets ->
@@ -59,11 +56,11 @@ object MenuFactory {
                         WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
                     )
                     val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-                    val maxSafeHeight = (displayHeight - safeBars.top).coerceAtLeast((displayHeight * 0.65).toInt())
-                    val desiredHeight = kotlin.math.min((displayHeight * 0.92).toInt(), maxSafeHeight)
+                    val parentHeight = (v.parent as? View)?.height?.takeIf { h -> h > 0 } ?: displayHeight
+                    val maxSafeHeight = (parentHeight - safeBars.top).coerceAtLeast((parentHeight * 0.65).toInt())
+                    val desiredHeight = kotlin.math.min((parentHeight * 0.88).toInt(), maxSafeHeight)
                     if (v.layoutParams.height != desiredHeight) {
                         v.layoutParams.height = desiredHeight
-                        behavior.peekHeight = desiredHeight
                         v.requestLayout()
                     }
                     v.updatePadding(

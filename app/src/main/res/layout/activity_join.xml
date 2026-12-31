@@ -302,7 +302,7 @@
                 android:orientation="vertical"
                 android:padding="24dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_profile_pic_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/ivProfilePreview" android:layout_width="150dp" android:layout_height="150dp" android:layout_gravity="center_horizontal" android:layout_marginTop="32dp" android:src="@drawable/ic_person" android:contentDescription="@string/bitme_preview_desc" />
+                <com.google.android.material.imageview.ShapeableImageView android:id="@+id/ivProfilePreview" android:layout_width="150dp" android:layout_height="150dp" android:layout_gravity="center_horizontal" android:layout_marginTop="32dp" android:scaleType="centerCrop" app:shapeAppearanceOverlay="@style/CircleImage" android:src="@drawable/ic_person" android:contentDescription="@string/bitme_preview_desc" />
                 <Button android:id="@+id/btnSelectImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="32dp" android:text="@string/join_upload_pic" />
                 <Button android:id="@+id/btnDefaultImage" style="@style/AppButton.Standard" android:layout_width="match_parent" android:layout_marginTop="12dp" android:text="@string/join_use_default_pic" />
             </LinearLayout>
@@ -353,7 +353,7 @@
             android:visibility="gone">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/join_summary_title" android:textColor="?attr/text_primary" android:textSize="22sp" android:textStyle="bold" />
-                <ImageView android:id="@+id/ivSummaryPic" android:layout_width="100dp" android:layout_height="100dp" android:layout_marginTop="24dp" android:contentDescription="@string/bitme_preview_desc" />
+                <com.google.android.material.imageview.ShapeableImageView android:id="@+id/ivSummaryPic" android:layout_width="100dp" android:layout_height="100dp" android:layout_marginTop="24dp" android:scaleType="centerCrop" app:shapeAppearanceOverlay="@style/CircleImage" android:contentDescription="@string/bitme_preview_desc" />
 
                 <LinearLayout
                     android:id="@+id/layoutSummarySections"

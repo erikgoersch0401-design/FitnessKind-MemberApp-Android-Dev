@@ -104,6 +104,8 @@
         <!-- Verweist auf das Drawable mit der roten Linie und den runden Ecken -->
         <item name="android:background">@drawable/bg_bottom_sheet_red_line</item>
         <item name="shapeAppearanceOverlay">@style/CustomBottomSheetShapeAppearance</item>
+        <item name="behavior_fitToContents">true</item>
+        <item name="behavior_skipCollapsed">true</item>
     </style>
 
     <style name="CustomBottomSheetShapeAppearance" parent="">

@@ -1272,13 +1272,14 @@ class JoinActivity : AppCompatActivity() {
         
         lifecycleScope.launch {
             try {
-                // Bestehende UID erhalten, wenn ein angemeldeter Nicht-Gast (z.B. Interessent) beitritt
+                // Bestehende UID erhalten, wenn ein angemeldeter Nicht-Gast (z.B. Interessent) beitritt.
+                // Direkte Client-Zugriffe auf staff-only `metadata`/`uid_registry` vor dem Auth-Bridge-Login vermeiden (verhindert PERMISSION_DENIED).
+                val now = System.currentTimeMillis()
                 val existingLocalUser = roomDb.userDao().getCurrentUser()
                     ?.takeIf { !it.isGuestAccount && it.uid.isNotBlank() }
-                val targetUid = existingLocalUser?.uid ?: getNextSequentialUid("FS-UID ", "member_counter")
+                val targetUid = existingLocalUser?.uid ?: "FS-UID $now"
                 val chosenUsername = technicalUsername.trim().lowercase().replace(" ", "")
                 val chosenProfileName = etDisplayName.text.toString().trim()
-                val now = System.currentTimeMillis()
                 
                 val selectedEntity = allMemberships.find { it.name == selectedMembership }
                 
@@ -1397,7 +1398,7 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun uploadImageAndFinish(profile: UserProfile, existingLocalUser: User?) {
-        val ref = storage.reference.child("profile_pics/${profile.uid}.jpg")
+        val ref = storage.reference.child("profile_pics/${profile.uid}/avatar_${System.currentTimeMillis()}.jpg")
         selectedImageUri?.let { uri ->
             ref.putFile(uri).addOnSuccessListener {
                 ref.downloadUrl.addOnSuccessListener { downloadUri ->

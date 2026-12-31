@@ -490,44 +490,42 @@ class LoginActivity : AppCompatActivity() {
 
 
     private fun showHelpBottomSheet() {
-        val dialog = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.bottom_sheet_info_support, null)
-        LegalTextsHelper.bindInfoSupportSheet(this, view)
-        val btnClose = view.findViewById<ImageButton>(R.id.btn_close_info)
-        val containerStudioCards = view.findViewById<LinearLayout>(R.id.containerStudioCards)
+        MenuFactory.createStandardMenu(this, R.layout.bottom_sheet_info_support) { view, dialog ->
+            LegalTextsHelper.bindInfoSupportSheet(this, view)
+            val btnClose = view.findViewById<ImageButton>(R.id.btn_close_info)
+            val containerStudioCards = view.findViewById<LinearLayout>(R.id.containerStudioCards)
 
-        val items = listOf(
-            Triple(view.findViewById<LinearLayout>(R.id.headerAgb), view.findViewById<View>(R.id.contentAgb), view.findViewById<ImageView>(R.id.ivArrowAgb)),
-            Triple(view.findViewById<LinearLayout>(R.id.headerPrivacy), view.findViewById<View>(R.id.contentPrivacy), view.findViewById<ImageView>(R.id.ivArrowPrivacy)),
-            Triple(view.findViewById<LinearLayout>(R.id.headerHouseRules), view.findViewById<View>(R.id.contentHouseRules), view.findViewById<ImageView>(R.id.ivArrowHouseRules)),
-            Triple(view.findViewById<LinearLayout>(R.id.headerImprint), view.findViewById<View>(R.id.contentImprint), view.findViewById<ImageView>(R.id.ivArrowImprint)),
-            Triple(view.findViewById<LinearLayout>(R.id.headerContact), view.findViewById<View>(R.id.contentContact), view.findViewById<ImageView>(R.id.ivArrowContact))
-        )
+            val items = listOf(
+                Triple(view.findViewById<LinearLayout>(R.id.headerAgb), view.findViewById<View>(R.id.contentAgb), view.findViewById<ImageView>(R.id.ivArrowAgb)),
+                Triple(view.findViewById<LinearLayout>(R.id.headerPrivacy), view.findViewById<View>(R.id.contentPrivacy), view.findViewById<ImageView>(R.id.ivArrowPrivacy)),
+                Triple(view.findViewById<LinearLayout>(R.id.headerHouseRules), view.findViewById<View>(R.id.contentHouseRules), view.findViewById<ImageView>(R.id.ivArrowHouseRules)),
+                Triple(view.findViewById<LinearLayout>(R.id.headerImprint), view.findViewById<View>(R.id.contentImprint), view.findViewById<ImageView>(R.id.ivArrowImprint)),
+                Triple(view.findViewById<LinearLayout>(R.id.headerContact), view.findViewById<View>(R.id.contentContact), view.findViewById<ImageView>(R.id.ivArrowContact))
+            )
 
-        items.forEach { (header, content, arrow) ->
-            header?.setOnClickListener {
-                if (content?.visibility == View.VISIBLE) {
-                    content.visibility = View.GONE
-                    arrow?.setImageResource(R.drawable.ic_plus)
-                } else {
-                    items.forEach {
-                        it.second?.visibility = View.GONE
-                        it.third?.setImageResource(R.drawable.ic_plus)
-                    }
-                    content?.visibility = View.VISIBLE
-                    arrow?.setImageResource(R.drawable.ic_minus)
+            items.forEach { (header, content, arrow) ->
+                header?.setOnClickListener {
+                    if (content?.visibility == View.VISIBLE) {
+                        content.visibility = View.GONE
+                        arrow?.setImageResource(R.drawable.ic_plus)
+                    } else {
+                        items.forEach {
+                            it.second?.visibility = View.GONE
+                            it.third?.setImageResource(R.drawable.ic_plus)
+                        }
+                        content?.visibility = View.VISIBLE
+                        arrow?.setImageResource(R.drawable.ic_minus)
 
-                    if (header.id == R.id.headerContact) {
-                        setupContactCategory(view)
-                        loadStudioContactCards(containerStudioCards)
+                        if (header.id == R.id.headerContact) {
+                            setupContactCategory(view)
+                            loadStudioContactCards(containerStudioCards)
+                        }
                     }
                 }
             }
-        }
 
-        btnClose?.setOnClickListener { dialog.dismiss() }
-        dialog.setContentView(view)
-        dialog.show()
+            btnClose?.setOnClickListener { dialog.dismiss() }
+        }.show()
     }
 
     private fun setupContactCategory(view: View) {

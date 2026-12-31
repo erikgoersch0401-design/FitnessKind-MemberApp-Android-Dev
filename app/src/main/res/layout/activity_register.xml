@@ -430,12 +430,14 @@
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <ImageView
+                <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/ivProfilePreview"
                     android:layout_width="150dp"
                     android:layout_height="150dp"
                     android:layout_gravity="center_horizontal"
                     android:layout_marginTop="32dp"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/CircleImage"
                     android:contentDescription="@string/bitme_preview_desc"
                     android:src="@drawable/ic_person" />
 
@@ -660,11 +662,13 @@
                     android:textSize="22sp"
                     android:textStyle="bold" />
 
-                <ImageView
+                <com.google.android.material.imageview.ShapeableImageView
                     android:id="@+id/ivSummaryPic"
                     android:layout_width="100dp"
                     android:layout_height="100dp"
                     android:layout_marginTop="24dp"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/CircleImage"
                     android:contentDescription="@string/bitme_preview_desc" />
 
                 <TextView

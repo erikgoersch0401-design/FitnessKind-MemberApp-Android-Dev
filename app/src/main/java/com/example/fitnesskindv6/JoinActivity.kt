@@ -1336,10 +1336,14 @@ class JoinActivity : AppCompatActivity() {
                     password = SecurityHelper.hashPassword(etPassword.text.toString())
                 )
 
-                // Sicherstellen, dass eine echte Firebase-Auth-Sitzung aktiv ist, bevor Storage/Firestore beschrieben werden
-                val currentAuth = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                // Sicherstellen, dass bei Neuregistrierung immer ein frisches Konto über die Auth-Bridge erzeugt wird
+                val authInstance = com.google.firebase.auth.FirebaseAuth.getInstance()
+                val currentAuth = authInstance.currentUser
                 var resolvedProfile = profile
-                if (currentAuth == null && existingLocalUser == null) {
+                if (existingLocalUser == null) {
+                    if (currentAuth != null) {
+                        try { authInstance.signOut() } catch (_: Exception) {}
+                    }
                     val regResult = FitnessKindAuthBridge.registerAndSignIn(
                         uid = profile.uid,
                         saveUsername = profile.save_username,
@@ -1387,13 +1391,12 @@ class JoinActivity : AppCompatActivity() {
     }
 
     private fun uploadContractAndProceed(profile: UserProfile, file: File, existingLocalUser: User?) {
-        val ref = storage.reference.child("contracts/${profile.uid}_contract.pdf")
-        ref.putFile(Uri.fromFile(file)).addOnCompleteListener {
-            if (selectedImageUri != null) {
-                uploadImageAndFinish(profile, existingLocalUser)
-            } else {
-                saveToFirestore(profile, existingLocalUser)
-            }
+        // `contracts/` ist in storage.rules bewusst staff-only (kein Client-Upload durch Mitglieder).
+        // Das lokale Vertrags-PDF wurde bereits erstellt; direkt mit Profilbild & Abschluss fortfahren.
+        if (selectedImageUri != null) {
+            uploadImageAndFinish(profile, existingLocalUser)
+        } else {
+            saveToFirestore(profile, existingLocalUser)
         }
     }
 

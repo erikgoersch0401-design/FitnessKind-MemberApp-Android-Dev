@@ -1531,8 +1531,8 @@ service cloud.firestore {
         ]);
     }
 
-    function isCleanUserKeys(k) {
-      return k.size() <= 95 && !k.hasAny([
+    function hasNoForbiddenUserKeys(k) {
+      return !k.hasAny([
         'cardNumber', 'card_number', 'pan', 'primaryAccountNumber', 'rawCardNumber',
         'cvv', 'cvc', 'cvv2', 'cvc2', 'cid', 'securityCode', 'security_code',
         'cardPin', 'pin', 'trackData', 'track1', 'track2', 'rawCardData', 'expiryCvv',
@@ -1544,6 +1544,10 @@ service cloud.firestore {
       ]);
     }
 
+    function isCleanUserKeys(k) {
+      return k.size() <= 95 && hasNoForbiddenUserKeys(k);
+    }
+
     function isValidBitMeKeys(bk) {
       return bk.size() <= 35 && !bk.hasAny([
         'cardNumber', 'cvv', 'cvc', 'iban', 'rawIban', 'fullIban',
@@ -1553,9 +1557,8 @@ service cloud.firestore {
       ]);
     }
 
-    function isValidUserBaseDoc(data) {
-      return isCleanUserKeys(data.keys()) &&
-        isEmailOrEmpty(data.get('email', '')) &&
+    function isValidUserBaseFields(data) {
+      return isEmailOrEmpty(data.get('email', '')) &&
         // CEL `'' + x` strictly rejects all non-string types (int/bool/list/map/null) and bounds total length
         ('' +
           data.get('view_username', '') + data.get('save_username', '') +
@@ -1589,6 +1592,10 @@ service cloud.firestore {
         (!('bitMeProfile' in data) || isValidBitMeKeys(data.bitMeProfile.keys())) &&
         isUrlOrEmpty(data.get('bitMeImageUrl', '')) &&
         isBitMePathOpt(data.get('bitMeImagePath', ''));
+    }
+
+    function isValidUserBaseDoc(data) {
+      return isCleanUserKeys(data.keys()) && isValidUserBaseFields(data);
     }
 
     function isValidUserSelfUpdate(prev, data, changed) {
@@ -1711,14 +1718,27 @@ service cloud.firestore {
       return isStandardUser() &&
         !(userId == 'kundenservice' && 'password' in data) &&
         (!('uid' in data) || !('uid' in prev) || data.uid == prev.uid) &&
+        data.keys().size() <= 95 &&
+        hasNoForbiddenUserKeys(changed) &&
         (
           (
+            // Narrow fast-path for pure profile picture updates so untouched legacy fields
+            // (e.g. historical null values or legacy iban) never cause spurious PERMISSION_DENIED.
             request.auth.uid == userId &&
-            isValidUserSelfUpdate(prev, data, changed)
-          ) ||
-          canPrivilegedUserUpdate(prev, data, changed)
-        ) &&
-        isValidUserBaseDoc(data);
+            changed.hasOnly(['profilePicUrl', 'photoUpdatedAt', 'updatedAt']) &&
+            isUrlOrEmpty(data.get('profilePicUrl', '')) &&
+            isTs2(data.get('photoUpdatedAt', 0), data.get('updatedAt', 0))
+          ) || (
+            (
+              (
+                request.auth.uid == userId &&
+                isValidUserSelfUpdate(prev, data, changed)
+              ) ||
+              canPrivilegedUserUpdate(prev, data, changed)
+            ) &&
+            isValidUserBaseFields(data)
+          )
+        );
     }
 
     // 13b. PII-free Public Profiles (`public_profiles/{userId}`) for friend search & discovery

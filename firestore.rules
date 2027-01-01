@@ -249,6 +249,14 @@ rules_version = '2';
 //   - uid_registry/{uid} (staff read/reserve; admin update/delete; members/unauth denied)
 //   - webtool_followups/{followupId}
 //   - webtool_system_mail_templates/{templateId}
+//
+// StudioManager Security Module ("Sicherheit" — Admins & authorized Studioleitung/Security staff ONLY;
+// members, guests, anonymous & together_coding users strictly denied; ZERO secrets/URL credentials/path traversal):
+//   - security_cameras/{cameraId} (security-authorized read & telemetry-only update; admin create/config-update/delete; createdAt required & immutable; strict status/scheme/int bounds)
+//   - security_storage_targets/{targetId} (security-authorized read; admin create/update/delete; createdAt & provider immutable; retentionDays int 1..365; s3_webdav requires https://)
+//   - security_recordings/{recordingId} (security-authorized read/create with camera existence & one-way false->true Beweissicherung update; forensic fields immutable; admin-only unprotect & unprotected delete)
+//   - security_notes/{noteId} (security-authorized read/create bound to parent recording studio/cameraId & auth.uid; immutable provenance; update/delete locked while parent recording is protectedIncident)
+//   - security_audit_logs/{logId} (APPEND-ONLY IMMUTABLE; admin-only read; security-authorized create with actorUid == auth.uid, request.time-bounded at & strict action/targetType enums; update/delete denied)
 // ============================================================================
 
 service cloud.firestore {
@@ -359,6 +367,20 @@ service cloud.firestore {
       );
     }
 
+    function isActiveAdminDocWithSecurityRole(d) {
+      return isActiveAdminDoc(d) && (
+        d.get('isAdmin', false) == true ||
+        d.get('role', '') in ['super_admin', 'admin', 'studio_admin', 'studioleitung'] ||
+        (
+          'permissions' in d &&
+          d.permissions is map && (
+            d.permissions.get('sicherheit', false) == true ||
+            d.permissions.get('security', false) == true
+          )
+        )
+      );
+    }
+
     // Role checks assuming caller has already verified `isStandardUser()`
     function hasAdminClaimOrDoc() {
       let t = request.auth.token;
@@ -401,6 +423,19 @@ service cloud.firestore {
       );
     }
 
+    function hasSecurityClaimOrDoc() {
+      let t = request.auth.token;
+      let p = /databases/$(database)/documents/webtool_admins/$(request.auth.uid);
+      return (
+        (
+          t.get('admin', false) == true ||
+          t.get('role', '') in ['super_admin', 'admin', 'studio_admin', 'studioleitung']
+        ) && isNotRevokedAdminDoc()
+      ) || (
+        exists(p) && isActiveAdminDocWithSecurityRole(get(p).data)
+      );
+    }
+
     // Studio Administrator (custom claim or active admin record in `webtool_admins`)
     function isAdmin() {
       return isStandardUser() && hasAdminClaimOrDoc();
@@ -428,6 +463,11 @@ service cloud.firestore {
     // Finance-Authorized Administrator (matches `hasFinanceRight` in cloud-sync.js + custom claims)
     function isFinanceAdmin() {
       return isStandardUser() && hasFinanceAdminClaimOrDoc();
+    }
+
+    // Security-Authorized Principal (Admins, Studioleitung, or active webtool_admins with permissions.sicherheit/security)
+    function isSecurityAuthorized() {
+      return isStandardUser() && hasSecurityClaimOrDoc();
     }
 
     // ========================================================================
@@ -3008,6 +3048,207 @@ service cloud.firestore {
         optStr(data, 'notes', 500);
     }
 
+    // 20. StudioManager Security Module ("Sicherheit": Cameras, Storage Targets, Recordings, Notes, Audit Logs)
+    function hasNoSecuritySecretKeys(data) {
+      return hasNoForbiddenSensitiveFields(data) &&
+        hasNoWebtoolSecretKeys(data) &&
+        !data.keys().hasAny([
+          'password', 'pass', 'secret', 'token', 'accessToken',
+          'refreshToken', 'apiKey', 'authHeader', 'clientSecret',
+          'authorization', 'credentials', 'privateKey'
+        ]);
+    }
+
+    function isSafeSecurityUrlOrPath(v, maxLen) {
+      return v is string &&
+        v.size() <= maxLen &&
+        v.matches('^[^\\r\\n]*$') &&
+        v.matches('^([^\\s].*[^\\s]|[^\\s])?$') &&
+        !v.matches('.*://[^/@\\s]+@.*') &&
+        !v.matches('^//[^/@\\s]+@.*') &&
+        !v.matches('^\\\\\\\\[^\\\\@]+@.*') &&
+        !v.matches('(?i).*[?&](password|pass|pwd|token|secret|api_?key)=.*') &&
+        !v.matches('.*(^|[/\\\\])\\.\\.([/\\\\]|$).*');
+    }
+
+    function isSafeSecurityStreamUrl(v) {
+      return isSafeSecurityUrlOrPath(v, 1000) &&
+        (v == '' || v.matches('(?i)^(rtsp|rtsps|http|https|ws|wss)://.*'));
+    }
+
+    function isSafeSecurityDownloadUrl(v) {
+      return isHttpsUrlOrEmpty(v, 2048) &&
+        v.matches('^[^\\r\\n]*$') &&
+        v.matches('^([^\\s].*[^\\s]|[^\\s])?$') &&
+        !v.matches('.*://[^/@\\s]+@.*') &&
+        !v.matches('.*(^|[/\\\\])\\.\\.([/\\\\]|$).*') &&
+        !v.matches('(?i).*[?&](password|pass|pwd|secret|api_?key)=.*') &&
+        (
+          !v.matches('(?i).*[?&]token=.*') ||
+          v.matches('^https://firebasestorage\\.googleapis\\.com/v0/b/[A-Za-z0-9._-]+/o/[^?\\s]+\\?(alt=media&token=[A-Za-z0-9-]+|token=[A-Za-z0-9-]+&alt=media)$')
+        );
+    }
+
+    function isParentRecordingProtected(recordingId) {
+      return recordingId is string &&
+        recordingId.size() > 0 &&
+        exists(/databases/$(database)/documents/security_recordings/$(recordingId)) &&
+        get(/databases/$(database)/documents/security_recordings/$(recordingId)).data.get('protectedIncident', false) == true;
+    }
+
+    function isValidSecurityNoteParent(data) {
+      let p = /databases/$(database)/documents/security_recordings/$(data.recordingId);
+      return exists(p) &&
+        get(p).data.studio == data.studio &&
+        get(p).data.cameraId == data.cameraId;
+    }
+
+    function isValidSecurityZoomState(z) {
+      return z is map &&
+        z.keys().hasOnly(['scale', 'x', 'y']) &&
+        z.keys().hasAll(['scale', 'x', 'y']) &&
+        isNumRange(z.scale, 1, 8) &&
+        isNumRange(z.x, -100, 100) &&
+        isNumRange(z.y, -100, 100);
+    }
+
+    function isValidSecurityCamera(data) {
+      return hasNoSecuritySecretKeys(data) &&
+        hasOnlyAllowedFields([
+          'studio', 'zone', 'name', 'sourceType', 'streamUrl', 'subStreamUrl',
+          'deviceId', 'targetResolution', 'nativeWidth', 'nativeHeight',
+          'hasPtz', 'status', 'lastHeartbeatAt', 'lastLatencyMs', 'lastError',
+          'enabled', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['studio', 'name', 'sourceType', 'createdAt', 'updatedAt']) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        validStringLength(data, 'name', 1, 120) &&
+        data.sourceType in ['rtsp_onvif', 'usb', 'hls_webrtc', 'upload_only'] &&
+        isTs2(data.createdAt, data.updatedAt) &&
+        optStr(data, 'zone', 120) &&
+        isSafeSecurityStreamUrl(data.get('streamUrl', '')) &&
+        isSafeSecurityStreamUrl(data.get('subStreamUrl', '')) &&
+        optStr(data, 'deviceId', 200) &&
+        optStr(data, 'targetResolution', 60) &&
+        isValidOptionalInt(data, 'nativeWidth', 0, 16384) &&
+        isValidOptionalInt(data, 'nativeHeight', 0, 16384) &&
+        [data.get('hasPtz', false), data.get('enabled', true)].hasOnly([true, false]) &&
+        data.get('status', 'untested') in ['untested', 'online', 'offline', 'bridge_required', 'archive_only'] &&
+        isValidOptionalInt(data, 'lastHeartbeatAt', 0, 9999999999999) &&
+        isValidOptionalInt(data, 'lastLatencyMs', 0, 600000) &&
+        optStr(data, 'lastError', 400) &&
+        isValidOptionalNonEmailActor(data, 'updatedBy', 140);
+    }
+
+    function isValidSecurityStorageTarget(data) {
+      let folder = data.get('folderIdOrPath', '');
+      return hasNoSecuritySecretKeys(data) &&
+        hasOnlyAllowedFields([
+          'studio', 'provider', 'label', 'folderIdOrPath', 'driveClientId',
+          'retentionDays', 'autoUpload', 'status', 'createdAt', 'updatedAt', 'updatedBy'
+        ]) &&
+        hasRequiredFields(['studio', 'provider', 'label', 'createdAt', 'updatedAt']) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        data.provider in ['google_drive', 'local_folder', 'firebase_storage', 's3_webdav'] &&
+        validStringLength(data, 'label', 1, 140) &&
+        isTs2(data.createdAt, data.updatedAt) &&
+        isSafeSecurityUrlOrPath(folder, 600) &&
+        (data.provider != 's3_webdav' || isHttpsUrlOrEmpty(folder, 600)) &&
+        optStr(data, 'driveClientId', 200) &&
+        isValidOptionalInt(data, 'retentionDays', 1, 365) &&
+        isValidOptionalBool(data, 'autoUpload') &&
+        data.get('status', 'configured') in ['configured', 'ready', 'error', 'disconnected'] &&
+        isValidOptionalNonEmailActor(data, 'updatedBy', 140);
+    }
+
+    function isValidSecurityRecording(data) {
+      let endedAt = data.get('endedAt', 0);
+      let mime = data.get('mimeType', 'video/mp4');
+      return hasNoSecuritySecretKeys(data) &&
+        hasOnlyAllowedFields([
+          'studio', 'cameraId', 'cameraName', 'storageTargetId', 'storageProvider',
+          'storageLabel', 'externalFileId', 'storagePath', 'localPath', 'downloadUrl',
+          'fileName', 'mimeType', 'bytes', 'durationSec', 'width', 'height',
+          'startedAt', 'endedAt', 'protectedIncident', 'expiresAt', 'uploadedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['studio', 'cameraId', 'storageProvider', 'fileName', 'startedAt', 'createdAt', 'updatedAt']) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        validStringLength(data, 'cameraId', 1, 120) &&
+        data.storageProvider in ['google_drive', 'local_folder', 'firebase_storage', 's3_webdav'] &&
+        validStringLength(data, 'fileName', 1, 240) &&
+        isIntRange(data.startedAt, 0, 9999999999999) &&
+        isIntRange(data.createdAt, 0, 9999999999999) &&
+        isValidTimestampOrMillis(data.updatedAt) &&
+        isIntRange(endedAt, 0, 9999999999999) &&
+        (endedAt == 0 || endedAt >= data.startedAt) &&
+        isValidOptionalInt(data, 'expiresAt', 0, 9999999999999) &&
+        isValidOptionalBool(data, 'protectedIncident') &&
+        (data.get('protectedIncident', false) != true || data.get('expiresAt', 0) == 0) &&
+        isStr2(data.get('cameraName', ''), data.get('storageTargetId', ''), 120) &&
+        optStr(data, 'storageLabel', 140) &&
+        isValidOptionalNonEmailActor(data, 'uploadedBy', 140) &&
+        isSafeSecurityUrlOrPath(data.get('externalFileId', ''), 600) &&
+        isSafeSecurityUrlOrPath(data.get('storagePath', ''), 600) &&
+        isSafeSecurityUrlOrPath(data.get('localPath', ''), 600) &&
+        isSafeSecurityDownloadUrl(data.get('downloadUrl', '')) &&
+        isStrMax(mime, 80) &&
+        mime.matches('^video/[a-zA-Z0-9.+-]+$') &&
+        isValidOptionalInt(data, 'bytes', 0, 1099511627776) &&
+        isValidOptionalNumber(data, 'durationSec', 0, 604800) &&
+        isValidOptionalInt(data, 'width', 0, 16384) &&
+        isValidOptionalInt(data, 'height', 0, 16384);
+    }
+
+    function isValidSecurityNote(data) {
+      let snap = data.get('snapshotStoragePath', '');
+      return hasNoSecuritySecretKeys(data) &&
+        hasOnlyAllowedFields([
+          'recordingId', 'cameraId', 'studio', 'timestampSec', 'realWorldAt',
+          'category', 'priority', 'text', 'zoomState', 'snapshotStoragePath',
+          'createdBy', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['recordingId', 'cameraId', 'studio', 'timestampSec', 'category', 'text', 'createdByUid', 'createdAt', 'updatedAt']) &&
+        validStringLength(data, 'recordingId', 1, 120) &&
+        validStringLength(data, 'cameraId', 1, 120) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        isNumRange(data.timestampSec, 0, 604800) &&
+        data.category in ['vorfall', 'zutritt', 'schaden', 'wartung', 'hinweis'] &&
+        data.get('priority', 'normal') in ['normal', 'wichtig', 'kritisch'] &&
+        validStringLength(data, 'text', 1, 4000) &&
+        validStringLength(data, 'createdByUid', 1, 128) &&
+        isTs2(data.createdAt, data.updatedAt) &&
+        isValidOptionalTimestampOrMillis(data, 'realWorldAt') &&
+        isValidOptionalNonEmailActor(data, 'createdBy', 140) &&
+        (!('zoomState' in data) || isValidSecurityZoomState(data.zoomState)) &&
+        isStrMax(snap, 400) &&
+        (snap == '' || snap.matches('^security_snapshots/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)+\\.(jpg|jpeg|png|webp|JPG|JPEG|PNG|WEBP)$'));
+    }
+
+    function isValidSecurityAuditLog(data) {
+      return hasNoSecuritySecretKeys(data) &&
+        hasOnlyAllowedFields([
+          'at', 'actorUid', 'actorName', 'action', 'targetType',
+          'targetId', 'studio', 'details'
+        ]) &&
+        hasRequiredFields(['at', 'actorUid', 'actorName', 'action', 'targetType', 'studio']) &&
+        (
+          (data.at is timestamp && data.at == request.time) ||
+          (data.at is int && data.at >= request.time.toMillis() - 300000 && data.at <= request.time.toMillis() + 60000)
+        ) &&
+        validStringLength(data, 'actorUid', 1, 128) &&
+        validStringLength(data, 'actorName', 1, 140) &&
+        isNonEmailActor(data.actorName, 140) &&
+        data.action in [
+          'access', 'config_change', 'upload', 'view_live', 'play_recording',
+          'create_note', 'delete_note', 'delete_recording', 'export_snapshot', 'export_pdf'
+        ] &&
+        data.targetType in ['camera', 'storage_target', 'recording', 'note', 'system'] &&
+        optStr(data, 'targetId', 160) &&
+        validStringLength(data, 'studio', 1, 120) &&
+        optStr(data, 'details', 400);
+    }
+
     // ========================================================================
     // 1. CUSTOMER SERVICE TICKETS (Email, Chat, WhatsApp, Telegram)
     //    Strictly separated from private user-to-user chats (`direct_chats`).
@@ -3631,7 +3872,7 @@ service cloud.firestore {
     }
 
     match /webtool_admins/{adminDocId} {
-      allow read: if isAdmin() || (isStaff() && isOwner(adminDocId));
+      allow read: if isAdmin() || ((isStaff() || isSecurityAuthorized()) && isOwner(adminDocId));
       allow create: if isAdmin() && isValidWebtoolAdminDoc(request.resource.data);
       allow update: if isValidWebtoolAdminDoc(request.resource.data) && (
         (
@@ -4595,6 +4836,106 @@ service cloud.firestore {
       // Append-only server-written moderation & config audit log; Studio Admin read only.
       allow read: if isAdmin();
       allow create, update, delete: if false;
+    }
+
+    // ========================================================================
+    // 17. STUDIOMANAGER SECURITY MODULE ("SICHERHEIT")
+    //     Admins, Studioleitung, or active webtool_admins with
+    //     `permissions.sicherheit` / `permissions.security` ONLY.
+    //     Members, guests, anonymous & together_coding users strictly denied.
+    // ========================================================================
+
+    match /security_cameras/{cameraId} {
+      allow read: if isSecurityAuthorized();
+      allow create: if isAdmin() && isValidSecurityCamera(request.resource.data);
+      allow update: if isSecurityAuthorized() &&
+        isValidSecurityCamera(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (
+          hasAdminClaimOrDoc() ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'nativeWidth', 'nativeHeight', 'lastHeartbeatAt',
+            'lastLatencyMs', 'lastError', 'updatedAt', 'updatedBy'
+          ])
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /security_storage_targets/{targetId} {
+      allow read: if isSecurityAuthorized();
+      allow create: if isAdmin() && isValidSecurityStorageTarget(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSecurityStorageTarget(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt', 'provider']);
+      allow delete: if isAdmin();
+    }
+
+    match /security_recordings/{recordingId} {
+      allow read: if isSecurityAuthorized();
+      allow create: if isSecurityAuthorized() &&
+        isValidSecurityRecording(request.resource.data) &&
+        (
+          request.resource.data.cameraId == 'unassigned' ||
+          exists(/databases/$(database)/documents/security_cameras/$(request.resource.data.cameraId))
+        );
+      allow update: if isSecurityAuthorized() &&
+        isValidSecurityRecording(request.resource.data) &&
+        areImmutableFieldsUnchanged([
+          'studio', 'cameraId', 'storageTargetId', 'storageProvider',
+          'externalFileId', 'storagePath', 'localPath', 'downloadUrl',
+          'fileName', 'mimeType', 'bytes', 'startedAt', 'uploadedBy', 'createdAt'
+        ]) &&
+        (
+          (
+            hasAdminClaimOrDoc() &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'protectedIncident', 'expiresAt', 'endedAt', 'durationSec',
+              'width', 'height', 'cameraName', 'storageLabel', 'updatedAt'
+            ])
+          ) || (
+            // Non-admin security staff may ONLY enable Beweissicherung (false -> true, expiresAt == 0)
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'protectedIncident', 'expiresAt', 'updatedAt'
+            ]) &&
+            resource.data.get('protectedIncident', false) != true &&
+            request.resource.data.get('protectedIncident', false) == true &&
+            request.resource.data.get('expiresAt', 0) == 0
+          )
+        );
+      // Server-side Beweissicherung lock: protected recordings cannot be deleted until an Admin explicitly unprotects them first
+      allow delete: if isAdmin() && resource.data.get('protectedIncident', false) != true;
+    }
+
+    match /security_notes/{noteId} {
+      allow read: if isSecurityAuthorized();
+      allow create: if isSecurityAuthorized() &&
+        isValidSecurityNote(request.resource.data) &&
+        request.resource.data.createdByUid == request.auth.uid &&
+        isValidSecurityNoteParent(request.resource.data);
+      allow update: if isSecurityAuthorized() &&
+        isValidSecurityNote(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt', 'createdByUid', 'createdBy', 'recordingId', 'cameraId', 'studio']) &&
+        (
+          hasAdminClaimOrDoc() || (
+            resource.data.get('createdByUid', '') == request.auth.uid &&
+            !isParentRecordingProtected(resource.data.get('recordingId', ''))
+          )
+        );
+      allow delete: if (
+        isAdmin() || (
+          isSecurityAuthorized() &&
+          resource.data.get('createdByUid', '') == request.auth.uid
+        )
+      ) && !isParentRecordingProtected(resource.data.get('recordingId', ''));
+    }
+
+    match /security_audit_logs/{logId} {
+      // Append-only immutable audit trail: Admin-only read, authorized append bound to actorUid & request.time, ZERO updates/deletes
+      allow read: if isAdmin();
+      allow create: if isSecurityAuthorized() &&
+        isValidSecurityAuditLog(request.resource.data) &&
+        request.resource.data.actorUid == request.auth.uid;
+      allow update, delete: if false;
     }
 
     // ========================================================================

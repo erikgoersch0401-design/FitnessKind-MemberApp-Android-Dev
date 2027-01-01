@@ -113,6 +113,25 @@ service firebase.storage {
       );
     }
 
+    function isSecurityAuthorized() {
+      return isStandardUser() && isNotRevokedAdminDoc() && (
+        isAdmin() ||
+        ('role' in request.auth.token && request.auth.token.role == 'studioleitung') ||
+        (
+          hasActiveWebtoolAdminDoc() && (
+            ('role' in getAdminDocData() && getAdminDocData().role == 'studioleitung') ||
+            (
+              'permissions' in getAdminDocData() &&
+              getAdminDocData().permissions is map && (
+                ('sicherheit' in getAdminDocData().permissions && getAdminDocData().permissions.sicherheit == true) ||
+                ('security' in getAdminDocData().permissions && getAdminDocData().permissions.security == true)
+              )
+            )
+          )
+        )
+      );
+    }
+
     function isKundenserviceOrStaff() {
       return isStaff() || (
         isStandardUser() && hasActiveWebtoolAdminDoc() && (
@@ -516,6 +535,28 @@ service firebase.storage {
         && isNonEmptyUnder(25 * 1024 * 1024)
         && isSafeAudio();
       allow delete: if isAdmin() || isStaff();
+    }
+
+    // Sicherheits-Snapshots (Notiz-Standbilder in Originalaufloesung: nur Admins & freigegebene Studioleitung)
+    match /security_snapshots/{studio}/{noteId}/{fileName} {
+      allow get, list: if isSecurityAuthorized();
+      allow create: if isSecurityAuthorized()
+        && resource == null
+        && isNonEmptyUnder(15 * 1024 * 1024)
+        && isSafeRasterImage();
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    // Sicherheits-Vorfall-Clips (Einzelclips bis 250 MB: unveraenderlich nach Upload, Loeschen nur Admin)
+    match /security_recordings/{studio}/{cameraId}/{fileName} {
+      allow get, list: if isSecurityAuthorized();
+      allow create: if isSecurityAuthorized()
+        && resource == null
+        && isNonEmptyUnder(250 * 1024 * 1024)
+        && isSafeVideo();
+      allow update: if false;
+      allow delete: if isAdmin();
     }
 
     // ========================================================================

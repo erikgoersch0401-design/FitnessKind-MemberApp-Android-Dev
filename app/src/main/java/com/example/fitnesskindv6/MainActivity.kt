@@ -66,21 +66,30 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
-                if (config.startupBannerActive && config.startupBannerUrl.isNotBlank()) {
+                val resolvedStartup = AppLanguageManager.resolveLocalizedSlotBanner(
+                    config = config,
+                    slotKey = "startup",
+                    defaultUrl = config.startupBannerUrl,
+                    defaultActive = config.startupBannerActive,
+                    defaultFit = config.startupBannerFit,
+                    defaultBgColor = config.startupBannerBgColor
+                )
+                if (resolvedStartup.active && resolvedStartup.url.isNotBlank()) {
                     ivStartupBanner.visibility = View.VISIBLE
 
-                    val isFill = config.startupBannerFit.equals("fill", ignoreCase = true) ||
-                        config.startupBannerFit.equals("crop", ignoreCase = true)
+                    val effFit = resolvedStartup.fit.ifBlank { config.startupBannerFit }
+                    val isFill = effFit.equals("fill", ignoreCase = true) ||
+                        effFit.equals("crop", ignoreCase = true)
                     ivStartupBanner.scaleType = if (isFill) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
 
-                    val bgHex = config.startupBannerBgColor.ifBlank { "#000000" }
+                    val bgHex = resolvedStartup.bgColor.ifBlank { config.startupBannerBgColor }.ifBlank { "#000000" }
                     val resolvedBg = runCatching { bgHex.toColorInt() }.getOrDefault(Color.BLACK)
                     startupRoot.setBackgroundColor(resolvedBg)
                     applyLoaderTextContrast(resolvedBg)
 
                     CloudMediaLoader.loadBanner(
                         imageView = ivStartupBanner,
-                        rawUrl = config.startupBannerUrl,
+                        rawUrl = resolvedStartup.url,
                         centerCrop = isFill,
                         isStartupBanner = true
                     )
@@ -293,7 +302,15 @@ class MainActivity : AppCompatActivity() {
             }
 
             val currentCfg = CloudContentSyncManager.dashboardConfig.value
-            val minSplashMs = if (currentCfg.startupBannerActive && currentCfg.startupBannerUrl.isNotBlank()) {
+            val resolvedSplash = AppLanguageManager.resolveLocalizedSlotBanner(
+                config = currentCfg,
+                slotKey = "startup",
+                defaultUrl = currentCfg.startupBannerUrl,
+                defaultActive = currentCfg.startupBannerActive,
+                defaultFit = currentCfg.startupBannerFit,
+                defaultBgColor = currentCfg.startupBannerBgColor
+            )
+            val minSplashMs = if (resolvedSplash.active && resolvedSplash.url.isNotBlank()) {
                 currentCfg.startupDurationMs.coerceIn(800L, 5000L)
             } else {
                 1000L

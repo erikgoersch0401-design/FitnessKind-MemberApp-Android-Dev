@@ -45,11 +45,15 @@ class VoucherActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
-                if (config.voucherPromoActive && (config.voucherPromoTitle.isNotBlank() || config.voucherPromoCode.isNotBlank() || config.voucherPromoDesc.isNotBlank())) {
+                val activeLang = AppLanguageManager.getActiveLanguage()
+                val promoAllowed = AppLanguageManager.shouldDisplayCloudItemForActiveLanguage(config.slotLanguages["voucher_promo"])
+                if (promoAllowed && config.voucherPromoActive && (config.voucherPromoTitle.isNotBlank() || config.voucherPromoCode.isNotBlank() || config.voucherPromoDesc.isNotBlank())) {
                     cardPromo.visibility = View.VISIBLE
-                    tvTitle.text = config.voucherPromoTitle.ifBlank { "Aktuelle Studio-Aktion" }
+                    tvTitle.text = ScriptBidiHelper.formatForDisplay(config.voucherPromoTitle.ifBlank { "Aktuelle Studio-Aktion" }, activeLang)
+                    ScriptBidiHelper.applyToTextView(tvTitle, activeLang)
                     if (config.voucherPromoCode.isNotBlank()) {
-                        tvCode.text = "Code: ${config.voucherPromoCode}"
+                        tvCode.text = ScriptBidiHelper.formatForDisplay("Code: ${config.voucherPromoCode}", activeLang)
+                        ScriptBidiHelper.applyToTextView(tvCode, activeLang)
                         tvCode.visibility = View.VISIBLE
                         cardPromo.setOnClickListener {
                             val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -61,7 +65,8 @@ class VoucherActivity : AppCompatActivity() {
                         cardPromo.setOnClickListener(null)
                     }
                     if (config.voucherPromoDesc.isNotBlank()) {
-                        tvDesc.text = config.voucherPromoDesc
+                        tvDesc.text = ScriptBidiHelper.formatForDisplay(config.voucherPromoDesc, activeLang)
+                        ScriptBidiHelper.applyToTextView(tvDesc, activeLang)
                         tvDesc.visibility = View.VISIBLE
                     } else {
                         tvDesc.visibility = View.GONE

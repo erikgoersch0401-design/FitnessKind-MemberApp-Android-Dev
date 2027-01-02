@@ -25,11 +25,13 @@ class FitnessKindApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeHelper.applyTheme(this)
+        AppLanguageManager.init(this)
 
         val db = AppDatabase.getDatabase(this)
 
         // Echtzeit-Cloud-Sync mit Firebase Firestore (WebTool FK) starten
         CloudContentSyncManager.startRealtimeSync(this)
+        AppLanguageManager.startRealtimeSync(this)
         UserUIHelper.ensureCategoryPhotoSync()
         AccountSessionMonitor.init(this)
         CloudNotificationManager.startListening(this)
@@ -55,8 +57,10 @@ class FitnessKindApp : Application() {
             override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) {}
             override fun onActivityStarted(activity: android.app.Activity) {
                 SystemBarInsetsHelper.applySafeSystemInsetsIfNeeded(activity)
+                AppLanguageManager.applyToActivity(activity)
             }
             override fun onActivityResumed(activity: android.app.Activity) {
+                AppLanguageManager.applyToActivity(activity)
                 if (activity is androidx.appcompat.app.AppCompatActivity) {
                     AppUpdateHelper.handleActivityResumed(activity)
                 }

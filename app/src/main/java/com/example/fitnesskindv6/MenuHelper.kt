@@ -1740,6 +1740,19 @@ object MenuHelper {
                 }
             }
 
+            val layoutLanguage = view.findViewById<View>(R.id.layoutLanguageSection)
+            val tvSelectedLang = view.findViewById<TextView>(R.id.tvSelectedLanguageValue)
+            val activeLangCode = AppLanguageManager.getActiveLanguage()
+            val langDisplay = ScriptBidiHelper.formatForDisplay(
+                AppLanguageManager.getLanguageDisplayName(activeLangCode),
+                activeLangCode
+            )
+            tvSelectedLang?.text = langDisplay
+            layoutLanguage?.setOnClickListener {
+                dialog.dismiss()
+                showLanguagePickerDialog(activity)
+            }
+
             val btnDeleteOwnAccount = view.findViewById<Button>(R.id.btnDeleteOwnAccount)
             btnDeleteOwnAccount?.setOnClickListener {
                 showDeleteOwnAccountFlow(activity, dialog)
@@ -1749,6 +1762,108 @@ object MenuHelper {
                 cm.unregisterNetworkCallback(networkCallback)
                 fusedLocationClient.removeLocationUpdates(locationCallback)
             }
+            btnClose?.setOnClickListener { dialog.dismiss() }
+        }.show()
+    }
+
+    fun showLanguagePickerDialog(activity: AppCompatActivity) {
+        MenuFactory.createStandardMenu(activity, R.layout.bottom_sheet_language_picker) { view, dialog ->
+            val btnClose = view.findViewById<ImageButton>(R.id.btnCloseLanguagePicker)
+            val tvSyncStatus = view.findViewById<TextView>(R.id.tvLanguageSyncStatus)
+            val listContainer = view.findViewById<LinearLayout>(R.id.layoutLanguageListContainer)
+
+            val manifest = AppLanguageManager.manifestState.value
+            val currentCode = AppLanguageManager.getActiveLanguage()
+            tvSyncStatus?.text = if (manifest.isSyncedFromCloud && manifest.version > 0L) {
+                activity.getString(R.string.system_languages_cloud_synced, manifest.version.toInt())
+            } else {
+                activity.getString(R.string.system_languages_local_fallback)
+            }
+
+            val density = activity.resources.displayMetrics.density
+            fun dp(v: Int): Int = (v * density).toInt()
+
+            val primaryColor = ThemeHelper.getColorFromAttr(activity, R.attr.text_primary)
+            val secondaryColor = ThemeHelper.getColorFromAttr(activity, R.attr.text_secondary)
+            val accentRed = ThemeHelper.getColorFromAttr(activity, R.attr.selected_red)
+            val dividerCol = ThemeHelper.getColorFromAttr(activity, R.attr.divider_color)
+
+            listContainer?.removeAllViews()
+            manifest.enabledLanguages.forEachIndexed { idx, opt ->
+                val isSelected = opt.code.equals(currentCode, ignoreCase = true)
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    val outVal = android.util.TypedValue()
+                    activity.theme.resolveAttribute(android.R.attr.selectableItemBackground, outVal, true)
+                    setBackgroundResource(outVal.resourceId)
+                    isClickable = true
+                    isFocusable = true
+                    layoutDirection = if (AppLanguageManager.isRtlActive()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                }
+
+                val textCol = LinearLayout(activity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+
+                val tvNative = TextView(activity).apply {
+                    text = ScriptBidiHelper.formatForDisplay(opt.nativeName, opt.code)
+                    textSize = 16.5f
+                    setTextColor(if (isSelected) accentRed else primaryColor)
+                    setTypeface(null, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                    ScriptBidiHelper.applyToTextView(this, opt.code)
+                }
+
+                val metaParts = mutableListOf(opt.name.substringBefore("–").trim(), opt.code.uppercase(java.util.Locale.ROOT), opt.script)
+                if (opt.rtl) metaParts.add("RTL")
+                val tvMeta = TextView(activity).apply {
+                    text = metaParts.joinToString(" · ")
+                    textSize = 12f
+                    setTextColor(secondaryColor)
+                    setPadding(0, dp(2), 0, 0)
+                }
+
+                textCol.addView(tvNative)
+                textCol.addView(tvMeta)
+                row.addView(textCol)
+
+                val tvCheck = TextView(activity).apply {
+                    text = if (isSelected) "✓" else ""
+                    textSize = 20f
+                    setTextColor(accentRed)
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setPadding(dp(10), 0, dp(4), 0)
+                }
+                row.addView(tvCheck)
+
+                row.setOnClickListener {
+                    dialog.dismiss()
+                    if (!isSelected) {
+                        AppLanguageManager.setSelectedLanguage(activity, opt.code) {
+                            activity.runOnUiThread {
+                                val changedMsg = ScriptBidiHelper.formatForDisplay(
+                                    activity.getString(R.string.system_languages_changed_toast, opt.nativeName),
+                                    opt.code
+                                )
+                                Toast.makeText(activity, changedMsg, Toast.LENGTH_SHORT).show()
+                                activity.recreate()
+                            }
+                        }
+                    }
+                }
+
+                listContainer?.addView(row)
+                if (idx < manifest.enabledLanguages.lastIndex) {
+                    val div = View(activity).apply {
+                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                        setBackgroundColor(dividerCol)
+                    }
+                    listContainer?.addView(div)
+                }
+            }
+
             btnClose?.setOnClickListener { dialog.dismiss() }
         }.show()
     }

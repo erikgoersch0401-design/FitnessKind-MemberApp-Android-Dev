@@ -92,8 +92,18 @@ class ProfileActivity : AppCompatActivity() {
                 CloudContentSyncManager.brandProfile
             ) { config, brand -> config to brand }.collectLatest { (config, brand) ->
                 if (cardTopHotbarBanner != null && ivTopHotbarBanner != null) {
-                    val effectiveUrl = config.topHotbarBannerUrl.ifBlank { brand.primaryMediaUrl }
-                    if (config.topHotbarBannerActive || brand.primaryMediaUrl.isNotBlank()) {
+                    val resolvedTop = AppLanguageManager.resolveLocalizedSlotBanner(
+                        config = config,
+                        slotKey = "top_hotbar",
+                        defaultUrl = config.topHotbarBannerUrl,
+                        defaultActive = config.topHotbarBannerActive
+                    )
+                    val effectiveUrl = if (resolvedTop.active && resolvedTop.url.isNotBlank()) {
+                        resolvedTop.url
+                    } else {
+                        brand.primaryMediaUrl
+                    }
+                    if (resolvedTop.active || brand.primaryMediaUrl.isNotBlank()) {
                         cardTopHotbarBanner.visibility = View.VISIBLE
                         CloudMediaLoader.loadBanner(
                             imageView = ivTopHotbarBanner,

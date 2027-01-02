@@ -131,21 +131,29 @@ class TrainingFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 val isOffline = !CloudMediaLoader.isNetworkConnected(requireContext())
-                if (config.trainingBannerActive && (config.trainingBannerUrl.isNotBlank() || config.trainingBannerText.isNotBlank() || isOffline)) {
+                val resolvedTr = AppLanguageManager.resolveLocalizedSlotBanner(
+                    config = config,
+                    slotKey = "training",
+                    defaultUrl = config.trainingBannerUrl,
+                    defaultActive = config.trainingBannerActive,
+                    defaultText = config.trainingBannerText
+                )
+                if (resolvedTr.active && (resolvedTr.url.isNotBlank() || resolvedTr.text.isNotBlank() || isOffline)) {
                     cardTrainingBanner.visibility = View.VISIBLE
-                    if (config.trainingBannerUrl.isNotBlank() || isOffline) {
+                    if (resolvedTr.url.isNotBlank() || isOffline) {
                         ivTrainingBanner.visibility = View.VISIBLE
                         CloudMediaLoader.loadBanner(
                             imageView = ivTrainingBanner,
-                            rawUrl = config.trainingBannerUrl,
+                            rawUrl = resolvedTr.url,
                             fallbackDrawableRes = R.drawable.logo_fitness_kind,
                             centerCrop = true
                         )
                     } else {
                         ivTrainingBanner.visibility = View.GONE
                     }
-                    if (config.trainingBannerText.isNotBlank()) {
-                        tvTrainingBannerText.text = config.trainingBannerText
+                    if (resolvedTr.text.isNotBlank()) {
+                        tvTrainingBannerText.text = resolvedTr.text
+                        ScriptBidiHelper.applyToTextView(tvTrainingBannerText, AppLanguageManager.getActiveLanguage())
                         tvTrainingBannerText.visibility = View.VISIBLE
                     } else {
                         tvTrainingBannerText.visibility = View.GONE

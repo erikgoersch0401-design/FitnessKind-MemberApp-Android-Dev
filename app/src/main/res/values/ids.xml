@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tag_fk_orig_text" type="id" />
+    <item name="tag_fk_applied_text" type="id" />
+    <item name="tag_fk_orig_hint" type="id" />
+    <item name="tag_fk_applied_hint" type="id" />
+</resources>

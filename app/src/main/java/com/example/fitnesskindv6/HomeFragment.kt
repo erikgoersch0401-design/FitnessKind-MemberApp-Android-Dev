@@ -189,12 +189,18 @@ class HomeFragment : Fragment() {
             val ivHero = rootView.findViewById<ImageView>(R.id.ivHomeHeroBanner)
             val brandPrimaryUrl = CloudContentSyncManager.brandProfile.value.primaryMediaUrl.trim()
             if (cardHero != null && ivHero != null) {
-                val effectiveHeroUrl = if (config.homeHeroBannerActive && config.homeHeroBannerUrl.isNotBlank()) {
-                    config.homeHeroBannerUrl
+                val resolvedHero = AppLanguageManager.resolveLocalizedSlotBanner(
+                    config = config,
+                    slotKey = "home_hero",
+                    defaultUrl = config.homeHeroBannerUrl,
+                    defaultActive = config.homeHeroBannerActive
+                )
+                val effectiveHeroUrl = if (resolvedHero.active && resolvedHero.url.isNotBlank()) {
+                    resolvedHero.url
                 } else {
                     brandPrimaryUrl
                 }
-                if (effectiveHeroUrl.isNotBlank() || (config.homeHeroBannerActive && !CloudMediaLoader.isNetworkConnected(requireContext()))) {
+                if (effectiveHeroUrl.isNotBlank() || (resolvedHero.active && !CloudMediaLoader.isNetworkConnected(requireContext()))) {
                     cardHero.visibility = View.VISIBLE
                     CloudMediaLoader.loadBanner(
                         imageView = ivHero,
@@ -232,17 +238,22 @@ class HomeFragment : Fragment() {
         val config = CloudContentSyncManager.dashboardConfig.value
         val baseAccent = config.bannerWidgetAccentColor.ifBlank { "#CC0000" }
         val now = System.currentTimeMillis()
+        val activeLang = AppLanguageManager.getActiveLanguage()
         val rebuilt = mutableListOf<DashboardItem>()
 
-        // 1. 100% Cloud-News & Home-Banner (Firestore Collection "news")
+        // 1. 100% Cloud-News & Home-Banner (Firestore Collection "news") – strikt nach aktiver Sprache gefiltert
         val activeNews = cachedCloudNews.filter {
-            it.cloudId.isNotBlank() && it.isActive && (it.startTime == 0L || it.startTime <= now) && (it.endTime == 0L || it.endTime >= now)
+            it.cloudId.isNotBlank() &&
+                it.isActive &&
+                (it.startTime == 0L || it.startTime <= now) &&
+                (it.endTime == 0L || it.endTime >= now) &&
+                AppLanguageManager.shouldDisplayCloudItemForActiveLanguage(it.language)
         }
         activeNews.forEach { news ->
             rebuilt.add(
                 DashboardItem(
-                    title = news.title.ifBlank { "Studio-News" },
-                    content = news.content,
+                    title = ScriptBidiHelper.formatForDisplay(news.title.ifBlank { "Studio-News" }, activeLang),
+                    content = ScriptBidiHelper.formatForDisplay(news.content, activeLang),
                     bgColor = news.bgColor.ifBlank { "#1A1A22" },
                     imageUrl = news.imageUrl?.ifBlank { null },
                     badge = "Studio-News",

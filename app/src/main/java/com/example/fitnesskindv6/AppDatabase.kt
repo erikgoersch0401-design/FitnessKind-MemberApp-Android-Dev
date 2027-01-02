@@ -26,7 +26,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         NewsEntity::class,
         DirectMessageEntity::class
     ],
-    version = 76, // Version 76: Geltungsbereich (scope/studioId) für Mitgliedschaften (Migration 75 -> 76)
+    version = 77, // Version 77: Inhalts-Sprache (language) für Cloud-News, Kurse & Challenges (Migration 76 -> 77)
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -115,6 +115,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_76_77 = object : Migration(76, 77) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE news ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE courses ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE challenges ADD COLUMN language TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -122,7 +130,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "fitness_kind_database"
                 )
-                    .addMigrations(MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76)
+                    .addMigrations(MIGRATION_72_73, MIGRATION_73_74, MIGRATION_74_75, MIGRATION_75_76, MIGRATION_76_77)
                     .fallbackToDestructiveMigrationFrom(*(1..71).toList().toIntArray())
                     .build()
                 INSTANCE = instance

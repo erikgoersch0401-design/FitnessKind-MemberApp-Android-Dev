@@ -84,7 +84,10 @@ class WettkampfSearchActivity : AppCompatActivity() {
         collectJob = lifecycleScope.launch {
             if (isChallengeMode) {
                 db.challengeDao().getAllChallengesFlow().collectLatest { list ->
-                    rvResults.adapter = ChallengeAdapter(list) { challenge ->
+                    val filtered = list.filter {
+                        it.cloudId.isBlank() || AppLanguageManager.shouldDisplayCloudItemForActiveLanguage(it.language)
+                    }
+                    rvResults.adapter = ChallengeAdapter(filtered) { challenge ->
                         showChallengeDetails(challenge)
                     }
                     if (list.isEmpty() && !CloudContentSyncManager.hasCloudChallenges.value) {
@@ -93,7 +96,10 @@ class WettkampfSearchActivity : AppCompatActivity() {
                 }
             } else {
                 db.courseDao().getAllCoursesFlow().collectLatest { list ->
-                    rvResults.adapter = CourseAdapter(list) { course ->
+                    val filtered = list.filter {
+                        it.cloudId.isBlank() || AppLanguageManager.shouldDisplayCloudItemForActiveLanguage(it.language)
+                    }
+                    rvResults.adapter = CourseAdapter(filtered) { course ->
                         showCourseDetails(course)
                     }
                     if (list.isEmpty() && !CloudContentSyncManager.hasCloudCourses.value) {

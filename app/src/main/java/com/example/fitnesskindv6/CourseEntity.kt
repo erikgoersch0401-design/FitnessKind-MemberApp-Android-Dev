@@ -19,5 +19,6 @@ data class CourseEntity(
     val isSubscribed: Boolean = false,
     val detailsJson: String = "",
     val cloudId: String = "",
-    val studio: String = "Alle Studios"
+    val studio: String = "Alle Studios",
+    val language: String = ""
 )

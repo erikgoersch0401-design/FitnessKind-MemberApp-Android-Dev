@@ -33,6 +33,9 @@ object MenuFactory {
         // Die individuelle Konfiguration der Activity ausführen
         configure(view, dialog)
 
+        // Live-Sprachen-Speicher + RTL/BiDi/Zeichenlogik auf jedes BottomSheet anwenden
+        AppLanguageManager.applyToViewTree(context, view)
+
         dialog.setContentView(view)
 
         // Regel 2: Die Höhen-Prüfung und Erzwingung (mit sicherem Abstand zu Statusleiste, Kamera & Android-Navigation)

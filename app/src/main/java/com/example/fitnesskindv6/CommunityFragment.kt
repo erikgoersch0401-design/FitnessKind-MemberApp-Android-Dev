@@ -579,11 +579,15 @@ class CommunityFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             CloudContentSyncManager.dashboardConfig.collectLatest { config ->
                 if (!isUiAlive()) return@collectLatest
-                if (config.communityNoticeActive && (config.communityNoticeTitle.isNotBlank() || config.communityNoticeText.isNotBlank())) {
+                val activeLang = AppLanguageManager.getActiveLanguage()
+                val noticeAllowed = AppLanguageManager.shouldDisplayCloudItemForActiveLanguage(config.slotLanguages["community_notice"])
+                if (noticeAllowed && config.communityNoticeActive && (config.communityNoticeTitle.isNotBlank() || config.communityNoticeText.isNotBlank())) {
                     cardCommunityNotice.visibility = View.VISIBLE
-                    tvNoticeTitle.text = config.communityNoticeTitle.ifBlank { "Community-Hinweis" }
+                    tvNoticeTitle.text = ScriptBidiHelper.formatForDisplay(config.communityNoticeTitle.ifBlank { "Community-Hinweis" }, activeLang)
+                    ScriptBidiHelper.applyToTextView(tvNoticeTitle, activeLang)
                     tvNoticeTitle.visibility = View.VISIBLE
-                    tvNoticeText.text = config.communityNoticeText
+                    tvNoticeText.text = ScriptBidiHelper.formatForDisplay(config.communityNoticeText, activeLang)
+                    ScriptBidiHelper.applyToTextView(tvNoticeText, activeLang)
                     tvNoticeText.visibility = if (config.communityNoticeText.isNotBlank()) View.VISIBLE else View.GONE
                 } else {
                     cardCommunityNotice.visibility = View.GONE

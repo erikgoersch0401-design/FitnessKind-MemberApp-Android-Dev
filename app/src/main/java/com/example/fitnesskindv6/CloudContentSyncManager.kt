@@ -48,6 +48,14 @@ data class BannerWidgetConfig(
     }
 }
 
+data class LocalizedBannerSlot(
+    val url: String = "",
+    val text: String = "",
+    val fit: String = "",
+    val bgColor: String = "",
+    val active: Boolean = true
+)
+
 data class GlobalDashboardConfig(
     val tipOfTheDayTitle: String = "",
     val tipOfTheDayContent: String = "",
@@ -79,6 +87,8 @@ data class GlobalDashboardConfig(
     val startupBannerFit: String = "fit",
     val startupBannerBgColor: String = "#000000",
     val startupDurationMs: Long = 1500L,
+    val slotLanguages: Map<String, String> = emptyMap(),
+    val localizedSlots: Map<String, Map<String, LocalizedBannerSlot>> = emptyMap(),
     val androidLatestVersionCode: Long = 0L,
     val androidLatestVersionName: String = "",
     val androidReleaseTag: String = "",
@@ -267,7 +277,8 @@ object CloudContentSyncManager {
                             createdAt = doc.getLongFlex("createdAt", existing?.createdAt ?: System.currentTimeMillis()),
                             cloudId = cloudId,
                             bgColor = doc.getStringFlex("bgColor", "#1A1A1A").ifEmpty { "#1A1A1A" },
-                            theme = doc.getStringFlex("theme", "Gym").ifEmpty { "Gym" }
+                            theme = doc.getStringFlex("theme", "Gym").ifEmpty { "Gym" },
+                            language = doc.getStringFlex("language")
                         )
                         newsDao.insertNews(entity)
                     }
@@ -423,6 +434,40 @@ object CloudContentSyncManager {
                     .let { if (it in listOf("fitness_dark", "glass_hero", "split_kpi", "minimal_clean")) it else "fitness_dark" }
                 val rawWidgetAccent = doc.getStringFlex("bannerWidgetAccentColor", "#CC0000").ifEmpty { "#CC0000" }
 
+                val parsedSlotLanguages = mutableMapOf<String, String>()
+                (doc.get("slotLanguages") as? Map<*, *>)?.forEach { (k, v) ->
+                    val ks = k?.toString()?.trim().orEmpty()
+                    val vs = v?.toString()?.trim().orEmpty()
+                    if (ks.isNotEmpty() && vs.isNotEmpty()) parsedSlotLanguages[ks] = vs
+                }
+
+                val parsedLocalizedSlots = mutableMapOf<String, Map<String, LocalizedBannerSlot>>()
+                (doc.get("localizedSlots") as? Map<*, *>)?.forEach { (langK, slotMapAny) ->
+                    val langCode = langK?.toString()?.trim().orEmpty()
+                    val slotMap = slotMapAny as? Map<*, *> ?: return@forEach
+                    if (langCode.isEmpty()) return@forEach
+                    val inner = mutableMapOf<String, LocalizedBannerSlot>()
+                    slotMap.forEach { (slotK, entryAny) ->
+                        val sk = slotK?.toString()?.trim().orEmpty()
+                        val em = entryAny as? Map<*, *> ?: return@forEach
+                        if (sk.isEmpty()) return@forEach
+                        val isAct = when (val av = em["active"]) {
+                            is Boolean -> av
+                            is Number -> av.toInt() != 0
+                            is String -> !av.equals("false", ignoreCase = true)
+                            else -> true
+                        }
+                        inner[sk] = LocalizedBannerSlot(
+                            url = em["url"]?.toString()?.trim().orEmpty(),
+                            text = em["text"]?.toString()?.trim().orEmpty(),
+                            fit = em["fit"]?.toString()?.trim().orEmpty(),
+                            bgColor = em["bgColor"]?.toString()?.trim().orEmpty(),
+                            active = isAct
+                        )
+                    }
+                    if (inner.isNotEmpty()) parsedLocalizedSlots[langCode] = inner
+                }
+
                 val config = GlobalDashboardConfig(
                     tipOfTheDayTitle = doc.getStringFlex("tipOfTheDayTitle"),
                     tipOfTheDayContent = doc.getStringFlex("tipOfTheDayContent"),
@@ -454,6 +499,8 @@ object CloudContentSyncManager {
                     startupBannerFit = startupFit,
                     startupBannerBgColor = startupBgColor,
                     startupDurationMs = startupDuration,
+                    slotLanguages = parsedSlotLanguages,
+                    localizedSlots = parsedLocalizedSlots,
                     androidLatestVersionCode = doc.getLongFlex("androidLatestVersionCode", 0L),
                     androidLatestVersionName = doc.getStringFlex("androidLatestVersionName"),
                     androidReleaseTag = doc.getStringFlex("androidReleaseTag"),
@@ -554,7 +601,8 @@ object CloudContentSyncManager {
                             isSubscribed = existing?.isSubscribed ?: false,
                             detailsJson = existing?.detailsJson ?: "",
                             cloudId = cloudId,
-                            studio = studio
+                            studio = studio,
+                            language = doc.getStringFlex("language")
                         )
                         courseDao.insertCourse(entity)
                     }
@@ -630,7 +678,8 @@ object CloudContentSyncManager {
                             isSubscribed = existing?.isSubscribed ?: false,
                             detailsJson = existing?.detailsJson ?: "",
                             cloudId = cloudId,
-                            studio = studio
+                            studio = studio,
+                            language = doc.getStringFlex("language")
                         )
                         challengeDao.insertChallenge(entity)
                     }
